@@ -119,6 +119,7 @@ function createMainWindow() {
     mainWindow = null;
     timerStopPending = false;
     clearRestReminder();
+    closeCheckInNotification();
     if (timerWindow && !timerWindow.isDestroyed()) timerWindow.close();
   });
 }
@@ -271,8 +272,13 @@ ipcMain.on('timer:stop-from-popup', event => {
   timerWindow.close();
 });
 // 돈까스 인증을 안 했을 때 렌더러가 요청하는 Windows 알림. 닫을 때까지 화면에 남고, 누르면 인증 탭을 연다.
-// 앱을 꺼도 지우지 않는다(끌 때 지우면 못 본 알림이 사라진다). 같은 id로 다시 띄우면 Windows가 이전 알림을 바꿔 끼운다.
+// 앱을 끌 때 지운다: 남겨 두면 누르거나 닫을 때 Windows가 꺼진 앱을 다시 켠다. 못 본 알림은 앱을 다시 켤 때 렌더러가 다시 띄운다.
+// 같은 id로 다시 띄우면 Windows가 이전 알림을 바꿔 끼운다.
 let checkInNotification = null;
+function closeCheckInNotification() {
+  checkInNotification?.close();
+  checkInNotification = null;
+}
 const openCheckIn = () => {
   revealMain();
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('checkin:open');
@@ -284,7 +290,8 @@ ipcMain.on('checkin:show-alert', (event, data) => {
   const options = { id: 'checkin-alert', groupId: 'checkin', title: data.title, body: data.body };
   if (process.platform === 'win32') options.toastXml = require('./checkin-toast.cjs').checkInToastXml(data.title, data.body);
   checkInNotification = new Notification(options);
-  if (process.platform !== 'win32') checkInNotification.on('click', openCheckIn); // Windows는 handleActivation이 받는다
+  checkInNotification.on('click', openCheckIn);
+  checkInNotification.on('action', openCheckIn); // '인증하러 가기' 버튼 ('닫기'는 Windows가 직접 처리)
   checkInNotification.show();
 });
 app.on('second-instance', revealMain);
@@ -295,11 +302,7 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) => ALLOWED_PERMISSIONS.has(permission));
   const { registerRestReminder } = require('./rest-reminder.cjs');
-  if (process.platform === 'win32') {
-    app.setAppUserModelId('com.planer.app');
-    // 알림 본문이나 '인증하러 가기'를 누르면 인증 탭을 연다. 앱을 다시 켠 뒤 남아 있던 알림을 눌러도 여기로 온다.
-    Notification.handleActivation(({ arguments: args }) => { if (args === 'checkin:open') openCheckIn(); });
-  }
+  if (process.platform === 'win32') app.setAppUserModelId('com.planer.app');
   clearRestReminder = registerRestReminder({
     ipcMain, powerMonitor, Notification, fromMain, revealMain,
     onElapsed: key => sendRestCommand('expire', key),
@@ -323,6 +326,7 @@ app.on('before-quit', () => {
   loginSession?.cancel();
   stopAutoUpdate();
   clearRestReminder();
+  closeCheckInNotification();
 });
 app.on('activate', () => { if (!mainWindow) createMainWindow(); });
 }

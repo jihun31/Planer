@@ -118,10 +118,9 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
     getNormalBounds() { return this.bounds || { x: 0, y: 0, width: 1280, height: 800 }; }
   }
   const notifications = [];
-  let notificationActivation = null;
   class FakeNotification {
     static isSupported() { return true; }
-    static handleActivation(cb) { notificationActivation = cb; }
+    static handleActivation() { throw Error('handleActivation lets a leftover toast relaunch a closed app'); }
     constructor(options) { this.options = options; this.events = new Map(); notifications.push(this); }
     on(name, cb) { this.events.set(name, cb); }
     show() { this.shown = true; }
@@ -224,13 +223,9 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   // 같은 id·groupId라 다시 띄우면 Windows가 이전 알림을 바꿔 끼운다 (앱을 껐다 켜도 쌓이지 않음)
   assert.deepEqual(shownText, { id: 'checkin-alert', groupId: 'checkin', title: '돈까스 인증 1개가 남았어요', body: '[일일] 물 마시기' });
   assert.match(toastXml, /scenario="reminder"/); // Windows에서는 닫을 때까지 화면에 남는다
-  // Windows에서는 누른 알림이 이전 실행에서 띄운 것이어도 handleActivation으로 받아 인증 탭을 연다
-  assert.equal(notifications[0].events.has('click'), false, 'instance click would open the tab twice');
-  notificationActivation({ type: 'click', arguments: 'checkin:open' });
+  notifications[0].events.get('click')();
   assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 1);
-  notificationActivation({ type: 'action', actionIndex: 0, arguments: 'checkin:open' }); // '인증하러 가기' 버튼
-  assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 2);
-  notificationActivation({ type: 'action', actionIndex: 1, arguments: 'dismiss' });
+  notifications[0].events.get('action')({ actionIndex: 0 }); // '인증하러 가기' 버튼
   assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 2);
   handlers.get('timer:stop-from-popup')(eventFor(main));
   assert.ok(!timer.dead);
@@ -283,8 +278,8 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   assert.equal(restCommands().length, 1);
   assert.equal(restCommands()[0].data.type, 'end');
 
-  // 앱을 꺼도 인증 알림은 지우지 않는다 (못 본 알림이 사라지지 않게)
-  main.close();
+  // 앱을 끌 때 인증 알림을 지운다. 남겨 두면 누르거나 닫을 때 Windows가 꺼진 앱을 다시 켠다 (못 본 알림은 다시 켤 때 다시 뜬다)
+  assert.equal(notifications[0].closed, undefined);
   appEvents.get('before-quit')();
-  assert.equal(notifications[0].closed, undefined, 'quitting removed the check-in toast');
+  assert.equal(notifications[0].closed, true, 'a leftover toast relaunches the closed app');
 });
