@@ -227,7 +227,7 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   assert.match(toastXml, /activationType="protocol"/);
   assert.equal(notifications[0].events.size, 0, 'Windows delivers clicks through second-instance only');
   main.minimized = true;
-  appEvents.get('second-instance')({}, ['Planer.exe', 'planer://checkin']);
+  appEvents.get('second-instance')({}, ['Planer.exe', 'planer://checkin/']); // Windows가 끝에 '/'를 붙여 넘긴다
   assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 1);
   assert.equal(main.minimized, false);
   appEvents.get('second-instance')({}, ['Planer.exe']); // 그냥 다시 실행하면 창만 앞으로

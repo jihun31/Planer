@@ -295,7 +295,7 @@ ipcMain.on('checkin:show-alert', (event, data) => {
   checkInNotification.show();
 });
 app.on('second-instance', (_event, argv) => {
-  if (argv.includes(require('./checkin-toast.cjs').CHECKIN_URL)) openCheckIn();
+  if (argv.some(require('./checkin-toast.cjs').isCheckInUrl)) openCheckIn();
   else revealMain();
 });
 app.whenReady().then(() => {

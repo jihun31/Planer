@@ -20,4 +20,12 @@ function checkInToastXml(title, body) {
 </toast>`;
 }
 
-module.exports = { CHECKIN_URL, checkInToastXml };
+// 실행 인자에 인증 탭 열기 주소가 있는지. Windows는 알림 주소 끝에 '/'를 붙여 넘긴다 (planer://checkin/)
+function isCheckInUrl(arg) {
+  try {
+    const url = new URL(arg);
+    return url.protocol === 'planer:' && url.hostname.toLowerCase() === 'checkin' && (url.pathname === '' || url.pathname === '/');
+  } catch { return false; }
+}
+
+module.exports = { CHECKIN_URL, checkInToastXml, isCheckInUrl };

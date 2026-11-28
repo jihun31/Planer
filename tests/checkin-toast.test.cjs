@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkInToastXml } = require('../electron/checkin-toast.cjs');
+const { checkInToastXml, isCheckInUrl } = require('../electron/checkin-toast.cjs');
 
 test('인증 알림은 닫을 때까지 남는 reminder 형식이고 버튼이 있다', () => {
   const xml = checkInToastXml('돈까스 인증 2개가 남았어요', '[일일] 운동\n[일일] 일기');
@@ -17,4 +17,11 @@ test('계획 이름의 XML 특수 문자는 이스케이프한다', () => {
   const xml = checkInToastXml('제목', '[일일] <책> & "글" \'쓰기\'');
   assert.match(xml, /<text>\[일일\] &lt;책&gt; &amp; &quot;글&quot; &apos;쓰기&apos;<\/text>/);
   assert.doesNotMatch(xml, /<책>/);
+});
+
+test('알림이 넘긴 주소는 끝의 / 유무와 관계없이 인증 탭 열기로 본다', () => {
+  // Windows는 알림의 planer://checkin을 planer://checkin/으로 바꿔 실행한다 (실제 알림 클릭으로 확인)
+  for (const arg of ['planer://checkin', 'planer://checkin/', 'PLANER://CHECKIN/']) assert.equal(isCheckInUrl(arg), true, arg);
+  for (const arg of ['planer://checkin/x', 'planer://other', 'https://checkin/', '--allow-file-access', String.raw`C:\Planer.exe`, ''])
+    assert.equal(isCheckInUrl(arg), false, arg);
 });
