@@ -290,11 +290,14 @@ ipcMain.on('checkin:show-alert', (event, data) => {
   const options = { id: 'checkin-alert', groupId: 'checkin', title: data.title, body: data.body };
   if (process.platform === 'win32') options.toastXml = require('./checkin-toast.cjs').checkInToastXml(data.title, data.body);
   checkInNotification = new Notification(options);
-  checkInNotification.on('click', openCheckIn);
-  checkInNotification.on('action', openCheckIn); // '인증하러 가기' 버튼 ('닫기'는 Windows가 직접 처리)
+  // Windows는 누르면 planer://checkin으로 앱을 다시 실행하고, 그 요청을 second-instance가 받는다
+  if (process.platform !== 'win32') checkInNotification.on('click', openCheckIn);
   checkInNotification.show();
 });
-app.on('second-instance', revealMain);
+app.on('second-instance', (_event, argv) => {
+  if (argv.includes(require('./checkin-toast.cjs').CHECKIN_URL)) openCheckIn();
+  else revealMain();
+});
 app.whenReady().then(() => {
   const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write']);
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
@@ -302,7 +305,11 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) => ALLOWED_PERMISSIONS.has(permission));
   const { registerRestReminder } = require('./rest-reminder.cjs');
-  if (process.platform === 'win32') app.setAppUserModelId('com.planer.app');
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.planer.app');
+    // 인증 알림 버튼이 여는 planer:// 주소를 설치된 앱에 연결한다 (개발 중에는 electron.exe가 등록되므로 하지 않음)
+    if (!isDev) app.setAsDefaultProtocolClient('planer');
+  }
   clearRestReminder = registerRestReminder({
     ipcMain, powerMonitor, Notification, fromMain, revealMain,
     onElapsed: key => sendRestCommand('expire', key),

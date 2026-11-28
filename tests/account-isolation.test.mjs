@@ -223,10 +223,15 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   // 같은 id·groupId라 다시 띄우면 Windows가 이전 알림을 바꿔 끼운다 (앱을 껐다 켜도 쌓이지 않음)
   assert.deepEqual(shownText, { id: 'checkin-alert', groupId: 'checkin', title: '돈까스 인증 1개가 남았어요', body: '[일일] 물 마시기' });
   assert.match(toastXml, /scenario="reminder"/); // Windows에서는 닫을 때까지 화면에 남는다
-  notifications[0].events.get('click')();
+  // Windows에서 알림을 누르면 planer://checkin으로 앱이 다시 실행되고, 켜져 있던 앱이 second-instance로 받아 인증 탭을 연다
+  assert.match(toastXml, /activationType="protocol"/);
+  assert.equal(notifications[0].events.size, 0, 'Windows delivers clicks through second-instance only');
+  main.minimized = true;
+  appEvents.get('second-instance')({}, ['Planer.exe', 'planer://checkin']);
   assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 1);
-  notifications[0].events.get('action')({ actionIndex: 0 }); // '인증하러 가기' 버튼
-  assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 2);
+  assert.equal(main.minimized, false);
+  appEvents.get('second-instance')({}, ['Planer.exe']); // 그냥 다시 실행하면 창만 앞으로
+  assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 1);
   handlers.get('timer:stop-from-popup')(eventFor(main));
   assert.ok(!timer.dead);
   const timerEvent = eventFor(timer);
