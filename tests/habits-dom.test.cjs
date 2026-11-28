@@ -361,6 +361,8 @@ if(!process.versions.electron){
         assert(JSON.stringify(labels)===JSON.stringify(['물 마시기 완료','저녁 할 일 완료']),'같은 칸에서는 습관이 할 일보다 먼저 와야 합니다: '+JSON.stringify(labels));
         const item=remindBox().closest('.task-reminder-item');
         assert(item.querySelector('.task-reminder-slot').textContent==='저녁'&&item.textContent.includes('💧 물 마시기'),'칸과 이름을 보여야 합니다: '+item.textContent);
+        const slots=reminder.querySelectorAll('.task-reminder-line:not(.task-reminder-measure) .task-reminder-slot');
+        assert(slots.length===1,'같은 칸이 이어지면 칸 이름은 한 번만 보여야 합니다: '+slots.length);
         assert(!remindBox().checked,'안 한 습관은 체크되지 않아야 합니다.');
         remindBox().click();
         await wait(()=>remindBox().checked&&!remindBox().disabled&&document.querySelector('#plan [aria-label="물 마시기 완료"]').checked,'오늘 할 일 줄에서 체크하면 하루 계획에도 완료여야 합니다.');

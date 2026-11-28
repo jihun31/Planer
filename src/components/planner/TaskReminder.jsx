@@ -18,8 +18,10 @@ function reminderItems(tasks, habits, date) {
       key: 'habit-' + habit.id, title: (habit.emoji ? habit.emoji + ' ' : '') + habit.name, label: habit.name, timeSlot: habit.planSlot,
       checked: planChecked(habit, date), habitFirst: 0, order, habit,
     }));
-  return [...habitItems, ...taskItems]
+  const sorted = [...habitItems, ...taskItems]
     .sort((a, b) => slotIndex(a) - slotIndex(b) || a.habitFirst - b.habitFirst || a.order - b.order);
+  // 같은 칸이 이어지면 칸 이름(오전·저녁)은 그 칸의 첫 항목에만 붙인다.
+  return sorted.map((item, i) => ({ ...item, showSlot: Boolean(item.timeSlot) && item.timeSlot !== sorted[i - 1]?.timeSlot }));
 }
 
 function useReminderDate() {
@@ -90,9 +92,9 @@ function useFittingCount(measureRef, items) {
   return count;
 }
 
-function ReminderItem({ item, measuring, pending, onToggle }) {
+function ReminderItem({ item, measuring, pending, onToggle, forceSlot }) {
   const details = <>
-    {item.timeSlot && <span className="task-reminder-slot">{item.timeSlot}</span>}
+    {(item.showSlot || forceSlot) && item.timeSlot && <span className="task-reminder-slot">{item.timeSlot}</span>}
     {measuring ? <span className="task-reminder-check" />
       : <input type="checkbox" className="task-reminder-check" aria-label={item.label + ' 완료'}
           checked={item.checked} disabled={pending} onChange={() => onToggle(item)} />}
@@ -153,7 +155,7 @@ export default function TaskReminder({ tasks, onToggle, habits = [], onSetHabitL
           </button>}
         </div>
         <div className="task-reminder-extra" id={expandedId} hidden={!expanded}>
-          {expanded && extra.map(item => <ReminderItem key={item.key} item={item}
+          {expanded && extra.map((item, i) => <ReminderItem key={item.key} item={item} forceSlot={i === 0}
             pending={pendingIds.has(item.key)} onToggle={toggle} />)}
         </div>
       </>}
