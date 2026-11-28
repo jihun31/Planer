@@ -10,6 +10,7 @@ import { prepareStudyGap } from '../../features/planner/studyGapService';
 import StudyGapDialog from './StudyGapDialog';
 import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
+import { publishRunningTimer } from '../../features/planner/runningTimer';
 
 let activeTimerOwner = null;
 
@@ -56,6 +57,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     lock: () => { activeTimerOwner = timerOwner.current; },
     unlock: () => { if (activeTimerOwner === timerOwner.current) activeTimerOwner = null; },
   });
+  // 아침 도착 화면이 저장 전인 실행 중 타이머의 시작 시각도 볼 수 있게 알린다.
+  useEffect(() => (running && startTs !== null ? publishRunningTimer(uid, startTs) : undefined), [uid, running, startTs]);
   const defaultRest = restAvailable && !restTimer.findRest(activities);
   useEffect(() => () => {
     startRequest.current = null;

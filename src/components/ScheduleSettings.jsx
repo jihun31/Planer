@@ -9,6 +9,7 @@ import { useTabOrder } from '../features/navigation/useTabOrder';
 import { DEFAULT_TAB_ORDER, moveTab, orderTabs, tabAvailable, tabViews } from '../features/navigation/appTabs.mjs';
 import { useEditableCopy } from '../features/copy/useEditableCopy';
 import DiscordLinkSection from './DiscordLinkSection';
+import ArrivalTargetSetting from './habits/ArrivalTargetSetting';
 import { useSettingHelp } from './SettingHelp';
 export default function ScheduleSettings({ uid, history, ready, error, onClose, discord, serverInfo }) {
   const copy = useEditableCopy('settings');
@@ -92,6 +93,7 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
       {help.shown('flowRestNote') && <p>{copy.field('flowRestNote')}</p>}
       {timerFailure && <p role="alert">{timerFailure}</p>}
     </section>
+    <ArrivalTargetSetting uid={uid} copy={copy} help={help} />
     <section className="schedule-settings-timer">
       <div className="tab-order-heading">
         <h3 className="setting-help-label">{copy.field('tabsHeading')}{help.button('tabsNote', copy.value('tabsHeading'))}</h3>

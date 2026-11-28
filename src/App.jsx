@@ -29,6 +29,7 @@ const lazyViews = {
   planner: () => import('./components/tabs/PlannerTab'),
   learning: () => import('./components/tabs/LearningTab'),
   habits: () => import('./components/tabs/HabitsTab'),
+  arrival: () => import('./components/tabs/ArrivalTab'),
   notes: () => import('./components/tabs/NotesTab'),
   calendar: () => import('./components/tabs/CalendarTab'),
   checkin: () => import('./components/tabs/CheckInTab'),
@@ -38,6 +39,7 @@ const lazyViews = {
 const PlannerTab = lazy(lazyViews.planner);
 const LearningTab = lazy(lazyViews.learning);
 const HabitsTab = lazy(lazyViews.habits);
+const ArrivalTab = lazy(lazyViews.arrival);
 const NotesTab = lazy(lazyViews.notes);
 const CalendarTab = lazy(lazyViews.calendar);
 const CheckInTab = lazy(lazyViews.checkin);
@@ -242,6 +244,7 @@ function App() {
       flowRestTarget={flowRest?.uid === user.uid ? flowRest : null} />),
     learning: () => <LearningTab key={user.uid} learning={learning} active={currentView === 'learning'} />,
     habits: () => <HabitsTab key={user.uid} uid={user.uid} habitsData={habitsData} />,
+    arrival: () => <ArrivalTab key={user.uid} uid={user.uid} />,
     notes: () => <NotesTab key={user.uid} uid={user.uid} />,
     calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={currentView === 'calendar'} />,
     checkin: () => <CheckInTab key={user.uid} tonkatsu={tonkatsu} discordId={discordId} />,

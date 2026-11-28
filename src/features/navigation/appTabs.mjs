@@ -10,7 +10,10 @@ export const APP_TABS = [
     { id: 'planner', label: '기록' },
     { id: 'control', label: '통제', hideable: true },
   ] },
-  { id: 'habits', label: '🔁 습관', hideable: true },
+  { id: 'habits', label: '🔁 습관', views: [
+    { id: 'habits', label: '습관', hideable: true },
+    { id: 'arrival', label: '아침 도착', hideable: true },
+  ] },
   { id: 'memo', label: '📝 메모', views: [
     { id: 'notes', label: '메모', hideable: true },
     { id: 'calendar', label: '캘린더', hideable: true },
@@ -88,7 +91,7 @@ export function resolveView(tabs, viewId) {
   return tabs.find(tab => tab.id === owner?.id)?.views[0].id ?? HOME_VIEW;
 }
 
-// Tab / Shift+Tab: 같은 탭 안의 하위 화면(기록·통제, 메모·캘린더)을 차례로 바꾼다.
+// Tab / Shift+Tab: 같은 탭 안의 하위 화면(기록·통제, 습관·아침 도착, 메모·캘린더)을 차례로 바꾼다.
 // 하위 화면이 하나뿐인 탭이면 null(키 기본 동작을 그대로 둔다).
 export function stepSubView(tabs, viewId, delta) {
   const views = tabOfView(tabs, viewId)?.views ?? [];
