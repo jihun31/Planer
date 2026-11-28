@@ -28,7 +28,10 @@ export function useCheckInAlertTime(uid) {
   return [time, setTime];
 }
 
-/** 알림 시각이 지났는데 오늘 할 인증이 남았으면 Windows 알림을 한 번 띄운다 (앱이 켜져 있을 때만) */
+// 이번 실행에서 알림을 확인한 계정. 앱을 다시 켜면 비어서, 그날 이미 보냈어도 인증이 남았으면 한 번 더 띄운다
+const checkedThisLaunch = new Set();
+
+/** 알림 시각이 지났는데 오늘 할 인증이 남았으면 Windows 알림을 띄운다 (앱이 켜져 있을 때만, 하루 한 번 + 앱을 켤 때마다 한 번) */
 export function useCheckInAlert(uid, discordId, tonkatsu, time) {
   const api = typeof window !== 'undefined' ? window.electronAPI : null;
   const { ready, me } = tonkatsu;
@@ -36,9 +39,10 @@ export function useCheckInAlert(uid, discordId, tonkatsu, time) {
     if (!uid || !discordId || !time || !ready || !api?.showCheckInAlert) return undefined;
     const sentKey = `planer:checkin-alert-sent:${uid}`;
     const check = () => {
-      const date = alertDateDue(time, read(sentKey));
+      const date = alertDateDue(time, checkedThisLaunch.has(uid) ? read(sentKey) : null);
       if (!date) return;
       try { window.localStorage.setItem(sentKey, date); } catch { return; } // 기록을 못 남기면 반복될 수 있어 보내지 않음
+      checkedThisLaunch.add(uid);
       const due = dueTodayPlans(me, date);
       if (due.length) api.showCheckInAlert(alertMessage(due));
     };
