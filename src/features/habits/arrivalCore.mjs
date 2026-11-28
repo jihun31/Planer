@@ -6,7 +6,6 @@ import { DAY_START_HOUR, blockMinutes, plannerDate, shiftPlannerDate } from '../
 export const DEFAULT_ARRIVAL_TARGET = '08:00';
 // 연속 성공 일수를 셀 때 거슬러 올라가 읽는 날 수. 이보다 길면 "N일 이상"으로 보여 준다.
 export const STREAK_WINDOW_DAYS = 60;
-const MAX_TARGET_ENTRIES = 200;
 
 // 블록의 startMin/endMin은 그 날짜 08:00부터 센 분이다. 하루는 05:00(-180)에 시작해 다음 날 05:00(1260)에 끝난다.
 const BLOCK_ORIGIN = 8 * 60;
@@ -36,41 +35,20 @@ export function plannerClock(timestamp) {
   return { date: plannerDate(at), minutes: (hour < DAY_START_HOUR ? hour + 24 : hour) * 60 + at.getMinutes() };
 }
 
-// 목표 시각 이력: [{ from: 'YYYY-MM-DD', time: 'HH:MM' }]. 바꾼 날부터 새 목표를 쓰고, 지난 날은 그때 목표로 판정한다.
 const isDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-export function readTargetHistory(value) {
+/**
+ * 저장된 목표 시각을 읽는다. 목표는 하나뿐이고, 바꾸면 지난 날까지 모두 새 목표로 판정한다.
+ * 값은 'HH:MM'. 예전에 날짜별 이력([{ from, time }])으로 저장한 값은 가장 최근 목표를 쓴다.
+ */
+export function readTarget(value) {
+  if (parseTargetTime(value) !== null) return value;
   let data = null;
   try { data = typeof value === 'string' ? JSON.parse(value) : value; } catch { /* 기본값 사용 */ }
-  if (!Array.isArray(data)) return [];
-  const byDate = new Map();
-  for (const entry of data) {
-    if (isDate(entry?.from) && parseTargetTime(entry.time) !== null) byDate.set(entry.from, entry.time);
-  }
-  return [...byDate].sort(([a], [b]) => a.localeCompare(b)).slice(-MAX_TARGET_ENTRIES)
-    .map(([from, time]) => ({ from, time }));
-}
-
-/** 그 날짜에 적용되는 목표 시각. 처음 정하기 전의 날은 처음 정한 목표로, 한 번도 안 정했으면 기본값으로 본다. */
-export function targetForDate(history, date) {
-  if (!history.length) return DEFAULT_ARRIVAL_TARGET;
-  return history.filter(entry => entry.from <= date).at(-1)?.time ?? history[0].time;
-}
-
-// 처음 목표를 바꿀 때 그 전의 모든 날에 쓰던 목표(기본값)를 남기는 자리
-const TARGET_ORIGIN = '1970-01-01';
-
-/**
- * date부터 목표를 time으로 바꾼 이력(같은 날 바꾼 값은 덮어쓴다).
- * 그 전 날들은 바꾸기 전 목표로 계속 판정되도록, 처음 바꿀 때 이전 목표를 맨 앞에 남긴다.
- */
-export function changeTarget(history, date, time) {
-  if (!isDate(date) || parseTargetTime(time) === null) throw new Error('Invalid arrival target');
-  const earlier = history.filter(entry => entry.from < date);
-  const base = earlier.length ? earlier : [{ from: TARGET_ORIGIN, time: targetForDate(history, shiftPlannerDate(date, -1)) }];
-  // 앞 항목과 같은 목표는 합친다.
-  return readTargetHistory([...base, { from: date, time }])
-    .filter((entry, index, list) => index === 0 || entry.time !== list[index - 1].time);
+  const latest = (Array.isArray(data) ? data : [])
+    .filter(entry => isDate(entry?.from) && parseTargetTime(entry.time) !== null)
+    .sort((a, b) => a.from.localeCompare(b.from)).at(-1);
+  return latest?.time ?? DEFAULT_ARRIVAL_TARGET;
 }
 
 /** 날짜별 도착 시각(분). 새벽 5시를 넘겨 이어진 활동의 뒤 조각은 그날 시작한 활동이 아니므로 뺀다. */
@@ -118,8 +96,8 @@ export function dayStatus({ date, today, arrival, target, nowMinutes }) {
  * 오늘부터 거슬러 올라가며 이어진 성공 일수. 오늘이 아직 목표 전이면 어제부터 센다.
  * earliest(읽어 온 가장 이른 날)까지 모두 성공이면 capped=true(실제로는 더 길 수 있다).
  */
-export function arrivalStreak({ arrivals, history, today, nowMinutes, earliest }) {
-  const status = date => dayStatus({ date, today, arrival: arrivals.get(date), target: targetForDate(history, date), nowMinutes });
+export function arrivalStreak({ arrivals, target, today, nowMinutes, earliest }) {
+  const status = date => dayStatus({ date, today, arrival: arrivals.get(date), target, nowMinutes });
   let date = status(today) === 'waiting' ? shiftPlannerDate(today, -1) : today;
   let days = 0;
   while (status(date) === 'success') {
@@ -131,12 +109,11 @@ export function arrivalStreak({ arrivals, history, today, nowMinutes, earliest }
 }
 
 /** 한 달(year, month: 0~11)의 날짜별 결과와 요약 */
-export function arrivalMonth({ arrivals, history, today, nowMinutes, year, month }) {
+export function arrivalMonth({ arrivals, target, today, nowMinutes, year, month }) {
   const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
   const count = new Date(year, month + 1, 0).getDate();
   const days = Array.from({ length: count }, (_, index) => {
     const date = `${prefix}-${String(index + 1).padStart(2, '0')}`;
-    const target = targetForDate(history, date);
     const arrival = arrivals.get(date) ?? null;
     return { date, day: index + 1, arrival, target, status: dayStatus({ date, today, arrival, target, nowMinutes }) };
   });

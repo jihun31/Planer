@@ -93,7 +93,7 @@ export default function ArrivalTab({ uid }) {
       <div>
         <h2 className="habits-title setting-help-label">☀️ 아침 도착 기록{help.button('arrival', '아침 도착 기록')}</h2>
         {help.shown('arrival') && <p className="habits-intro">새벽 5시 이후 처음 시작한 활동(기록·통제 타이머나 시간표 기록)의 시각이 그날의 도착 시각이에요.
-          목표 시각 안에 시작하면 성공이고, 목표 시각은 ⚙ 설정에서 바꿀 수 있어요(바꾼 날부터 적용).</p>}
+          목표 시각 안에 시작하면 성공이고, 목표 시각은 ⚙ 설정에서 바꿀 수 있고, 바꾸면 지난 기록도 새 목표로 다시 판정해요.</p>}
       </div>
     </div>
 

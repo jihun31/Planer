@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_ARRIVAL_TARGET, STREAK_WINDOW_DAYS, arrivalDates, arrivalMonth, arrivalStreak, arrivalsByDate, changeTarget,
-  dayStatus, formatClock, parseTargetTime, plannerClock, readTargetHistory, streakEarliest, targetForDate, withRunningStart } from '../src/features/habits/arrivalCore.mjs';
+import { DEFAULT_ARRIVAL_TARGET, STREAK_WINDOW_DAYS, arrivalDates, arrivalMonth, arrivalStreak, arrivalsByDate,
+  dayStatus, formatClock, parseTargetTime, plannerClock, readTarget, streakEarliest, withRunningStart } from '../src/features/habits/arrivalCore.mjs';
 
 // 블록의 startMin/endMin은 그 날짜 08:00부터 센 분이다.
 const at = (date, clock, length = 30, extra = {}) => {
@@ -54,29 +54,15 @@ test('a running timer that has not been saved yet counts as arrival', () => {
   assert.deepEqual(plannerClock(new Date(2026, 10, 11, 2, 5).getTime()), { date: '2026-11-10', minutes: 26 * 60 + 5 });
 });
 
-test('target time is versioned by date and only accepts 05:00–23:59', () => {
+test('target time is a single HH:MM between 05:00 and 23:59', () => {
   assert.equal(parseTargetTime('07:30'), 450);
   for (const bad of ['04:59', '24:00', '7:30', '07:60', null, 'x']) assert.equal(parseTargetTime(bad), null, String(bad));
-  assert.deepEqual(readTargetHistory(null), []);
-  assert.deepEqual(readTargetHistory('not-json'), []);
-  assert.equal(targetForDate([], '2026-11-10'), DEFAULT_ARRIVAL_TARGET);
-  // 처음 바꾸면 그 전 날들은 바꾸기 전 목표(기본 08:00)로 남는다
-  let history = changeTarget([], '2026-11-20', '07:30');
-  assert.deepEqual(history, [{ from: '1970-01-01', time: DEFAULT_ARRIVAL_TARGET }, { from: '2026-11-20', time: '07:30' }]);
-  history = changeTarget(history, '2026-11-20', '07:00'); // 같은 날 다시 바꾸면 덮어쓴다
-  assert.deepEqual(history, [{ from: '1970-01-01', time: '08:00' }, { from: '2026-11-20', time: '07:00' }]);
-  assert.equal(targetForDate(history, '2026-11-05'), '08:00');
-  assert.equal(targetForDate(history, '2026-11-19'), '08:00');
-  assert.equal(targetForDate(history, '2026-11-25'), '07:00');
-  // 같은 목표로 되돌리면 항목을 합친다
-  assert.deepEqual(changeTarget(history, '2026-11-20', '08:00'), [{ from: '1970-01-01', time: '08:00' }]);
-  assert.deepEqual(changeTarget([], '2026-11-20', '08:00'), [{ from: '1970-01-01', time: '08:00' }]);
-  assert.throws(() => changeTarget(history, '2026-11-25', '04:00'));
-  // 처음 정하기 전의 날은 처음 항목을 쓴다(깨진 이력 대비)
-  assert.equal(targetForDate([{ from: '2026-11-10', time: '06:30' }], '2026-11-01'), '06:30');
-  // 깨진 항목은 버리고 날짜순으로 정리한다
-  assert.deepEqual(readTargetHistory(JSON.stringify([{ from: '2026-11-20', time: '07:00' }, { from: 'x', time: '08:00' },
-    { from: '2026-11-01', time: '03:00' }, { from: '1970-01-01', time: '08:00' }])), history);
+  assert.equal(readTarget(null), DEFAULT_ARRIVAL_TARGET);
+  assert.equal(readTarget('not-json'), DEFAULT_ARRIVAL_TARGET);
+  assert.equal(readTarget('04:00'), DEFAULT_ARRIVAL_TARGET, 'times before the 05:00 day start are ignored');
+  assert.equal(readTarget('06:45'), '06:45');
+  // 예전 날짜별 이력으로 저장한 값은 가장 최근 목표 하나로 읽는다
+  assert.equal(readTarget(JSON.stringify([{ from: '2026-11-28', time: '06:00' }, { from: '1970-01-01', time: '08:00' }, { from: 'x', time: '05:00' }])), '06:00');
 });
 
 test('day status compares arrival with that day target, and today waits until the target passes', () => {
@@ -90,40 +76,40 @@ test('day status compares arrival with that day target, and today waits until th
 });
 
 test('streak counts consecutive successes back from today (or yesterday while today is still waiting)', () => {
-  const history = [{ from: '2026-11-01', time: '08:00' }];
+  const target = '08:00';
   const blocks = [at('2026-11-06', '09:00'), at('2026-11-07', '07:50'), at('2026-11-08', '07:00'), at('2026-11-09', '06:30')];
   const arrivals = arrivalsByDate(blocks);
   const earliest = streakEarliest('2026-11-10');
-  const streak = extra => arrivalStreak({ arrivals, history, today: '2026-11-10', earliest, ...extra });
+  const streak = extra => arrivalStreak({ arrivals, target, today: '2026-11-10', earliest, ...extra });
   assert.deepEqual(streak({ nowMinutes: 7 * 60 }), { days: 3, capped: false });
   // 목표가 지났는데 오늘 시작이 없으면 끊긴다
   assert.deepEqual(streak({ nowMinutes: 9 * 60 }), { days: 0, capped: false });
   // 오늘 성공하면 오늘까지 센다
   const withToday = withRunningStart(arrivals, new Date(2026, 10, 10, 7, 40).getTime());
-  assert.deepEqual(arrivalStreak({ arrivals: withToday, history, today: '2026-11-10', earliest, nowMinutes: 9 * 60 }), { days: 4, capped: false });
-  // 목표를 당긴 날부터는 새 목표로 판정한다(지난 날은 그대로)
-  const stricter = changeTarget([], '2026-11-09', '06:00');
-  assert.deepEqual(arrivalStreak({ arrivals, history: stricter, today: '2026-11-10', earliest, nowMinutes: 5 * 60 }), { days: 0, capped: false });
+  assert.deepEqual(arrivalStreak({ arrivals: withToday, target, today: '2026-11-10', earliest, nowMinutes: 9 * 60 }), { days: 4, capped: false });
+  // 목표를 바꾸면 지난 날도 모두 새 목표로 판정한다
+  assert.deepEqual(arrivalStreak({ arrivals, target: '06:00', today: '2026-11-10', earliest, nowMinutes: 5 * 60 }), { days: 0, capped: false });
+  assert.deepEqual(arrivalStreak({ arrivals, target: '07:00', today: '2026-11-10', earliest, nowMinutes: 5 * 60 }), { days: 2, capped: false });
   // 읽어 온 기간 전체가 성공이면 "이상"으로 표시한다
   const all = new Map(Array.from({ length: STREAK_WINDOW_DAYS + 5 }, (_, back) => {
     const d = new Date(2026, 10, 10 - back);
     return [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, 6 * 60];
   }));
-  assert.deepEqual(arrivalStreak({ arrivals: all, history, today: '2026-11-10', earliest, nowMinutes: 9 * 60 }),
+  assert.deepEqual(arrivalStreak({ arrivals: all, target, today: '2026-11-10', earliest, nowMinutes: 9 * 60 }),
     { days: STREAK_WINDOW_DAYS, capped: true });
 });
 
 test('month summary lists every day with status, success count and average arrival', () => {
-  const history = [{ from: '2026-11-01', time: '08:00' }];
+  const target = '08:00';
   const arrivals = arrivalsByDate([at('2026-11-01', '07:00'), at('2026-11-02', '09:00'), at('2026-11-04', '08:00')]);
-  const month = arrivalMonth({ arrivals, history, today: '2026-11-05', nowMinutes: 6 * 60, year: 2026, month: 10 });
+  const month = arrivalMonth({ arrivals, target, today: '2026-11-05', nowMinutes: 6 * 60, year: 2026, month: 10 });
   assert.equal(month.days.length, 30);
   assert.deepEqual(month.days.slice(0, 6).map(day => day.status), ['success', 'late', 'none', 'success', 'waiting', 'future']);
   assert.equal(month.successDays, 2);
   assert.equal(month.judgedDays, 4, 'today is not judged while still waiting');
   assert.equal(month.arrivedDays, 3);
   assert.equal(formatClock(month.averageArrival), '08:00');
-  assert.equal(arrivalMonth({ arrivals: new Map(), history, today: '2026-11-05', nowMinutes: 0, year: 2026, month: 10 }).averageArrival, null);
+  assert.equal(arrivalMonth({ arrivals: new Map(), target, today: '2026-11-05', nowMinutes: 0, year: 2026, month: 10 }).averageArrival, null);
 });
 
 test('subscribed dates cover the month, the day before it and the streak window', () => {
