@@ -136,6 +136,16 @@ test('계획 등록·이름 수정·종료(과거 조작 차단: 조건 수정·
     targetMinutes: 60, activityId: 'act_1', activityName: '알고리즘',
   }, TODAY, serverTimestamp())));
 
+  // 최소 1분 목표 공부 시간 허용, 0분은 차단
+  await assertSucceeds(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-study-1m'), friendPlanDoc(ALICE, {
+    category: 'Daily', content: '1분 공부', verifyMode: 'study',
+    targetMinutes: 1, activityId: null, activityName: '전체 학습',
+  }, TODAY, serverTimestamp())));
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-study-0m'), friendPlanDoc(ALICE, {
+    category: 'Daily', content: '0분 공부', verifyMode: 'study',
+    targetMinutes: 0, activityId: null, activityName: '전체 학습',
+  }, TODAY, serverTimestamp())));
+
   const limitRef = doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-limit');
   await assertSucceeds(setDoc(limitRef, friendPlanDoc(ALICE, {
     category: 'Limit', content: '야식', period: 'week', limit: 2, verifyMode: 'manual',

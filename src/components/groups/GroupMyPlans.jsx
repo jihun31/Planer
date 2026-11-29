@@ -187,7 +187,7 @@ function AddFriendPlanForm({ groupId, uid, today, activities, onDone, run, busy 
                 ))}
               </select>
               <label>
-                목표 <input type="number" min={5} max={1440} value={form.targetMinutes} onChange={(e) => set('targetMinutes', e.target.value)} />분
+                목표 <input type="number" min={1} max={1440} value={form.targetMinutes} onChange={(e) => set('targetMinutes', e.target.value)} />분
               </label>
             </>
           )}
@@ -209,6 +209,8 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
   const [adding, setAdding] = useState(false);
   const [renamingId, setRenamingId] = useState(null);
   const [renameText, setRenameText] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [confirmRest, setConfirmRest] = useState(false);
 
   const { today, nowMs, views, checkIns, offDays } = detail;
   const yesterday = addDays(today, -1);
@@ -233,7 +235,7 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
       history: learning?.history || [],
       activities: learning?.activities || [],
       date,
-      now: nowMs,
+      now: Math.max(nowMs, Date.now()),
       activityId: activityId || null,
     });
 
@@ -316,19 +318,34 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
           >
             ✏️
           </button>
-          <button
-            type="button"
-            className="tk-icon"
-            title="계획 종료"
-            aria-label={`${plan.content} 계획 종료`}
-            disabled={Boolean(busy)}
-            onClick={() =>
-              window.confirm(`'${plan.content}' 계획을 오늘부터 종료할까요? 어제까지의 정산 기록은 그대로 남아요.`) &&
-              run(plan.id, () => deleteFriendPlan(groupId, plan.id, today), '계획을 종료했어요.')
-            }
-          >
-            🗑
-          </button>
+          {confirmDeleteId === plan.id ? (
+            <>
+              <button
+                type="button"
+                className="fg-mini-btn fg-danger"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  run(plan.id, () => deleteFriendPlan(groupId, plan.id, today), '계획을 종료했어요.').then((ok) => ok && setConfirmDeleteId(null))
+                }
+              >
+                종료 확인
+              </button>
+              <button type="button" className="fg-mini-btn" disabled={Boolean(busy)} onClick={() => setConfirmDeleteId(null)}>
+                취소
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="tk-icon"
+              title="계획 종료"
+              aria-label={`${plan.content} 계획 종료`}
+              disabled={Boolean(busy)}
+              onClick={() => { setRenamingId(null); setConfirmDeleteId(plan.id); }}
+            >
+              🗑
+            </button>
+          )}
         </span>
 
         {renamingId === plan.id && (
@@ -451,15 +468,29 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
             </>
           ) : restUsed ? (
             <p className="fg-muted">이번 달 휴식권을 이미 사용했어요.</p>
+          ) : confirmRest ? (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="fg-muted">오늘({today}) 휴식권을 쓸까요?</span>
+              <button
+                type="button"
+                className="btn btn-login"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  run('rest', () => takeFriendRest(groupId, uid, today), '휴식권을 썼어요. 푹 쉬세요!').then((ok) => ok && setConfirmRest(false))
+                }
+              >
+                휴식 확정
+              </button>
+              <button type="button" className="btn-signout" disabled={Boolean(busy)} onClick={() => setConfirmRest(false)}>
+                취소
+              </button>
+            </div>
           ) : (
             <button
               type="button"
               className="btn btn-login"
               disabled={Boolean(busy)}
-              onClick={() =>
-                window.confirm(`오늘(${today})을 휴식일로 쓸까요? 한 달에 한 번만 쓸 수 있어요.`) &&
-                run('rest', () => takeFriendRest(groupId, uid, today), '휴식권을 썼어요. 푹 쉬세요!')
-              }
+              onClick={() => setConfirmRest(true)}
             >
               오늘 휴식하기
             </button>

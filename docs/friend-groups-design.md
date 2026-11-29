@@ -76,7 +76,7 @@ friendGroupInvites/{code}
 | `category` | string | `Daily`, `Routine`, `Weekly`, `Monthly`, `Interval`, `OneTime`, `Limit` |
 | `content` | string (1~80자) | 계획 이름 |
 | `verifyMode` | `'manual' \| 'study'` | 양심 버튼(`manual`) 또는 학습 기록 자동 인증(`study`). `Limit`은 `'manual'` 고정 |
-| `targetMinutes` | int (5~1440) | `verifyMode == 'study'`일 때 하루 목표 공부 분 |
+| `targetMinutes` | int (1~1440) | `verifyMode == 'study'`일 때 하루 목표 공부 분 |
 | `activityId` | string \| null | `verifyMode == 'study'`일 때 특정 학습 활동 ID (`null`이면 전체 학습 시간) |
 | `activityName` | string (0~80자) | 친구 화면 표시용 활동 이름 스냅샷 (예: `전체 학습`, `알고리즘`) |
 | `count` / `days` / `interval` / `deadline` / `period` / `limit` | 기존과 동일 | 카테고리별 조건 |

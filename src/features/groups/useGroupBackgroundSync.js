@@ -19,8 +19,10 @@ export function useGroupBackgroundSync({ uid, groups, learning }) {
 
   // 1) 실시간 공부 현황(presence) 동기화
   const lastPresenceRef = useRef(new Map());
+  const learningReady = Boolean(learning?.ready);
   useEffect(() => {
     if (!uid || !groupIdsKey) return undefined;
+    if (!learningReady && !runningStudyTimer) return undefined;
     const ids = groupIdsKey.split(',');
     const payload = {
       uid,
@@ -54,7 +56,7 @@ export function useGroupBackgroundSync({ uid, groups, learning }) {
       clearTimeout(delayTimer);
       if (heartbeat) clearInterval(heartbeat);
     };
-  }, [uid, groupIdsKey, today, runningStudyTimer, todayBaseMinutes]);
+  }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes]);
 
   // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도
   const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, studying: false });

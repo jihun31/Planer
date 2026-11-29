@@ -633,7 +633,7 @@ service cloud.firestore {
         && d.verifyMode in ['manual', 'study']
         && (d.verifyMode == 'manual'
           || (d.category != 'Limit'
-            && d.targetMinutes is int && d.targetMinutes >= 5 && d.targetMinutes <= 1440
+            && d.targetMinutes is int && d.targetMinutes >= 1 && d.targetMinutes <= 1440
             && (d.activityId == null || isDocId(d.activityId))
             && isText(d.activityName, 0, 80)))
         && isDate(d.startDate)

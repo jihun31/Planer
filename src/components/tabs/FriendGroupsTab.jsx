@@ -30,6 +30,7 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
   const [showAddGroup, setShowAddGroup] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileName, setProfileName] = useState('');
+  const [confirmAction, setConfirmAction] = useState(null); // 'rotate' | 'leave' | null
   const [busy, setBusy] = useState('');
   const runningRef = useRef(false);
   const [message, setMessage] = useState(null);
@@ -142,17 +143,33 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
             초대 코드 <code>{formatLinkCode(activeGroup.inviteCode)}</code>
             <button type="button" className="fg-mini-btn" onClick={handleCopyInvite}>복사</button>
             {isOwner && (
-              <button
-                type="button"
-                className="fg-mini-btn"
-                disabled={Boolean(busy)}
-                onClick={() =>
-                  window.confirm('초대 코드를 새로 발급할까요? 이전 코드는 더 이상 쓸 수 없어요.') &&
-                  run('rotate', () => rotateInviteCode({ groupId: activeGroup.id, oldCode: activeGroup.inviteCode, uid }), '새 초대 코드를 발급했어요.')
-                }
-              >
-                재발급
-              </button>
+              confirmAction === 'rotate' ? (
+                <>
+                  <button
+                    type="button"
+                    className="fg-mini-btn fg-danger"
+                    disabled={Boolean(busy)}
+                    onClick={() =>
+                      run('rotate', () => rotateInviteCode({ groupId: activeGroup.id, oldCode: activeGroup.inviteCode, uid }), '새 초대 코드를 발급했어요.')
+                        .then((ok) => ok && setConfirmAction(null))
+                    }
+                  >
+                    재발급 확인
+                  </button>
+                  <button type="button" className="fg-mini-btn" disabled={Boolean(busy)} onClick={() => setConfirmAction(null)}>
+                    취소
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="fg-mini-btn"
+                  disabled={Boolean(busy)}
+                  onClick={() => setConfirmAction('rotate')}
+                >
+                  재발급
+                </button>
+              )
             )}
           </span>
         </div>
@@ -171,17 +188,33 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
           >
             내 이름 변경
           </button>
-          <button
-            type="button"
-            className="fg-mini-btn fg-danger"
-            disabled={Boolean(busy)}
-            onClick={() =>
-              window.confirm(`'${activeGroup.name}' 그룹에서 나갈까요? 과거 벌금·납부 이력은 장부에 남아요.`) &&
-              run('leave', () => leaveFriendGroup({ groupId: activeGroup.id, uid }), '그룹에서 나왔어요.')
-            }
-          >
-            나가기
-          </button>
+          {confirmAction === 'leave' ? (
+            <>
+              <button
+                type="button"
+                className="fg-mini-btn fg-danger"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  run('leave', () => leaveFriendGroup({ groupId: activeGroup.id, uid }), '그룹에서 나왔어요.')
+                    .then((ok) => ok && setConfirmAction(null))
+                }
+              >
+                탈퇴 확인
+              </button>
+              <button type="button" className="fg-mini-btn" disabled={Boolean(busy)} onClick={() => setConfirmAction(null)}>
+                취소
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="fg-mini-btn fg-danger"
+              disabled={Boolean(busy)}
+              onClick={() => setConfirmAction('leave')}
+            >
+              나가기
+            </button>
+          )}
         </div>
       </div>
 

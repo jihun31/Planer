@@ -102,7 +102,7 @@ export function findAutoCheckInCandidates({
   for (const plan of plans) {
     if (plan.ownerId !== ownerId || plan.status !== 'active' || plan.verifyMode !== 'study' || plan.category === 'Limit') continue;
     const target = Number(plan.targetMinutes);
-    if (!Number.isInteger(target) || target < 5) continue;
+    if (!Number.isInteger(target) || target < 1) continue;
 
     for (const date of dates) {
       if (date < (plan.startDate || '2000-01-01')) continue;

@@ -233,7 +233,8 @@ test('groupWrites validation and document builders match rules', () => {
   assert.equal(inviteCodeError('abcd-2345'), null);
   assert.equal(inviteCodeError('ABCD0000'), '8자리 초대 코드를 정확히 입력해 주세요.');
   assert.equal(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 60 }), null);
-  assert.notEqual(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 2 }), null);
+  assert.equal(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 1 }), null);
+  assert.notEqual(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 0 }), null);
   assert.equal(paymentInputError({ amount: 3000, memo: '토스' }), null);
   assert.notEqual(paymentInputError({ amount: 0 }), null);
 

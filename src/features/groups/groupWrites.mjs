@@ -47,7 +47,7 @@ export function friendPlanInputError(input) {
   const verifyMode = input.category === 'Limit' ? 'manual' : (input.verifyMode || 'manual');
   if (!['manual', 'study'].includes(verifyMode)) return '인증 방식을 골라 주세요.';
   if (verifyMode === 'study') {
-    if (!intIn(input.targetMinutes, 5, 1440)) return '목표 공부 시간은 5~1440분 사이로 정해 주세요.';
+    if (!intIn(input.targetMinutes, 1, 1440)) return '목표 공부 시간은 1~1440분 사이로 정해 주세요.';
     if (input.activityId != null && !/^[A-Za-z0-9_-]{1,128}$/.test(String(input.activityId))) {
       return '연동할 활동을 확인해 주세요.';
     }

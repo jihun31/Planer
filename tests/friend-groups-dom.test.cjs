@@ -130,17 +130,18 @@ if (!process.versions.electron) {
           manualRow.querySelector('button.btn-login').click();
           await wait(() => manualRow.textContent.includes('✅'), 'Manual check-in failed');
 
-          // 3-2) 학습 기록 연동 자동 인증 계획 등록 (알고리즘 60분) → 75분 학습 블록 추가 시 자동 인증!
+          // 3-2) 학습 기록 연동 자동 인증 계획 등록 (최소 1분 입력 가능 + 알고리즘 1분 → 75분 학습 블록 추가 시 자동 인증!)
           clickButton('+ 계획 등록', true);
           await wait(() => document.querySelector('input[aria-label="계획 내용"]'), 'Second add form did not open');
-          setInput(document.querySelector('input[aria-label="계획 내용"]'), '알고리즘 1시간');
+          setInput(document.querySelector('input[aria-label="계획 내용"]'), '알고리즘 1분');
           const studyRadio = [...document.querySelectorAll('input[type="radio"]')][1];
           studyRadio.click();
           await tick();
           setInput(document.querySelector('select[aria-label="연동할 학습 활동"]'), 'act-algo');
+          setInput(document.querySelector('input[type="number"][min="1"][max="1440"]'), '1');
           await tick();
           clickButton('등록', true);
-          await wait(() => body().includes('알고리즘 1시간') && body().includes('0/60분'), 'Auto study plan not rendered');
+          await wait(() => body().includes('알고리즘 1분') && body().includes('0/1분'), 'Auto study plan (1 min) not rendered');
           window.__fgTest.addStudyBlock(75);
           await wait(() => body().includes('자동 인증됨 (75분)'), 'Auto check-in did not trigger from study block');
 
