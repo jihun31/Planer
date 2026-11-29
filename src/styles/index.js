@@ -14,3 +14,4 @@ import './tonkatsu.css';
 import './app.css';
 import './goals.css';
 import './tasks.css';
+import './friend-groups.css';

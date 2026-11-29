@@ -15,7 +15,6 @@ import GroupMyPlans from '../groups/GroupMyPlans';
 import GroupFriendsStatus from '../groups/GroupFriendsStatus';
 import GroupFineLedger from '../groups/GroupFineLedger';
 import '../../styles/tonkatsu.css';
-import '../../styles/friend-groups.css';
 
 const SUB_VIEWS = [
   { id: 'board', label: '🔥 실시간 공부 현황' },
