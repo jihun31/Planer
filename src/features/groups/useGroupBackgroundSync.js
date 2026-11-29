@@ -8,14 +8,17 @@ import { checkInFriendPlan, subscribeMyAutoCheckInData, writeFriendPresence } fr
 /**
  * 가입된 친구 그룹이 있을 때 백그라운드로 동작하는 동기화 훅:
  * 1. 실시간 공부 현황(presence): 학습 타이머 시작·정지·3분 heartbeat·오늘 학습 시간 변동 시 각 그룹에 전송.
+ *    펫 종류·단계(pet: { type, stage } | null)가 바뀔 때도 같은 문서를 1.5초 디바운스로 한 번 고쳐 쓴다(하루 몇 번).
  * 2. 학습 기록 연동 자동 인증: 타이머·학습 블록이 목표 공부 시간에 도달하면 자동으로 checkIn 저장.
  * 그룹에 가입하지 않은 사용자는 아무 리스너·쓰기도 실행하지 않습니다.
  */
-export function useGroupBackgroundSync({ uid, groups, learning }) {
+export function useGroupBackgroundSync({ uid, groups, learning, pet = null }) {
   const today = useBaseDate();
   const runningStudyTimer = useRunningStudyTimer(uid);
   const groupIdsKey = groups.map((g) => g.id).sort().join(',');
   const todayBaseMinutes = Math.max(0, Math.min(1440, Math.floor(learning?.stats?.todayMinutes || 0)));
+  const petType = pet?.type || null;
+  const petStage = petType ? pet.stage ?? 0 : null;
 
   // 1) 실시간 공부 현황(presence) 동기화
   const lastPresenceRef = useRef(new Map());
@@ -32,6 +35,7 @@ export function useGroupBackgroundSync({ uid, groups, learning }) {
       activityName: runningStudyTimer?.activityName || '',
       activityColor: runningStudyTimer?.activityColor || '',
       todayBaseMinutes,
+      pet: petType ? { type: petType, stage: petStage } : null,
     };
     const signature = JSON.stringify(payload);
 
@@ -46,7 +50,7 @@ export function useGroupBackgroundSync({ uid, groups, learning }) {
       }
     };
 
-    // 타이머 시작/정지는 즉시 전송, 일반 블록 수정은 1.5초 디바운스
+    // 타이머 시작/정지는 즉시 전송, 일반 블록 수정·펫 변경은 1.5초 디바운스
     const immediate = Boolean(runningStudyTimer);
     const delayTimer = setTimeout(() => pushAll(false), immediate ? 0 : 1500);
 
@@ -56,13 +60,17 @@ export function useGroupBackgroundSync({ uid, groups, learning }) {
       clearTimeout(delayTimer);
       if (heartbeat) clearInterval(heartbeat);
     };
-  }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes]);
+  }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes, petType, petStage]);
 
   // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도
-  const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, studying: false });
+  const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, pet: null, studying: false });
   useEffect(() => {
-    cleanupRef.current = { uid, groupIdsKey, today, todayBaseMinutes, studying: Boolean(runningStudyTimer) };
-  }, [uid, groupIdsKey, today, todayBaseMinutes, runningStudyTimer]);
+    cleanupRef.current = {
+      uid, groupIdsKey, today, todayBaseMinutes,
+      pet: petType ? { type: petType, stage: petStage } : null,
+      studying: Boolean(runningStudyTimer),
+    };
+  }, [uid, groupIdsKey, today, todayBaseMinutes, petType, petStage, runningStudyTimer]);
   useEffect(() => {
     if (!uid || !groupIdsKey) return undefined;
     const onUnload = () => {
@@ -73,7 +81,7 @@ export function useGroupBackgroundSync({ uid, groups, learning }) {
         writeFriendPresence(groupId, {
           uid: cur.uid, baseDate: cur.today, studying: false,
           sessionStartedAt: null, activityName: '', activityColor: '',
-          todayBaseMinutes: cur.todayBaseMinutes,
+          todayBaseMinutes: cur.todayBaseMinutes, pet: cur.pet,
         }).catch(() => {});
       }
     };

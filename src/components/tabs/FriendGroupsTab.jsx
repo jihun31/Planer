@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBaseDate } from '../../features/tonkatsu/useTonkatsu';
 import { useFriendGroupDetail } from '../../features/groups/useFriendGroups';
 import { displayNameError, formatLinkCode } from '../../features/groups/groupWrites.mjs';
@@ -10,27 +10,27 @@ import {
   updateMyMemberProfile,
 } from '../../features/groups/groupService';
 import GroupOnboarding from '../groups/GroupOnboarding';
-import GroupStudyBoard from '../groups/GroupStudyBoard';
+import GroupFriendsBoard from '../groups/GroupFriendsBoard';
 import GroupMyPlans from '../groups/GroupMyPlans';
-import GroupFriendsStatus from '../groups/GroupFriendsStatus';
 import GroupFineLedger from '../groups/GroupFineLedger';
-import '../../styles/tonkatsu.css';
+import GroupMenu from '../groups/GroupMenu';
 
 const SUB_VIEWS = [
-  { id: 'board', label: '🔥 실시간 공부 현황' },
-  { id: 'my', label: '✅ 내 계획 · 인증' },
-  { id: 'friends', label: '👥 친구 인증' },
-  { id: 'ledger', label: '💸 벌금 장부' },
+  { id: 'friends', label: '친구들' },
+  { id: 'my', label: '내 계획' },
+  { id: 'ledger', label: '벌금' },
 ];
 
 export default function FriendGroupsTab({ user, friendGroups, learning }) {
   const uid = user.uid;
   const today = useBaseDate();
-  const [subView, setSubView] = useState('board');
+  const [subView, setSubView] = useState('friends');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [showAddGroup, setShowAddGroup] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileName, setProfileName] = useState('');
-  const [confirmAction, setConfirmAction] = useState(null); // 'rotate' | 'leave' | null
+  const [confirmAction, setConfirmAction] = useState(null); // 설정 메뉴 안의 확인 단계: 'rotate' | 'leave' | null
   const [busy, setBusy] = useState('');
   const runningRef = useRef(false);
   const [message, setMessage] = useState(null);
@@ -38,14 +38,21 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
   const { groups, ready: listReady, error: listError, activeGroup, selectGroup } = friendGroups;
   const detail = useFriendGroupDetail(activeGroup, Boolean(activeGroup) && !showAddGroup);
 
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
   const run = async (key, action, okText) => {
     if (runningRef.current) return false;
     runningRef.current = true;
     setBusy(key);
     setMessage(null);
     try {
-      await action();
-      if (okText) setMessage({ ok: true, text: okText });
+      const result = await action();
+      const text = typeof okText === 'function' ? okText(result) : okText;
+      if (text) setMessage({ ok: true, text });
       return true;
     } catch (err) {
       setMessage({ ok: false, text: err?.message || '처리하지 못했어요. 잠시 후 다시 시도해 주세요.' });
@@ -69,8 +76,9 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
         });
         selectGroup(res.groupId);
         setShowAddGroup(false);
+        return res;
       },
-      '친구 그룹을 만들었어요! 초대 코드를 친구에게 공유해 보세요.'
+      (res) => `친구 그룹을 만들었어요! 초대 코드 ${formatLinkCode(res.inviteCode)}를 친구에게 공유해 보세요.`
     );
 
   const handleJoin = ({ inviteCode, displayName }) =>
@@ -95,10 +103,16 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
     const formatted = formatLinkCode(activeGroup.inviteCode);
     try {
       await navigator.clipboard.writeText(formatted);
-      setMessage({ ok: true, text: `초대 코드(${formatted})를 복사했어요.` });
+      setCopied(true);
     } catch {
-      setMessage({ ok: true, text: `초대 코드: ${formatted}` });
+      setMessage({ ok: true, text: `초대 코드: ${formatted} (자동으로 복사하지 못했어요)` });
     }
+  };
+
+  // 설정 메뉴를 닫으면 메뉴 안의 확인 단계도 처음으로 돌린다.
+  const setSettings = (open) => {
+    setSettingsOpen(open);
+    if (!open) setConfirmAction(null);
   };
 
   if (listError) return <p role="alert">친구 그룹 목록을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>;
@@ -124,30 +138,49 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
   const activeMemberCount = detail.members.filter((m) => m.status !== 'left').length;
   const pendingCount = detail.payments.filter((p) => p.status === 'pending').length;
 
+  // 탭 목록은 ←→·Home·End로 옮겨 다닌다.
+  const onTabKeyDown = (e) => {
+    const at = SUB_VIEWS.findIndex((v) => v.id === subView);
+    const moves = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: SUB_VIEWS.length - 1 };
+    if (!(e.key in moves)) return;
+    e.preventDefault();
+    const id = SUB_VIEWS[(moves[e.key] + SUB_VIEWS.length) % SUB_VIEWS.length].id;
+    setSubView(id);
+    e.currentTarget.querySelector(`[data-tab="${id}"]`)?.focus();
+  };
+
   return (
     <div className="fg">
-      <div className="fg-header">
-        <div className="fg-header-left">
-          <select
-            className="fg-group-select"
-            aria-label="친구 그룹 선택"
-            value={activeGroup.id}
-            onChange={(e) => selectGroup(e.target.value)}
-          >
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>{g.name}</option>
-            ))}
-          </select>
-          <span className="fg-muted">멤버 {activeMemberCount || activeGroup.memberUids?.length || 1}명</span>
-          <span className="fg-invite-pill">
-            초대 코드 <code>{formatLinkCode(activeGroup.inviteCode)}</code>
-            <button type="button" className="fg-mini-btn" onClick={handleCopyInvite}>복사</button>
-            {isOwner && (
-              confirmAction === 'rotate' ? (
-                <>
+      <div className="fg-bar">
+        <select
+          className="fg-group-select"
+          aria-label="친구 그룹 선택"
+          value={activeGroup.id}
+          onChange={(e) => selectGroup(e.target.value)}
+        >
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>{g.name}</option>
+          ))}
+        </select>
+        <em>멤버 {activeMemberCount || activeGroup.memberUids?.length || 1}명</em>
+        <span className="fg-spacer" />
+        <button type="button" className="fg-btn" onClick={handleCopyInvite}>
+          {copied ? '✓ 복사했어요' : '🔗 초대 코드 복사'}
+        </button>
+        <GroupMenu open={settingsOpen} onOpenChange={setSettings} label="⚙ 설정" ariaLabel="그룹 설정">
+          <span className="fg-menu-code" role="none">
+            초대 코드 <b>{formatLinkCode(activeGroup.inviteCode)}</b>
+          </span>
+          {isOwner && (
+            confirmAction === 'rotate' ? (
+              <span className="fg-menu-confirm" role="none">
+                <em>지금 코드로는 더 이상 가입할 수 없게 돼요.</em>
+                <span className="fg-fr">
                   <button
                     type="button"
-                    className="fg-mini-btn fg-danger"
+                    role="menuitem"
+                    className="fg-btn is-danger"
+                    autoFocus
                     disabled={Boolean(busy)}
                     onClick={() =>
                       run('rotate', () => rotateInviteCode({ groupId: activeGroup.id, oldCode: activeGroup.inviteCode, uid }), '새 초대 코드를 발급했어요.')
@@ -156,71 +189,72 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
                   >
                     재발급 확인
                   </button>
-                  <button type="button" className="fg-mini-btn" disabled={Boolean(busy)} onClick={() => setConfirmAction(null)}>
+                  <button type="button" role="menuitem" className="fg-btn" disabled={Boolean(busy)} onClick={() => setConfirmAction(null)}>
                     취소
                   </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="fg-mini-btn"
-                  disabled={Boolean(busy)}
-                  onClick={() => setConfirmAction('rotate')}
-                >
-                  재발급
-                </button>
-              )
-            )}
-          </span>
-        </div>
-
-        <div className="fg-header-right">
-          <button type="button" className="fg-mini-btn" onClick={() => setShowAddGroup(true)}>
-            + 그룹 만들기/가입
+                </span>
+              </span>
+            ) : (
+              <button type="button" role="menuitem" disabled={Boolean(busy)} onClick={() => setConfirmAction('rotate')}>
+                새 초대 코드 발급 <em>방장</em>
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setProfileName(myMember?.displayName || user.displayName || '');
+              setEditingProfile(true);
+              setSettings(false);
+            }}
+          >
+            내 표시 이름 변경
           </button>
           <button
             type="button"
-            className="fg-mini-btn"
+            role="menuitem"
             onClick={() => {
-              setProfileName(myMember?.displayName || user.displayName || '');
-              setEditingProfile((v) => !v);
+              setSettings(false);
+              setShowAddGroup(true);
             }}
           >
-            내 이름 변경
+            ＋ 다른 그룹 만들기 · 가입
           </button>
+          <hr />
           {confirmAction === 'leave' ? (
-            <>
-              <button
-                type="button"
-                className="fg-mini-btn fg-danger"
-                disabled={Boolean(busy)}
-                onClick={() =>
-                  run('leave', () => leaveFriendGroup({ groupId: activeGroup.id, uid }), '그룹에서 나왔어요.')
-                    .then((ok) => ok && setConfirmAction(null))
-                }
-              >
-                탈퇴 확인
-              </button>
-              <button type="button" className="fg-mini-btn" disabled={Boolean(busy)} onClick={() => setConfirmAction(null)}>
-                취소
-              </button>
-            </>
+            <span className="fg-menu-confirm" role="none">
+              <em>나가도 벌금 장부 기록은 남고, 초대 코드로 다시 가입할 수 있어요.</em>
+              <span className="fg-fr">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="fg-btn is-danger"
+                  autoFocus
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    run('leave', () => leaveFriendGroup({ groupId: activeGroup.id, uid }), '그룹에서 나왔어요.')
+                      .then((ok) => ok && setSettings(false))
+                  }
+                >
+                  탈퇴 확인
+                </button>
+                <button type="button" role="menuitem" className="fg-btn" disabled={Boolean(busy)} onClick={() => setConfirmAction(null)}>
+                  취소
+                </button>
+              </span>
+            </span>
           ) : (
-            <button
-              type="button"
-              className="fg-mini-btn fg-danger"
-              disabled={Boolean(busy)}
-              onClick={() => setConfirmAction('leave')}
-            >
-              나가기
+            <button type="button" role="menuitem" className="is-danger" disabled={Boolean(busy)} onClick={() => setConfirmAction('leave')}>
+              그룹 나가기
             </button>
           )}
-        </div>
+        </GroupMenu>
       </div>
 
       {editingProfile && (
         <form
-          className="fg-panel-bar"
+          className="fg-box fg-line fg-profile"
           onSubmit={(e) => {
             e.preventDefault();
             if (displayNameError(profileName) || busy) return;
@@ -231,19 +265,24 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
             ).then((ok) => ok && setEditingProfile(false));
           }}
         >
-          <label className="fg-muted" htmlFor="fg-my-name">그룹 표시 이름</label>
-          <input
-            id="fg-my-name"
-            type="text"
-            className="fg-inline-input"
-            maxLength={30}
-            value={profileName}
-            onChange={(e) => setProfileName(e.target.value)}
-          />
-          <button type="submit" className="btn btn-login" disabled={Boolean(displayNameError(profileName)) || Boolean(busy)}>
-            저장
-          </button>
-          <button type="button" className="btn-signout" onClick={() => setEditingProfile(false)}>취소</button>
+          <label className="fg-fr" htmlFor="fg-my-name">
+            <em>그룹 표시 이름</em>
+            <input
+              id="fg-my-name"
+              type="text"
+              className="fg-inline-input"
+              maxLength={30}
+              autoFocus
+              value={profileName}
+              onChange={(e) => setProfileName(e.target.value)}
+            />
+          </label>
+          <span className="fg-fr">
+            <button type="button" className="fg-btn" onClick={() => setEditingProfile(false)}>취소</button>
+            <button type="submit" className="fg-btn is-primary" disabled={Boolean(displayNameError(profileName)) || Boolean(busy)}>
+              저장
+            </button>
+          </span>
         </form>
       )}
 
@@ -253,18 +292,21 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
         </p>
       )}
 
-      <div className="fg-subnav" role="tablist" aria-label="친구 그룹 화면">
+      <div className="fg-tabs" role="tablist" aria-label="친구 그룹 화면" onKeyDown={onTabKeyDown}>
         {SUB_VIEWS.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
+            data-tab={item.id}
             aria-selected={subView === item.id}
-            className={subView === item.id ? 'tab-btn tab-active' : 'tab-btn'}
+            tabIndex={subView === item.id ? 0 : -1}
             onClick={() => setSubView(item.id)}
           >
             {item.label}
-            {item.id === 'ledger' && pendingCount > 0 && ` (${pendingCount})`}
+            {item.id === 'ledger' && pendingCount > 0 && (
+              <i aria-label={`납부 확인 대기 ${pendingCount}건`}>{pendingCount}</i>
+            )}
           </button>
         ))}
       </div>
@@ -272,15 +314,7 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
       {detail.error && <p role="alert">그룹 데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>}
       {!detail.ready && !detail.error && <p role="status">그룹 데이터를 불러오는 중…</p>}
 
-      {detail.ready && subView === 'board' && (
-        <GroupStudyBoard
-          members={detail.members}
-          presenceList={detail.presence}
-          views={detail.views}
-          today={detail.today}
-          myUid={uid}
-        />
-      )}
+      {detail.ready && subView === 'friends' && <GroupFriendsBoard detail={detail} myUid={uid} />}
       {detail.ready && subView === 'my' && (
         <GroupMyPlans
           groupId={activeGroup.id}
@@ -290,9 +324,6 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
           run={run}
           busy={busy}
         />
-      )}
-      {detail.ready && subView === 'friends' && (
-        <GroupFriendsStatus detail={detail} myUid={uid} />
       )}
       {detail.ready && subView === 'ledger' && (
         <GroupFineLedger

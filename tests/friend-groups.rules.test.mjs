@@ -39,6 +39,7 @@ import {
   presenceDoc,
 } from '../src/features/groups/groupWrites.mjs';
 import { canCheckInDate } from '../src/features/groups/groupSettlement.mjs';
+import { PET_IDS } from '../src/features/pet/petModel.mjs';
 
 const ALICE = 'fg-alice-uid';
 const BOB = 'fg-bob-uid';
@@ -299,6 +300,26 @@ test('실시간 공부 현황(presence) 본인만 쓰기 + 그룹 탈퇴 후 재
     uid: ALICE, baseDate: TODAY, studying: false, todayBaseMinutes: 0, ts: serverTimestamp(),
   })));
   await assertSucceeds(getDoc(doc(bob, 'friendGroups', GROUP_ID, 'presence', ALICE)));
+
+  // 펫 공유: 새 모양(petType·petStage)과 이전 버전 모양(두 필드 없음)을 모두 받는다.
+  const alicePresence = doc(alice, 'friendGroups', GROUP_ID, 'presence', ALICE);
+  const base = { uid: ALICE, baseDate: TODAY, studying: false, todayBaseMinutes: 30 };
+  for (const type of PET_IDS) {
+    await assertSucceeds(setDoc(alicePresence, presenceDoc({ ...base, pet: { type, stage: 5 }, ts: serverTimestamp() })));
+  }
+  await assertSucceeds(setDoc(alicePresence, presenceDoc({ ...base, pet: { type: 'owl', stage: 0 }, ts: serverTimestamp() })));
+  await assertSucceeds(setDoc(alicePresence, presenceDoc({ ...base, pet: null, ts: serverTimestamp() })));
+  const legacy = presenceDoc({ ...base, ts: serverTimestamp() });
+  delete legacy.petType;
+  delete legacy.petStage;
+  await assertSucceeds(setDoc(alicePresence, legacy));
+  const withPet = (petType, petStage) => setDoc(alicePresence, { ...legacy, petType, petStage });
+  await assertFails(withPet('unicorn', 2));
+  await assertFails(withPet('cat', 6));
+  await assertFails(withPet('cat', -1));
+  await assertFails(withPet('cat', 2.5));
+  await assertFails(withPet('cat', '3'));
+  await assertFails(setDoc(alicePresence, { ...legacy, petGoalMinutes: 120 }));
 
   // 밥이 그룹 탈퇴 (memberUids에서 본인 제거 + members/{bob}.status='left')
   const leaveBatch = writeBatch(bob);

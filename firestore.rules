@@ -884,7 +884,9 @@ service cloud.firestore {
 
       match /presence/{uid} {
         function validPresence() {
-          return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt'])
+          // petType·petStage는 펫 공유를 넣은 버전부터 쓴다. 이전 버전 앱은 두 필드 없이 쓴다.
+          // petType 목록은 src/features/pet/petModel.mjs의 PET_TYPES id와 같아야 한다(tests/friend-groups.test.mjs가 검사).
+          return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt', 'petType', 'petStage'])
             && request.resource.data.keys().hasAll(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt'])
             && request.resource.data.uid == request.auth.uid
             && recentDay(request.resource.data.baseDate)
@@ -895,7 +897,11 @@ service cloud.firestore {
             && (request.resource.data.activityColor == '' || isColor(request.resource.data.activityColor))
             && request.resource.data.todayBaseMinutes is int
             && request.resource.data.todayBaseMinutes >= 0 && request.resource.data.todayBaseMinutes <= 1440
-            && request.resource.data.heartbeatAt == request.time;
+            && request.resource.data.heartbeatAt == request.time
+            && (!('petType' in request.resource.data) || request.resource.data.petType == null
+              || request.resource.data.petType in ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire'])
+            && (!('petStage' in request.resource.data) || request.resource.data.petStage == null
+              || (request.resource.data.petStage is int && request.resource.data.petStage >= 0 && request.resource.data.petStage <= 5));
         }
         allow read: if isFriendGroupMember(groupId);
         allow create, update: if isFriendGroupMember(groupId) && uid == request.auth.uid && validPresence();

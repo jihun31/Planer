@@ -113,7 +113,20 @@ function App() {
   const needsLearning = Boolean(openedViews.planner || openedViews.learning || openedViews.groups || friendGroups.groups.length > 0);
   const learning = useLearning(needsLearning ? user?.uid : null,
     { full: Boolean(openedViews.learning) });
-  useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, learning });
+  const currentPet = useMemo(() => {
+    if (!user || !petPrefs.enabled) return null;
+    const started = isDayStarted(learning.blocks, runningTimerStart, learning.stats.today);
+    return petProgress({
+      pet: petPrefs.pet,
+      todayMinutes: learning.stats.todayMinutes,
+      goalMinutes: learning.stats.goal?.minutes ?? 0,
+      started,
+    });
+  }, [user, petPrefs.enabled, petPrefs.pet, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart]);
+  // 친구 그룹에는 펫 종류와 단계만 공유한다(펫을 껐으면 null).
+  const sharedPet = useMemo(() => (currentPet ? { type: currentPet.pet, stage: currentPet.stage } : null),
+    [currentPet]);
+  useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, learning, pet: sharedPet });
   const activateView = useCallback(viewId => {
     setActiveView(viewId);
     setOpenedViews(opened => opened[viewId] ? opened : { ...opened, [viewId]: true });
@@ -198,17 +211,6 @@ function App() {
     catch (error) { setLoginError(loginErrorMessage(error)); }
     finally { setLoginBusy(false); }
   };
-
-  const currentPet = useMemo(() => {
-    if (!user || !petPrefs.enabled) return null;
-    const started = isDayStarted(learning.blocks, runningTimerStart, learning.stats.today);
-    return petProgress({
-      pet: petPrefs.pet,
-      todayMinutes: learning.stats.todayMinutes,
-      goalMinutes: learning.stats.goal?.minutes ?? 0,
-      started,
-    });
-  }, [user, petPrefs.enabled, petPrefs.pet, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart]);
 
   if (loading) {
     return (

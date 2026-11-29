@@ -1,6 +1,9 @@
 // 친구 그룹 정산·자동 인증·실시간 공부 현황·문서 빌더 단위 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { PET_IDS } from '../src/features/pet/petModel.mjs';
+import { planItemsOf, planLine } from '../src/features/groups/planLabels.mjs';
 import { FINE_AMOUNT, buildViews, settleUser } from '../src/features/tonkatsu/tonkatsuCore.mjs';
 import { canCheckInDate, computeGroupLedger, computeMemberSettlement, latestSettledDate } from '../src/features/groups/groupSettlement.mjs';
 import { findAutoCheckInCandidates, studyMinutesForDate } from '../src/features/groups/studyAutoCheckIn.mjs';
@@ -10,6 +13,7 @@ import {
   formatStudyClock,
   formatStudyMinutes,
   kstDayStartMs,
+  sharedPetOf,
   sortPresenceBoard,
 } from '../src/features/groups/presenceModel.mjs';
 import {
@@ -252,4 +256,57 @@ test('groupWrites validation and document builders match rules', () => {
   const pres = presenceDoc({ uid: 'u1', baseDate: '2026-11-29', studying: true, sessionStartedAt: 1000, activityName: '수학', activityColor: '#123456', todayBaseMinutes: 45, ts: 'TS' });
   assert.equal(pres.studying, true);
   assert.equal(pres.activityColor, '#123456');
+});
+
+test('presenceDoc shares only pet type and stage (0~5), null when the pet is off', () => {
+  const base = { uid: 'u1', baseDate: '2026-11-29', studying: false, todayBaseMinutes: 30, ts: 'TS' };
+  const withPet = presenceDoc({ ...base, pet: { type: 'owl', stage: 3 } });
+  assert.equal(withPet.petType, 'owl');
+  assert.equal(withPet.petStage, 3);
+  assert.equal(presenceDoc({ ...base, pet: { type: 'cat', stage: 9 } }).petStage, 5);
+  assert.equal(presenceDoc({ ...base, pet: { type: 'cat', stage: -2 } }).petStage, 0);
+  for (const pet of [null, undefined, { type: 'unicorn', stage: 2 }]) {
+    const doc = presenceDoc({ ...base, pet });
+    assert.equal(doc.petType, null);
+    assert.equal(doc.petStage, null);
+  }
+  // 목표 시간·달성률은 저장하지 않는다.
+  assert.deepEqual(Object.keys(withPet).filter((k) => k.startsWith('pet')).sort(), ['petStage', 'petType']);
+});
+
+test('firestore.rules presence petType list matches PET_IDS', () => {
+  const rules = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const match = /petType in \[([^\]]+)\]/.exec(rules);
+  assert.ok(match, 'presence rule must list allowed petType values');
+  const listed = match[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
+  assert.deepEqual(listed, [...PET_IDS]);
+});
+
+test('sharedPetOf shows a friend pet, 0단계 for another day, null for pet off or old app', () => {
+  const today = '2026-11-29';
+  const owl = sharedPetOf({ baseDate: today, petType: 'owl', petStage: 5 }, today);
+  assert.equal(owl.pet, 'owl');
+  assert.equal(owl.stage, 5);
+  assert.equal(owl.stageName, '별빛 현자');
+  assert.equal(sharedPetOf({ baseDate: '2026-11-28', petType: 'owl', petStage: 5 }, today).stage, 0);
+  assert.equal(sharedPetOf({ baseDate: today, petType: 'plant', petStage: 0 }, today).stageName, '씨앗');
+  assert.equal(sharedPetOf({ baseDate: today, petType: null, petStage: null }, today), null);
+  assert.equal(sharedPetOf({ baseDate: today, todayBaseMinutes: 30 }, today), null); // 이전 버전 앱
+  assert.equal(sharedPetOf(undefined, today), null);
+});
+
+test('planLine builds one schedule · status line per category', () => {
+  const date = '2026-11-29'; // 일요일
+  const view = { completed_goals: [], rest_history: [], exemptions: [] };
+  const line = (category, plan) => planLine(view, category, { history: [], ...plan }, date);
+  assert.deepEqual(line('Daily', { history: [date] }), { mark: '✅', line: '매일' });
+  assert.equal(line('Routine', { days: ['월', '수', '금'] }).line, '월 · 수 · 금');
+  assert.match(line('Weekly', { count: 3 }).line, /^주 3회 · 이번 주 0\/\d+$/);
+  assert.match(line('Monthly', { count: 4 }).line, /^월 4회 · 이번 달 0\/\d+$/);
+  assert.equal(line('Interval', { interval: 3 }).line, '3일마다 · 아직 기록 없음');
+  assert.equal(line('Interval', { interval: 3, history: ['2026-11-26'] }).line, '3일마다 · 오늘 마감');
+  assert.equal(line('OneTime', { deadline: '2026-12-01' }).line, '2026-12-01까지 · D-2');
+  assert.equal(line('OneTime', { deadline: '2026-11-28' }).line, '2026-11-28까지 · 마감 지남 D+1');
+  assert.equal(line('Limit', { period: 'day', limit: 2, history: [date] }).line, '🚫 제한 · 하루 1/2회');
+  assert.deepEqual(planItemsOf({ Limit: [{ id: 'l' }], Daily: [{ id: 'd' }] }).map((x) => x.category), ['Daily', 'Limit']);
 });

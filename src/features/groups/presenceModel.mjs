@@ -1,4 +1,5 @@
 // 실시간 공부 현황(열품타 방식) 계산 및 포맷 (순수 함수).
+import { PET_IDS, petTypeById } from '../pet/petModel.mjs';
 
 export const HEARTBEAT_INTERVAL_MS = 3 * 60 * 1000; // 3분마다 heartbeat (시간당 20회 쓰기)
 export const STALE_PRESENCE_MS = 6 * 60 * 1000;     // 6분 이상 갱신 없으면 연결 끊김으로 간주
@@ -101,4 +102,17 @@ export function sortPresenceBoard(entries) {
       b.presence.totalSeconds - a.presence.totalSeconds ||
       (a.member.displayName || '').localeCompare(b.member.displayName || '', 'ko')
   );
+}
+
+/**
+ * 친구가 공유한 펫(종류·단계)을 화면에 보일 값으로 바꾼다.
+ * - 펫을 껐거나 펫 정보가 없는(이전 버전) 친구는 null → 프로필 사진이나 이름 첫 글자로 표시.
+ * - 다른 날짜(어제 등)에 저장된 값이면 0단계(시작 전)로 본다.
+ */
+export function sharedPetOf(presence, today) {
+  if (!presence || !PET_IDS.includes(presence.petType)) return null;
+  const raw = Math.floor(Number(presence.petStage));
+  const stage = presence.baseDate === today && Number.isFinite(raw) ? Math.max(0, Math.min(5, raw)) : 0;
+  const type = petTypeById(presence.petType);
+  return { pet: type.id, type, stage, stageName: type.names[stage] };
 }

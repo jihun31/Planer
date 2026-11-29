@@ -16,6 +16,7 @@ function Harness() {
   const [account, setAccount] = useState('alice');
   const [blocks, setBlocks] = useState([]);
   const [todayMinutes, setTodayMinutes] = useState(0);
+  const [pets, setPets] = useState({}); // 계정별 공유 펫 { type, stage } (없으면 펫 끔)
   const user = USERS[account];
   const activities = [{ id: 'act-algo', name: '알고리즘', color: '#2563eb' }];
   const learning = {
@@ -26,11 +27,12 @@ function Harness() {
     stats: { todayMinutes, today: baseDate() },
   };
   const friendGroups = useMyFriendGroups(user.uid);
-  useGroupBackgroundSync({ uid: user.uid, groups: friendGroups.groups, learning });
+  useGroupBackgroundSync({ uid: user.uid, groups: friendGroups.groups, learning, pet: pets[account] || null });
 
   // 테스트 스크립트에서 계정 전환·학습 기록 추가·타이머 시작/정지를 제어할 수 있게 노출
   window.__fgTest = {
     switchAccount: (name) => setAccount(name),
+    setPet: (name, pet) => setPets((prev) => ({ ...prev, [name]: pet })),
     addStudyBlock: (minutes) => {
       const today = baseDate();
       // 현재 한국 시간 05:00(-180분)부터 minutes분 기록 (항상 과거 시각이라 즉시 반영)

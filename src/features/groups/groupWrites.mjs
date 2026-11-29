@@ -2,6 +2,7 @@
 // tests/friend-groups.rules.test.mjs도 이 함수들로 만든 문서가 실제 규칙을 통과하는지 검증합니다.
 import { formatLinkCode, generateLinkCode, isLinkCode } from '../discord/linkCode.mjs';
 import { FINE_AMOUNT, WEEKDAY_NAMES } from '../tonkatsu/tonkatsuCore.mjs';
+import { PET_IDS } from '../pet/petModel.mjs';
 
 const EXTRA_KEYS = {
   Daily: [],
@@ -209,9 +210,14 @@ export function presenceDoc({
   activityName = '',
   activityColor = '',
   todayBaseMinutes = 0,
+  pet = null,
   ts,
 }) {
   const safeColor = /^#[0-9a-fA-F]{6}$/.test(activityColor || '') ? activityColor : '';
+  // 펫은 종류와 단계(0~5)만 공유한다. 펫을 껐으면 둘 다 null. 목표 시간·달성률은 저장하지 않는다.
+  const petType = PET_IDS.includes(pet?.type) ? pet.type : null;
+  const stage = Math.floor(Number(pet?.stage));
+  const petStage = petType ? (Number.isFinite(stage) ? Math.max(0, Math.min(5, stage)) : 0) : null;
   return {
     uid,
     baseDate,
@@ -220,6 +226,8 @@ export function presenceDoc({
     activityName: studying ? String(activityName || '').trim().slice(0, 80) : '',
     activityColor: studying ? safeColor : '',
     todayBaseMinutes: Math.max(0, Math.min(1440, Math.floor(Number(todayBaseMinutes) || 0))),
+    petType,
+    petStage,
     heartbeatAt: ts,
   };
 }
