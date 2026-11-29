@@ -32,10 +32,7 @@
     "test:habits:ui": "node tests/habits-dom.test.cjs"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11",
-    "firebase": "^12.15.0",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@electron/asar": "^3.4.1",
@@ -44,8 +41,11 @@
     "concurrently": "^10.0.5",
     "electron": "^44.2.0",
     "electron-builder": "^26.15.3",
+    "firebase": "^12.15.0",
     "firebase-tools": "^15.32.0",
     "oxlint": "^1.69.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
     "vite": "^8.1.0",
     "wait-on": "^9.1.0"
   },
