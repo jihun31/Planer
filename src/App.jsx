@@ -23,6 +23,10 @@ import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboard
 import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
 import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
+import { usePetPreferences } from './features/pet/usePetPreferences';
+import { isDayStarted, petProgress } from './features/pet/petModel.mjs';
+import { useRunningTimerStart } from './features/planner/runningTimer';
+import { PetStatusCard } from './components/pet/PetStatusCard';
 
 // 오늘 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
 const lazyViews = {
@@ -35,6 +39,7 @@ const lazyViews = {
   checkin: () => import('./components/tabs/CheckInTab'),
   settings: () => import('./components/ScheduleSettings'),
   help: () => import('./components/HelpDialog'),
+  petDialog: () => import('./components/pet/PetSettingsDialog'),
 };
 const PlannerTab = lazy(lazyViews.planner);
 const LearningTab = lazy(lazyViews.learning);
@@ -45,6 +50,7 @@ const CalendarTab = lazy(lazyViews.calendar);
 const CheckInTab = lazy(lazyViews.checkin);
 const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
+const PetSettingsDialog = lazy(lazyViews.petDialog);
 
 function preloadLazyViews() {
   const load = () => Object.values(lazyViews).forEach(loader => loader().catch(() => {}));
@@ -86,6 +92,9 @@ function App() {
   const serverInfo = useServerInfo(!!discord.link);
   const [settingsUser, setSettingsUser] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [petDialogOpen, setPetDialogOpen] = useState(false);
+  const [petPrefs, updatePetPrefs] = usePetPreferences(user?.uid);
+  const runningTimerStart = useRunningTimerStart(user?.uid);
   const [scheduleHistory, settingsReady, settingsError] = useCollection(user?.uid, subscribeScheduleSettings);
   // 한 번 연 화면은 숨겨도 계속 붙여 둔다(타이머 등 상태 유지).
   const [openedViews, setOpenedViews] = useState({});
@@ -115,6 +124,7 @@ function App() {
     setOpenedViews({});
     setLastViewByTab({});
     setHelpOpen(false);
+    setPetDialogOpen(false);
     setSettingsUser(null);
     setActiveView(HOME_VIEW);
   }, [user?.uid]);
@@ -181,6 +191,17 @@ function App() {
     finally { setLoginBusy(false); }
   };
 
+  const currentPet = useMemo(() => {
+    if (!user || !petPrefs.enabled) return null;
+    const started = isDayStarted(learning.blocks, runningTimerStart, learning.stats.today);
+    return petProgress({
+      pet: petPrefs.pet,
+      todayMinutes: learning.stats.todayMinutes,
+      goalMinutes: learning.stats.goal?.minutes ?? 0,
+      started,
+    });
+  }, [user, petPrefs.enabled, petPrefs.pet, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart]);
+
   if (loading) {
     return (
       <div className="splash">
@@ -224,6 +245,7 @@ function App() {
     );
   }
 
+  const showLearningSummary = Boolean(tabOfView(tabs, 'learning'));
   const plannerProps = { uid: user.uid, scheduleHistory, settingsReady, settingsError, controlAvailable: controlVisible, onTimerSwitch: switchTimer, onTimerPrompt: showTimerPrompt,
     onFlowRest: startFlowRest };
   const afterBlockMigration = content => blockMigration.ready ? content
@@ -233,12 +255,28 @@ function App() {
     today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData} goalsData={goalsData}
       priorityData={priorityData} habitsData={habitsData} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
-    planner: () => <>
-      {/* 학습 기록 탭을 숨기면 요약도 함께 숨긴다(누르면 갈 곳이 없다). */}
-      {tabOfView(tabs, 'learning') && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
-      {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={currentView === 'planner'}
-        restTarget={restTarget?.uid === user.uid ? restTarget : null} switchTarget={switchTargetFor('planner')} />)}
-    </>,
+    planner: () => {
+      const petInA = currentPet && petPrefs.layout === 'A';
+      const petInB = currentPet && petPrefs.layout === 'B';
+      const petInC = currentPet && petPrefs.layout === 'C';
+      return <>
+        {petInB ? (
+          <div className={`planner-summary-row${showLearningSummary ? '' : ' is-pet-only'}`}>
+            {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
+            <PetStatusCard progress={currentPet} onOpenSettings={() => setPetDialogOpen(true)} />
+          </div>
+        ) : showLearningSummary ? (
+          <LearningSummary learning={learning} onOpen={() => activateView('learning')} petProgress={petInA ? currentPet : null} />
+        ) : petInA ? (
+          <div className="planner-summary-row is-pet-only">
+            <PetStatusCard progress={currentPet} onOpenSettings={() => setPetDialogOpen(true)} />
+          </div>
+        ) : null}
+        {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={currentView === 'planner'}
+          restTarget={restTarget?.uid === user.uid ? restTarget : null} switchTarget={switchTargetFor('planner')}
+          petProgress={petInC ? currentPet : null} />)}
+      </>;
+    },
     control: () => afterBlockMigration(<PlannerTab key={`${user.uid}-control`} {...plannerProps} control
       active={currentView === 'control'} onRestReturn={resumeAfterRest} switchTarget={switchTargetFor('control')}
       flowRestTarget={flowRest?.uid === user.uid ? flowRest : null} />),
@@ -265,17 +303,19 @@ function App() {
           <button type="button" className="header-help" aria-label="사용법 보기" title="사용법"
             onClick={() => setHelpOpen(true)}>?</button>
           <button className="btn-signout" onClick={() => setSettingsUser(user.uid)} disabled={!settingsReady}>⚙ 설정</button>
+          <button className="btn-signout" onClick={() => setPetDialogOpen(true)}>🐾 펫</button>
           <button className="btn-signout" onClick={logout}>로그아웃</button>
         </div>
       </header>
       <UpdateBanner />
 
-      <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}`}
-        onReset={() => { setSettingsUser(null); setHelpOpen(false); }}>
+      <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}-${petDialogOpen}`}
+        onReset={() => { setSettingsUser(null); setHelpOpen(false); setPetDialogOpen(false); }}>
         <Suspense fallback={null}>
           {settingsUser === user.uid && <ScheduleSettings key={user.uid} uid={user.uid} history={scheduleHistory}
             ready={settingsReady} error={settingsError} onClose={() => setSettingsUser(null)} discord={discord} serverInfo={serverInfo} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+          {petDialogOpen && <PetSettingsDialog prefs={petPrefs} onUpdate={updatePetPrefs} onClose={() => setPetDialogOpen(false)} />}
         </Suspense>
       </ErrorBoundary>
       <nav className="tab-nav">

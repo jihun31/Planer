@@ -11,11 +11,12 @@ import StudyGapDialog from './StudyGapDialog';
 import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
 import { publishRunningTimer } from '../../features/planner/runningTimer';
+import { PetTimerSlot } from '../pet/PetStatusCard';
 
 let activeTimerOwner = null;
 
 function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivityRef, control = false,
-  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget }) {
+  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, petProgress = null }) {
   const [popupEnabled] = useTimerPopupPreference(uid);
   const [compactEnabled] = useTimerCompactPreference(uid);
   const [popupPosition] = useTimerPopupPosition(uid);
@@ -345,8 +346,19 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         </div>
       )}
 
-      <div className="timer-display" style={running ? { color: timerColor } : {}}>
-        {fmtElapsed(elapsed)}
+      <div className={`timer-display-row${!control && petProgress ? ' has-pet' : ''}`}>
+        {!control && petProgress && <PetTimerSlot progress={petProgress} />}
+        <div className="timer-display-col">
+          <div className="timer-display" style={running ? { color: timerColor } : {}}>
+            {fmtElapsed(elapsed)}
+          </div>
+          {!control && petProgress && (
+            <div className="pet-timer-meta">
+              <strong>{petProgress.stage}단계 · {petProgress.stageName}</strong>
+              <span>{petProgress.hasGoal ? `${petProgress.pct}% · ${petProgress.nextText}` : petProgress.nextText}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {startLabel && (

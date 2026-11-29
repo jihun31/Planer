@@ -1,0 +1,107 @@
+import { arrivalsByDate, plannerClock } from '../habits/arrivalCore.mjs';
+import { duration } from '../learning/learningStats.mjs';
+
+export const PET_LAYOUTS = Object.freeze([
+  { id: 'A', label: '안 A · 학습 요약 통합', desc: '상단 학습 요약 배너 왼쪽 끝에 44px 그림과 단계 표시' },
+  { id: 'B', label: '안 B · 상단 좌우 분할', desc: '상단 줄을 학습 요약과 펫 카드로 나란히 배치' },
+  { id: 'C', label: '안 C · 타이머 내부', desc: '상단은 그대로 두고 타이머 시간 옆에 64px 그림 표시' },
+]);
+
+export const PET_TYPES = Object.freeze([
+  { id: 'cat', label: '고양이', emoji: '🐱', accent: '#f59e0b', names: ['낮잠 냥이', '기지개', '집중 냥이', '열공 냥이', '메달 냥이', '왕관 마스터'] },
+  { id: 'owl', label: '부엉이', emoji: '🦉', accent: '#6366f1', names: ['둥지 알', '아기 부화', '눈 뜬 부엉이', '학자 부엉이', '날개 펼침', '별빛 현자'] },
+  { id: 'shiba', label: '시바견', emoji: '🐕', accent: '#ea580c', names: ['휴식 시바', '귀 쫑긋', '집중 머리띠', '질주 시바', '금메달 시바', '전설 시바'] },
+  { id: 'dragon', label: '아기 용', emoji: '🐉', accent: '#10b981', names: ['용의 알', '아기 부화', '꼬마 날개', '첫 불꽃', '에메랄드 용', '황금 드래곤'] },
+  { id: 'plant', label: '식물', emoji: '🌱', accent: '#22a06b', names: ['씨앗', '새싹', '어린 잎', '꽃봉오리', '만개', '꽃 풍년'] },
+  { id: 'fire', label: '모닥불', emoji: '🔥', accent: '#f97316', names: ['마른 장작', '불씨', '작은 불', '타오름', '캠프파이어', '큰 불꽃'] },
+]);
+
+export const PET_IDS = Object.freeze(PET_TYPES.map(item => item.id));
+export const LAYOUT_IDS = Object.freeze(PET_LAYOUTS.map(item => item.id));
+export const STAGE_THRESHOLDS = Object.freeze([0, 0, 25, 50, 75, 100]);
+export const STAGE_LABELS = Object.freeze(['시작 전', '일과 시작', '목표 25%', '목표 50%', '목표 75%', '목표 100%']);
+
+export const DEFAULT_PET_PREFERENCES = Object.freeze({
+  pet: 'cat',
+  layout: 'B',
+  enabled: true,
+});
+
+export function petTypeById(id) {
+  return PET_TYPES.find(item => item.id === id) || PET_TYPES[0];
+}
+
+export function readPetPreferences(raw) {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  }
+  if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PET_PREFERENCES };
+  return {
+    pet: PET_IDS.includes(parsed.pet) ? parsed.pet : DEFAULT_PET_PREFERENCES.pet,
+    layout: LAYOUT_IDS.includes(parsed.layout) ? parsed.layout : DEFAULT_PET_PREFERENCES.layout,
+    enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_PET_PREFERENCES.enabled,
+  };
+}
+
+/** 오늘(새벽 5시 기준) 기록·통제 블록이 있거나 타이머가 돌고 있으면 하루 일과를 시작한 것으로 본다. */
+export function isDayStarted(blocks, runningStartTs, today) {
+  if (!today) return false;
+  if (arrivalsByDate(blocks).has(today)) return true;
+  if (Number.isFinite(runningStartTs) && plannerClock(runningStartTs).date === today) return true;
+  return false;
+}
+
+/**
+ * 오늘 펫 단계 계산:
+ * - 0단계: 하루 일과 시작 전
+ * - 1단계: 하루 일과를 시작하면 바로 진입 (0% ~ 25% 미만)
+ * - 2~5단계: 목표 학습 시간의 25% / 50% / 75% / 100% 이상
+ */
+export function petProgress({ pet = DEFAULT_PET_PREFERENCES.pet, todayMinutes = 0, goalMinutes = 0, started = false } = {}) {
+  const type = petTypeById(pet);
+  const minutes = Math.max(0, Number.isFinite(todayMinutes) ? todayMinutes : 0);
+  const goal = Number.isFinite(goalMinutes) && goalMinutes > 0 ? goalMinutes : 0;
+  const active = Boolean(started) || minutes > 0;
+  const ratio = goal > 0 ? (minutes / goal) * 100 : 0;
+  const pct = goal > 0 ? Math.round(ratio) : 0;
+
+  let stage = 0;
+  if (active) {
+    if (!goal) stage = 1;
+    else if (ratio >= 100) stage = 5;
+    else if (ratio >= 75) stage = 4;
+    else if (ratio >= 50) stage = 3;
+    else if (ratio >= 25) stage = 2;
+    else stage = 1;
+  }
+
+  let nextText = '일과를 시작하면 1단계';
+  let nextMinutes = null;
+  if (stage === 5) {
+    nextText = '목표 100% 달성!';
+    nextMinutes = 0;
+  } else if (stage >= 1) {
+    if (!goal) {
+      nextText = '목표 설정 시 2~5단계 진행';
+    } else {
+      const targetThreshold = STAGE_THRESHOLDS[stage + 1];
+      const targetMinutes = Math.ceil((goal * targetThreshold) / 100);
+      nextMinutes = Math.max(1, targetMinutes - minutes);
+      nextText = `다음 단계까지 ${duration(nextMinutes)}`;
+    }
+  }
+
+  return {
+    pet: type.id,
+    type,
+    stage,
+    stageName: type.names[stage],
+    pct,
+    hasGoal: goal > 0,
+    todayMinutes: minutes,
+    goalMinutes: goal,
+    nextMinutes,
+    nextText,
+  };
+}

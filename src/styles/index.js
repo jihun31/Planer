@@ -7,6 +7,7 @@ import './day-plans.css';
 import './habits.css';
 import './rest-timer.css';
 import './learning.css';
+import './pet.css';
 import './notes.css';
 import './calendar.css';
 import './tonkatsu.css';

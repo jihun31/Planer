@@ -1,0 +1,319 @@
+/* ===== 펫 성취 상태 및 설정 ===== */
+
+.pet-art {
+  display: inline-block;
+  flex: none;
+  line-height: 0;
+}
+.pet-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pet-stage-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  min-width: 68px;
+}
+.pet-stage-text small {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.pet-stage-text strong {
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* 안 A: LearningSummary 배너 내부 통합 */
+.learning-summary.has-pet-slot {
+  padding-left: 4px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  min-height: 48px;
+  gap: 16px;
+}
+.pet-slot-a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding-right: 14px;
+  border-right: 1px solid #d9e5df;
+  flex: none;
+}
+
+/* 안 B: 상단 줄 좌우 분할 */
+.planner-summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 318px;
+  gap: 12px;
+  margin-bottom: 18px;
+  align-items: stretch;
+}
+.planner-summary-row.is-pet-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.planner-summary-row .learning-summary {
+  margin-bottom: 0;
+  min-height: 48px;
+  padding: 0 18px;
+}
+.pet-status-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 2px 14px 2px 2px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pet-status-card:hover {
+  border-color: var(--pet-accent, var(--primary));
+}
+.pet-status-card .pet-stage-text {
+  flex: 1;
+  min-width: 0;
+}
+.pet-steps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.pet-dots {
+  display: flex;
+  gap: 3px;
+}
+.pet-dots i {
+  display: block;
+  width: 14px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border);
+  transition: background .25s;
+}
+.pet-dots i.is-on {
+  background: var(--pet-accent, var(--primary));
+}
+.pet-next {
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 820px) {
+  .planner-summary-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 안 C: TimerBlock 내부 */
+.timer-display-row.has-pet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.timer-display-row.has-pet .timer-display-col {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.timer-display-row.has-pet .timer-display {
+  padding: 0;
+  line-height: 1.2;
+}
+.pet-timer-meta {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.pet-timer-meta strong {
+  display: block;
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* 펫 설정 모달 */
+.pet-dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  margin: auto;
+  padding: 22px 24px 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .22);
+}
+.pet-dialog::backdrop {
+  background: rgba(15, 23, 42, .45);
+}
+.pet-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.pet-dialog-heading h2 {
+  font-size: 1.12rem;
+  margin: 0;
+}
+.pet-dialog-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.pet-toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 16px;
+}
+.pet-toggle-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+.pet-dialog-section + .pet-dialog-section {
+  margin-top: 18px;
+}
+.pet-dialog-section h3 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.pet-dialog-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.pet-layout-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pet-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 11px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.pet-choice-card strong {
+  font-size: 12.5px;
+}
+.pet-choice-card span {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.pet-choice-card.is-selected {
+  border-color: var(--primary);
+  background: var(--primary-light, #eef2ff);
+}
+.pet-type-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pet-type-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.pet-type-card strong {
+  font-size: 12.5px;
+}
+.pet-type-card.is-selected {
+  border-color: var(--pet-accent, var(--primary));
+  background: var(--primary-light, #eef2ff);
+}
+.pet-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.pet-preview-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  text-align: center;
+}
+.pet-preview-step strong {
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+.pet-preview-step small {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 620px) {
+  .pet-layout-grid,
+  .pet-type-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pet-preview-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* SVG 애니메이션 */
+svg .pet-tw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-twinkle 1.8s ease-in-out infinite;
+}
+@keyframes pet-twinkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.6); }
+}
+svg .pet-fl {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pet-flicker .9s ease-in-out infinite alternate;
+}
+@keyframes pet-flicker {
+  0% { transform: scale(1, 1); }
+  50% { transform: scale(.95, 1.05); }
+  100% { transform: scale(1.03, .96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  svg .pet-tw, svg .pet-fl { animation: none !important; }
+}
