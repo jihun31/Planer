@@ -136,7 +136,6 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
   const isOwner = activeGroup.ownerUid === uid;
   const myMember = detail.members.find((m) => (m.uid || m.id) === uid);
   const activeMemberCount = detail.members.filter((m) => m.status !== 'left').length;
-  const pendingCount = detail.payments.filter((p) => p.status === 'pending').length;
 
   // 탭 목록은 ←→·Home·End로 옮겨 다닌다.
   const onTabKeyDown = (e) => {
@@ -304,9 +303,6 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
             onClick={() => setSubView(item.id)}
           >
             {item.label}
-            {item.id === 'ledger' && pendingCount > 0 && (
-              <i aria-label={`납부 확인 대기 ${pendingCount}건`}>{pendingCount}</i>
-            )}
           </button>
         ))}
       </div>
@@ -326,14 +322,7 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
         />
       )}
       {detail.ready && subView === 'ledger' && (
-        <GroupFineLedger
-          groupId={activeGroup.id}
-          fineAmount={activeGroup.fineAmount ?? 3000}
-          uid={uid}
-          detail={detail}
-          run={run}
-          busy={busy}
-        />
+        <GroupFineLedger fineAmount={activeGroup.fineAmount ?? 3000} uid={uid} detail={detail} />
       )}
     </div>
   );

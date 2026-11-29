@@ -6,6 +6,7 @@ import { PET_IDS } from '../src/features/pet/petModel.mjs';
 import { planItemsOf, planLine } from '../src/features/groups/planLabels.mjs';
 import { FINE_AMOUNT, buildViews, settleUser } from '../src/features/tonkatsu/tonkatsuCore.mjs';
 import { canCheckInDate, computeGroupLedger, computeMemberSettlement, latestSettledDate } from '../src/features/groups/groupSettlement.mjs';
+import { buildFineChart, markOrder, memberMark } from '../src/features/groups/fineChart.mjs';
 import { findAutoCheckInCandidates, studyMinutesForDate } from '../src/features/groups/studyAutoCheckIn.mjs';
 import {
   STALE_PRESENCE_MS,
@@ -24,7 +25,6 @@ import {
   groupNameError,
   inviteCodeError,
   normalizeInviteCode,
-  paymentInputError,
   presenceDoc,
 } from '../src/features/groups/groupWrites.mjs';
 
@@ -114,30 +114,83 @@ test('computeMemberSettlement preserves past fines after plan deletion and block
   assert.equal(res.totalFines, FINE_AMOUNT * 3);
 });
 
-test('computeGroupLedger subtracts only confirmed payments and keeps pending separate', () => {
+test('computeGroupLedger totals fines per member and lists only fine entries, newest first', () => {
   const ledger = computeGroupLedger({
     members: [
       { uid: 'a', displayName: '앨리스', status: 'active' },
-      { uid: 'b', displayName: '밥', status: 'active' },
+      { uid: 'b', displayName: '밥', status: 'left' },
     ],
     plans: [
       { id: 'p1', ownerId: 'a', category: 'Daily', content: '독서', startDate: '2026-11-20', status: 'active' },
+      { id: 'p2', ownerId: 'b', category: 'Daily', content: '운동', startDate: '2026-11-22', status: 'active' },
     ],
     checkIns: [{ planId: 'p1', ownerId: 'a', date: '2026-11-20' }],
     offDays: [],
-    payments: [
-      { id: 'pay1', payerUid: 'a', amount: 3000, date: '2026-11-23', memo: '카카오페이', status: 'confirmed', confirmedBy: 'b' },
-      { id: 'pay2', payerUid: 'a', amount: 3000, date: '2026-11-24', memo: '토스', status: 'pending' },
-      { id: 'pay3', payerUid: 'a', amount: 3000, date: '2026-11-24', memo: '오류', status: 'rejected', confirmedBy: 'b' },
-    ],
-    endDate: '2026-11-22', // 11-21, 11-22 미인증 = 6,000원
+    endDate: '2026-11-22', // 앨리스 11-21, 11-22 미인증 = 6,000원, 밥 11-22 미인증 = 3,000원
   });
   assert.equal(ledger.byMember.a.totalFines, 6000);
-  assert.equal(ledger.byMember.a.confirmedPaid, 3000);
-  assert.equal(ledger.byMember.a.pendingPaid, 3000);
-  assert.equal(ledger.byMember.a.balance, 3000);
-  assert.equal(ledger.byMember.b.totalFines, 0);
-  assert.equal(ledger.entries.length, 5); // 2 fines + 3 payments
+  assert.equal(ledger.byMember.b.totalFines, 3000);
+  assert.equal(ledger.byMember.b.status, 'left');
+  assert.equal('balance' in ledger.byMember.a, false);
+  assert.deepEqual(ledger.entries.map((e) => [e.date, e.uid, e.amount]), [
+    ['2026-11-22', 'a', 3000],
+    ['2026-11-22', 'b', 3000],
+    ['2026-11-21', 'a', 3000],
+  ]);
+  assert.equal(ledger.entries[0].reason, '[일일]독서');
+});
+
+test('buildFineChart makes daily cumulative steps from the first fine to today', () => {
+  const ledger = {
+    byMember: {
+      a: { uid: 'a', displayName: '앨리스', status: 'active' },
+      b: { uid: 'b', displayName: '밥', status: 'left' },
+      c: { uid: 'c', displayName: '찰리', status: 'active' },
+    },
+    entries: [
+      { id: 'f3', uid: 'a', date: '2026-11-24', amount: 3000, reason: 'x' },
+      { id: 'f2', uid: 'b', date: '2026-11-23', amount: 3000, reason: 'x' },
+      { id: 'f1', uid: 'a', date: '2026-11-21', amount: 3000, reason: 'x' },
+    ],
+  };
+  const members = [
+    { uid: 'b', joinedDate: '2026-11-02' },
+    { uid: 'a', joinedDate: '2026-11-01' },
+    { uid: 'c', joinedDate: '2026-11-02' },
+  ];
+  const chart = buildFineChart({ ledger, members, today: '2026-11-25' });
+  assert.deepEqual(chart.days, ['2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25']);
+  assert.equal(chart.total, 9000);
+  assert.deepEqual(chart.values, [3000, 3000, 6000, 9000, 9000]);
+  // 표식은 가입 순(a → b → c)으로 사람에게 붙는다. 0원 멤버(찰리)도 선을 가진다.
+  assert.deepEqual(chart.members.map((m) => [m.id, m.total, m.left]), [['a', 6000, false], ['b', 3000, true], ['c', 0, false]]);
+  assert.deepEqual(chart.members[0].values, [3000, 3000, 3000, 6000, 6000]);
+  assert.deepEqual(chart.members[2].values, [0, 0, 0, 0, 0]);
+  assert.deepEqual(chart.members.map((m) => m.color), [memberMark(0).color, memberMark(1).color, memberMark(2).color]);
+
+  const empty = buildFineChart({ ledger: { byMember: ledger.byMember, entries: [] }, members, today: '2026-11-25' });
+  assert.deepEqual(empty.days, []);
+  assert.equal(empty.total, 0);
+});
+
+test('fine chart marks stay with the person and differ for up to 30 members', () => {
+  const marks = Array.from({ length: 30 }, (_, i) => memberMark(i));
+  assert.equal(new Set(marks.map((m) => `${m.color}|${m.shape}|${m.dash}`)).size, 30);
+  // 같은 색끼리는 모양 또는 선 무늬가 다르다.
+  for (let i = 0; i < 30; i += 1) {
+    for (let j = i + 1; j < 30; j += 1) {
+      if (marks[i].color !== marks[j].color) continue;
+      assert.ok(marks[i].shape !== marks[j].shape || marks[i].dash !== marks[j].dash);
+    }
+  }
+  // 미리보기와 같은 앞 4명의 무늬
+  assert.deepEqual(marks.slice(0, 4).map((m) => [m.shape, m.dash]), [['circle', ''], ['square', '9 4'], ['triangle', '3 3'], ['diamond', '13 4 3 4']]);
+  // 가입일 → 가입 시각 → uid 순, 멤버 문서가 없는 계획 주인은 뒤로
+  const order = markOrder(
+    [{ uid: 'z', joinedDate: '2026-11-01', joinedAt: { toMillis: () => 20 } }, { uid: 'y', joinedDate: '2026-11-01', joinedAt: { toMillis: () => 10 } }],
+    ['z', 'ghost', 'y']
+  );
+  assert.deepEqual(order, ['y', 'z', 'ghost']);
 });
 
 test('studyAutoCheckIn computes union study minutes, ignores future time, and detects auto check-in candidates', () => {
@@ -239,8 +292,6 @@ test('groupWrites validation and document builders match rules', () => {
   assert.equal(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 60 }), null);
   assert.equal(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 1 }), null);
   assert.notEqual(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 0 }), null);
-  assert.equal(paymentInputError({ amount: 3000, memo: '토스' }), null);
-  assert.notEqual(paymentInputError({ amount: 0 }), null);
 
   const plan = friendPlanDoc('u1', { category: 'Daily', content: ' 공부 ', verifyMode: 'study', targetMinutes: 60, activityId: null }, '2026-11-29', 'TS');
   assert.deepEqual(plan, {

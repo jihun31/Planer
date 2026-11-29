@@ -1,5 +1,6 @@
 // 앱 전용 친구 그룹 Firestore 보안 규칙 테스트 (docs/friend-groups-design.md)
 import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
@@ -34,8 +35,6 @@ import {
   memberLeaveUpdate,
   memberProfileUpdate,
   memberRejoinUpdate,
-  paymentCreateDoc,
-  paymentReviewUpdate,
   presenceDoc,
 } from '../src/features/groups/groupWrites.mjs';
 import { canCheckInDate } from '../src/features/groups/groupSettlement.mjs';
@@ -249,7 +248,7 @@ test('인증 기록: 양심/자동 모드 일치, 정산 마감(낮 12시) 이�
   await assertSucceeds(undoBatch.commit());
 });
 
-test('휴식권 월 1회 강제 + 벌금 납부 셀프 승인 차단(다른 멤버만 확인 가능)', async () => {
+test('휴식권 월 1회 강제 + 납부 쓰기 차단(과거 납부 기록은 읽기만)', async () => {
   const alice = db(ALICE);
   const bob = db(BOB);
 
@@ -259,32 +258,22 @@ test('휴식권 월 1회 강제 + 벌금 납부 셀프 승인 차단(다른 멤�
   await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'offDays', `${ALICE}_rest_other`), rest.data));
   await assertSucceeds(deleteDoc(doc(alice, 'friendGroups', GROUP_ID, 'offDays', rest.id)));
 
-  // 벌금 납부: 앨리스가 6,000원 납부 신고
-  const payRef = await assertSucceeds(addDoc(
-    collection(alice, 'friendGroups', GROUP_ID, 'payments'),
-    paymentCreateDoc({ payerUid: ALICE, amount: 6000, date: TODAY, memo: '카카오페이 송금', ts: serverTimestamp() })
-  ));
-
-  // 앨리스 본인 셀프 승인 차단!
-  await assertFails(updateDoc(payRef, paymentReviewUpdate({ status: 'confirmed', reviewerUid: ALICE, ts: serverTimestamp() })));
-  // 처음부터 confirmed로 생성 시도 차단!
-  await assertFails(addDoc(collection(alice, 'friendGroups', GROUP_ID, 'payments'), {
-    ...paymentCreateDoc({ payerUid: ALICE, amount: 6000, date: TODAY, memo: '꼼수', ts: serverTimestamp() }),
-    status: 'confirmed',
-  }));
-
-  // 밥(다른 멤버)이 납부 확인 → 성공!
-  await assertSucceeds(updateDoc(
-    doc(bob, 'friendGroups', GROUP_ID, 'payments', payRef.id),
-    paymentReviewUpdate({ status: 'confirmed', reviewerUid: BOB, ts: serverTimestamp() })
-  ));
-
-  // 확정된 납부 건은 수정·삭제 모두 영구 불가!
-  await assertFails(updateDoc(
-    doc(bob, 'friendGroups', GROUP_ID, 'payments', payRef.id),
-    paymentReviewUpdate({ status: 'rejected', reviewerUid: BOB, ts: serverTimestamp() })
-  ));
-  await assertFails(deleteDoc(payRef));
+  // 납부 기능 삭제(2026-11-30): 옛 앱의 납부 신고·확인·반려·취소는 모두 실패하고,
+  // 저장된 과거 납부 기록은 남아서 옛 앱이 계속 읽을 수 있다.
+  const oldPayment = (status) => ({ payerUid: ALICE, amount: 6000, date: TODAY, memo: '카카오페이 송금', status, createdAt: serverTimestamp() });
+  await assertFails(addDoc(collection(alice, 'friendGroups', GROUP_ID, 'payments'), oldPayment('pending')));
+  await seed((admin) => Promise.all([
+    setDoc(doc(admin, 'friendGroups', GROUP_ID, 'payments', 'old-pending'), oldPayment('pending')),
+    setDoc(doc(admin, 'friendGroups', GROUP_ID, 'payments', 'old-confirmed'), { ...oldPayment('confirmed'), confirmedBy: BOB }),
+  ]));
+  const pendingRef = (store) => doc(store, 'friendGroups', GROUP_ID, 'payments', 'old-pending');
+  await assertFails(updateDoc(pendingRef(bob), { status: 'confirmed', confirmedBy: BOB, confirmedAt: serverTimestamp() }));
+  await assertFails(updateDoc(pendingRef(bob), { status: 'rejected', confirmedBy: BOB, confirmedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(pendingRef(alice)));
+  await assertFails(deleteDoc(doc(bob, 'friendGroups', GROUP_ID, 'payments', 'old-confirmed')));
+  const listed = await assertSucceeds(getDocs(collection(bob, 'friendGroups', GROUP_ID, 'payments')));
+  assert.equal(listed.size, 2);
+  await assertFails(getDocs(collection(db(STRANGER), 'friendGroups', GROUP_ID, 'payments')));
 });
 
 test('실시간 공부 현황(presence) 본인만 쓰기 + 그룹 탈퇴 후 재가입', async () => {

@@ -4,7 +4,7 @@ import { useBaseDate } from '../tonkatsu/useTonkatsu';
 import { computeGroupLedger } from './groupSettlement.mjs';
 import { subscribeGroupData, subscribeMyGroups } from './groupService';
 
-const DATA_KEYS = ['members', 'plans', 'checkIns', 'offDays', 'payments', 'presence'];
+const DATA_KEYS = ['members', 'plans', 'checkIns', 'offDays', 'presence'];
 const EMPTY_DATA = {};
 const storageKey = (uid) => `planer:active-friend-group:${uid}`;
 
@@ -57,7 +57,7 @@ export function useMyFriendGroups(uid) {
   return { groups, ready, error, activeGroup, activeGroupId: activeGroup?.id || null, selectGroup };
 }
 
-/** 선택한 친구 그룹의 상세 데이터(멤버·계획·인증·휴식·납부·공부현황) 구독 */
+/** 선택한 친구 그룹의 상세 데이터(멤버·계획·인증·휴식·공부현황) 구독 */
 export function useFriendGroupDetail(group, enabled) {
   const today = useBaseDate();
   const groupId = group?.id && enabled ? group.id : null;
@@ -91,7 +91,6 @@ export function useFriendGroupDetail(group, enabled) {
   const plans = useMemo(() => data.plans || [], [data.plans]);
   const checkIns = useMemo(() => data.checkIns || [], [data.checkIns]);
   const offDays = useMemo(() => data.offDays || [], [data.offDays]);
-  const payments = useMemo(() => data.payments || [], [data.payments]);
   const presence = useMemo(() => data.presence || [], [data.presence]);
 
   const views = useMemo(
@@ -106,12 +105,11 @@ export function useFriendGroupDetail(group, enabled) {
           plans,
           checkIns,
           offDays,
-          payments,
           fineAmount: group?.fineAmount ?? 3000,
           nowMs,
         })
-      : { latestSettled: '', byMember: {}, summaries: [], entries: [] }),
-    [ready, members, plans, checkIns, offDays, payments, group?.fineAmount, nowMs]
+      : { latestSettled: '', byMember: {}, entries: [] }),
+    [ready, members, plans, checkIns, offDays, group?.fineAmount, nowMs]
   );
 
   return {
@@ -123,7 +121,6 @@ export function useFriendGroupDetail(group, enabled) {
     plans,
     checkIns,
     offDays,
-    payments,
     presence,
     views,
     ledger,

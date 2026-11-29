@@ -34,8 +34,6 @@ import {
   memberProfileUpdate,
   memberRejoinUpdate,
   normalizeInviteCode,
-  paymentCreateDoc,
-  paymentReviewUpdate,
   presenceDoc,
 } from './groupWrites.mjs';
 
@@ -61,7 +59,6 @@ export function subscribeGroupData(groupId, onData, onError) {
     plans: sub('plans'),
     checkIns: sub('checkIns'),
     offDays: sub('offDays'),
-    payments: sub('payments'),
     presence: sub('presence'),
   };
   const stops = Object.entries(sources).map(([name, ref]) =>
@@ -227,24 +224,6 @@ export function takeFriendRest(groupId, ownerId, date) {
 
 export function cancelFriendRest(groupId, offDayId) {
   return deleteDoc(doc(db, 'friendGroups', groupId, 'offDays', offDayId));
-}
-
-export function submitFriendPayment(groupId, { payerUid, amount, date, memo }) {
-  return addDoc(
-    collection(db, 'friendGroups', groupId, 'payments'),
-    paymentCreateDoc({ payerUid, amount, date, memo, ts: serverTimestamp() })
-  );
-}
-
-export function reviewFriendPayment(groupId, paymentId, { status, reviewerUid }) {
-  return updateDoc(
-    doc(db, 'friendGroups', groupId, 'payments', paymentId),
-    paymentReviewUpdate({ status, reviewerUid, ts: serverTimestamp() })
-  );
-}
-
-export function cancelFriendPayment(groupId, paymentId) {
-  return deleteDoc(doc(db, 'friendGroups', groupId, 'payments', paymentId));
 }
 
 export function writeFriendPresence(groupId, payload) {

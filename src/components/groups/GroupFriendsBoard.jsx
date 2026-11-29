@@ -47,7 +47,7 @@ function MemberFace({ member, pet }) {
 }
 
 function FriendCard({ entry, isMe, today, checkIns }) {
-  const { member, presence, progress, pet, view, balance } = entry;
+  const { member, presence, progress, pet, view } = entry;
   const [open, setOpen] = useState(false);
   const [dateValue, setDateValue] = useState('today');
   const detailId = useId();
@@ -110,7 +110,6 @@ function FriendCard({ entry, isMe, today, checkIns }) {
             )}
             <span>{progress.total > 0 ? <>인증 <strong>{progress.done}/{progress.total}</strong></> : '계획 없음'}</span>
           </span>
-          {balance > 0 && <span className="fg-badge is-fine">미납 {balance.toLocaleString()}원</span>}
           <span className="fg-chev" aria-hidden="true">▾</span>
         </span>
       </button>
@@ -157,7 +156,7 @@ function FriendCard({ entry, isMe, today, checkIns }) {
 }
 
 export default function GroupFriendsBoard({ detail, myUid }) {
-  const { today, members, plans, checkIns, views, ledger, presence: presenceList } = detail;
+  const { today, members, plans, checkIns, views, presence: presenceList } = detail;
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -179,11 +178,10 @@ export default function GroupFriendsBoard({ detail, myUid }) {
           presence: effectiveMemberPresence(presenceByUid[uid], today, nowMs),
           pet: sharedPetOf(presenceByUid[uid], today),
           progress: memberCheckInSummary(view, today),
-          balance: ledger.byMember[uid]?.balance ?? 0,
         };
       });
     return sortPresenceBoard(entries);
-  }, [members, presenceList, views, ledger, today, nowMs]);
+  }, [members, presenceList, views, today, nowMs]);
 
   const memberNameByUid = Object.fromEntries(members.map((m) => [m.uid || m.id, m.displayName || m.uid || m.id]));
   const since = addDays(today, -14);

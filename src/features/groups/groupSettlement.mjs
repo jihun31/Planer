@@ -1,5 +1,5 @@
-// 친구 그룹 결정적 벌금 정산 및 납부 장부 계산 (순수 함수).
-// 서버 없이 모든 앱이 같은 원본 데이터(plans, checkIns, offDays, payments)로 동일한 결과를 계산합니다.
+// 친구 그룹 결정적 벌금 정산 계산 (순수 함수).
+// 서버 없이 모든 앱이 같은 원본 데이터(plans, checkIns, offDays)로 동일한 결과를 계산합니다.
 import {
   DAY_START_HOUR,
   FINE_AMOUNT,
@@ -133,82 +133,43 @@ export function computeMemberSettlement({
   return { events, restDays, totalFines };
 }
 
-/** 그룹 전체 멤버의 벌금 요약과 통합 장부 계산 */
+/** 그룹 전체 멤버의 누적 벌금과 벌금 발생 내역(최신순) 계산 */
 export function computeGroupLedger({
   members = [],
   plans = [],
   checkIns = [],
   offDays = [],
-  payments = [],
   fineAmount = FINE_AMOUNT,
   nowMs = Date.now(),
   endDate = null,
 }) {
   const memberIds = new Set(members.map((m) => m.uid || m.id));
   for (const p of plans) if (p.ownerId) memberIds.add(p.ownerId);
-  for (const pay of payments) if (pay.payerUid) memberIds.add(pay.payerUid);
 
   const memberMap = Object.fromEntries(members.map((m) => [m.uid || m.id, m]));
   const byMember = {};
-  const allSettlements = [];
+  const entries = [];
 
   for (const uid of memberIds) {
     const settlement = computeMemberSettlement({ plans, checkIns, offDays, ownerId: uid, fineAmount, nowMs, endDate });
-    const myPayments = payments.filter((p) => p.payerUid === uid);
-    const confirmedPaid = myPayments
-      .filter((p) => p.status === 'confirmed')
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const pendingPaid = myPayments
-      .filter((p) => p.status === 'pending')
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     const member = memberMap[uid];
     byMember[uid] = {
       uid,
       displayName: member?.displayName || uid,
       status: member?.status || 'active',
       totalFines: settlement.totalFines,
-      confirmedPaid,
-      pendingPaid,
-      balance: settlement.totalFines - confirmedPaid,
       events: settlement.events,
       restDays: settlement.restDays,
     };
-    allSettlements.push(...settlement.events);
+    for (const e of settlement.events) {
+      entries.push({ id: e.id, uid: e.ownerId, date: e.date, amount: e.amount, reason: e.reason });
+    }
   }
-
-  const millis = (v) => v?.toMillis?.() ?? (typeof v === 'number' ? v : 0);
-  const entries = [
-    ...allSettlements.map((e) => ({
-      id: e.id,
-      entryType: 'fine',
-      uid: e.ownerId,
-      date: e.date,
-      amount: e.amount,
-      reason: e.reason,
-      status: 'settled',
-      sortMs: dayStartUtcMs(e.date) + 27 * 3600e3,
-    })),
-    ...payments.map((p) => ({
-      id: p.id,
-      entryType: 'payment',
-      uid: p.payerUid,
-      date: p.date,
-      amount: -(Number(p.amount) || 0),
-      reason: p.memo || '벌금 납부',
-      status: p.status,
-      confirmedBy: p.confirmedBy || null,
-      sortMs: millis(p.createdAt) || dayStartUtcMs(p.date || '2000-01-01'),
-    })),
-  ].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.sortMs - a.sortMs || b.id.localeCompare(a.id));
-
-  const summaries = Object.values(byMember).sort(
-    (a, b) => b.balance - a.balance || b.totalFines - a.totalFines || a.displayName.localeCompare(b.displayName, 'ko')
-  );
+  entries.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 
   return {
     latestSettled: endDate ?? latestSettledDate(nowMs),
     byMember,
-    summaries,
     entries,
   };
 }

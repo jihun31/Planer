@@ -69,13 +69,6 @@ export function friendPlanInputError(input) {
   }
 }
 
-export function paymentInputError({ amount, memo = '' }) {
-  const num = Number(amount);
-  if (!Number.isInteger(num) || num < 1 || num > 1000000) return '납부 금액은 1원~1,000,000원 사이 정수로 입력해 주세요.';
-  if (String(memo || '').trim().length > 120) return '메모는 120자까지 쓸 수 있어요.';
-  return null;
-}
-
 export function groupDoc({ name, ownerUid, inviteCode, createdDate, ts }) {
   return {
     name: name.trim(),
@@ -180,25 +173,6 @@ export function friendRestDoc(ownerId, date, ts) {
   return {
     id: `${ownerId}_rest_${date.slice(0, 7)}`,
     data: { ownerId, type: 'rest', date, createdAt: ts },
-  };
-}
-
-export function paymentCreateDoc({ payerUid, amount, date, memo = '', ts }) {
-  return {
-    payerUid,
-    amount: Math.floor(Number(amount)),
-    date,
-    memo: String(memo || '').trim().slice(0, 120),
-    status: 'pending',
-    createdAt: ts,
-  };
-}
-
-export function paymentReviewUpdate({ status, reviewerUid, ts }) {
-  return {
-    status,
-    confirmedBy: reviewerUid,
-    confirmedAt: ts,
   };
 }
 

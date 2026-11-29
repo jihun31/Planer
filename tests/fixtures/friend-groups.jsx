@@ -6,6 +6,7 @@ import { useGroupBackgroundSync } from '../../src/features/groups/useGroupBackgr
 import { publishRunningTimer } from '../../src/features/planner/runningTimer';
 import { addDays, baseDate } from '../../src/features/tonkatsu/tonkatsuCore.mjs';
 import { __getStoreSnapshot } from './friend-groups-service-stub.mjs';
+import '../../src/styles/friend-groups.css';
 
 const USERS = {
   alice: { uid: 'alice-uid', displayName: '앨리스', photoURL: null },

@@ -13,8 +13,6 @@ import {
   memberProfileUpdate,
   memberRejoinUpdate,
   normalizeInviteCode,
-  paymentCreateDoc,
-  paymentReviewUpdate,
   presenceDoc,
 } from '../../src/features/groups/groupWrites.mjs';
 
@@ -29,7 +27,7 @@ const nextId = (prefix) => `${prefix}-${seq++}`;
 const store = {
   groups: new Map(),      // groupId -> doc
   invites: new Map(),     // code -> groupId
-  sub: new Map(),         // groupId -> { members, plans, checkIns, offDays, payments, presence } (each Map)
+  sub: new Map(),         // groupId -> { members, plans, checkIns, offDays, presence } (each Map)
   groupListeners: new Set(),
   subListeners: new Map(), // groupId -> Set<fn>
 };
@@ -41,7 +39,6 @@ function ensureSub(groupId) {
       plans: new Map(),
       checkIns: new Map(),
       offDays: new Map(),
-      payments: new Map(),
       presence: new Map(),
     });
   }
@@ -60,7 +57,7 @@ function emitSub(groupId, name) {
   for (const fn of listeners) fn(name, docs);
 }
 
-export function __seedGroupFixture({ groupId, name, ownerUid, inviteCode, createdDate, members = [], plans = [], checkIns = [], offDays = [], payments = [], presence = [] }) {
+export function __seedGroupFixture({ groupId, name, ownerUid, inviteCode, createdDate, members = [], plans = [], checkIns = [], offDays = [], presence = [] }) {
   const ts = nowTs();
   const memberUids = members.filter((m) => m.status !== 'left').map((m) => m.uid);
   store.groups.set(groupId, { ...groupDoc({ name, ownerUid, inviteCode, createdDate, ts }), id: groupId, memberUids });
@@ -70,7 +67,6 @@ export function __seedGroupFixture({ groupId, name, ownerUid, inviteCode, create
   for (const p of plans) sub.plans.set(p.id, { ...p });
   for (const c of checkIns) sub.checkIns.set(c.id, { ...c });
   for (const o of offDays) sub.offDays.set(o.id, { ...o });
-  for (const pay of payments) sub.payments.set(pay.id, { ...pay });
   for (const pr of presence) sub.presence.set(pr.uid, { ...pr, id: pr.uid });
   emitGroups();
   for (const k of Object.keys(sub)) emitSub(groupId, k);
@@ -220,27 +216,6 @@ export async function cancelFriendRest(groupId, offDayId) {
   const sub = ensureSub(groupId);
   sub.offDays.delete(offDayId);
   emitSub(groupId, 'offDays');
-}
-
-export async function submitFriendPayment(groupId, payload) {
-  const sub = ensureSub(groupId);
-  const id = nextId('pay');
-  sub.payments.set(id, { ...paymentCreateDoc({ ...payload, ts: nowTs() }), id });
-  emitSub(groupId, 'payments');
-}
-
-export async function reviewFriendPayment(groupId, paymentId, { status, reviewerUid }) {
-  const sub = ensureSub(groupId);
-  const existing = sub.payments.get(paymentId);
-  if (existing.payerUid === reviewerUid) throw new Error('본인 납부는 확인할 수 없어요.');
-  sub.payments.set(paymentId, { ...existing, ...paymentReviewUpdate({ status, reviewerUid, ts: nowTs() }) });
-  emitSub(groupId, 'payments');
-}
-
-export async function cancelFriendPayment(groupId, paymentId) {
-  const sub = ensureSub(groupId);
-  sub.payments.delete(paymentId);
-  emitSub(groupId, 'payments');
 }
 
 export async function writeFriendPresence(groupId, payload) {

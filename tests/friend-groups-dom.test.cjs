@@ -1,4 +1,4 @@
-// 앱 전용 친구 그룹 화면(DOM) 테스트: 두 계정(앨리스·밥) 그룹 생성·가입·설정 메뉴·양심/자동 인증·⋯ 메뉴·휴식권·친구 카드(펫·펼치기)·벌금·납부 확인
+// 앱 전용 친구 그룹 화면(DOM) 테스트: 두 계정(앨리스·밥) 그룹 생성·가입·설정 메뉴·양심/자동 인증·⋯ 메뉴·휴식권·친구 카드(펫·펼치기)·벌금 그래프
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -283,28 +283,55 @@ if (!process.versions.electron) {
           await switchTo('bob');
           await wait(() => cardOf('앨리스2')?.querySelector('.fg-face-initial'), 'Pet-off change not reflected without a running timer');
 
-          // 5. 벌금 & 2자 납부 확인: 앨리스 미인증 시드 → 앨리스 납부 신고(셀프 확인 버튼 없음) → 밥이 확인 → 잔액 0원
-          window.__fgTest.seedMissedPlanForAlice();
+          // 5. 벌금 탭: 기록이 없으면 0원과 안내 → 미인증 시드 → 그룹·멤버 누적 그래프와 접어 둔 발생 내역
           await switchTo('alice');
           await openTab('ledger');
+          const totalText = () => document.querySelector('.fg-total strong')?.textContent || '';
+          await wait(() => totalText() === '0원' && body().includes('아직 벌금 기록이 없어요.'), 'Empty fine state not shown: ' + totalText());
+          window.__fgTest.seedMissedPlanForAlice();
           // 그제 시작한 계획이라 정산된 날이 시각에 따라 1~2일 → 3,000원 또는 6,000원
-          await wait(() => /^[36],000원$/.test(document.querySelector('.fg-hero strong')?.textContent || ''), 'Settled fine not shown in ledger: ' + document.querySelector('.fg-hero')?.textContent);
-          clickButton('납부 신고', true);
-          await wait(() => document.querySelector('input[aria-label="납부 금액"]'), 'Payment form did not open');
-          setInput(document.querySelector('input[aria-label="납부 금액"]'), '3000');
-          setInput(document.querySelector('input[aria-label="납부 메모"]'), '카카오페이 송금');
+          await wait(() => /^[36],000원$/.test(totalText()), 'Settled fine not shown: ' + totalText());
+          await wait(() => document.querySelector('.fg-chart svg'), 'Fine chart not drawn');
+          const fineText = totalText();
+          ['내 남은 벌금', '납부', '확인 대기', '남은 벌금'].forEach((t) => assert(!body().includes(t), 'Payment UI still shown: ' + t));
+          assert(!tabButton('ledger').querySelector('i'), 'Ledger tab badge should be gone');
+          // 넓은 창: 선 끝 이름표(그룹·앨리스2·밥). 누르면 그 선만 진해지고 다시 누르면 풀린다.
+          const picks = () => [...document.querySelectorAll('.fg-chart .fg-pick')];
+          await wait(() => picks().length === 3, 'Line-end labels missing: ' + picks().length);
+          const alicePick = picks().find((g) => g.getAttribute('aria-label').startsWith('앨리스2 '));
+          assert(alicePick && alicePick.getAttribute('aria-label').includes(fineText), 'Alice label amount wrong');
+          assert(picks().some((g) => g.getAttribute('aria-label').startsWith('밥 0원')), 'Zero-fine member label missing');
+          alicePick.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await wait(() => alicePick.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.fg-chart .fg-s.is-dim').length > 0, 'Focus on a line failed');
+          alicePick.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          await wait(() => !document.querySelector('.fg-chart .fg-s.is-dim'), 'Focus did not clear');
+          // 키보드로 날짜를 옮기면 그날까지의 금액 툴팁
+          const plot = document.querySelector('.fg-chart .fg-plot');
+          // 숨긴 창에서는 focus()가 포커스 이벤트를 보내지 않아 직접 보낸다.
+          plot.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+          await wait(() => document.querySelector('.fg-tip')?.textContent.includes('까지'), 'Tooltip did not open on focus');
+          assert(document.querySelector('.fg-tip').textContent.includes(fineText), 'Tooltip total wrong');
+          key(plot, 'ArrowLeft');
           await tick();
-          clickButton('신고하기', true);
-          await wait(() => body().includes('친구 확인 대기 중'), 'Pending payment status not shown');
-          assert(!body().includes('✓ 납부 확인'), 'Self-confirm button must NOT appear for payer');
-          assert(tabButton('ledger').textContent.includes('1'), 'Pending count badge missing on 벌금 tab');
-
-          // 밥으로 전환 → 납부 확인 클릭 → 확정됨!
-          await switchTo('bob');
-          await openTab('ledger');
-          await wait(() => body().includes('✓ 납부 확인'), 'Confirm button not shown for Bob');
-          clickButton('✓ 납부 확인');
-          await wait(() => body().includes('확인됨 (밥)'), 'Payment confirmation did not complete');
+          plot.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+          await wait(() => !document.querySelector('.fg-tip'), 'Tooltip did not close');
+          // 좁은 폭: 이름표 대신 그래프 아래 범례
+          const fines = document.querySelector('.fg-fines');
+          fines.style.width = '360px';
+          await wait(() => document.querySelectorAll('.fg-legend button').length === 3 && picks().length === 0, 'Narrow legend not shown');
+          fines.style.width = '';
+          await wait(() => picks().length === 3, 'Wide labels did not come back');
+          // 접어 둔 벌금 발생 내역: 날짜·사람·금액·사유
+          const log = document.querySelector('details.fg-log');
+          assert(/벌금 발생 내역 [12]건/.test(log.querySelector('summary').textContent), 'Log summary wrong: ' + log.querySelector('summary').textContent);
+          log.querySelector('summary').click();
+          await wait(() => log.querySelector('li'), 'Fine log did not open');
+          const row = log.querySelector('li').textContent;
+          assert(row.includes('앨리스2') && row.includes('+3,000원') && row.includes('미인증테스트'), 'Fine log row wrong: ' + row);
+          // 친구들 카드에 미납 표시가 없다
+          await openTab('friends');
+          await wait(() => cardOf('앨리스2'), 'Friend card missing');
+          assert(!body().includes('미납'), 'Unpaid badge still shown on friends cards');
 
           return {
             groupCreatedAndJoined: true,
@@ -316,7 +343,7 @@ if (!process.versions.electron) {
             liveStudyStatusVisible: true,
             memberPetVisible: true,
             cardExpand: true,
-            twoPartyFinePaymentConfirmed: true,
+            fineChart: true,
           };
         } catch (error) {
           return { failure: String((error && error.stack) || error) };
