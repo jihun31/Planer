@@ -40,9 +40,11 @@ export function useLearning(uid, { full = false } = {}) {
   const activities = activitiesReady ? loadedActivities : NO_ACTIVITIES;
   useEffect(() => {
     if (!uid) return;
+    // Today's minutes count up to the current minute, so the clock must keep moving
+    // while the app stays open. Within the same minute keep the old value (no re-render).
     const refresh = () => {
       const next = new Date();
-      setNow(prev => plannerDate(prev) === plannerDate(next) ? prev : next);
+      setNow(prev => Math.floor(prev.getTime()/60000) === Math.floor(next.getTime()/60000) ? prev : next);
     };
     const timer = setInterval(refresh,30000);
     window.addEventListener('focus',refresh);

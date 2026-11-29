@@ -80,7 +80,7 @@ test('useTonkatsu clears previous error state when a valid snapshot arrives', ()
   assert.equal(context.runHook('discord-1', true).error, null, 'error should clear when normal snapshot arrives');
 });
 
-test('useLearning only updates state when plannerDate actually changes', () => {
+test('useLearning keeps the clock moving by the minute but skips same-minute updates', () => {
   let nowState;
   let nowUpdates = 0;
   let intervalFn;
@@ -157,17 +157,23 @@ test('useLearning only updates state when plannerDate actually changes', () => {
   stateIndex = 0;
   context.useLearning('alice');
 
-  // Same plannerDate (10:00 -> 10:30): interval and focus must not change state reference
+  // Same minute (10:00:00 -> 10:00:40): interval and focus must not change state reference
   nowUpdates = 0;
-  currentTime = new Date(2026, 10, 28, 10, 30, 0);
+  currentTime = new Date(2026, 10, 28, 10, 0, 40);
   intervalFn();
   focusFn();
-  assert.equal(nowUpdates, 0, 'same plannerDate must not trigger state updates on interval/focus');
+  assert.equal(nowUpdates, 0, 'same minute must not trigger state updates on interval/focus');
+
+  // Later the same day (10:30): study time recorded since then must count
+  currentTime = new Date(2026, 10, 28, 10, 30, 0);
+  intervalFn();
+  assert.equal(nowUpdates, 1, 'a later minute on the same day must update the clock');
+  assert.equal(nowState.getMinutes(), 30);
 
   // Next plannerDate (next day): must update state
   currentTime = new Date(2026, 10, 29, 10, 0, 0);
   intervalFn();
-  assert.equal(nowUpdates, 1, 'changed plannerDate must trigger state update');
+  assert.equal(nowUpdates, 2, 'changed plannerDate must trigger state update');
   assert.equal(nowState.getDate(), 29);
 });
 
