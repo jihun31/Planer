@@ -248,8 +248,11 @@ if (!process.versions.electron) {
           clickButton('휴식 취소');
           await wait(() => body().includes('오늘 휴식하기'), 'Rest cancel failed');
 
-          // 4. 친구들: 앨리스가 펫(부엉이 3단계)을 켜고 학습 타이머 시작 → 밥 화면 카드에 펫·공부 중·알고리즘
+          // 4. 친구들(D안): 앨리스가 펫(부엉이 3단계)을 켜고 지난 기록(어제 90분·사흘 전 30분)과 함께 학습 타이머 시작
+          //    → 밥 화면: 상단 오늘 누적 막대, 카드에 펫·공부 중·최근 7일 막대·계획별 인증 표시
           window.__fgTest.setPet('alice', { type: 'owl', stage: 3 });
+          window.__fgTest.setPastMinutes('alice', { 1: 90, 3: 30 });
+          await tick();
           const stopTimer = window.__fgTest.startStudyTimer('alice-uid', '알고리즘');
           await tick();
           await tick();
@@ -258,12 +261,50 @@ if (!process.versions.electron) {
           await wait(() => body().includes('1명 공부 중') && body().includes('알고리즘'), 'Live study status not visible to Bob');
           await wait(() => cardOf('앨리스2')?.querySelector('.fg-face .pet-art svg'), 'Alice pet art not shown to Bob');
           const aliceCard = cardOf('앨리스2');
-          assert(aliceCard.textContent.includes('학자 부엉이 · 3단계'), 'Alice pet stage not shown');
+          assert(aliceCard.querySelector('.fg-face').title.includes('학자 부엉이'), 'Alice pet stage name should be the picture tooltip');
+          assert(!aliceCard.textContent.includes('3단계') && !aliceCard.querySelector('.fg-steps, .fg-segs'), 'Pet stage text/dots should be gone');
           assert(aliceCard.classList.contains('is-live'), 'Studying card not highlighted');
-          assert(aliceCard.textContent.includes('인증 2/2'), 'Alice check-in count not shown: ' + aliceCard.textContent);
-          const bobCard = cardOf('밥');
-          assert(bobCard.querySelector('.fg-face-initial')?.textContent === '밥' && bobCard.textContent.includes('펫 정보 없음'), 'Pet-off member should show initial');
+          // 계획별 인증 표시 2개(✅✅)와 '오늘 인증 끝' 배지, 'n/m' 숫자는 없음
+          const marks = [...aliceCard.querySelectorAll('.fg-marks > span')].map((s) => s.textContent);
+          assert(marks.length === 2 && marks.every((m) => m === '✅'), 'Per-plan marks wrong: ' + marks.join(','));
+          assert(aliceCard.querySelector('.fg-badge')?.textContent === '오늘 인증 끝', 'All-done badge missing');
+          assert(!/인증 \\d+\\/\\d+/.test(aliceCard.textContent), 'Check-in count text should be gone');
+          // 최근 7일: 사흘 전 30분 · 어제 90분 · 오늘 75분 = 3시간 15분(타이머 몇 초 포함), 막대는 날짜 칸에 맞게
+          await wait(() => /합계 3시간 1[56]분/.test(aliceCard.querySelector('.fg-week-h')?.textContent || ''), 'Week sum wrong: ' + aliceCard.querySelector('.fg-week')?.textContent);
+          const bars = () => [...cardOf('앨리스2').querySelectorAll('.fg-bars i')];
+          assert(bars().length === 7, 'Week bars count');
+          const h = (i) => parseFloat(bars()[i].style.height);
+          assert(h(5) > h(3) && h(3) > h(4) && h(4) === 2, 'Week bars not on their days: ' + bars().map((b) => b.style.height).join(','));
+          assert(bars()[5].title.includes('1시간 30분'), 'Yesterday bar tooltip wrong: ' + bars()[5].title);
+          assert(cardOf('앨리스2').querySelector('.fg-days .is-today')?.textContent === '오늘', 'Today label missing');
+          // 상단: 오늘 그룹 누적을 친구별로 나눈 막대(공부 기록이 있는 앨리스만)
+          //    밥 자신의 presence는 1.5초 디바운스 뒤에 써지므로 기다린다(하네스는 오늘 학습 75분을 계정끼리 공유).
+          const bobCard = () => cardOf('밥');
+          assert(bobCard().querySelector('.fg-face-initial')?.textContent === '밥', 'Pet-off member should show initial');
+          await wait(() => bobCard().textContent.includes('계획 없음') && bobCard().querySelector('.fg-week-h'), 'Bob card week/plan wrong: ' + bobCard().textContent);
+          const stack = [...document.querySelectorAll('.fg-stack i')];
+          const aliceShare = stack.find((i) => i.textContent.startsWith('앨리스2 '));
+          assert(stack.length === 2 && /^앨리스2 [12]:\\d\\d$/.test(aliceShare?.textContent || '') && /\\(\\d+%\\)/.test(aliceShare.title), 'Group stack wrong: ' + stack.map((i) => i.textContent + '/' + i.title).join('|'));
+          assert(stack[0] === aliceShare, 'Stack should be ordered by today minutes');
+          assert(body().includes('그룹 누적'), 'Group total missing');
           stopTimer();
+
+          // 4-0) 이전 버전 친구(recentMinutes 없음)는 안내, 어제 마지막으로 쓴 친구는 어제 칸에 놓인다
+          window.__fgTest.patchPresence('bob-uid', { recentMinutes: undefined });
+          await wait(() => cardOf('밥').textContent.includes('이전 버전을 쓰고 있어서') && cardOf('밥').textContent.includes('지난 기록이 아직 없어요'), 'Legacy friend notice missing');
+          const yesterdayDate = new Date(Date.now() + 9 * 3600e3 - 5 * 3600e3 - 86400e3).toISOString().slice(0, 10);
+          window.__fgTest.patchPresence('alice-uid', { baseDate: yesterdayDate, studying: false, sessionStartedAt: null, recentMinutes: [0, 0, 0, 0, 0, 0, 40], todayBaseMinutes: 40 });
+          await wait(() => /합계 40분/.test(cardOf('앨리스2')?.querySelector('.fg-week-h')?.textContent || ''), 'Shifted week not shown');
+          assert(bars()[5].title.includes('40분') && h(6) === 2, 'Yesterday value slid into today: ' + bars().map((b) => b.title).join('|'));
+          // 넓은 창은 인원 수만큼 칸(2명 → 2칸), 좁은 창은 한 칸
+          const grid = document.querySelector('.fg-grid');
+          const colCount = () => getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+          const friendsView = document.querySelector('.fg-friends');
+          friendsView.style.width = '1160px';
+          await wait(() => colCount() === 2, 'Wide grid should have 2 columns: ' + colCount());
+          friendsView.style.width = '420px';
+          await wait(() => colCount() === 1, 'Narrow grid should have 1 column: ' + colCount());
+          friendsView.style.width = '';
 
           // 4-1) 카드를 누르면 오늘/어제 계획 목록이 펼쳐진다
           const opener = aliceCard.querySelector('button.fg-open');

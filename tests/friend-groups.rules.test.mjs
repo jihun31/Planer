@@ -301,6 +301,7 @@ test('실시간 공부 현황(presence) 본인만 쓰기 + 그룹 탈퇴 후 재
   const legacy = presenceDoc({ ...base, ts: serverTimestamp() });
   delete legacy.petType;
   delete legacy.petStage;
+  delete legacy.recentMinutes;
   await assertSucceeds(setDoc(alicePresence, legacy));
   const withPet = (petType, petStage) => setDoc(alicePresence, { ...legacy, petType, petStage });
   await assertFails(withPet('unicorn', 2));
@@ -309,6 +310,22 @@ test('실시간 공부 현황(presence) 본인만 쓰기 + 그룹 탈퇴 후 재
   await assertFails(withPet('cat', 2.5));
   await assertFails(withPet('cat', '3'));
   await assertFails(setDoc(alicePresence, { ...legacy, petGoalMinutes: 120 }));
+
+  // 최근 7일 하루 총 공부 시간: 새 모양(7칸 정수 0~1440)·null·필드 없음(이전 버전)을 모두 받는다.
+  await assertSucceeds(setDoc(alicePresence, presenceDoc({
+    ...base, pet: { type: 'owl', stage: 2 }, recentMinutes: [0, 1440, 30, 0, 75, 120, 0], ts: serverTimestamp(),
+  })));
+  await assertSucceeds(setDoc(alicePresence, presenceDoc({ ...base, recentMinutes: null, ts: serverTimestamp() })));
+  const withRecent = (recentMinutes) => setDoc(alicePresence, { ...legacy, recentMinutes });
+  await assertSucceeds(withRecent([1, 2, 3, 4, 5, 6, 30]));
+  await assertFails(withRecent([1, 2, 3, 4, 5, 6])); // 6칸
+  await assertFails(withRecent([1, 2, 3, 4, 5, 6, 7, 8])); // 8칸
+  await assertFails(withRecent([1, 2, 3, 4, 5, 6, 1441]));
+  await assertFails(withRecent([-1, 2, 3, 4, 5, 6, 7]));
+  await assertFails(withRecent([1, 2, 3, 4.5, 5, 6, 7]));
+  await assertFails(withRecent([1, 2, 3, '4', 5, 6, 7]));
+  await assertFails(withRecent({ '2026-11-29': 30 }));
+  await assertFails(withRecent('30,30'));
 
   // 밥이 그룹 탈퇴 (memberUids에서 본인 제거 + members/{bob}.status='left')
   const leaveBatch = writeBatch(bob);

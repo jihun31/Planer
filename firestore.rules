@@ -865,10 +865,23 @@ service cloud.firestore {
       }
 
       match /presence/{uid} {
+        function dayMinutes(v) {
+          return v is int && v >= 0 && v <= 1440;
+        }
+        // recentMinutes: baseDate 포함 최근 7일 하루 총 공부 시간(분, 오래된 날 → baseDate). D안 친구들 탭부터 쓴다.
+        // 이전 버전 앱은 필드 없이 쓰고, 학습 기록을 아직 못 읽은 새 앱은 null을 쓴다.
+        function validRecentMinutes(data) {
+          return !('recentMinutes' in data) || data.recentMinutes == null
+            || (data.recentMinutes is list && data.recentMinutes.size() == 7
+              && dayMinutes(data.recentMinutes[0]) && dayMinutes(data.recentMinutes[1])
+              && dayMinutes(data.recentMinutes[2]) && dayMinutes(data.recentMinutes[3])
+              && dayMinutes(data.recentMinutes[4]) && dayMinutes(data.recentMinutes[5])
+              && dayMinutes(data.recentMinutes[6]));
+        }
         function validPresence() {
           // petType·petStage는 펫 공유를 넣은 버전부터 쓴다. 이전 버전 앱은 두 필드 없이 쓴다.
           // petType 목록은 src/features/pet/petModel.mjs의 PET_TYPES id와 같아야 한다(tests/friend-groups.test.mjs가 검사).
-          return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt', 'petType', 'petStage'])
+          return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt', 'petType', 'petStage', 'recentMinutes'])
             && request.resource.data.keys().hasAll(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt'])
             && request.resource.data.uid == request.auth.uid
             && recentDay(request.resource.data.baseDate)
@@ -883,7 +896,8 @@ service cloud.firestore {
             && (!('petType' in request.resource.data) || request.resource.data.petType == null
               || request.resource.data.petType in ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire'])
             && (!('petStage' in request.resource.data) || request.resource.data.petStage == null
-              || (request.resource.data.petStage is int && request.resource.data.petStage >= 0 && request.resource.data.petStage <= 5));
+              || (request.resource.data.petStage is int && request.resource.data.petStage >= 0 && request.resource.data.petStage <= 5))
+            && validRecentMinutes(request.resource.data);
         }
         allow read: if isFriendGroupMember(groupId);
         allow create, update: if isFriendGroupMember(groupId) && uid == request.auth.uid && validPresence();

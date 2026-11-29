@@ -3,6 +3,7 @@
 import { formatLinkCode, generateLinkCode, isLinkCode } from '../discord/linkCode.mjs';
 import { FINE_AMOUNT, WEEKDAY_NAMES } from '../tonkatsu/tonkatsuCore.mjs';
 import { PET_IDS } from '../pet/petModel.mjs';
+import { RECENT_DAYS, clampDayMinutes } from './presenceModel.mjs';
 
 const EXTRA_KEYS = {
   Daily: [],
@@ -185,9 +186,19 @@ export function presenceDoc({
   activityColor = '',
   todayBaseMinutes = 0,
   pet = null,
+  recentMinutes = null,
   ts,
 }) {
   const safeColor = /^#[0-9a-fA-F]{6}$/.test(activityColor || '') ? activityColor : '';
+  const todayMinutes = clampDayMinutes(todayBaseMinutes);
+  // 최근 7일 하루 총 공부 시간(분, 오래된 날 → baseDate). 마지막 칸은 todayBaseMinutes와 같게 맞춘다.
+  // 학습 기록을 아직 못 읽었으면 null. 활동별 비율·시간대는 저장하지 않는다.
+  let recent = null;
+  if (Array.isArray(recentMinutes)) {
+    recent = recentMinutes.slice(-RECENT_DAYS).map(clampDayMinutes);
+    while (recent.length < RECENT_DAYS) recent.unshift(0);
+    recent[RECENT_DAYS - 1] = todayMinutes;
+  }
   // 펫은 종류와 단계(0~5)만 공유한다. 펫을 껐으면 둘 다 null. 목표 시간·달성률은 저장하지 않는다.
   const petType = PET_IDS.includes(pet?.type) ? pet.type : null;
   const stage = Math.floor(Number(pet?.stage));
@@ -199,7 +210,8 @@ export function presenceDoc({
     sessionStartedAt: studying ? Math.floor(Number(sessionStartedAt)) : null,
     activityName: studying ? String(activityName || '').trim().slice(0, 80) : '',
     activityColor: studying ? safeColor : '',
-    todayBaseMinutes: Math.max(0, Math.min(1440, Math.floor(Number(todayBaseMinutes) || 0))),
+    todayBaseMinutes: todayMinutes,
+    recentMinutes: recent,
     petType,
     petStage,
     heartbeatAt: ts,

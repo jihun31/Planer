@@ -94,6 +94,76 @@ export function formatStudyMinutes(minutes) {
   return rem === 0 ? `${h}시간` : `${h}시간 ${rem}분`;
 }
 
+// ── 최근 7일 하루 총 공부 시간 ──
+export const RECENT_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const dayMs = (date) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+};
+const shiftDay = (date, days) => new Date(dayMs(date) + days * DAY_MS).toISOString().slice(0, 10);
+
+/** 하루 학습 분을 0~1440 정수로 */
+export function clampDayMinutes(value) {
+  return Math.max(0, Math.min(1440, Math.floor(Number(value) || 0)));
+}
+
+/**
+ * 내 학습 통계(learningStats의 days)로 baseDate 포함 최근 7일 학습 분을 만든다(오래된 날 → baseDate).
+ * 마지막 칸은 todayBaseMinutes와 같은 값. 통계가 아직 없으면 null(공유하지 않음).
+ */
+export function recentDailyMinutes(days, baseDate, todayMinutes) {
+  if (!days || typeof days !== 'object' || !isDay(baseDate)) return null;
+  return Array.from({ length: RECENT_DAYS }, (_, i) => {
+    const back = RECENT_DAYS - 1 - i;
+    return clampDayMinutes(back === 0 ? todayMinutes : days[shiftDay(baseDate, -back)]?.minutes);
+  });
+}
+
+/**
+ * 친구 카드의 최근 7일 막대 값. 칸은 언제나 내 오늘 기준 7일(오래된 날 → 오늘)이다.
+ * - 친구가 저장한 recentMinutes는 그 문서의 baseDate 기준이라, 날짜 차이만큼 밀어서 맞춘다
+ *   (친구가 오늘 앱을 켜지 않았으면 오늘 칸은 0, 어제까지의 값은 제 날짜 칸에 놓인다).
+ * - 오늘 칸은 실시간 값(todayMinutes, effectiveMemberPresence 기준)을 쓴다.
+ * - recentMinutes가 없으면 minutes가 null. 필드 자체가 없는 문서(이전 버전 앱)는 legacy=true.
+ */
+export function sharedWeekOf(presence, today, todayMinutes = 0) {
+  const dates = Array.from({ length: RECENT_DAYS }, (_, i) => shiftDay(today, i - (RECENT_DAYS - 1)));
+  if (!presence || !Array.isArray(presence.recentMinutes) || !isDay(presence.baseDate)) {
+    return { dates, minutes: null, legacy: Boolean(presence) && !('recentMinutes' in presence) };
+  }
+  const saved = presence.recentMinutes.slice(-RECENT_DAYS);
+  while (saved.length < RECENT_DAYS) saved.unshift(0);
+  const base = dayMs(presence.baseDate);
+  const minutes = dates.map((date) => {
+    if (date === today) return clampDayMinutes(todayMinutes);
+    const back = Math.round((base - dayMs(date)) / DAY_MS);
+    return back >= 0 && back < RECENT_DAYS ? clampDayMinutes(saved[RECENT_DAYS - 1 - back]) : 0;
+  });
+  return { dates, minutes, legacy: false };
+}
+
+// ── 친구 색: 순위가 아니라 사람(가입 순, fineChart의 markOrder)에 고정 ──
+export const FRIEND_COLORS = ['#6366f1', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'];
+const PATTERN_ANGLES = [null, 45, -45, 90, 0];
+
+/** i번째 사람의 색. 6명까지는 색만, 7번째부터는 같은 색을 다시 쓰고 줄무늬 방향(4가지)으로 구분 → 30명까지 서로 다르다. */
+export function friendSwatch(index) {
+  const i = Math.max(0, Math.floor(Number(index) || 0));
+  return {
+    color: FRIEND_COLORS[i % FRIEND_COLORS.length],
+    pattern: Math.floor(i / FRIEND_COLORS.length) % PATTERN_ANGLES.length,
+  };
+}
+
+/** 오늘 누적 막대 조각의 CSS background. 무늬 0은 단색, 1~4는 같은 색의 줄무늬. */
+export function swatchBackground({ color, pattern = 0 }) {
+  const angle = PATTERN_ANGLES[pattern];
+  if (angle == null) return color;
+  return `repeating-linear-gradient(${angle}deg, ${color} 0 5px, color-mix(in srgb, ${color} 55%, #fff) 5px 8px)`;
+}
+
 /** 열품타 보드 정렬: 공부 중인 사람 우선 → 오늘 공부 시간 많은 순 → 이름순 */
 export function sortPresenceBoard(entries) {
   return [...entries].sort(

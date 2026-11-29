@@ -9,13 +9,18 @@ import { canCheckInDate, computeGroupLedger, computeMemberSettlement, latestSett
 import { buildFineChart, markOrder, memberMark } from '../src/features/groups/fineChart.mjs';
 import { findAutoCheckInCandidates, studyMinutesForDate } from '../src/features/groups/studyAutoCheckIn.mjs';
 import {
+  FRIEND_COLORS,
   STALE_PRESENCE_MS,
   effectiveMemberPresence,
   formatStudyClock,
   formatStudyMinutes,
+  friendSwatch,
   kstDayStartMs,
+  recentDailyMinutes,
   sharedPetOf,
+  sharedWeekOf,
   sortPresenceBoard,
+  swatchBackground,
 } from '../src/features/groups/presenceModel.mjs';
 import {
   displayNameError,
@@ -344,6 +349,55 @@ test('sharedPetOf shows a friend pet, 0단계 for another day, null for pet off 
   assert.equal(sharedPetOf({ baseDate: today, petType: null, petStage: null }, today), null);
   assert.equal(sharedPetOf({ baseDate: today, todayBaseMinutes: 30 }, today), null); // 이전 버전 앱
   assert.equal(sharedPetOf(undefined, today), null);
+});
+
+test('recentDailyMinutes shares 7 days (oldest → baseDate) from learning stats, today from todayMinutes', () => {
+  const days = { '2026-11-23': { minutes: 999 }, '2026-11-24': { minutes: 30 }, '2026-11-28': { minutes: 2000 }, '2026-11-29': { minutes: 10 } };
+  assert.deepEqual(recentDailyMinutes(days, '2026-11-30', 45), [30, 0, 0, 0, 1440, 10, 45]);
+  assert.deepEqual(recentDailyMinutes({}, '2026-11-30', 0), [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(recentDailyMinutes(undefined, '2026-11-30', 45), null); // 학습 기록을 아직 못 읽음
+  assert.equal(recentDailyMinutes(days, 'bad', 45), null);
+  // 월이 바뀌는 날짜도 이어진다.
+  assert.deepEqual(recentDailyMinutes({ '2026-11-30': { minutes: 60 } }, '2026-12-02', 5), [0, 0, 0, 0, 60, 0, 5]);
+});
+
+test('presenceDoc stores recentMinutes as 7 ints whose last day equals todayBaseMinutes, null when unknown', () => {
+  const base = { uid: 'u1', baseDate: '2026-11-30', studying: false, todayBaseMinutes: 45, ts: 'TS' };
+  assert.deepEqual(presenceDoc({ ...base, recentMinutes: [10, 20, 30, 40, 50, 60, 0] }).recentMinutes, [10, 20, 30, 40, 50, 60, 45]);
+  assert.deepEqual(presenceDoc({ ...base, recentMinutes: [5000, -3, 2.7, 'x'] }).recentMinutes, [0, 0, 0, 1440, 0, 2, 45]);
+  assert.deepEqual(presenceDoc({ ...base, recentMinutes: [1, 2, 3, 4, 5, 6, 7, 8, 9] }).recentMinutes, [3, 4, 5, 6, 7, 8, 45]);
+  assert.equal(presenceDoc(base).recentMinutes, null);
+  assert.equal(presenceDoc({ ...base, recentMinutes: 'nope' }).recentMinutes, null);
+});
+
+test('sharedWeekOf lines friend days up with my today even when the friend has not opened the app today', () => {
+  const today = '2026-11-30';
+  const dates = ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30'];
+  // 오늘 쓴 문서: 지난 6일은 저장값, 오늘 칸은 실시간 값
+  const fresh = sharedWeekOf({ baseDate: today, recentMinutes: [1, 2, 3, 4, 5, 6, 7] }, today, 50);
+  assert.deepEqual(fresh, { dates, minutes: [1, 2, 3, 4, 5, 6, 50], legacy: false });
+  // 어제 마지막으로 쓴 문서: 어제 값(70)은 어제 칸에, 오늘 칸은 0 — 오늘 칸으로 밀려 보이지 않는다.
+  const yesterday = sharedWeekOf({ baseDate: '2026-11-29', recentMinutes: [10, 20, 30, 40, 50, 60, 70] }, today, 0);
+  assert.deepEqual(yesterday.minutes, [20, 30, 40, 50, 60, 70, 0]);
+  // 사흘 전 문서
+  assert.deepEqual(sharedWeekOf({ baseDate: '2026-11-27', recentMinutes: [10, 20, 30, 40, 50, 60, 70] }, today, 0).minutes, [40, 50, 60, 70, 0, 0, 0]);
+  // 일주일보다 오래된 문서는 모두 0
+  assert.deepEqual(sharedWeekOf({ baseDate: '2026-11-20', recentMinutes: [9, 9, 9, 9, 9, 9, 9] }, today, 0).minutes, [0, 0, 0, 0, 0, 0, 0]);
+  // 이전 버전 앱(필드 없음) / 새 앱이 아직 못 읽음(null) / 문서 없음
+  assert.deepEqual(sharedWeekOf({ baseDate: today, todayBaseMinutes: 30 }, today, 30), { dates, minutes: null, legacy: true });
+  assert.equal(sharedWeekOf({ baseDate: today, recentMinutes: null }, today, 30).legacy, false);
+  assert.equal(sharedWeekOf({ baseDate: today, recentMinutes: null }, today, 30).minutes, null);
+  assert.deepEqual(sharedWeekOf(undefined, today), { dates, minutes: null, legacy: false });
+});
+
+test('friendSwatch fixes a color per person: 6 colors, then the same colors with 4 stripe patterns (30 distinct)', () => {
+  assert.deepEqual(friendSwatch(0), { color: FRIEND_COLORS[0], pattern: 0 });
+  assert.deepEqual(friendSwatch(5), { color: FRIEND_COLORS[5], pattern: 0 });
+  assert.deepEqual(friendSwatch(6), { color: FRIEND_COLORS[0], pattern: 1 });
+  assert.equal(new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(friendSwatch(i)))).size, 30);
+  assert.equal(friendSwatch(-1).pattern, 0); // 멤버 문서가 없을 때(indexOf = -1)도 깨지지 않는다
+  assert.equal(swatchBackground(friendSwatch(2)), FRIEND_COLORS[2]);
+  assert.match(swatchBackground(friendSwatch(7)), /^repeating-linear-gradient\(45deg, #f47230 /);
 });
 
 test('planLine builds one schedule · status line per category', () => {

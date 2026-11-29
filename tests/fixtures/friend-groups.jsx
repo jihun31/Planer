@@ -18,14 +18,20 @@ function Harness() {
   const [blocks, setBlocks] = useState([]);
   const [todayMinutes, setTodayMinutes] = useState(0);
   const [pets, setPets] = useState({}); // 계정별 공유 펫 { type, stage } (없으면 펫 끔)
+  const [pastDays, setPastDays] = useState({}); // 계정별 지난 날짜 학습 분 { [며칠 전]: 분 }
   const user = USERS[account];
   const activities = [{ id: 'act-algo', name: '알고리즘', color: '#2563eb' }];
+  const today = baseDate();
+  const days = Object.fromEntries(
+    Object.entries(pastDays[account] || {}).map(([back, minutes]) => [addDays(today, -Number(back)), { minutes }])
+  );
+  days[today] = { minutes: todayMinutes };
   const learning = {
     ready: true,
     blocks,
     history: [],
     activities,
-    stats: { todayMinutes, today: baseDate() },
+    stats: { todayMinutes, today, days },
   };
   const friendGroups = useMyFriendGroups(user.uid);
   useGroupBackgroundSync({ uid: user.uid, groups: friendGroups.groups, learning, pet: pets[account] || null });
@@ -34,6 +40,21 @@ function Harness() {
   window.__fgTest = {
     switchAccount: (name) => setAccount(name),
     setPet: (name, pet) => setPets((prev) => ({ ...prev, [name]: pet })),
+    setPastMinutes: (name, byDaysAgo) => setPastDays((prev) => ({ ...prev, [name]: byDaysAgo })),
+    // 저장된 presence 문서를 직접 고쳐(이전 버전 앱·어제 마지막으로 쓴 친구 흉내) 구독자에게 다시 보낸다.
+    patchPresence: (uid, patch) => {
+      const store = __getStoreSnapshot();
+      const [groupId] = [...store.groups.keys()];
+      const sub = store.sub.get(groupId);
+      const next = { ...sub.presence.get(uid) };
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined) delete next[k];
+        else next[k] = v;
+      }
+      sub.presence.set(uid, next);
+      const listeners = store.subListeners.get(groupId);
+      if (listeners) for (const fn of listeners) fn('presence', [...sub.presence.values()]);
+    },
     addStudyBlock: (minutes) => {
       const today = baseDate();
       // 현재 한국 시간 05:00(-180분)부터 minutes분 기록 (항상 과거 시각이라 즉시 반영)

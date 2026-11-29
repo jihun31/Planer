@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBaseDate } from '../tonkatsu/useTonkatsu';
 import { useRunningStudyTimer } from '../planner/runningTimer';
-import { HEARTBEAT_INTERVAL_MS } from './presenceModel.mjs';
+import { HEARTBEAT_INTERVAL_MS, recentDailyMinutes } from './presenceModel.mjs';
 import { findAutoCheckInCandidates } from './studyAutoCheckIn.mjs';
 import { checkInFriendPlan, subscribeMyAutoCheckInData, writeFriendPresence } from './groupService';
 
@@ -9,6 +9,8 @@ import { checkInFriendPlan, subscribeMyAutoCheckInData, writeFriendPresence } fr
  * 가입된 친구 그룹이 있을 때 백그라운드로 동작하는 동기화 훅:
  * 1. 실시간 공부 현황(presence): 학습 타이머 시작·정지·3분 heartbeat·오늘 학습 시간 변동 시 각 그룹에 전송.
  *    펫 종류·단계(pet: { type, stage } | null)가 바뀔 때도 같은 문서를 1.5초 디바운스로 한 번 고쳐 쓴다(하루 몇 번).
+ *    최근 7일 하루 총 공부 시간(recentMinutes)도 같은 문서에 싣는다. 오늘 값이 바뀌거나 날짜가 넘어갈 때
+ *    이미 쓰는 문서라 쓰기가 늘지 않고, 앱을 켠 뒤 첫 쓰기에 지난 날짜가 채워진다.
  * 2. 학습 기록 연동 자동 인증: 타이머·학습 블록이 목표 공부 시간에 도달하면 자동으로 checkIn 저장.
  * 그룹에 가입하지 않은 사용자는 아무 리스너·쓰기도 실행하지 않습니다.
  */
@@ -23,6 +25,9 @@ export function useGroupBackgroundSync({ uid, groups, learning, pet = null }) {
   // 1) 실시간 공부 현황(presence) 동기화
   const lastPresenceRef = useRef(new Map());
   const learningReady = Boolean(learning?.ready);
+  // 학습 기록을 다 읽기 전에는 지난 날짜를 0으로 덮어쓰지 않게 null로 보낸다.
+  const recent = learningReady ? recentDailyMinutes(learning?.stats?.days, today, todayBaseMinutes) : null;
+  const recentKey = recent ? recent.join(',') : '';
   useEffect(() => {
     if (!uid || !groupIdsKey) return undefined;
     if (!learningReady && !runningStudyTimer) return undefined;
@@ -35,6 +40,7 @@ export function useGroupBackgroundSync({ uid, groups, learning, pet = null }) {
       activityName: runningStudyTimer?.activityName || '',
       activityColor: runningStudyTimer?.activityColor || '',
       todayBaseMinutes,
+      recentMinutes: recentKey ? recentKey.split(',').map(Number) : null,
       pet: petType ? { type: petType, stage: petStage } : null,
     };
     const signature = JSON.stringify(payload);
@@ -60,17 +66,18 @@ export function useGroupBackgroundSync({ uid, groups, learning, pet = null }) {
       clearTimeout(delayTimer);
       if (heartbeat) clearInterval(heartbeat);
     };
-  }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes, petType, petStage]);
+  }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes, recentKey, petType, petStage]);
 
-  // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도
-  const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, pet: null, studying: false });
+  // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도 (최근 7일·펫 값도 그대로 유지)
+  const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, recentMinutes: null, pet: null, studying: false });
   useEffect(() => {
     cleanupRef.current = {
       uid, groupIdsKey, today, todayBaseMinutes,
+      recentMinutes: recentKey ? recentKey.split(',').map(Number) : null,
       pet: petType ? { type: petType, stage: petStage } : null,
       studying: Boolean(runningStudyTimer),
     };
-  }, [uid, groupIdsKey, today, todayBaseMinutes, petType, petStage, runningStudyTimer]);
+  }, [uid, groupIdsKey, today, todayBaseMinutes, recentKey, petType, petStage, runningStudyTimer]);
   useEffect(() => {
     if (!uid || !groupIdsKey) return undefined;
     const onUnload = () => {
@@ -81,7 +88,7 @@ export function useGroupBackgroundSync({ uid, groups, learning, pet = null }) {
         writeFriendPresence(groupId, {
           uid: cur.uid, baseDate: cur.today, studying: false,
           sessionStartedAt: null, activityName: '', activityColor: '',
-          todayBaseMinutes: cur.todayBaseMinutes, pet: cur.pet,
+          todayBaseMinutes: cur.todayBaseMinutes, recentMinutes: cur.recentMinutes, pet: cur.pet,
         }).catch(() => {});
       }
     };
