@@ -5,6 +5,8 @@
 import { DAY_START_HOUR } from '../planner/scheduleTime.mjs';
 
 export { DAY_START_HOUR };
+export const FINE_AMOUNT = 3000;
+export const SETTLEMENT_HOUR = 12;
 export const WEEKDAY_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
 export const PLAN_CATEGORIES = ['Daily', 'Routine', 'Weekly', 'Monthly', 'Interval', 'OneTime', 'Limit'];
 export const CATEGORY_KR = { Daily: '일일', Routine: '요일', Weekly: '주간', Monthly: '월간', Interval: '반복', OneTime: '목표', Limit: '제한' };
@@ -158,4 +160,88 @@ export function buildViews({ plans = [], checkIns = [], offDays = [], members = 
   }
   for (const v of Object.values(views)) { v.rest_history.sort(); v.exemptions.sort(); }
   return views;
+}
+
+/**
+ * 어제(일일·요일·목표), 지난주(월요일), 지난달(1일) 기준으로 못 한 계획 목록 (bot/core.py find_missed_plans와 동일).
+ * settlementDate: 정산이 실행되는 날짜('YYYY-MM-DD'). 정산 대상은 settlementDate - 1일(어제).
+ */
+export function findMissedPlans(view, settlementDate) {
+  const missed = [];
+  const yesterday = addDays(settlementDate, -1);
+  const isMonday = weekday(settlementDate) === 0;
+  const isFirstDay = Number(settlementDate.slice(8)) === 1;
+  const yesterdayWeekday = WEEKDAY_NAMES[weekday(yesterday)];
+
+  for (const [category, plan] of iterPlans(view)) {
+    const history = plan.history || [];
+    const createdAt = plan.created_at || plan.startDate || '2000-01-01';
+
+    if (category === 'Daily') {
+      if (yesterday >= createdAt && !history.includes(yesterday)) {
+        missed.push(`[일일]${plan.content}`);
+      }
+    } else if (category === 'Routine') {
+      if (yesterday >= createdAt && (plan.days || []).includes(yesterdayWeekday) && !history.includes(yesterday)) {
+        missed.push(`[요일]${plan.content}`);
+      }
+    } else if (category === 'Weekly' && isMonday) {
+      const [lastWeekStart] = weekBounds(yesterday);
+      if (createdAt <= lastWeekStart) {
+        const count = countInWeek(history, yesterday);
+        const target = weeklyTarget(view, plan, yesterday);
+        if (count < target) missed.push(`[주간]${plan.content}(${count}/${target}회)`);
+      }
+    } else if (category === 'Monthly' && isFirstDay) {
+      if (createdAt <= `${yesterday.slice(0, 7)}-01`) {
+        const count = countInMonth(history, yesterday);
+        const target = monthlyTarget(view, plan, yesterday);
+        if (count < target) missed.push(`[월간]${plan.content}(${count}/${target}회)`);
+      }
+    } else if (category === 'OneTime') {
+      if (plan.deadline === yesterday && !plan.completed) {
+        missed.push(`[목표]${plan.content}`);
+      }
+    }
+  }
+  return missed;
+}
+
+/** 끝난 기간에 제한 횟수를 넘긴 제한 계획 목록 (bot/core.py find_exceeded_limits와 동일) */
+export function findExceededLimits(view, settlementDate) {
+  const yesterday = addDays(settlementDate, -1);
+  const isMonday = weekday(settlementDate) === 0;
+  const isFirstDay = Number(settlementDate.slice(8)) === 1;
+  const exceeded = [];
+
+  for (const [, plan] of iterPlans(view, ['Limit'])) {
+    const period = plan.period || 'week';
+    if (period === 'week' && !isMonday) continue;
+    if (period === 'month' && !isFirstDay) continue;
+    const { count, limit } = limitStatus(plan, yesterday);
+    if (count > limit) {
+      const periodKr = { day: '어제', week: '지난주', month: '지난달' }[period] || period;
+      exceeded.push(`[제한]${plan.content}(${periodKr} ${count}/${limit}회)`);
+    }
+  }
+  return exceeded;
+}
+
+/**
+ * 한 멤버의 어제 정산 결과 (bot/core.py settle_user와 동일).
+ * 반환: { fined: boolean, kind: 'fine' | 'rest' | 'exempt' | null, details: string[] }
+ */
+export function settleUser(view, settlementDate) {
+  const yesterday = addDays(settlementDate, -1);
+  const missed = findMissedPlans(view, settlementDate);
+  const exceeded = findExceededLimits(view, settlementDate);
+  if (!missed.length && !exceeded.length) return { fined: false, kind: null, details: [] };
+
+  const isResting = (view.rest_history || []).includes(yesterday);
+  const excused = isResting || (view.exemptions || []).includes(yesterday);
+  // 휴식/면책은 '못 한 계획'만 봐줌. 제한 초과는 이미 한 일이라 봐주지 않음
+  if (exceeded.length || (missed.length && !excused)) {
+    return { fined: true, kind: 'fine', details: [...exceeded, ...(excused ? [] : missed)] };
+  }
+  return { fined: false, kind: isResting ? 'rest' : 'exempt', details: missed };
 }

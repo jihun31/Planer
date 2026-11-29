@@ -1,0 +1,311 @@
+// 앱 전용 친구 그룹 Firestore 보안 규칙 테스트 (docs/friend-groups-design.md)
+import { test, before, after } from 'node:test';
+import fs from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import {
+  addDoc,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  friendCheckInDoc,
+  friendGoalCompleteUpdate,
+  friendGoalUndoUpdate,
+  friendPlanDeleteUpdate,
+  friendPlanDoc,
+  friendPlanRenameUpdate,
+  friendRestDoc,
+  groupDoc,
+  inviteDoc,
+  memberDoc,
+  memberLeaveUpdate,
+  memberProfileUpdate,
+  memberRejoinUpdate,
+  paymentCreateDoc,
+  paymentReviewUpdate,
+  presenceDoc,
+} from '../src/features/groups/groupWrites.mjs';
+import { canCheckInDate } from '../src/features/groups/groupSettlement.mjs';
+
+const ALICE = 'fg-alice-uid';
+const BOB = 'fg-bob-uid';
+const STRANGER = 'fg-stranger-uid';
+
+function kstDay(offset = 0) {
+  return new Date(Date.now() + (9 - 5) * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
+}
+const TODAY = kstDay(0);
+const YESTERDAY = kstDay(-1);
+const TWO_DAYS_AGO = kstDay(-2);
+const TOMORROW = kstDay(1);
+
+let env;
+const db = (uid) => env.authenticatedContext(uid).firestore();
+const guest = () => env.unauthenticatedContext().firestore();
+const seed = (fn) => env.withSecurityRulesDisabled((ctx) => fn(ctx.firestore()));
+
+const GROUP_ID = 'fg-study-1';
+const INVITE_CODE = 'ABCD2345';
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-planer-security',
+    firestore: { host: '127.0.0.1', port: 8088, rules: fs.readFileSync('firestore.rules', 'utf8') },
+  });
+});
+after(async () => { await env?.cleanup(); });
+
+test('그룹 생성(방장) → 초대 코드 조회 → 친구 가입(배치) → 외부인 열람·열거 차단', async () => {
+  const alice = db(ALICE);
+  const bob = db(BOB);
+  const stranger = db(STRANGER);
+
+  // 1. 앨리스가 그룹 + 초대 코드 + 방장 멤버 문서를 배치로 생성
+  const createBatch = writeBatch(alice);
+  createBatch.set(doc(alice, 'friendGroups', GROUP_ID), groupDoc({
+    name: '빡공방', ownerUid: ALICE, inviteCode: INVITE_CODE, createdDate: TODAY, ts: serverTimestamp(),
+  }));
+  createBatch.set(doc(alice, 'friendGroupInvites', INVITE_CODE), inviteDoc({
+    groupId: GROUP_ID, createdBy: ALICE, ts: serverTimestamp(),
+  }));
+  createBatch.set(doc(alice, 'friendGroups', GROUP_ID, 'members', ALICE), memberDoc({
+    uid: ALICE, displayName: '앨리스', role: 'owner', joinedDate: TODAY, inviteCode: INVITE_CODE, ts: serverTimestamp(),
+  }));
+  await assertSucceeds(createBatch.commit());
+
+  // 2. 초대 코드 테이블은 get만 허용, list는 차단 (외부인이 초대 코드 전체 열거 불가)
+  await assertSucceeds(getDoc(doc(bob, 'friendGroupInvites', INVITE_CODE)));
+  await assertFails(getDocs(collection(bob, 'friendGroupInvites')));
+  await assertFails(getDoc(doc(guest(), 'friendGroupInvites', INVITE_CODE)));
+
+  // 3. 가입 전에는 그룹 문서와 하위 컬렉션 열람 불가
+  await assertFails(getDoc(doc(stranger, 'friendGroups', GROUP_ID)));
+  await assertFails(getDocs(collection(stranger, 'friendGroups', GROUP_ID, 'plans')));
+
+  // 4. 잘못된 초대 코드로는 가입 불가
+  const badJoin = writeBatch(stranger);
+  badJoin.set(doc(stranger, 'friendGroups', GROUP_ID, 'members', STRANGER), memberDoc({
+    uid: STRANGER, displayName: '침입자', role: 'member', joinedDate: TODAY, inviteCode: 'ZZZZ9999', ts: serverTimestamp(),
+  }));
+  badJoin.update(doc(stranger, 'friendGroups', GROUP_ID), { memberUids: arrayUnion(STRANGER), updatedAt: serverTimestamp() });
+  await assertFails(badJoin.commit());
+
+  // 5. 밥이 올바른 초대 코드로 가입
+  const joinBatch = writeBatch(bob);
+  joinBatch.set(doc(bob, 'friendGroups', GROUP_ID, 'members', BOB), memberDoc({
+    uid: BOB, displayName: '밥', role: 'member', joinedDate: TODAY, inviteCode: INVITE_CODE, ts: serverTimestamp(),
+  }));
+  joinBatch.update(doc(bob, 'friendGroups', GROUP_ID), { memberUids: arrayUnion(BOB), updatedAt: serverTimestamp() });
+  await assertSucceeds(joinBatch.commit());
+
+  // 6. 가입 후 array-contains 쿼리로 내 그룹 목록 조회 가능, 외부인은 불가
+  await assertSucceeds(getDocs(query(collection(bob, 'friendGroups'), where('memberUids', 'array-contains', BOB))));
+  await assertFails(getDoc(doc(stranger, 'friendGroups', GROUP_ID)));
+
+  // 7. 남의 프로필은 수정 불가, 본인 표시 이름 수정은 가능
+  await assertSucceeds(updateDoc(doc(bob, 'friendGroups', GROUP_ID, 'members', BOB), memberProfileUpdate({ displayName: '밥(열공)', ts: serverTimestamp() })));
+  await assertFails(updateDoc(doc(bob, 'friendGroups', GROUP_ID, 'members', ALICE), memberProfileUpdate({ displayName: '해킹', ts: serverTimestamp() })));
+});
+
+test('계획 등록·이름 수정·종료(과거 조작 차단: 조건 수정·문서 삭제·미래 등록일 금지)', async () => {
+  const alice = db(ALICE);
+  const bob = db(BOB);
+
+  // 양심 계획과 학습 기록 자동 인증 계획 생성
+  const manualRef = doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-manual');
+  await assertSucceeds(setDoc(manualRef, friendPlanDoc(ALICE, {
+    category: 'Daily', content: '영단어', verifyMode: 'manual',
+  }, TODAY, serverTimestamp())));
+
+  const studyRef = doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-study');
+  await assertSucceeds(setDoc(studyRef, friendPlanDoc(ALICE, {
+    category: 'Weekly', content: '알고리즘 60분', count: 5, verifyMode: 'study',
+    targetMinutes: 60, activityId: 'act_1', activityName: '알고리즘',
+  }, TODAY, serverTimestamp())));
+
+  const limitRef = doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-limit');
+  await assertSucceeds(setDoc(limitRef, friendPlanDoc(ALICE, {
+    category: 'Limit', content: '야식', period: 'week', limit: 2, verifyMode: 'manual',
+  }, TODAY, serverTimestamp())));
+
+  // Limit은 자동 인증(study) 불가
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-bad-limit'), {
+    ...friendPlanDoc(ALICE, { category: 'Limit', content: '야식', period: 'week', limit: 2 }, TODAY, serverTimestamp()),
+    verifyMode: 'study', targetMinutes: 30, activityId: null, activityName: '전체 학습',
+  }));
+
+  // 미래/과거 startDate 등록 차단
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-future'), friendPlanDoc(ALICE, {
+    category: 'Daily', content: '꼼수', verifyMode: 'manual',
+  }, TOMORROW, serverTimestamp())));
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-past'), friendPlanDoc(ALICE, {
+    category: 'Daily', content: '꼼수', verifyMode: 'manual',
+  }, YESTERDAY, serverTimestamp())));
+
+  // 남의 이름으로 계획 생성 차단
+  await assertFails(setDoc(doc(bob, 'friendGroups', GROUP_ID, 'plans', 'p-forged'), friendPlanDoc(ALICE, {
+    category: 'Daily', content: '남의계획', verifyMode: 'manual',
+  }, TODAY, serverTimestamp())));
+
+  // 이름 수정은 허용, 조건 수정(count 낮추기·targetMinutes 낮추기·startDate 변경)은 차단!
+  await assertSucceeds(updateDoc(studyRef, friendPlanRenameUpdate('알고리즘 1시간', serverTimestamp())));
+  await assertFails(updateDoc(studyRef, { count: 1, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(studyRef, { targetMinutes: 5, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(studyRef, { startDate: TOMORROW, updatedAt: serverTimestamp() }));
+
+  // 계획 문서 직접 삭제 금지 (항상 status='deleted' + deletedDate=TODAY만 허용, 되살리기 금지)
+  await assertFails(deleteDoc(manualRef));
+  await assertFails(updateDoc(manualRef, { status: 'deleted', deletedDate: TWO_DAYS_AGO, updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(manualRef, friendPlanDeleteUpdate(TODAY, serverTimestamp())));
+  await assertFails(updateDoc(manualRef, { status: 'active', deletedDate: deleteField(), updatedAt: serverTimestamp() }));
+});
+
+test('인증 기록: 양심/자동 모드 일치, 정산 마감(낮 12시) 이후 잠금, 목표 달성 배치', async () => {
+  const alice = db(ALICE);
+  const bob = db(BOB);
+
+  // 시드로 이틀 전 시작된 계획을 미리 넣어둠
+  await seed(async (f) => {
+    const base = { ownerId: ALICE, startDate: TWO_DAYS_AGO, status: 'active', createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
+    await setDoc(doc(f, 'friendGroups', GROUP_ID, 'plans', 'p-seed-manual'), { ...base, category: 'Daily', content: '운동', verifyMode: 'manual' });
+    await setDoc(doc(f, 'friendGroups', GROUP_ID, 'plans', 'p-seed-study'), {
+      ...base, category: 'Daily', content: '공부 60분', verifyMode: 'study', targetMinutes: 60, activityId: null, activityName: '전체 학습',
+    });
+    await setDoc(doc(f, 'friendGroups', GROUP_ID, 'plans', 'p-seed-goal'), {
+      ...base, category: 'OneTime', content: '시험접수', deadline: TOMORROW, verifyMode: 'manual',
+    });
+  });
+
+  // 오늘 양심 인증 성공 + 다른 ID로 중복 인증 차단
+  const cManual = friendCheckInDoc({ id: 'p-seed-manual', category: 'Daily', verifyMode: 'manual' }, ALICE, TODAY, serverTimestamp());
+  await assertSucceeds(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', cManual.id), cManual.data));
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', 'arbitrary-id'), cManual.data));
+
+  // 자동 인증 계획에 수동(manual) 인증 차단 + 목표 분 미달(30분 < 60분) 차단 + 충족(75분) 성공
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', `p-seed-study_${TODAY}`), {
+    planId: 'p-seed-study', ownerId: ALICE, date: TODAY, source: 'manual', createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', `p-seed-study_${TODAY}`), {
+    planId: 'p-seed-study', ownerId: ALICE, date: TODAY, source: 'auto', achievedMinutes: 30, createdAt: serverTimestamp(),
+  }));
+  const cStudy = friendCheckInDoc({ id: 'p-seed-study', category: 'Daily', verifyMode: 'study' }, ALICE, TODAY, serverTimestamp(), { achievedMinutes: 75 });
+  await assertSucceeds(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', cStudy.id), cStudy.data));
+
+  // 이틀 전(정산 마감 후) 및 내일 인증 차단
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', `p-seed-manual_${TWO_DAYS_AGO}`), {
+    planId: 'p-seed-manual', ownerId: ALICE, date: TWO_DAYS_AGO, source: 'manual', createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', `p-seed-manual_${TOMORROW}`), {
+    planId: 'p-seed-manual', ownerId: ALICE, date: TOMORROW, source: 'manual', createdAt: serverTimestamp(),
+  }));
+
+  // 어제 인증은 현재 시각이 12:00 KST 전이면 성공, 이후면 규칙에서 차단!
+  const yRef = doc(alice, 'friendGroups', GROUP_ID, 'checkIns', `p-seed-manual_${YESTERDAY}`);
+  const yData = { planId: 'p-seed-manual', ownerId: ALICE, date: YESTERDAY, source: 'manual', createdAt: serverTimestamp() };
+  if (canCheckInDate(YESTERDAY)) {
+    await assertSucceeds(setDoc(yRef, yData));
+    await assertSucceeds(deleteDoc(yRef));
+  } else {
+    await assertFails(setDoc(yRef, yData));
+  }
+
+  // 남이 대신 인증하거나 내 인증 취소 차단
+  await assertFails(deleteDoc(doc(bob, 'friendGroups', GROUP_ID, 'checkIns', cManual.id)));
+
+  // 목표(OneTime) 달성 배치 및 되돌리기 배치
+  const goalCheck = friendCheckInDoc({ id: 'p-seed-goal', category: 'OneTime', verifyMode: 'manual' }, ALICE, TODAY, serverTimestamp());
+  const completeBatch = writeBatch(alice);
+  completeBatch.set(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', goalCheck.id), goalCheck.data);
+  completeBatch.update(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-seed-goal'), friendGoalCompleteUpdate(TODAY, serverTimestamp()));
+  await assertSucceeds(completeBatch.commit());
+
+  const undoBatch = writeBatch(alice);
+  undoBatch.delete(doc(alice, 'friendGroups', GROUP_ID, 'checkIns', goalCheck.id));
+  undoBatch.update(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-seed-goal'), friendGoalUndoUpdate(serverTimestamp(), deleteField()));
+  await assertSucceeds(undoBatch.commit());
+});
+
+test('휴식권 월 1회 강제 + 벌금 납부 셀프 승인 차단(다른 멤버만 확인 가능)', async () => {
+  const alice = db(ALICE);
+  const bob = db(BOB);
+
+  // 휴식권: 지정 문서 ID로만 가능, 잘못된 ID 거부
+  const rest = friendRestDoc(ALICE, TODAY, serverTimestamp());
+  await assertSucceeds(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'offDays', rest.id), rest.data));
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'offDays', `${ALICE}_rest_other`), rest.data));
+  await assertSucceeds(deleteDoc(doc(alice, 'friendGroups', GROUP_ID, 'offDays', rest.id)));
+
+  // 벌금 납부: 앨리스가 6,000원 납부 신고
+  const payRef = await assertSucceeds(addDoc(
+    collection(alice, 'friendGroups', GROUP_ID, 'payments'),
+    paymentCreateDoc({ payerUid: ALICE, amount: 6000, date: TODAY, memo: '카카오페이 송금', ts: serverTimestamp() })
+  ));
+
+  // 앨리스 본인 셀프 승인 차단!
+  await assertFails(updateDoc(payRef, paymentReviewUpdate({ status: 'confirmed', reviewerUid: ALICE, ts: serverTimestamp() })));
+  // 처음부터 confirmed로 생성 시도 차단!
+  await assertFails(addDoc(collection(alice, 'friendGroups', GROUP_ID, 'payments'), {
+    ...paymentCreateDoc({ payerUid: ALICE, amount: 6000, date: TODAY, memo: '꼼수', ts: serverTimestamp() }),
+    status: 'confirmed',
+  }));
+
+  // 밥(다른 멤버)이 납부 확인 → 성공!
+  await assertSucceeds(updateDoc(
+    doc(bob, 'friendGroups', GROUP_ID, 'payments', payRef.id),
+    paymentReviewUpdate({ status: 'confirmed', reviewerUid: BOB, ts: serverTimestamp() })
+  ));
+
+  // 확정된 납부 건은 수정·삭제 모두 영구 불가!
+  await assertFails(updateDoc(
+    doc(bob, 'friendGroups', GROUP_ID, 'payments', payRef.id),
+    paymentReviewUpdate({ status: 'rejected', reviewerUid: BOB, ts: serverTimestamp() })
+  ));
+  await assertFails(deleteDoc(payRef));
+});
+
+test('실시간 공부 현황(presence) 본인만 쓰기 + 그룹 탈퇴 후 재가입', async () => {
+  const alice = db(ALICE);
+  const bob = db(BOB);
+
+  // 본인 공부 현황 쓰기 성공, 남의 현황 쓰기 차단
+  await assertSucceeds(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'presence', ALICE), presenceDoc({
+    uid: ALICE, baseDate: TODAY, studying: true, sessionStartedAt: Date.now(),
+    activityName: '알고리즘', activityColor: '#2563eb', todayBaseMinutes: 45, ts: serverTimestamp(),
+  })));
+  await assertFails(setDoc(doc(bob, 'friendGroups', GROUP_ID, 'presence', ALICE), presenceDoc({
+    uid: ALICE, baseDate: TODAY, studying: false, todayBaseMinutes: 0, ts: serverTimestamp(),
+  })));
+  await assertSucceeds(getDoc(doc(bob, 'friendGroups', GROUP_ID, 'presence', ALICE)));
+
+  // 밥이 그룹 탈퇴 (memberUids에서 본인 제거 + members/{bob}.status='left')
+  const leaveBatch = writeBatch(bob);
+  leaveBatch.update(doc(bob, 'friendGroups', GROUP_ID), { memberUids: arrayRemove(BOB), updatedAt: serverTimestamp() });
+  leaveBatch.update(doc(bob, 'friendGroups', GROUP_ID, 'members', BOB), memberLeaveUpdate(serverTimestamp()));
+  await assertSucceeds(leaveBatch.commit());
+
+  // 탈퇴 후에는 그룹 데이터 읽기 차단 (본인 members 문서 get만 재가입 확인용으로 허용)
+  await assertFails(getDoc(doc(bob, 'friendGroups', GROUP_ID)));
+  await assertSucceeds(getDoc(doc(bob, 'friendGroups', GROUP_ID, 'members', BOB)));
+
+  // 초대 코드로 재가입 (joinedDate·과거 기록 유지)
+  const rejoinBatch = writeBatch(bob);
+  rejoinBatch.update(doc(bob, 'friendGroups', GROUP_ID, 'members', BOB), memberRejoinUpdate({
+    inviteCode: INVITE_CODE, displayName: '밥(복귀)', ts: serverTimestamp(),
+  }));
+  rejoinBatch.update(doc(bob, 'friendGroups', GROUP_ID), { memberUids: arrayUnion(BOB), updatedAt: serverTimestamp() });
+  await assertSucceeds(rejoinBatch.commit());
+  await assertSucceeds(getDoc(doc(bob, 'friendGroups', GROUP_ID)));
+});

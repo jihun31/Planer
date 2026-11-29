@@ -604,6 +604,305 @@ service cloud.firestore {
     }
     // botState: 규칙 없음 = 앱에서 접근 불가
 
+    // ===== 앱 전용 친구 그룹 (docs/friend-groups-design.md) =====
+    // 기존 돈까스봇 컬렉션과 완전히 분리됩니다. 서버 없이 각자 본인 데이터만 쓰고,
+    // 정산 마감(낮 12시 KST) 이후 인증 수정과 본인 납부 셀프 승인을 규칙으로 차단합니다.
+    function isInviteCode(c) {
+      return c is string && c.matches('^[A-HJ-NP-Z2-9]{8}$');
+    }
+    // 날짜 D의 인증 허용 구간: D 05:00 KST(= D 00:00 UTC - 4h) ~ D+1 12:00 KST(= D 00:00 UTC + 27h)
+    function settleableDay(d) {
+      return isDate(d) && request.time >= dayStart(d) - duration.value(4, 'h')
+        && request.time < dayStart(d) + duration.value(27, 'h');
+    }
+    function friendGroupData(groupId) {
+      return get(/databases/$(database)/documents/friendGroups/$(groupId)).data;
+    }
+    function friendGroupAfter(groupId) {
+      return getAfter(/databases/$(database)/documents/friendGroups/$(groupId)).data;
+    }
+    function isFriendGroupMember(groupId) {
+      return signedIn() && request.auth.uid in friendGroupData(groupId).memberUids;
+    }
+    function validFriendPlan(d) {
+      let baseKeys = ['ownerId', 'category', 'content', 'verifyMode', 'startDate', 'status',
+        'completedAt', 'deletedDate', 'createdAt', 'updatedAt']
+        .concat(d.verifyMode == 'study' ? ['targetMinutes', 'activityId', 'activityName'] : []);
+      return isDocId(d.ownerId)
+        && isText(d.content, 1, 80)
+        && d.verifyMode in ['manual', 'study']
+        && (d.verifyMode == 'manual'
+          || (d.category != 'Limit'
+            && d.targetMinutes is int && d.targetMinutes >= 5 && d.targetMinutes <= 1440
+            && (d.activityId == null || isDocId(d.activityId))
+            && isText(d.activityName, 0, 80)))
+        && isDate(d.startDate)
+        && d.status in ['active', 'completed', 'deleted']
+        && (!('completedAt' in d) || (d.category == 'OneTime' && d.status == 'completed' && isDate(d.completedAt)))
+        && (d.status != 'completed' || ('completedAt' in d))
+        && (!('deletedDate' in d) || (d.status == 'deleted' && isDate(d.deletedDate)))
+        && (d.status != 'deleted' || ('deletedDate' in d))
+        && d.createdAt is timestamp && d.updatedAt is timestamp
+        && (
+          (d.category == 'Daily' && d.keys().hasOnly(baseKeys))
+          || (d.category == 'Weekly' && d.keys().hasOnly(baseKeys.concat(['count']))
+              && d.count is int && d.count >= 1 && d.count <= 7)
+          || (d.category == 'Monthly' && d.keys().hasOnly(baseKeys.concat(['count']))
+              && d.count is int && d.count >= 1 && d.count <= 31)
+          || (d.category == 'Routine' && d.keys().hasOnly(baseKeys.concat(['days']))
+              && d.days is list && d.days.size() >= 1 && d.days.size() <= 7
+              && d.days.hasOnly(['월', '화', '수', '목', '금', '토', '일'])
+              && d.days.toSet().size() == d.days.size())
+          || (d.category == 'Interval' && d.keys().hasOnly(baseKeys.concat(['interval']))
+              && d.interval is int && d.interval >= 1 && d.interval <= 365)
+          || (d.category == 'OneTime' && d.keys().hasOnly(baseKeys.concat(['deadline']))
+              && isDate(d.deadline))
+          || (d.category == 'Limit' && d.keys().hasOnly(baseKeys.concat(['period', 'limit']))
+              && d.period in ['day', 'week', 'month']
+              && d.limit is int && d.limit >= 0 && d.limit <= 50
+              && d.verifyMode == 'manual')
+        );
+    }
+
+    // 초대 코드 조회 테이블: get만 허용(list 금지 → 외부인 그룹 열거 차단)
+    match /friendGroupInvites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && isInviteCode(code)
+        && request.resource.data.keys().hasOnly(['groupId', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasAll(['groupId', 'createdBy', 'createdAt'])
+        && isDocId(request.resource.data.groupId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && friendGroupAfter(request.resource.data.groupId).ownerUid == request.auth.uid
+        && friendGroupAfter(request.resource.data.groupId).inviteCode == code;
+      allow delete: if signedIn() && resource.data.createdBy == request.auth.uid;
+    }
+
+    match /friendGroups/{groupId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUids;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'memberUids', 'inviteCode', 'fineAmount', 'createdDate', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['name', 'ownerUid', 'memberUids', 'inviteCode', 'fineAmount', 'createdDate', 'createdAt', 'updatedAt'])
+        && isText(request.resource.data.name, 1, 40)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && isInviteCode(request.resource.data.inviteCode)
+        && request.resource.data.fineAmount == 3000
+        && todayDay(request.resource.data.createdDate)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/friendGroups/$(groupId)/members/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/friendGroupInvites/$(request.resource.data.inviteCode));
+      allow update: if signedIn()
+        && request.resource.data.updatedAt == request.time
+        && (
+          // 방장: 그룹 이름 변경 또는 초대 코드 재발급
+          (resource.data.ownerUid == request.auth.uid && request.auth.uid in resource.data.memberUids
+            && changes().hasOnly(['name', 'inviteCode', 'updatedAt'])
+            && (!changed('name') || isText(request.resource.data.name, 1, 40))
+            && (!changed('inviteCode') || (isInviteCode(request.resource.data.inviteCode)
+              && existsAfter(/databases/$(database)/documents/friendGroupInvites/$(request.resource.data.inviteCode))
+              && getAfter(/databases/$(database)/documents/friendGroupInvites/$(request.resource.data.inviteCode)).data.groupId == groupId)))
+          // 신규/재가입: 유효한 초대 코드를 가진 사용자가 본인 uid만 추가
+          || (!(request.auth.uid in resource.data.memberUids)
+            && changes().hasOnly(['memberUids', 'updatedAt'])
+            && request.auth.uid in request.resource.data.memberUids
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+            && request.resource.data.memberUids.size() <= 30
+            && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+            && request.resource.data.memberUids.toSet().size() == request.resource.data.memberUids.size()
+            && exists(/databases/$(database)/documents/friendGroupInvites/$(resource.data.inviteCode))
+            && existsAfter(/databases/$(database)/documents/friendGroups/$(groupId)/members/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/friendGroups/$(groupId)/members/$(request.auth.uid)).data.inviteCode == resource.data.inviteCode
+            && getAfter(/databases/$(database)/documents/friendGroups/$(groupId)/members/$(request.auth.uid)).data.status == 'active')
+          // 탈퇴: 본인 uid만 제거
+          || (request.auth.uid in resource.data.memberUids
+            && changes().hasOnly(['memberUids', 'updatedAt'])
+            && !(request.auth.uid in request.resource.data.memberUids)
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1
+            && resource.data.memberUids.hasAll(request.resource.data.memberUids))
+        );
+
+      match /members/{uid} {
+        // 재가입 시 기존 탈퇴 문서 존재 여부를 확인할 수 있게 본인 문서 get만 허용
+        allow get: if isFriendGroupMember(groupId) || (signedIn() && uid == request.auth.uid);
+        allow list: if isFriendGroupMember(groupId);
+        allow create: if signedIn() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'status', 'joinedDate', 'inviteCode', 'joinedAt', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['uid', 'displayName', 'photoURL', 'role', 'status', 'joinedDate', 'inviteCode', 'joinedAt', 'updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && isText(request.resource.data.displayName, 1, 30)
+          && (request.resource.data.photoURL == null || isText(request.resource.data.photoURL, 0, 500))
+          && request.resource.data.status == 'active'
+          && todayDay(request.resource.data.joinedDate)
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && (
+            (request.resource.data.role == 'owner'
+              && friendGroupAfter(groupId).ownerUid == request.auth.uid
+              && request.resource.data.inviteCode == friendGroupAfter(groupId).inviteCode)
+            || (request.resource.data.role == 'member'
+              && isInviteCode(request.resource.data.inviteCode)
+              && exists(/databases/$(database)/documents/friendGroupInvites/$(request.resource.data.inviteCode))
+              && get(/databases/$(database)/documents/friendGroupInvites/$(request.resource.data.inviteCode)).data.groupId == groupId
+              && request.auth.uid in friendGroupAfter(groupId).memberUids)
+          );
+        allow update: if signedIn() && uid == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && (
+            // 표시 이름·프로필 사진 수정
+            (isFriendGroupMember(groupId)
+              && changes().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+              && (!changed('displayName') || isText(request.resource.data.displayName, 1, 30))
+              && (!changed('photoURL') || request.resource.data.photoURL == null || isText(request.resource.data.photoURL, 0, 500)))
+            // 그룹 탈퇴 (과거 이력 보존을 위해 문서 삭제 대신 status='left')
+            || (isFriendGroupMember(groupId)
+              && changes().hasOnly(['status', 'leftAt', 'updatedAt'])
+              && request.resource.data.status == 'left'
+              && request.resource.data.leftAt == request.time
+              && !(request.auth.uid in friendGroupAfter(groupId).memberUids))
+            // 초대 코드로 재가입 (joinedDate·과거 벌금 이력 유지)
+            || (resource.data.status == 'left'
+              && changes().hasOnly(['status', 'inviteCode', 'displayName', 'photoURL', 'updatedAt'])
+              && request.resource.data.status == 'active'
+              && isText(request.resource.data.displayName, 1, 30)
+              && (request.resource.data.photoURL == null || isText(request.resource.data.photoURL, 0, 500))
+              && isInviteCode(request.resource.data.inviteCode)
+              && exists(/databases/$(database)/documents/friendGroupInvites/$(request.resource.data.inviteCode))
+              && get(/databases/$(database)/documents/friendGroupInvites/$(request.resource.data.inviteCode)).data.groupId == groupId
+              && request.auth.uid in friendGroupAfter(groupId).memberUids)
+          );
+      }
+
+      match /plans/{planId} {
+        function friendGoalCheckInAfter(date) {
+          return existsAfter(/databases/$(database)/documents/friendGroups/$(groupId)/checkIns/$(planId + '_' + date));
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId)
+          && request.resource.data.ownerId == request.auth.uid
+          && validFriendPlan(request.resource.data)
+          && request.resource.data.status == 'active'
+          && !('completedAt' in request.resource.data)
+          && !('deletedDate' in request.resource.data)
+          && todayDay(request.resource.data.startDate)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        // 과거 정산 조작 방지: 조건 필드는 수정 불가. 이름 수정·종료(deletedDate=오늘)·목표 달성/취소만 허용
+        allow update: if isFriendGroupMember(groupId)
+          && resource.data.ownerId == request.auth.uid
+          && validFriendPlan(request.resource.data)
+          && request.resource.data.updatedAt == request.time
+          && (
+            (resource.data.status == 'active' && request.resource.data.status == 'active'
+              && changes().hasOnly(['content', 'updatedAt']))
+            || (resource.data.status == 'active' && request.resource.data.status == 'deleted'
+              && changes().hasOnly(['status', 'deletedDate', 'updatedAt'])
+              && todayDay(request.resource.data.deletedDate))
+            || (resource.data.status == 'active' && request.resource.data.status == 'completed'
+              && resource.data.category == 'OneTime'
+              && changes().hasOnly(['status', 'completedAt', 'updatedAt'])
+              && friendGoalCheckInAfter(request.resource.data.completedAt))
+            || (resource.data.status == 'completed' && request.resource.data.status == 'active'
+              && resource.data.category == 'OneTime'
+              && changes().hasOnly(['status', 'completedAt', 'updatedAt'])
+              && !friendGoalCheckInAfter(resource.data.completedAt))
+          );
+      }
+
+      match /checkIns/{checkInId} {
+        function friendCheckInPlan() {
+          return get(/databases/$(database)/documents/friendGroups/$(groupId)/plans/$(request.resource.data.planId)).data;
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId)
+          && isDocId(request.resource.data.planId)
+          && request.resource.data.ownerId == request.auth.uid
+          && settleableDay(request.resource.data.date)
+          && friendCheckInPlan().ownerId == request.auth.uid
+          && friendCheckInPlan().status == 'active'
+          && request.resource.data.date >= friendCheckInPlan().startDate
+          && (
+            (friendCheckInPlan().verifyMode == 'manual'
+              && request.resource.data.keys().hasOnly(['planId', 'ownerId', 'date', 'source', 'createdAt'])
+              && request.resource.data.source == 'manual')
+            || (friendCheckInPlan().verifyMode == 'study'
+              && request.resource.data.keys().hasOnly(['planId', 'ownerId', 'date', 'source', 'achievedMinutes', 'createdAt'])
+              && request.resource.data.source == 'auto'
+              && request.resource.data.achievedMinutes is int
+              && request.resource.data.achievedMinutes >= friendCheckInPlan().targetMinutes
+              && request.resource.data.achievedMinutes <= 1440)
+          )
+          && (friendCheckInPlan().category == 'Limit'
+            || checkInId == request.resource.data.planId + '_' + request.resource.data.date)
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isFriendGroupMember(groupId)
+          && resource.data.ownerId == request.auth.uid
+          && settleableDay(resource.data.date);
+      }
+
+      match /offDays/{offDayId} {
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId)
+          && request.resource.data.keys().hasOnly(['ownerId', 'type', 'date', 'createdAt'])
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.type == 'rest'
+          && todayDay(request.resource.data.date)
+          && offDayId == request.auth.uid + '_rest_'
+               + request.resource.data.date.split('-')[0] + '-' + request.resource.data.date.split('-')[1]
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isFriendGroupMember(groupId)
+          && resource.data.ownerId == request.auth.uid
+          && resource.data.type == 'rest'
+          && todayDay(resource.data.date);
+      }
+
+      match /payments/{paymentId} {
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId)
+          && request.resource.data.keys().hasOnly(['payerUid', 'amount', 'date', 'memo', 'status', 'createdAt'])
+          && request.resource.data.keys().hasAll(['payerUid', 'amount', 'date', 'memo', 'status', 'createdAt'])
+          && request.resource.data.payerUid == request.auth.uid
+          && request.resource.data.amount is int
+          && request.resource.data.amount >= 1 && request.resource.data.amount <= 1000000
+          && todayDay(request.resource.data.date)
+          && isText(request.resource.data.memo, 0, 120)
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time;
+        // 본인 납부 셀프 승인 금지: 반드시 다른 그룹 멤버만 확정/반려 가능, 확정 후 변경 불가
+        allow update: if isFriendGroupMember(groupId)
+          && resource.data.status == 'pending'
+          && request.auth.uid != resource.data.payerUid
+          && changes().hasOnly(['status', 'confirmedBy', 'confirmedAt'])
+          && request.resource.data.status in ['confirmed', 'rejected']
+          && request.resource.data.confirmedBy == request.auth.uid
+          && request.resource.data.confirmedAt == request.time;
+        allow delete: if isFriendGroupMember(groupId)
+          && resource.data.payerUid == request.auth.uid
+          && resource.data.status == 'pending';
+      }
+
+      match /presence/{uid} {
+        function validPresence() {
+          return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt'])
+            && request.resource.data.keys().hasAll(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt'])
+            && request.resource.data.uid == request.auth.uid
+            && recentDay(request.resource.data.baseDate)
+            && request.resource.data.studying is bool
+            && ((request.resource.data.studying == false && request.resource.data.sessionStartedAt == null)
+              || (request.resource.data.studying == true && request.resource.data.sessionStartedAt is int && request.resource.data.sessionStartedAt > 0))
+            && isText(request.resource.data.activityName, 0, 80)
+            && (request.resource.data.activityColor == '' || isColor(request.resource.data.activityColor))
+            && request.resource.data.todayBaseMinutes is int
+            && request.resource.data.todayBaseMinutes >= 0 && request.resource.data.todayBaseMinutes <= 1440
+            && request.resource.data.heartbeatAt == request.time;
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create, update: if isFriendGroupMember(groupId) && uid == request.auth.uid && validPresence();
+        allow delete: if isFriendGroupMember(groupId) && uid == request.auth.uid;
+      }
+    }
+
     // Unmatched paths (including nested collections) remain denied.
   }
 }

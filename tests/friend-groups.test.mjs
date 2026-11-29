@@ -1,0 +1,254 @@
+// 친구 그룹 정산·자동 인증·실시간 공부 현황·문서 빌더 단위 테스트
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FINE_AMOUNT, buildViews, settleUser } from '../src/features/tonkatsu/tonkatsuCore.mjs';
+import { canCheckInDate, computeGroupLedger, computeMemberSettlement, latestSettledDate } from '../src/features/groups/groupSettlement.mjs';
+import { findAutoCheckInCandidates, studyMinutesForDate } from '../src/features/groups/studyAutoCheckIn.mjs';
+import {
+  STALE_PRESENCE_MS,
+  effectiveMemberPresence,
+  formatStudyClock,
+  formatStudyMinutes,
+  kstDayStartMs,
+  sortPresenceBoard,
+} from '../src/features/groups/presenceModel.mjs';
+import {
+  displayNameError,
+  friendCheckInDoc,
+  friendPlanDoc,
+  friendPlanInputError,
+  groupNameError,
+  inviteCodeError,
+  normalizeInviteCode,
+  paymentInputError,
+  presenceDoc,
+} from '../src/features/groups/groupWrites.mjs';
+
+const kstMs = (isoKst) => Date.parse(`${isoKst}+09:00`);
+
+test('settleUser matches TonkatsuBot rules (Daily/Routine/Weekly/Monthly/OneTime/Limit/Rest)', () => {
+  const members = [{ id: 'u1', displayName: '민수' }];
+  const plans = [
+    { id: 'p-daily', ownerId: 'u1', category: 'Daily', content: '영단어', startDate: '2026-11-01', status: 'active' },
+    { id: 'p-routine', ownerId: 'u1', category: 'Routine', content: '헬스', days: ['월', '수'], startDate: '2026-11-01', status: 'active' },
+    { id: 'p-weekly', ownerId: 'u1', category: 'Weekly', content: '알고리즘', count: 3, startDate: '2026-11-02', status: 'active' },
+    { id: 'p-limit', ownerId: 'u1', category: 'Limit', content: '야식', period: 'day', limit: 1, startDate: '2026-11-01', status: 'active' },
+    { id: 'p-goal', ownerId: 'u1', category: 'OneTime', content: '원서접수', deadline: '2026-11-05', startDate: '2026-11-01', status: 'active' },
+  ];
+  // 2026-11-02 = 월요일, 2026-11-08 = 일요일, 2026-11-09 = 월요일(주간결산)
+  const checkIns = [
+    { planId: 'p-daily', ownerId: 'u1', date: '2026-11-02' },
+    { planId: 'p-routine', ownerId: 'u1', date: '2026-11-02' },
+    { planId: 'p-weekly', ownerId: 'u1', date: '2026-11-02' },
+    // 11-03 휴식권 사용, 하지만 야식 2회로 제한 초과!
+    { planId: 'p-limit', ownerId: 'u1', date: '2026-11-03' },
+    { planId: 'p-limit', ownerId: 'u1', date: '2026-11-03' },
+  ];
+  const offDays = [
+    { ownerId: 'u1', type: 'rest', date: '2026-11-03' },
+    { ownerId: 'u1', type: 'rest', date: '2026-11-04' },
+  ];
+  const views = buildViews({ plans, checkIns, offDays, members });
+
+  // 11-02 정산 (11-03 실행): 일일·요일 모두 완료 → 벌금 없음
+  assert.deepEqual(settleUser(views.u1, '2026-11-03'), { fined: false, kind: null, details: [] });
+  // 11-03 정산 (11-04 실행): 휴식이지만 제한 초과(2/1) → 휴식으로 못 봐줌, 벌금 1건!
+  assert.deepEqual(settleUser(views.u1, '2026-11-04'), {
+    fined: true,
+    kind: 'fine',
+    details: ['[제한]야식(어제 2/1회)'],
+  });
+  // 11-04 정산 (11-05 실행): 미인증이지만 휴식권으로 면제
+  assert.equal(settleUser(views.u1, '2026-11-05').fined, false);
+  assert.equal(settleUser(views.u1, '2026-11-05').kind, 'rest');
+  // 11-05 정산 (11-06 실행): 일일 + 목표 마감 미달 → 둘 다 사유에 포함되지만 벌금은 하루 1건
+  const day5 = settleUser(views.u1, '2026-11-06');
+  assert.equal(day5.fined, true);
+  assert.deepEqual(day5.details, ['[일일]영단어', '[목표]원서접수']);
+  // 11-08(일) 정산 (11-09 월요일 실행): 주간 목표 3회 - 휴식 2일 = 1회, 1회 완료 → 주간 통과! 일일만 미달
+  const weekEnd = settleUser(views.u1, '2026-11-09');
+  assert.equal(weekEnd.fined, true);
+  assert.deepEqual(weekEnd.details, ['[일일]영단어']);
+});
+
+test('latestSettledDate and canCheckInDate align exactly at 05:00 and 12:00 KST', () => {
+  // 11-29 04:59 KST → baseDate=11-28, 어제(11-27)는 이미 11-28 12:00에 마감됨
+  assert.equal(latestSettledDate(kstMs('2026-11-29T04:59:00')), '2026-11-27');
+  assert.equal(canCheckInDate('2026-11-28', kstMs('2026-11-29T04:59:00')), true);
+  assert.equal(canCheckInDate('2026-11-27', kstMs('2026-11-29T04:59:00')), false);
+
+  // 11-29 05:00 KST → baseDate=11-29, 어제(11-28)는 낮 12시 전이라 아직 유예 중!
+  assert.equal(latestSettledDate(kstMs('2026-11-29T05:00:00')), '2026-11-27');
+  assert.equal(canCheckInDate('2026-11-28', kstMs('2026-11-29T05:00:00')), true);
+  assert.equal(canCheckInDate('2026-11-29', kstMs('2026-11-29T05:00:00')), true);
+
+  // 11-29 11:59:59 KST → 아직 어제(11-28) 인증 가능, 정산 마감은 11-27
+  assert.equal(latestSettledDate(kstMs('2026-11-29T11:59:59')), '2026-11-27');
+  assert.equal(canCheckInDate('2026-11-28', kstMs('2026-11-29T11:59:59')), true);
+
+  // 11-29 12:00:00 KST → 어제(11-28) 영구 동결, 정산 마감 11-28!
+  assert.equal(latestSettledDate(kstMs('2026-11-29T12:00:00')), '2026-11-28');
+  assert.equal(canCheckInDate('2026-11-28', kstMs('2026-11-29T12:00:00')), false);
+  assert.equal(canCheckInDate('2026-11-29', kstMs('2026-11-29T12:00:00')), true);
+});
+
+test('computeMemberSettlement preserves past fines after plan deletion and blocks Limit deletion dodge', () => {
+  const plans = [
+    // 11-20 등록, 11-23에 삭제 → 11-20, 11-21, 11-22는 정산 대상, 11-23부터는 제외
+    { id: 'p1', ownerId: 'u1', category: 'Daily', content: '운동', startDate: '2026-11-20', status: 'deleted', deletedDate: '2026-11-23' },
+    // 11-23 하루 제한 1회 계획: 11-23에 2회 기록 후 당일 삭제해도 벌금 유지!
+    { id: 'p2', ownerId: 'u1', category: 'Limit', content: '몬스터', period: 'day', limit: 1, startDate: '2026-11-23', status: 'deleted', deletedDate: '2026-11-23' },
+  ];
+  const checkIns = [
+    { planId: 'p1', ownerId: 'u1', date: '2026-11-20' },
+    // 11-21 미인증 (+3,000), 11-22 미인증 (+3,000)
+    { planId: 'p2', ownerId: 'u1', date: '2026-11-23' },
+    { planId: 'p2', ownerId: 'u1', date: '2026-11-23' },
+  ];
+  const res = computeMemberSettlement({ plans, checkIns, offDays: [], ownerId: 'u1', endDate: '2026-11-25' });
+  assert.deepEqual(res.events.map((e) => e.date), ['2026-11-21', '2026-11-22', '2026-11-23']);
+  assert.equal(res.totalFines, FINE_AMOUNT * 3);
+});
+
+test('computeGroupLedger subtracts only confirmed payments and keeps pending separate', () => {
+  const ledger = computeGroupLedger({
+    members: [
+      { uid: 'a', displayName: '앨리스', status: 'active' },
+      { uid: 'b', displayName: '밥', status: 'active' },
+    ],
+    plans: [
+      { id: 'p1', ownerId: 'a', category: 'Daily', content: '독서', startDate: '2026-11-20', status: 'active' },
+    ],
+    checkIns: [{ planId: 'p1', ownerId: 'a', date: '2026-11-20' }],
+    offDays: [],
+    payments: [
+      { id: 'pay1', payerUid: 'a', amount: 3000, date: '2026-11-23', memo: '카카오페이', status: 'confirmed', confirmedBy: 'b' },
+      { id: 'pay2', payerUid: 'a', amount: 3000, date: '2026-11-24', memo: '토스', status: 'pending' },
+      { id: 'pay3', payerUid: 'a', amount: 3000, date: '2026-11-24', memo: '오류', status: 'rejected', confirmedBy: 'b' },
+    ],
+    endDate: '2026-11-22', // 11-21, 11-22 미인증 = 6,000원
+  });
+  assert.equal(ledger.byMember.a.totalFines, 6000);
+  assert.equal(ledger.byMember.a.confirmedPaid, 3000);
+  assert.equal(ledger.byMember.a.pendingPaid, 3000);
+  assert.equal(ledger.byMember.a.balance, 3000);
+  assert.equal(ledger.byMember.b.totalFines, 0);
+  assert.equal(ledger.entries.length, 5); // 2 fines + 3 payments
+});
+
+test('studyAutoCheckIn computes union study minutes, ignores future time, and detects auto check-in candidates', () => {
+  const activities = [{ id: 'act-algo', name: '알고리즘' }, { id: 'act-eng', name: '영어' }];
+  // 2026-11-29 11:00 KST (08:00 KST 기준 +180분)
+  const now = kstMs('2026-11-29T11:00:00');
+  const blocks = [
+    // 오늘 09:00~10:00 (60~120) 알고리즘 60분 + 겹치는 09:30~10:30 (90~150) 영어 → 전체 합집합 90분
+    { id: 'b1', kind: 'study', date: '2026-11-29', startMin: 60, endMin: 120, activityId: 'act-algo' },
+    { id: 'b2', kind: 'study', date: '2026-11-29', startMin: 90, endMin: 150, activityId: 'act-eng' },
+    // 미래 블록 12:00~14:00 (240~360): 현재 11:00이므로 포함되면 안 됨
+    { id: 'b3', kind: 'study', date: '2026-11-29', startMin: 240, endMin: 360, activityId: 'act-algo' },
+    // 통제 블록은 학습 시간에서 제외
+    { id: 'b4', kind: 'control', date: '2026-11-29', startMin: 0, endMin: 60, activityId: 'act-algo' },
+    // 어제(11-28) 알고리즘 70분
+    { id: 'b5', kind: 'study', date: '2026-11-28', startMin: 60, endMin: 130, activityId: 'act-algo' },
+  ];
+
+  assert.equal(studyMinutesForDate({ blocks, activities, date: '2026-11-29', now }), 90);
+  assert.equal(studyMinutesForDate({ blocks, activities, date: '2026-11-29', now, activityId: 'act-algo' }), 60);
+  assert.equal(studyMinutesForDate({ blocks, activities, date: '2026-11-28', now, activityId: 'act-algo' }), 70);
+
+  const plans = [
+    { id: 'p-all', ownerId: 'u1', category: 'Daily', content: '총 공부 90분', verifyMode: 'study', targetMinutes: 90, activityId: null, startDate: '2026-11-28', status: 'active' },
+    { id: 'p-algo', ownerId: 'u1', category: 'Daily', content: '알고리즘 60분', verifyMode: 'study', targetMinutes: 60, activityId: 'act-algo', startDate: '2026-11-28', status: 'active' },
+    { id: 'p-hard', ownerId: 'u1', category: 'Daily', content: '알고리즘 120분', verifyMode: 'study', targetMinutes: 120, activityId: 'act-algo', startDate: '2026-11-28', status: 'active' },
+    { id: 'p-manual', ownerId: 'u1', category: 'Daily', content: '양심', verifyMode: 'manual', startDate: '2026-11-28', status: 'active' },
+  ];
+  // 11:00 KST라 어제(11-28)도 아직 마감 전! p-algo는 어제(70분)·오늘(60분) 둘 다 후보, p-all은 오늘(90분)만 후보
+  const cands = findAutoCheckInCandidates({ plans, checkIns: [], offDays: [], ownerId: 'u1', blocks, activities, now });
+  assert.deepEqual(
+    cands.map((c) => `${c.plan.id}@${c.date}:${c.achievedMinutes}`).sort(),
+    ['p-algo@2026-11-28:70', 'p-algo@2026-11-29:60', 'p-all@2026-11-29:90']
+  );
+
+  // 12:05 KST가 되면 어제(11-28)는 마감되어 후보에서 빠짐
+  const afterNoon = findAutoCheckInCandidates({
+    plans, checkIns: [], offDays: [], ownerId: 'u1', blocks, activities, now: kstMs('2026-11-29T12:05:00'),
+  });
+  assert.ok(afterNoon.every((c) => c.date === '2026-11-29'));
+});
+
+test('presenceModel handles live ticking, stale heartbeat, 5AM reset, and board sorting', () => {
+  const today = '2026-11-29';
+  const now = kstMs('2026-11-29T15:00:00');
+  const live = effectiveMemberPresence(
+    {
+      baseDate: today,
+      studying: true,
+      sessionStartedAt: now - 125 * 1000, // 2분 5초 전 시작
+      activityName: '알고리즘',
+      activityColor: '#2563eb',
+      todayBaseMinutes: 60,
+      heartbeatAt: now - 60 * 1000, // 1분 전 생존 신호
+    },
+    today,
+    now
+  );
+  assert.equal(live.studying, true);
+  assert.equal(live.sessionSeconds, 125);
+  assert.equal(live.totalSeconds, 3725);
+  assert.equal(formatStudyClock(live.totalSeconds), '01:02:05');
+  assert.equal(formatStudyMinutes(95), '1시간 35분');
+
+  // 6분 이상 heartbeat 끊김 → 유령 공부 차단
+  const stale = effectiveMemberPresence(
+    { baseDate: today, studying: true, sessionStartedAt: now - 7200e3, todayBaseMinutes: 30, heartbeatAt: now - STALE_PRESENCE_MS - 1000 },
+    today,
+    now
+  );
+  assert.equal(stale.studying, false);
+  assert.equal(stale.stale, true);
+  assert.equal(stale.totalSeconds, 1800);
+
+  // 날짜 바뀜(새벽 5시 이후 어제 기록) → 0초
+  const yesterdayDoc = effectiveMemberPresence(
+    { baseDate: '2026-11-28', studying: true, sessionStartedAt: kstDayStartMs(today) - 1000, todayBaseMinutes: 120, heartbeatAt: now },
+    today,
+    now
+  );
+  assert.equal(yesterdayDoc.studying, false);
+  assert.equal(yesterdayDoc.totalSeconds, 0);
+
+  const sorted = sortPresenceBoard([
+    { member: { displayName: '다혜' }, presence: { studying: false, totalSeconds: 7200 } },
+    { member: { displayName: '민수' }, presence: { studying: true, totalSeconds: 1800 } },
+    { member: { displayName: '지수' }, presence: { studying: true, totalSeconds: 5400 } },
+  ]);
+  assert.deepEqual(sorted.map((x) => x.member.displayName), ['지수', '민수', '다혜']);
+});
+
+test('groupWrites validation and document builders match rules', () => {
+  assert.equal(groupNameError(''), '그룹 이름을 입력해 주세요.');
+  assert.equal(groupNameError('빡공방'), null);
+  assert.equal(displayNameError(''), '표시 이름을 입력해 주세요.');
+  assert.equal(normalizeInviteCode('abcd-2345'), 'ABCD2345');
+  assert.equal(inviteCodeError('abcd-2345'), null);
+  assert.equal(inviteCodeError('ABCD0000'), '8자리 초대 코드를 정확히 입력해 주세요.');
+  assert.equal(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 60 }), null);
+  assert.notEqual(friendPlanInputError({ category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 2 }), null);
+  assert.equal(paymentInputError({ amount: 3000, memo: '토스' }), null);
+  assert.notEqual(paymentInputError({ amount: 0 }), null);
+
+  const plan = friendPlanDoc('u1', { category: 'Daily', content: ' 공부 ', verifyMode: 'study', targetMinutes: 60, activityId: null }, '2026-11-29', 'TS');
+  assert.deepEqual(plan, {
+    ownerId: 'u1', category: 'Daily', content: '공부', verifyMode: 'study',
+    targetMinutes: 60, activityId: null, activityName: '전체 학습',
+    startDate: '2026-11-29', status: 'active', createdAt: 'TS', updatedAt: 'TS',
+  });
+  const check = friendCheckInDoc({ id: 'p1', category: 'Daily', verifyMode: 'study' }, 'u1', '2026-11-29', 'TS', { achievedMinutes: 75 });
+  assert.equal(check.id, 'p1_2026-11-29');
+  assert.equal(check.data.source, 'auto');
+  assert.equal(check.data.achievedMinutes, 75);
+
+  const pres = presenceDoc({ uid: 'u1', baseDate: '2026-11-29', studying: true, sessionStartedAt: 1000, activityName: '수학', activityColor: '#123456', todayBaseMinutes: 45, ts: 'TS' });
+  assert.equal(pres.studying, true);
+  assert.equal(pres.activityColor, '#123456');
+});
