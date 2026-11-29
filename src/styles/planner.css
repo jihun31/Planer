@@ -323,7 +323,6 @@
 
 .timer-running {
   border-color: var(--timer-color, var(--primary));
-  box-shadow: 0 0 0 2px var(--timer-color, var(--primary));
 }
 
 .timer-header {
@@ -338,8 +337,25 @@
   color: var(--text);
 }
 
+/* 실행 중 제목 줄: 활동 이름과 시작 시각 */
+.timer-activity {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timer-since {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 /* 작동 중 점멸 표시 */
 .timer-pulse {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -363,14 +379,6 @@
   transition: color 0.3s;
 }
 
-/* 시작 시각 표시 */
-.timer-start-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-align: center;
-  letter-spacing: 0.02em;
-}
-
 /* 타이머 버튼 공통 */
 .timer-btn {
   padding: 9px;
@@ -392,10 +400,9 @@
 .timer-btn-start:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .timer-btn-stop {
-  background: none;
   border: 1.5px solid;
 }
-.timer-btn-stop:not(:disabled):hover { opacity: 0.75; }
+.timer-btn-stop:not(:disabled):hover { filter: brightness(0.92); }
 .timer-btn-stop:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ===== 캘린더 ===== */

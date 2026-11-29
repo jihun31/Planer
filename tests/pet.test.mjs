@@ -11,10 +11,13 @@ import {
 } from '../src/features/pet/petModel.mjs';
 import { petSvgMarkup } from '../src/features/pet/petSvg.mjs';
 
-test('펫 목록은 보석을 제외한 6종이고 배치는 A·B·C 3종이다', () => {
+test('펫 목록은 보석을 제외한 6종이고 배치는 타이머 내부·좌우 분할·학습 요약 순서의 3종이다', () => {
   assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']);
   assert.equal(PET_IDS.includes('gem'), false);
-  assert.deepEqual(PET_LAYOUTS.map(item => item.id), ['A', 'B', 'C']);
+  // 화면의 안 A·C 순서를 바꿔도 저장 값(id)의 뜻은 그대로다.
+  assert.deepEqual(PET_LAYOUTS.map(item => [item.id, item.label]), [
+    ['C', '안 A · 타이머 내부'], ['B', '안 B · 상단 좌우 분할'], ['A', '안 C · 학습 요약 통합'],
+  ]);
   assert.equal(PET_TYPES.every(item => item.names.length === 6), true);
 });
 

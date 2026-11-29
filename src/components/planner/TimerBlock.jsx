@@ -11,7 +11,7 @@ import StudyGapDialog from './StudyGapDialog';
 import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
 import { publishRunningTimer } from '../../features/planner/runningTimer';
-import { PetTimerSlot } from '../pet/PetStatusCard';
+import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
 
 let activeTimerOwner = null;
 
@@ -290,6 +290,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   }, [control, flowRestTarget, running, starting, saving, rest.busy]);
 
   const startLabel = running && startTs !== null ? clockLabel(startTs) : null;
+  const runningName = (isCustom ? customName.trim() : curAct?.name) || '타이머';
+  const pet = control ? null : petProgress;
   restTimer.useReturnTimer(restTarget, activities, activityId => {
     setActId(activityId);
     setCustomLearning(false);
@@ -302,22 +304,26 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       style={running ? { '--timer-color': timerColor } : {}}
     >
       <div className="timer-header">
-        <span className="timer-title">⏱ 타이머</span>
-        {running && <span className="timer-pulse" style={{ background: timerColor }} />}
+        {running ? <>
+          <span className="timer-pulse" style={{ background: timerColor }} />
+          <span className="timer-title timer-activity" title={runningName}>{runningName}</span>
+          <span className="timer-since">{startLabel} 시작</span>
+        </> : <span className="timer-title">⏱ 타이머</span>}
       </div>
 
-      <select
+      {/* 실행 중에는 활동을 바꿀 수 없으므로 선택창 대신 제목 줄에 활동 이름을 보여 준다. */}
+      {!running && <select
         className="form-select-sm"
         style={{ width: '100%', ...(control && curAct ? { color: timerColor, fontWeight: 700 } : {}) }}
         value={actId}
         onChange={(e) => { setActId(e.target.value); if (e.target.value !== CUSTOM_ID) setCustomLearning(false); }}
-        disabled={running || starting || rest.busy}
+        disabled={starting || rest.busy}
       >
         <option value="">활동 선택</option>
         {defaultRest && <option value={restTimer.optionId}>{restTimer.restName}</option>}
         {activities.map(a => <option key={a.id} value={a.id} style={control ? { color: a.color } : undefined}>{a.name}</option>)}
         <option value={CUSTOM_ID}>✏️ 직접 입력</option>
-      </select>
+      </select>}
 
       {isCustom && !running && !starting && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -346,37 +352,22 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         </div>
       )}
 
-      <div className={`timer-display-row${!control && petProgress ? ' has-pet' : ''}`}>
-        {!control && petProgress && <PetTimerSlot progress={petProgress} />}
+      <div className={`timer-display-row${pet ? ' has-pet' : ''}`}>
+        {pet && <PetTimerSlot progress={pet} />}
         <div className="timer-display-col">
-          <div className="timer-display" style={running ? { color: timerColor } : {}}>
+          <div className={`timer-display${elapsed >= 3600 ? ' is-long' : ''}`} style={running ? { color: timerColor } : {}}>
             {fmtElapsed(elapsed)}
           </div>
-          {!control && petProgress && (
-            <div className="pet-timer-meta">
-              <strong>{petProgress.stage}단계 · {petProgress.stageName}</strong>
-              <span>{petProgress.hasGoal ? `${petProgress.pct}% · ${petProgress.nextText}` : petProgress.nextText}</span>
-            </div>
-          )}
+          {pet && <div className="pet-timer-stage">{pet.stage}단계 · {pet.stageName}</div>}
         </div>
       </div>
 
-      {startLabel && (
-        <div className="timer-start-label" style={{ color: timerColor }}>
-          {startLabel} 시작
-        </div>
-      )}
+      {pet && <PetTimerGoal progress={pet} />}
 
       <button
         type="button"
         className={`timer-btn${running ? ' timer-btn-stop' : ' timer-btn-start'}`}
-        style={
-          running
-            ? { borderColor: timerColor, color: timerColor }
-            : actId
-              ? { background: timerColor, borderColor: timerColor, color: '#fff' }
-              : {}
-        }
+        style={running || actId ? { background: timerColor, borderColor: timerColor, color: '#fff' } : {}}
         disabled={!rest.active && (rest.busy || starting || saving || !!saveError || (!running && (!actId || (isCustom && (!customName.trim() || (control && !customGroup))))))}
         onClick={rest.active ? rest.open : running ? handleStop : () => handleStart()}
       >

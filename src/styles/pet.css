@@ -28,7 +28,7 @@
   white-space: nowrap;
 }
 
-/* 안 A: LearningSummary 배너 내부 통합 */
+/* 학습 요약 통합(배치 id A): LearningSummary 배너 내부 */
 .learning-summary.has-pet-slot {
   padding-left: 4px;
   padding-top: 2px;
@@ -45,7 +45,7 @@
   flex: none;
 }
 
-/* 안 B: 상단 줄 좌우 분할 */
+/* 상단 좌우 분할(배치 id B) */
 .planner-summary-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 318px;
@@ -118,7 +118,7 @@
   }
 }
 
-/* 안 C: TimerBlock 내부 */
+/* 타이머 내부(배치 id C): 왼쪽 펫, 오른쪽 시간과 단계, 아래 오늘 목표 막대 */
 .timer-display-row.has-pet {
   display: flex;
   align-items: center;
@@ -131,19 +131,59 @@
 }
 .timer-display-row.has-pet .timer-display {
   padding: 0;
-  line-height: 1.2;
+  font-size: 38px;
+  line-height: 1.15;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
-.pet-timer-meta {
+/* 1시간을 넘기면(h:mm:ss) 좁은 칸에 들어가도록 줄인다. */
+.timer-display-row.has-pet .timer-display.is-long {
+  font-size: 28px;
+}
+.pet-timer-stage {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pet-goal-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 11.5px;
-  line-height: 1.35;
   color: var(--text-muted);
   white-space: nowrap;
-  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
-.pet-timer-meta strong {
-  display: block;
+.pet-goal-line.is-note {
+  justify-content: center;
+}
+.pet-goal-line strong {
   color: var(--text);
-  font-size: 12px;
+}
+.pet-goal-bar {
+  position: relative;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.pet-goal-bar i {
+  display: block;
+  height: 100%;
+  background: var(--pet-accent, var(--primary));
+  transition: width .25s;
+}
+.pet-goal-bar b {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--surface);
 }
 
 /* 펫 설정 모달 */

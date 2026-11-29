@@ -1,10 +1,11 @@
 import { arrivalsByDate, plannerClock } from '../habits/arrivalCore.mjs';
 import { duration } from '../learning/learningStats.mjs';
 
+// 목록 순서가 설정 창에 보이는 순서다. id는 사용자의 저장 값이라 바꾸지 않는다(화면의 '안 A'는 id 'C', '안 C'는 id 'A').
 export const PET_LAYOUTS = Object.freeze([
-  { id: 'A', label: '안 A · 학습 요약 통합', desc: '상단 학습 요약 배너 왼쪽 끝에 44px 그림과 단계 표시' },
+  { id: 'C', label: '안 A · 타이머 내부', desc: '상단은 그대로 두고 타이머 시간 왼쪽에 96px 그림과 오늘 목표 막대 표시' },
   { id: 'B', label: '안 B · 상단 좌우 분할', desc: '상단 줄을 학습 요약과 펫 카드로 나란히 배치' },
-  { id: 'C', label: '안 C · 타이머 내부', desc: '상단은 그대로 두고 타이머 시간 옆에 64px 그림 표시' },
+  { id: 'A', label: '안 C · 학습 요약 통합', desc: '상단 학습 요약 배너 왼쪽 끝에 44px 그림과 단계 표시' },
 ]);
 
 export const PET_TYPES = Object.freeze([
