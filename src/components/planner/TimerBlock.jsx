@@ -58,8 +58,19 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     lock: () => { activeTimerOwner = timerOwner.current; },
     unlock: () => { if (activeTimerOwner === timerOwner.current) activeTimerOwner = null; },
   });
-  // 아침 도착 화면이 저장 전인 실행 중 타이머의 시작 시각도 볼 수 있게 알린다.
-  useEffect(() => (running && startTs !== null ? publishRunningTimer(uid, startTs) : undefined), [uid, running, startTs]);
+  // 아침 도착·펫·친구 그룹 실시간 공부 현황이 실행 중 타이머를 볼 수 있게 알린다.
+  useEffect(() => {
+    if (!running || startTs === null) return undefined;
+    const meta = sessionRef.current?.metadata;
+    const activityName = meta?.activityId ? (meta.activityName || '') : (meta?.customName || '');
+    const activityColor = meta?.activityId ? (meta.activityColor || '') : (meta?.customColor || '');
+    return publishRunningTimer(uid, startTs, {
+      kind: control ? 'control' : 'study',
+      activityId: meta?.activityId ?? null,
+      activityName,
+      activityColor,
+    });
+  }, [uid, running, startTs, control]);
   const defaultRest = restAvailable && !restTimer.findRest(activities);
   useEffect(() => () => {
     startRequest.current = null;

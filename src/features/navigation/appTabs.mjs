@@ -19,6 +19,7 @@ export const APP_TABS = [
     { id: 'calendar', label: '캘린더', hideable: true },
   ] },
   { id: 'learning', label: '🌱 학습 기록', hideable: true },
+  { id: 'groups', label: '👥 친구 그룹', hideable: true },
   { id: 'checkin', label: '🔥 인증', requires: 'discord', hideable: true },
 ];
 

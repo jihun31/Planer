@@ -18,6 +18,8 @@ import { useLearning } from './features/learning/useLearning';
 import { useDiscordLink, useServerInfo } from './features/discord/useDiscord';
 import { useTonkatsu } from './features/tonkatsu/useTonkatsu';
 import { useCheckInAlert, useCheckInAlertTime } from './features/tonkatsu/useCheckInAlert';
+import { useMyFriendGroups } from './features/groups/useFriendGroups';
+import { useGroupBackgroundSync } from './features/groups/useGroupBackgroundSync';
 import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
@@ -36,6 +38,7 @@ const lazyViews = {
   arrival: () => import('./components/tabs/ArrivalTab'),
   notes: () => import('./components/tabs/NotesTab'),
   calendar: () => import('./components/tabs/CalendarTab'),
+  groups: () => import('./components/tabs/FriendGroupsTab'),
   checkin: () => import('./components/tabs/CheckInTab'),
   settings: () => import('./components/ScheduleSettings'),
   help: () => import('./components/HelpDialog'),
@@ -47,6 +50,7 @@ const HabitsTab = lazy(lazyViews.habits);
 const ArrivalTab = lazy(lazyViews.arrival);
 const NotesTab = lazy(lazyViews.notes);
 const CalendarTab = lazy(lazyViews.calendar);
+const FriendGroupsTab = lazy(lazyViews.groups);
 const CheckInTab = lazy(lazyViews.checkin);
 const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
@@ -103,9 +107,13 @@ function App() {
   const [checkInAlertTime] = useCheckInAlertTime(user?.uid);
   const tonkatsu = useTonkatsu(discordId, Boolean(openedViews.checkin || checkInAlertTime));
   useCheckInAlert(user?.uid, discordId, tonkatsu, checkInAlertTime);
+  const friendGroups = useMyFriendGroups(user?.uid);
   // 시간 관리 화면의 요약은 최근 기록만, 학습 탭을 열면 전체 기록을 받는다.
-  const learning = useLearning(openedViews.planner || openedViews.learning ? user?.uid : null,
+  // 친구 그룹에 가입돼 있으면 실시간 공부 현황·학습 기록 자동 인증을 위해 최근 학습 기록을 유지한다.
+  const needsLearning = Boolean(openedViews.planner || openedViews.learning || openedViews.groups || friendGroups.groups.length > 0);
+  const learning = useLearning(needsLearning ? user?.uid : null,
     { full: Boolean(openedViews.learning) });
+  useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, learning });
   const activateView = useCallback(viewId => {
     setActiveView(viewId);
     setOpenedViews(opened => opened[viewId] ? opened : { ...opened, [viewId]: true });
@@ -285,6 +293,7 @@ function App() {
     arrival: () => <ArrivalTab key={user.uid} uid={user.uid} />,
     notes: () => <NotesTab key={user.uid} uid={user.uid} />,
     calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={currentView === 'calendar'} />,
+    groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} />,
     checkin: () => <CheckInTab key={user.uid} tonkatsu={tonkatsu} discordId={discordId} />,
   };
 

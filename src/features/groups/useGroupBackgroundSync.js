@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react';
+import { useBaseDate } from '../tonkatsu/useTonkatsu';
+import { useRunningStudyTimer } from '../planner/runningTimer';
+import { HEARTBEAT_INTERVAL_MS } from './presenceModel.mjs';
+import { findAutoCheckInCandidates } from './studyAutoCheckIn.mjs';
+import { checkInFriendPlan, subscribeMyAutoCheckInData, writeFriendPresence } from './groupService';
+
+/**
+ * 가입된 친구 그룹이 있을 때 백그라운드로 동작하는 동기화 훅:
+ * 1. 실시간 공부 현황(presence): 학습 타이머 시작·정지·3분 heartbeat·오늘 학습 시간 변동 시 각 그룹에 전송.
+ * 2. 학습 기록 연동 자동 인증: 타이머·학습 블록이 목표 공부 시간에 도달하면 자동으로 checkIn 저장.
+ * 그룹에 가입하지 않은 사용자는 아무 리스너·쓰기도 실행하지 않습니다.
+ */
+export function useGroupBackgroundSync({ uid, groups, learning }) {
+  const today = useBaseDate();
+  const runningStudyTimer = useRunningStudyTimer(uid);
+  const groupIdsKey = groups.map((g) => g.id).sort().join(',');
+  const todayBaseMinutes = Math.max(0, Math.min(1440, Math.floor(learning?.stats?.todayMinutes || 0)));
+
+  // 1) 실시간 공부 현황(presence) 동기화
+  const lastPresenceRef = useRef(new Map());
+  useEffect(() => {
+    if (!uid || !groupIdsKey) return undefined;
+    const ids = groupIdsKey.split(',');
+    const payload = {
+      uid,
+      baseDate: today,
+      studying: Boolean(runningStudyTimer),
+      sessionStartedAt: runningStudyTimer?.startTs ?? null,
+      activityName: runningStudyTimer?.activityName || '',
+      activityColor: runningStudyTimer?.activityColor || '',
+      todayBaseMinutes,
+    };
+    const signature = JSON.stringify(payload);
+
+    const pushAll = (force = false) => {
+      for (const groupId of ids) {
+        if (!force && lastPresenceRef.current.get(groupId) === signature) continue;
+        lastPresenceRef.current.set(groupId, signature);
+        writeFriendPresence(groupId, payload).catch(() => {
+          // 일시 실패 시 다음 갱신 때 재시도할 수 있게 캐시 비움
+          lastPresenceRef.current.delete(groupId);
+        });
+      }
+    };
+
+    // 타이머 시작/정지는 즉시 전송, 일반 블록 수정은 1.5초 디바운스
+    const immediate = Boolean(runningStudyTimer);
+    const delayTimer = setTimeout(() => pushAll(false), immediate ? 0 : 1500);
+
+    // 공부 중이면 3분마다 heartbeat 갱신 (유령 공부 차단 + Spark 쓰기 최소화)
+    const heartbeat = runningStudyTimer ? setInterval(() => pushAll(true), HEARTBEAT_INTERVAL_MS) : null;
+    return () => {
+      clearTimeout(delayTimer);
+      if (heartbeat) clearInterval(heartbeat);
+    };
+  }, [uid, groupIdsKey, today, runningStudyTimer, todayBaseMinutes]);
+
+  // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도
+  const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, studying: false });
+  useEffect(() => {
+    cleanupRef.current = { uid, groupIdsKey, today, todayBaseMinutes, studying: Boolean(runningStudyTimer) };
+  }, [uid, groupIdsKey, today, todayBaseMinutes, runningStudyTimer]);
+  useEffect(() => {
+    if (!uid || !groupIdsKey) return undefined;
+    const onUnload = () => {
+      const cur = cleanupRef.current;
+      const ids = cur.groupIdsKey ? cur.groupIdsKey.split(',') : [];
+      if (!cur.uid || !cur.studying || !ids.length) return;
+      for (const groupId of ids) {
+        writeFriendPresence(groupId, {
+          uid: cur.uid, baseDate: cur.today, studying: false,
+          sessionStartedAt: null, activityName: '', activityColor: '',
+          todayBaseMinutes: cur.todayBaseMinutes,
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [uid, groupIdsKey]);
+
+  // 2) 학습 기록 연동 계획 자동 인증
+  const [groupDataById, setGroupDataById] = useState({});
+  useEffect(() => {
+    if (!uid || !groupIdsKey) return undefined;
+    let active = true;
+    const ids = groupIdsKey.split(',');
+    const stops = ids.map((groupId) =>
+      subscribeMyAutoCheckInData(
+        groupId,
+        uid,
+        (name, docs) => {
+          if (!active) return;
+          setGroupDataById((prev) => ({
+            ...prev,
+            [groupId]: { ...(prev[groupId] || {}), [name]: docs },
+          }));
+        },
+        () => {}
+      )
+    );
+    return () => {
+      active = false;
+      stops.forEach((stop) => stop());
+    };
+  }, [uid, groupIdsKey]);
+
+  const inFlightRef = useRef(new Set());
+  useEffect(() => {
+    if (!uid || !groupIdsKey || !learning?.ready) return;
+    const ids = groupIdsKey.split(',');
+    const now = new Date();
+    for (const groupId of ids) {
+      const data = groupDataById[groupId];
+      if (!data?.plans || !data?.checkIns || !data?.offDays) continue;
+      const candidates = findAutoCheckInCandidates({
+        plans: data.plans,
+        checkIns: data.checkIns,
+        offDays: data.offDays,
+        ownerId: uid,
+        blocks: learning.blocks,
+        history: learning.history,
+        activities: learning.activities,
+        now,
+      });
+      for (const { plan, date, achievedMinutes } of candidates) {
+        const key = `${groupId}:${plan.id}:${date}`;
+        if (inFlightRef.current.has(key)) continue;
+        inFlightRef.current.add(key);
+        checkInFriendPlan(groupId, plan, uid, date, { source: 'auto', achievedMinutes })
+          .catch(() => {})
+          .finally(() => { inFlightRef.current.delete(key); });
+      }
+    }
+  }, [uid, groupIdsKey, groupDataById, learning?.ready, learning?.blocks, learning?.history, learning?.activities, today]);
+}

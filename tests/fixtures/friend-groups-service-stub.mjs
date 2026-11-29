@@ -1,0 +1,250 @@
+// 친구 그룹 DOM 테스트용 인메모리 Firestore 스텁 (앨리스·밥 두 계정이 같은 그룹 상태를 실시간 공유)
+import {
+  friendCheckInDoc,
+  friendGoalCompleteUpdate,
+  friendGoalUndoUpdate,
+  friendPlanDeleteUpdate,
+  friendPlanDoc,
+  friendPlanRenameUpdate,
+  friendRestDoc,
+  groupDoc,
+  memberDoc,
+  memberLeaveUpdate,
+  memberProfileUpdate,
+  memberRejoinUpdate,
+  normalizeInviteCode,
+  paymentCreateDoc,
+  paymentReviewUpdate,
+  presenceDoc,
+} from '../../src/features/groups/groupWrites.mjs';
+
+const nowTs = () => {
+  const ms = Date.now();
+  return { toMillis: () => ms, seconds: Math.floor(ms / 1000) };
+};
+
+let seq = 1;
+const nextId = (prefix) => `${prefix}-${seq++}`;
+
+const store = {
+  groups: new Map(),      // groupId -> doc
+  invites: new Map(),     // code -> groupId
+  sub: new Map(),         // groupId -> { members, plans, checkIns, offDays, payments, presence } (each Map)
+  groupListeners: new Set(),
+  subListeners: new Map(), // groupId -> Set<fn>
+};
+
+function ensureSub(groupId) {
+  if (!store.sub.has(groupId)) {
+    store.sub.set(groupId, {
+      members: new Map(),
+      plans: new Map(),
+      checkIns: new Map(),
+      offDays: new Map(),
+      payments: new Map(),
+      presence: new Map(),
+    });
+  }
+  return store.sub.get(groupId);
+}
+
+function emitGroups() {
+  for (const listener of store.groupListeners) listener();
+}
+
+function emitSub(groupId, name) {
+  const listeners = store.subListeners.get(groupId);
+  if (!listeners) return;
+  const sub = ensureSub(groupId);
+  const docs = [...sub[name].values()];
+  for (const fn of listeners) fn(name, docs);
+}
+
+export function __seedGroupFixture({ groupId, name, ownerUid, inviteCode, createdDate, members = [], plans = [], checkIns = [], offDays = [], payments = [], presence = [] }) {
+  const ts = nowTs();
+  const memberUids = members.filter((m) => m.status !== 'left').map((m) => m.uid);
+  store.groups.set(groupId, { ...groupDoc({ name, ownerUid, inviteCode, createdDate, ts }), id: groupId, memberUids });
+  store.invites.set(inviteCode, groupId);
+  const sub = ensureSub(groupId);
+  for (const m of members) sub.members.set(m.uid, { ...m, id: m.uid });
+  for (const p of plans) sub.plans.set(p.id, { ...p });
+  for (const c of checkIns) sub.checkIns.set(c.id, { ...c });
+  for (const o of offDays) sub.offDays.set(o.id, { ...o });
+  for (const pay of payments) sub.payments.set(pay.id, { ...pay });
+  for (const pr of presence) sub.presence.set(pr.uid, { ...pr, id: pr.uid });
+  emitGroups();
+  for (const k of Object.keys(sub)) emitSub(groupId, k);
+}
+
+export function __getStoreSnapshot() {
+  return store;
+}
+
+export function subscribeMyGroups(uid, onGroups) {
+  const push = () => {
+    const list = [...store.groups.values()]
+      .filter((g) => g.memberUids.includes(uid))
+      .sort((a, b) => (a.createdDate || '').localeCompare(b.createdDate || ''));
+    onGroups(list);
+  };
+  store.groupListeners.add(push);
+  push();
+  return () => store.groupListeners.delete(push);
+}
+
+export function subscribeGroupData(groupId, onData) {
+  if (!store.subListeners.has(groupId)) store.subListeners.set(groupId, new Set());
+  store.subListeners.get(groupId).add(onData);
+  const sub = ensureSub(groupId);
+  for (const name of Object.keys(sub)) onData(name, [...sub[name].values()]);
+  return () => store.subListeners.get(groupId)?.delete(onData);
+}
+
+export function subscribeMyAutoCheckInData(groupId, uid, onData) {
+  const wrapper = (name, docs) => {
+    if (!['plans', 'checkIns', 'offDays'].includes(name)) return;
+    const filtered = docs.filter((d) => d.ownerId === uid && (name !== 'plans' || d.status === 'active'));
+    onData(name, filtered);
+  };
+  return subscribeGroupData(groupId, wrapper);
+}
+
+export async function createFriendGroup({ uid, groupName, displayName, photoURL = null, today }) {
+  const groupId = nextId('grp');
+  const inviteCode = 'TEST2345';
+  const ts = nowTs();
+  store.groups.set(groupId, { ...groupDoc({ name: groupName, ownerUid: uid, inviteCode, createdDate: today, ts }), id: groupId });
+  store.invites.set(inviteCode, groupId);
+  const sub = ensureSub(groupId);
+  sub.members.set(uid, { ...memberDoc({ uid, displayName, photoURL, role: 'owner', joinedDate: today, inviteCode, ts }), id: uid });
+  emitGroups();
+  emitSub(groupId, 'members');
+  return { groupId, inviteCode };
+}
+
+export async function joinFriendGroup({ uid, rawInviteCode, displayName, photoURL = null, today }) {
+  const code = normalizeInviteCode(rawInviteCode);
+  const groupId = store.invites.get(code);
+  if (!groupId) throw new Error('유효하지 않거나 만료된 초대 코드예요.');
+  const group = store.groups.get(groupId);
+  const sub = ensureSub(groupId);
+  const ts = nowTs();
+  const existing = sub.members.get(uid);
+  if (existing && existing.status === 'active') return { groupId, alreadyMember: true };
+  if (existing) {
+    sub.members.set(uid, { ...existing, ...memberRejoinUpdate({ inviteCode: code, displayName, photoURL, ts }) });
+  } else {
+    sub.members.set(uid, { ...memberDoc({ uid, displayName, photoURL, role: 'member', joinedDate: today, inviteCode: code, ts }), id: uid });
+  }
+  if (!group.memberUids.includes(uid)) group.memberUids = [...group.memberUids, uid];
+  emitGroups();
+  emitSub(groupId, 'members');
+  return { groupId, alreadyMember: false };
+}
+
+export async function leaveFriendGroup({ groupId, uid }) {
+  const group = store.groups.get(groupId);
+  group.memberUids = group.memberUids.filter((id) => id !== uid);
+  const sub = ensureSub(groupId);
+  sub.members.set(uid, { ...sub.members.get(uid), ...memberLeaveUpdate(nowTs()) });
+  emitGroups();
+  emitSub(groupId, 'members');
+}
+
+export async function rotateInviteCode({ groupId, oldCode }) {
+  const newCode = 'NEWC6789';
+  store.invites.delete(oldCode);
+  store.invites.set(newCode, groupId);
+  store.groups.get(groupId).inviteCode = newCode;
+  emitGroups();
+  return newCode;
+}
+
+export async function updateMyMemberProfile(groupId, uid, changes) {
+  const sub = ensureSub(groupId);
+  sub.members.set(uid, { ...sub.members.get(uid), ...memberProfileUpdate({ ...changes, ts: nowTs() }) });
+  emitSub(groupId, 'members');
+}
+
+export async function addFriendPlan(groupId, ownerId, input, startDate) {
+  const id = nextId('plan');
+  const sub = ensureSub(groupId);
+  sub.plans.set(id, { ...friendPlanDoc(ownerId, input, startDate, nowTs()), id });
+  emitSub(groupId, 'plans');
+}
+
+export async function renameFriendPlan(groupId, planId, content) {
+  const sub = ensureSub(groupId);
+  sub.plans.set(planId, { ...sub.plans.get(planId), ...friendPlanRenameUpdate(content, nowTs()) });
+  emitSub(groupId, 'plans');
+}
+
+export async function deleteFriendPlan(groupId, planId, deletedDate) {
+  const sub = ensureSub(groupId);
+  sub.plans.set(planId, { ...sub.plans.get(planId), ...friendPlanDeleteUpdate(deletedDate, nowTs()) });
+  emitSub(groupId, 'plans');
+}
+
+export async function checkInFriendPlan(groupId, plan, ownerId, date, options = {}) {
+  const sub = ensureSub(groupId);
+  const { id, data } = friendCheckInDoc(plan, ownerId, date, nowTs(), options);
+  const docId = id || nextId('chk');
+  sub.checkIns.set(docId, { ...data, id: docId });
+  if (plan.category === 'OneTime') {
+    sub.plans.set(plan.id, { ...sub.plans.get(plan.id), ...friendGoalCompleteUpdate(date, nowTs()) });
+    emitSub(groupId, 'plans');
+  }
+  emitSub(groupId, 'checkIns');
+}
+
+export async function cancelFriendCheckIn(groupId, plan, checkInId) {
+  const sub = ensureSub(groupId);
+  sub.checkIns.delete(checkInId);
+  if (plan.completed) {
+    const updated = { ...sub.plans.get(plan.id), ...friendGoalUndoUpdate(nowTs(), undefined) };
+    delete updated.completedAt;
+    sub.plans.set(plan.id, updated);
+    emitSub(groupId, 'plans');
+  }
+  emitSub(groupId, 'checkIns');
+}
+
+export async function takeFriendRest(groupId, ownerId, date) {
+  const sub = ensureSub(groupId);
+  const { id, data } = friendRestDoc(ownerId, date, nowTs());
+  sub.offDays.set(id, { ...data, id });
+  emitSub(groupId, 'offDays');
+}
+
+export async function cancelFriendRest(groupId, offDayId) {
+  const sub = ensureSub(groupId);
+  sub.offDays.delete(offDayId);
+  emitSub(groupId, 'offDays');
+}
+
+export async function submitFriendPayment(groupId, payload) {
+  const sub = ensureSub(groupId);
+  const id = nextId('pay');
+  sub.payments.set(id, { ...paymentCreateDoc({ ...payload, ts: nowTs() }), id });
+  emitSub(groupId, 'payments');
+}
+
+export async function reviewFriendPayment(groupId, paymentId, { status, reviewerUid }) {
+  const sub = ensureSub(groupId);
+  const existing = sub.payments.get(paymentId);
+  if (existing.payerUid === reviewerUid) throw new Error('본인 납부는 확인할 수 없어요.');
+  sub.payments.set(paymentId, { ...existing, ...paymentReviewUpdate({ status, reviewerUid, ts: nowTs() }) });
+  emitSub(groupId, 'payments');
+}
+
+export async function cancelFriendPayment(groupId, paymentId) {
+  const sub = ensureSub(groupId);
+  sub.payments.delete(paymentId);
+  emitSub(groupId, 'payments');
+}
+
+export async function writeFriendPresence(groupId, payload) {
+  const sub = ensureSub(groupId);
+  sub.presence.set(payload.uid, { ...presenceDoc({ ...payload, ts: nowTs() }), id: payload.uid });
+  emitSub(groupId, 'presence');
+}

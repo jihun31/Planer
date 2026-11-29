@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import FriendGroupsTab from '../../src/components/tabs/FriendGroupsTab';
+import { useMyFriendGroups } from '../../src/features/groups/useFriendGroups';
+import { useGroupBackgroundSync } from '../../src/features/groups/useGroupBackgroundSync';
+import { publishRunningTimer } from '../../src/features/planner/runningTimer';
+import { addDays, baseDate } from '../../src/features/tonkatsu/tonkatsuCore.mjs';
+import { __getStoreSnapshot } from './friend-groups-service-stub.mjs';
+
+const USERS = {
+  alice: { uid: 'alice-uid', displayName: '앨리스', photoURL: null },
+  bob: { uid: 'bob-uid', displayName: '밥', photoURL: null },
+};
+
+function Harness() {
+  const [account, setAccount] = useState('alice');
+  const [blocks, setBlocks] = useState([]);
+  const [todayMinutes, setTodayMinutes] = useState(0);
+  const user = USERS[account];
+  const activities = [{ id: 'act-algo', name: '알고리즘', color: '#2563eb' }];
+  const learning = {
+    ready: true,
+    blocks,
+    history: [],
+    activities,
+    stats: { todayMinutes, today: baseDate() },
+  };
+  const friendGroups = useMyFriendGroups(user.uid);
+  useGroupBackgroundSync({ uid: user.uid, groups: friendGroups.groups, learning });
+
+  // 테스트 스크립트에서 계정 전환·학습 기록 추가·타이머 시작/정지를 제어할 수 있게 노출
+  window.__fgTest = {
+    switchAccount: (name) => setAccount(name),
+    addStudyBlock: (minutes) => {
+      const today = baseDate();
+      // 현재 한국 시간 05:00(-180분)부터 minutes분 기록 (항상 과거 시각이라 즉시 반영)
+      setBlocks((prev) => [
+        ...prev,
+        { id: `blk-${prev.length + 1}`, kind: 'study', date: today, startMin: -180, endMin: -180 + minutes, activityId: 'act-algo' },
+      ]);
+      setTodayMinutes((m) => m + minutes);
+    },
+    startStudyTimer: (uid, activityName = '알고리즘') =>
+      publishRunningTimer(uid, Date.now() - 5000, { kind: 'study', activityId: 'act-algo', activityName, activityColor: '#2563eb' }),
+    seedMissedPlanForAlice: () => {
+      const store = __getStoreSnapshot();
+      const [groupId] = [...store.groups.keys()];
+      const sub = store.sub.get(groupId);
+      const startDate = addDays(baseDate(), -2); // 그제 시작, 미인증 → 최소 1일 정산 벌금 3,000원 발생
+      sub.plans.set('p-missed', {
+        id: 'p-missed', ownerId: USERS.alice.uid, category: 'Daily', content: '미인증테스트',
+        verifyMode: 'manual', startDate, status: 'active',
+      });
+      const listeners = store.subListeners.get(groupId);
+      if (listeners) for (const fn of listeners) fn('plans', [...sub.plans.values()]);
+    },
+  };
+
+  return (
+    <div style={{ padding: 16 }}>
+      <div data-testid="active-account">{account}</div>
+      <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} />
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')).render(<Harness />);
