@@ -13,6 +13,7 @@ import GroupOnboarding from '../groups/GroupOnboarding';
 import GroupFriendsBoard from '../groups/GroupFriendsBoard';
 import GroupMyPlans from '../groups/GroupMyPlans';
 import GroupFineLedger from '../groups/GroupFineLedger';
+import GroupFund from '../groups/GroupFund';
 import GroupMenu from '../groups/GroupMenu';
 
 const SUB_VIEWS = [
@@ -20,11 +21,16 @@ const SUB_VIEWS = [
   { id: 'my', label: '내 계획' },
   { id: 'ledger', label: '벌금' },
 ];
+const LEDGER_VIEWS = [
+  { id: 'fines', label: '벌금' },
+  { id: 'fund', label: '모임 통장' },
+];
 
 export default function FriendGroupsTab({ user, friendGroups, learning, pet = null }) {
   const uid = user.uid;
   const today = useBaseDate();
   const [subView, setSubView] = useState('friends');
+  const [ledgerView, setLedgerView] = useState('fines');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showAddGroup, setShowAddGroup] = useState(false);
@@ -330,7 +336,25 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
         />
       )}
       {detail.ready && subView === 'ledger' && (
+        <div className="fg-seg" role="group" aria-label="벌금·모임 통장 전환">
+          {LEDGER_VIEWS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              data-ledger={item.id}
+              aria-pressed={ledgerView === item.id}
+              onClick={() => setLedgerView(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {detail.ready && subView === 'ledger' && ledgerView === 'fines' && (
         <GroupFineLedger fineAmount={activeGroup.fineAmount ?? 3000} uid={uid} detail={detail} />
+      )}
+      {detail.ready && subView === 'ledger' && ledgerView === 'fund' && (
+        <GroupFund key={activeGroup.id} groupId={activeGroup.id} uid={uid} detail={detail} run={run} busy={busy} />
       )}
     </div>
   );

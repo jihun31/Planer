@@ -37,6 +37,14 @@ import {
   presenceDoc,
 } from './groupWrites.mjs';
 import { nudgeDoc, nudgeId } from './nudgeModel.mjs';
+import {
+  FUND_DOC_ID,
+  fundCreateDoc,
+  fundExpenseDoc,
+  fundExpenseUpdate,
+  fundFeeDoc,
+  fundUpdate,
+} from './groupFund.mjs';
 
 const docs = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
 
@@ -257,4 +265,43 @@ export function subscribeFriendNudges(groupId, field, uid, onDocs, onError) {
     (snap) => onDocs(nudgeDocs(snap)),
     onError
   );
+}
+
+// ── 모임 통장: 설정(fund/main)·회비 이력(fundFees/{YYYY-MM})·지출(fundExpenses) ──
+/** 모임 통장 문서 실시간 구독. onData(name, value): fund는 문서 또는 null, 나머지는 목록 */
+export function subscribeGroupFund(groupId, onData, onError) {
+  const ref = (name) => collection(db, 'friendGroups', groupId, name);
+  const stops = [
+    onSnapshot(doc(db, 'friendGroups', groupId, 'fund', FUND_DOC_ID),
+      (snap) => onData('fund', snap.exists() ? { ...snap.data(), id: snap.id } : null), onError),
+    onSnapshot(ref('fundFees'), (snap) => onData('fees', docs(snap)), onError),
+    onSnapshot(ref('fundExpenses'), (snap) => onData('expenses', nudgeDocs(snap)), onError),
+  ];
+  return () => stops.forEach((stop) => stop());
+}
+
+/** 통장 설정 저장. 처음이면 만들고, 회비가 바뀌었거나 처음이면 이번 달 회비 문서를 쓴다. */
+export function saveGroupFund(groupId, { uid, exists, startAmount, startDate, fee, feeChanged, today }) {
+  const batch = writeBatch(db);
+  const ts = serverTimestamp();
+  const fundRef = doc(db, 'friendGroups', groupId, 'fund', FUND_DOC_ID);
+  if (exists) batch.update(fundRef, fundUpdate({ startAmount, startDate, uid, ts }));
+  else batch.set(fundRef, fundCreateDoc({ startAmount, startDate, createdDate: today, uid, ts }));
+  if (!exists || feeChanged) {
+    const { id, data } = fundFeeDoc({ amount: fee, today, uid, ts });
+    batch.set(doc(db, 'friendGroups', groupId, 'fundFees', id), data);
+  }
+  return batch.commit();
+}
+
+export function addFundExpense(groupId, uid, input) {
+  return addDoc(collection(db, 'friendGroups', groupId, 'fundExpenses'), fundExpenseDoc({ ...input, uid, ts: serverTimestamp() }));
+}
+
+export function updateFundExpense(groupId, expenseId, uid, input) {
+  return updateDoc(doc(db, 'friendGroups', groupId, 'fundExpenses', expenseId), fundExpenseUpdate({ ...input, uid, ts: serverTimestamp() }));
+}
+
+export function deleteFundExpense(groupId, expenseId) {
+  return deleteDoc(doc(db, 'friendGroups', groupId, 'fundExpenses', expenseId));
 }

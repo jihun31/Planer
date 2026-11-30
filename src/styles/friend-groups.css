@@ -189,7 +189,63 @@
 .fg-plans em { margin-left: auto; text-align: right; }
 .fg-fold { padding: 10px 14px; }
 .fg-fold summary { cursor: pointer; font-weight: 700; font-size: 0.84rem; }
-.fg-fold .fg-ledger-list { margin-top: 8px; }
+.fg-fold /* 벌금 | 모임 통장 전환 */
+.fg-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--border, #e2e8f0); width: fit-content; }
+.fg-seg button {
+  border: 0; background: none; border-radius: 8px; padding: 5px 14px; font: inherit; font-size: 0.86rem; font-weight: 700;
+  color: var(--text-muted, #64748b); cursor: pointer;
+}
+.fg-seg button[aria-pressed="true"] { background: var(--surface, #fff); color: var(--text, #0f172a); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); }
+.fg-seg button:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 1px; }
+
+/* 모임 통장: 잔액 + 계산식 한 줄 + 최신순 통합 내역 */
+.fg-fund { --fg-in: #047857; --fg-out: #b91c1c; --fg-fine: #b91c1c; container-type: inline-size; }
+.fg-fund .fg-in { color: var(--fg-in); font-weight: 700; }
+.fg-fund .fg-out { color: var(--fg-out); font-weight: 700; }
+.fg-fund .fg-fine-num { color: var(--fg-fine); font-weight: 700; }
+.fg-fund-card { padding: 18px 20px; display: grid; gap: 12px; }
+.fg-fund-card .fg-total strong.is-minus { color: var(--fg-out); }
+.fg-formula { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin: 0; font-size: 0.86rem; color: var(--text-muted, #64748b); }
+.fg-formula b { color: var(--text, #0f172a); font-variant-numeric: tabular-nums; }
+.fg-formula i { font-style: normal; color: var(--fg-axis, #cbd5e1); }
+.fg-fund-form { padding: 14px 16px; display: grid; gap: 8px; border-color: var(--primary, #6366f1); }
+.fg-fund-form h3 { margin: 0; font-size: 0.95rem; }
+.fg-fund-fields { align-items: flex-end; }
+.fg-money { width: 130px; font-variant-numeric: tabular-nums; }
+.fg-fund-error { color: #b91c1c; }
+.fg-fund-empty { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 26px 20px; }
+.fg-fund-empty p { margin: 0; color: var(--text-muted, #64748b); font-size: 0.9rem; word-break: keep-all; }
+.fg-fund-log { padding: 12px 20px; }
+.fg-fund-log h3 { margin: 0; font-size: 0.95rem; }
+.fg-fund-log ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.fg-fund-log li {
+  display: grid; grid-template-columns: minmax(84px, max-content) 52px minmax(0, 1fr) max-content minmax(84px, max-content);
+  gap: 4px 10px; align-items: baseline; padding: 8px 2px; border-top: 1px solid #f1f5f9; font-size: 0.85rem;
+}
+.fg-fund-log li:first-child { border-top: 0; }
+.fg-fund-log li.is-outside { opacity: 0.6; }
+.fg-fund-log time { color: var(--text-muted, #64748b); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fg-fund-log li > span:nth-of-type(2) { overflow-wrap: anywhere; word-break: keep-all; min-width: 0; }
+.fg-who { color: var(--text-muted, #64748b); font-size: 0.78rem; }
+.fg-fund-amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fg-fund-bal { text-align: right; color: var(--text-muted, #64748b); font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fg-fund-row-actions { grid-column: 3 / -1; justify-self: end; gap: 4px; }
+.fg-fund-row-actions .fg-btn { padding: 3px 9px; font-size: 0.78rem; }
+.fg-fund-tag {
+  display: inline-flex; justify-content: center; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+  width: fit-content; background: #f1f5f9; color: #475569;
+}
+.fg-fund-tag.is-fee { background: #dcfce7; color: #166534; }
+.fg-fund-tag.is-fine { background: #fee2e2; color: #991b1b; }
+.fg-fund-tag.is-exp { background: #e0e7ff; color: #3730a3; }
+@container (max-width: 460px) {
+  .fg-fund-card { padding: 12px; }
+  .fg-fund-log { padding: 11px 12px; }
+  .fg-fund-log li { grid-template-columns: minmax(76px, max-content) minmax(0, 1fr) max-content; }
+  .fg-fund-tag, .fg-fund-bal { display: none; }
+  .fg-fund-row-actions { grid-column: 1 / -1; }
+}
+.fg-ledger-list { margin-top: 8px; }
 
 /* 내 계획 */
 .fg-addform { padding: 14px; display: grid; gap: 10px; }

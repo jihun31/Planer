@@ -370,6 +370,61 @@ if (!process.versions.electron) {
           await wait(() => log.querySelector('li'), 'Fine log did not open');
           const row = log.querySelector('li').textContent;
           assert(row.includes('앨리스2') && row.includes('+3,000원') && row.includes('미인증테스트'), 'Fine log row wrong: ' + row);
+          // 5-1. 모임 통장: 벌금 | 모임 통장 전환 → 통장 시작 → 지출 적기·고치기·지우기 → 잔액 = 시작 + 회비 + 벌금 − 지출
+          const segBtn = (id) => document.querySelector('.fg-seg [data-ledger="' + id + '"]');
+          assert(segBtn('fines')?.getAttribute('aria-pressed') === 'true', 'Fines should be the default ledger view');
+          segBtn('fund').click();
+          await wait(() => body().includes('모임 통장을 시작해 볼까요?'), 'Fund empty state not shown');
+          assert(!document.querySelector('.fg-chart'), 'Fine chart should hide in fund view');
+          const fundBtn = (text) => [...document.querySelectorAll('.fg-fund button')].find((b) => b.textContent.trim() === text);
+          fundBtn('통장 시작하기').click();
+          const fundForm = () => document.querySelector('form.fg-fund-form');
+          await wait(() => fundForm(), 'Fund settings form missing');
+          const todayKst = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+          const startDate = new Date(Date.now() + 4 * 3600e3 - 3 * 86400e3).toISOString().slice(0, 8) + '01';
+          const deposits = startDate.slice(0, 7) === todayKst.slice(0, 7) ? 1 : 2;
+          const [startInput, startAmountInput, feeInput] = fundForm().querySelectorAll('input');
+          assert(feeInput.value === '50,000', 'Default fee should be 50,000: ' + feeInput.value);
+          setInput(startInput, startDate);
+          setInput(startAmountInput, '10,000');
+          fundForm().querySelector('button[type="submit"]').click();
+          const balanceText = () => document.querySelector('.fg-fund .fg-total strong')?.textContent || '';
+          const fineWon = Number(fineText.replace(/[^0-9]/g, ''));
+          const expectBalance = (expense) => (10000 + 50000 * 2 * deposits + fineWon - expense).toLocaleString('ko-KR') + '원';
+          await wait(() => balanceText() === expectBalance(0), 'Fund balance wrong: ' + balanceText() + ' vs ' + expectBalance(0));
+          assert(body().includes('회비 매월 1일 50,000원 × 2명'), 'Fee summary missing');
+          const fundRows = () => [...document.querySelectorAll('.fg-fund-log li')].map((li) => li.textContent);
+          assert(fundRows().some((t) => t.includes('회비 50,000 × 2명') && t.includes('+100,000')), 'Fee row missing: ' + fundRows().join(' | '));
+          assert(fundRows().some((t) => t.includes('확정 벌금')), 'Fine row missing: ' + fundRows().join(' | '));
+          // 지출 적기
+          fundBtn('＋ 지출 적기').click();
+          await wait(() => fundForm()?.getAttribute('aria-label') === '지출 적기', 'Expense form missing');
+          const [, amountInput, memoInput] = fundForm().querySelectorAll('input');
+          setInput(amountInput, '7,000');
+          setInput(memoInput, '치킨');
+          fundForm().querySelector('button[type="submit"]').click();
+          await wait(() => balanceText() === expectBalance(7000), 'Expense not subtracted: ' + balanceText());
+          assert(fundRows()[0].includes('치킨') && fundRows()[0].includes('앨리스2 적음') && fundRows()[0].includes('−7,000'), 'Expense row wrong: ' + fundRows()[0]);
+          // 밥이 고치면 '밥 고침'이 붙는다
+          await switchTo('bob');
+          await openTab('ledger');
+          segBtn('fund').click();
+          await wait(() => balanceText() === expectBalance(7000), 'Bob sees a different balance: ' + balanceText());
+          document.querySelector('.fg-fund-log button[aria-label="치킨 고치기"]').click();
+          await wait(() => fundForm()?.getAttribute('aria-label') === '지출 고치기', 'Edit form missing');
+          setInput(fundForm().querySelectorAll('input')[1], '8000');
+          fundForm().querySelector('button[type="submit"]').click();
+          await wait(() => balanceText() === expectBalance(8000), 'Expense edit not applied: ' + balanceText());
+          assert(fundRows()[0].includes('앨리스2 적음 · 밥 고침'), 'Editor not shown: ' + fundRows()[0]);
+          // 지우기는 한 번 더 확인한다
+          document.querySelector('.fg-fund-log button[aria-label="치킨 지우기"]').click();
+          await wait(() => fundBtn('지우기 확인'), 'Delete confirm missing');
+          fundBtn('지우기 확인').click();
+          await wait(() => balanceText() === expectBalance(0) && !body().includes('치킨'), 'Expense delete failed: ' + balanceText());
+          segBtn('fines').click();
+          await wait(() => document.querySelector('.fg-chart svg'), 'Fine chart did not come back');
+          await switchTo('alice');
+
           // 친구들 카드에 미납 표시가 없다
           await openTab('friends');
           await wait(() => cardOf('앨리스2'), 'Friend card missing');
@@ -437,6 +492,7 @@ if (!process.versions.electron) {
             memberPetVisible: true,
             cardExpand: true,
             fineChart: true,
+            groupFund: true,
             wakeFriend: true,
           };
         } catch (error) {

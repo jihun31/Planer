@@ -908,6 +908,61 @@ service cloud.firestore {
         allow delete: if isFriendGroupMember(groupId) && uid == request.auth.uid;
       }
 
+      // 모임 통장(src/features/groups/groupFund.mjs). 그룹 멤버 누구나 읽고 쓴다. 한 그룹에 통장 하나(fund/main).
+      // 쓴 사람(updatedBy·createdBy)은 본인 uid만 적을 수 있다.
+      function fundWon(v, lo, hi) {
+        return v is int && v >= lo && v <= hi;
+      }
+      match /fund/{fundId} {
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId) && fundId == 'main'
+          && request.resource.data.keys().hasOnly(['startAmount', 'startDate', 'createdDate', 'updatedBy', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['startAmount', 'startDate', 'createdDate', 'updatedBy', 'updatedAt'])
+          && fundWon(request.resource.data.startAmount, 0, 100000000)
+          && isDate(request.resource.data.startDate)
+          && todayDay(request.resource.data.createdDate)
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isFriendGroupMember(groupId)
+          && changes().hasOnly(['startAmount', 'startDate', 'updatedBy', 'updatedAt'])
+          && fundWon(request.resource.data.startAmount, 0, 100000000)
+          && isDate(request.resource.data.startDate)
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+      // 회비 이력: 문서 id = 적용을 시작하는 달(YYYY-MM). 이번 달 문서만 쓸 수 있어 지난달 금액은 바꿀 수 없다.
+      match /fundFees/{month} {
+        allow read: if isFriendGroupMember(groupId);
+        allow create, update: if isFriendGroupMember(groupId)
+          && request.resource.data.keys().hasOnly(['month', 'amount', 'setDate', 'updatedBy', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['month', 'amount', 'setDate', 'updatedBy', 'updatedAt'])
+          && todayDay(request.resource.data.setDate)
+          && request.resource.data.month == month
+          && month == request.resource.data.setDate.split('-')[0] + '-' + request.resource.data.setDate.split('-')[1]
+          && fundWon(request.resource.data.amount, 0, 10000000)
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+      match /fundExpenses/{expenseId} {
+        function validFundExpense(d) {
+          return isDate(d.date) && fundWon(d.amount, 1, 100000000) && isText(d.memo, 0, 60)
+            && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId)
+          && request.resource.data.keys().hasOnly(['date', 'amount', 'memo', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['date', 'amount', 'memo', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+          && validFundExpense(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if isFriendGroupMember(groupId)
+          && changes().hasOnly(['date', 'amount', 'memo', 'updatedBy', 'updatedAt'])
+          && validFundExpense(request.resource.data);
+        allow delete: if isFriendGroupMember(groupId);
+      }
+
       // 깨우기: 보낸 사람·받는 사람 한 쌍에 문서 하나({fromUid}_{toUid})를 덮어쓴다.
       // 보낸 사람과 받는 사람만 읽는다. 같은 상대에게는 5분 안에 다시 보낼 수 없다.
       // 받는 사람은 알림을 띄운 뒤 seenAt만 한 번 채운다(보낸 사람 화면의 '전달됨').

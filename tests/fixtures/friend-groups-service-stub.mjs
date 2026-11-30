@@ -16,6 +16,7 @@ import {
   presenceDoc,
 } from '../../src/features/groups/groupWrites.mjs';
 import { NUDGE_COOLDOWN_MS, nudgeDoc, nudgeId } from '../../src/features/groups/nudgeModel.mjs';
+import { fundCreateDoc, fundExpenseDoc, fundExpenseUpdate, fundFeeDoc, fundUpdate } from '../../src/features/groups/groupFund.mjs';
 
 const nowTs = () => {
   const ms = Date.now();
@@ -263,4 +264,59 @@ export async function markFriendNudgeSeen(groupId, id) {
   const prev = nudgesOf(groupId).get(id);
   if (!prev || prev.seenAt != null) throw new Error('permission-denied');
   __putNudge(groupId, { ...prev, seenAt: nowTs() });
+}
+
+// ── 모임 통장: 규칙과 같은 빌더로 fund/main·fundFees/{YYYY-MM}·fundExpenses를 메모리에 둔다 ──
+const fundStores = new Map(); // groupId -> { fund, fees: Map, expenses: Map }
+const fundListeners = new Map(); // groupId -> Set<fn>
+const fundOf = (groupId) => {
+  if (!fundStores.has(groupId)) fundStores.set(groupId, { fund: null, fees: new Map(), expenses: new Map() });
+  return fundStores.get(groupId);
+};
+function emitFund(groupId) {
+  const f = fundOf(groupId);
+  for (const fn of fundListeners.get(groupId) || []) {
+    fn('fund', f.fund ? { ...f.fund } : null);
+    fn('fees', [...f.fees.values()].map((d) => ({ ...d })));
+    fn('expenses', [...f.expenses.values()].map((d) => ({ ...d })));
+  }
+}
+
+export function subscribeGroupFund(groupId, onData) {
+  if (!fundListeners.has(groupId)) fundListeners.set(groupId, new Set());
+  fundListeners.get(groupId).add(onData);
+  const f = fundOf(groupId);
+  onData('fund', f.fund ? { ...f.fund } : null);
+  onData('fees', [...f.fees.values()].map((d) => ({ ...d })));
+  onData('expenses', [...f.expenses.values()].map((d) => ({ ...d })));
+  return () => fundListeners.get(groupId)?.delete(onData);
+}
+
+export async function saveGroupFund(groupId, { uid, exists, startAmount, startDate, fee, feeChanged, today }) {
+  const f = fundOf(groupId);
+  const ts = nowTs();
+  if (exists) f.fund = { ...f.fund, ...fundUpdate({ startAmount, startDate, uid, ts }) };
+  else f.fund = { ...fundCreateDoc({ startAmount, startDate, createdDate: today, uid, ts }), id: 'main' };
+  if (!exists || feeChanged) {
+    const { id, data } = fundFeeDoc({ amount: fee, today, uid, ts });
+    f.fees.set(id, { ...data, id });
+  }
+  emitFund(groupId);
+}
+
+export async function addFundExpense(groupId, uid, input) {
+  const id = nextId('expense');
+  fundOf(groupId).expenses.set(id, { ...fundExpenseDoc({ ...input, uid, ts: nowTs() }), id });
+  emitFund(groupId);
+}
+
+export async function updateFundExpense(groupId, expenseId, uid, input) {
+  const f = fundOf(groupId);
+  f.expenses.set(expenseId, { ...f.expenses.get(expenseId), ...fundExpenseUpdate({ ...input, uid, ts: nowTs() }) });
+  emitFund(groupId);
+}
+
+export async function deleteFundExpense(groupId, expenseId) {
+  fundOf(groupId).expenses.delete(expenseId);
+  emitFund(groupId);
 }
