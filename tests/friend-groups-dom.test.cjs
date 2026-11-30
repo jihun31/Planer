@@ -424,6 +424,20 @@ if (!process.versions.electron) {
           await wait(() => fundBtn('지우기 확인'), 'Delete confirm missing');
           fundBtn('지우기 확인').click();
           await wait(() => balanceText() === expectBalance(0) && !body().includes('치킨'), 'Expense delete failed: ' + balanceText());
+          // 같은 버튼에서 '수입'을 고르면 잔액에 더한다(이자 등)
+          fundBtn('＋ 지출 적기').click();
+          await wait(() => fundForm()?.getAttribute('aria-label') === '지출 적기', 'Entry form missing');
+          [...fundForm().querySelectorAll('.fg-seg button')].find((b) => b.textContent === '수입').click();
+          await wait(() => fundForm()?.getAttribute('aria-label') === '수입 적기', 'Income type not selected');
+          setInput(fundForm().querySelectorAll('input')[1], '1,234');
+          setInput(fundForm().querySelectorAll('input')[2], '이자');
+          fundForm().querySelector('button[type="submit"]').click();
+          await wait(() => balanceText() === expectBalance(-1234), 'Income not added: ' + balanceText());
+          assert(fundRows()[0].includes('수입') && fundRows()[0].includes('이자') && fundRows()[0].includes('+1,234'), 'Income row wrong: ' + fundRows()[0]);
+          document.querySelector('.fg-fund-log button[aria-label="이자 지우기"]').click();
+          await wait(() => fundBtn('지우기 확인'), 'Income delete confirm missing');
+          fundBtn('지우기 확인').click();
+          await wait(() => balanceText() === expectBalance(0), 'Income delete failed: ' + balanceText());
           segBtn('fines').click();
           await wait(() => document.querySelector('.fg-chart svg'), 'Fine chart did not come back');
           await switchTo('alice');

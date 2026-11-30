@@ -258,6 +258,14 @@
 .fg-fund-tag.is-fee { background: #dcfce7; color: #166534; }
 .fg-fund-tag.is-fine { background: #fee2e2; color: #991b1b; }
 .fg-fund-tag.is-exp { background: #e0e7ff; color: #3730a3; }
+.fg-fund-tag.is-inc { background: #ccfbf1; color: #115e59; }
+/* 지출·수입 적기: 종류 · 날짜 · 금액 · 메모 · 버튼을 한 줄로 */
+.fg-fund-entry { flex-wrap: nowrap; }
+.fg-fund-entry .fg-seg { height: 36px; align-items: stretch; }
+.fg-fund-memo-input { width: 180px; }
+@container (max-width: 720px) {
+  .fg-fund-entry { flex-wrap: wrap; }
+}
 @container (max-width: 460px) {
   .fg-fund-card { padding: 12px; }
   .fg-fund-log { padding: 11px 12px; }

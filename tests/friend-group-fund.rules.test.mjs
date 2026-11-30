@@ -112,11 +112,17 @@ test('지출: 멤버 누구나 적고 고치고 지우며, 적은 사람은 바�
   await assertFails(make(ALICE, { memo: '가'.repeat(61) }));
   await assertFails(make(ALICE, { date: 'yesterday' }));
   await assertFails(make(ALICE, { split: true }));
+  await assertFails(make(ALICE, { type: 'refund' }));
+  await assertSucceeds(make(ALICE, { type: 'income', memo: '이자' }));
+  const { type: _omit, ...oldShape } = fundExpenseDoc({ ...input, uid: ALICE, ts: serverTimestamp() });
+  await assertSucceeds(addDoc(expensesCol(db(ALICE)), oldShape), '예전 앱(type 없음)도 적을 수 있다');
 
   const ref = await assertSucceeds(make(ALICE));
   const bobRef = doc(db(BOB), ref.path);
   await assertSucceeds(updateDoc(bobRef, fundExpenseUpdate({ date: TODAY, amount: 40000, memo: '카페 (고침)', uid: BOB, ts: serverTimestamp() })));
   await assertFails(updateDoc(bobRef, { createdBy: BOB, updatedBy: BOB, updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(bobRef, fundExpenseUpdate({ ...input, type: 'income', uid: BOB, ts: serverTimestamp() })));
+  await assertFails(updateDoc(bobRef, fundExpenseUpdate({ ...input, type: 'gift', uid: BOB, ts: serverTimestamp() })));
   await assertFails(updateDoc(bobRef, fundExpenseUpdate({ ...input, uid: ALICE, ts: serverTimestamp() })), '남의 이름으로 고치기');
   await assertFails(updateDoc(bobRef, fundExpenseUpdate({ ...input, amount: 0, uid: BOB, ts: serverTimestamp() })));
   await assertFails(updateDoc(doc(db(STRANGER), ref.path), fundExpenseUpdate({ ...input, uid: STRANGER, ts: serverTimestamp() })));

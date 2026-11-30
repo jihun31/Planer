@@ -1,5 +1,6 @@
 // 친구 그룹 모임 통장 장부 (순수 함수). 서버 없이 모든 앱이 같은 문서로 같은 잔액을 계산한다.
-// 잔액 = 시작 금액 + 매월 1일 회비(그달 금액 × 그날 인원) + 시작일 이후 확정 벌금 − 시작일 이후 지출
+// 잔액 = 시작 금액 + 매월 1일 회비(그달 금액 × 그날 인원) + 시작일 이후 확정 벌금 + 수입(이자 등) − 지출
+// 지출·수입은 같은 fundExpenses 문서에 적고 type('expense'|'income')으로 나눈다. type이 없는 예전 문서는 지출이다.
 // 문서 모양은 firestore.rules의 friendGroups/{groupId}/fund·fundFees·fundExpenses 규칙과 1:1로 맞춘다.
 import { baseDate } from '../tonkatsu/tonkatsuCore.mjs';
 
@@ -9,6 +10,8 @@ export const MAX_START_AMOUNT = 100_000_000;
 export const MAX_FEE = 10_000_000;
 export const MAX_EXPENSE = 100_000_000;
 export const MAX_MEMO = 60;
+export const ENTRY_TYPES = ['expense', 'income'];
+export const entryType = (x) => (x?.type === 'income' ? 'income' : 'expense');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -68,7 +71,7 @@ export const feeList = (docs = []) => docs.map((d) => ({ month: d.month || d.id,
 
 /**
  * 장부 계산.
- * fund: {startAmount, startDate, createdDate}, fees: [{month, amount}], expenses: [{id, date, amount, memo, createdBy, updatedBy}],
+ * fund: {startAmount, startDate, createdDate}, fees: [{month, amount}], expenses: [{id, type, date, amount, memo, createdBy, updatedBy}],
  * members: 멤버 문서, fineEntries: computeGroupLedger().entries(확정 벌금), today: 기준일, latestSettled: 정산 마감일.
  * rows는 최신순이고 각 줄에 그 줄까지의 잔액(balance)이 붙는다.
  */
@@ -98,16 +101,16 @@ export function computeFund({ fund, fees = [], expenses = [], members = [], fine
 
   const outside = [];
   for (const x of expenses) {
-    const row = { ...x, kind: 'expense', amount: x.amount };
+    const row = { ...x, kind: entryType(x), amount: x.amount };
     if (x.date < startDate) outside.push({ ...row, counted: false });
     else events.push({ ...row, counted: true });
   }
 
-  const order = { start: 0, fee: 1, fine: 2, expense: 3 };
+  const order = { start: 0, fee: 1, fine: 2, income: 3, expense: 3 };
   events.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]
     || millis(a.createdAt) - millis(b.createdAt) || String(a.id).localeCompare(String(b.id)));
   let balance = 0;
-  const totals = { start: 0, fee: 0, fine: 0, expense: 0 };
+  const totals = { start: 0, fee: 0, fine: 0, income: 0, expense: 0 };
   for (const e of events) {
     const sign = e.kind === 'expense' ? -1 : 1;
     balance += sign * e.amount;
@@ -122,6 +125,7 @@ export function computeFund({ fund, fees = [], expenses = [], members = [], fine
     startDate,
     feeTotal: totals.fee,
     fineTotal: totals.fine,
+    incomeTotal: totals.income,
     expenseTotal: totals.expense,
     fineCount: [...fineMonths.values()].reduce((s, r) => s + r.count, 0),
     depositCount: events.filter((e) => e.kind === 'fee').length,
@@ -166,7 +170,8 @@ export function fundSettingsError({ startAmount, fee, startDate }) {
   return null;
 }
 
-export function fundExpenseError({ date, amount, memo }, today) {
+export function fundExpenseError({ type = 'expense', date, amount, memo }, today) {
+  if (!ENTRY_TYPES.includes(type)) return '지출인지 수입인지 골라 주세요.';
   if (!DATE_RE.test(date || '')) return '날짜를 골라 주세요.';
   if (today && date > today) return '오늘 이후 날짜는 적을 수 없어요.';
   if (!Number.isInteger(amount) || amount < 1 || amount > MAX_EXPENSE) return '금액은 1원~1억 원 사이로 적어 주세요.';
@@ -186,9 +191,9 @@ export const fundFeeDoc = ({ amount, today, uid, ts }) => ({
   id: today.slice(0, 7),
   data: { month: today.slice(0, 7), amount, setDate: today, updatedBy: uid, updatedAt: ts },
 });
-export const fundExpenseDoc = ({ date, amount, memo, uid, ts }) => ({
-  date, amount, memo: String(memo || '').trim(), createdBy: uid, createdAt: ts, updatedBy: uid, updatedAt: ts,
+export const fundExpenseDoc = ({ type = 'expense', date, amount, memo, uid, ts }) => ({
+  type, date, amount, memo: String(memo || '').trim(), createdBy: uid, createdAt: ts, updatedBy: uid, updatedAt: ts,
 });
-export const fundExpenseUpdate = ({ date, amount, memo, uid, ts }) => ({
-  date, amount, memo: String(memo || '').trim(), updatedBy: uid, updatedAt: ts,
+export const fundExpenseUpdate = ({ type = 'expense', date, amount, memo, uid, ts }) => ({
+  type, date, amount, memo: String(memo || '').trim(), updatedBy: uid, updatedAt: ts,
 });

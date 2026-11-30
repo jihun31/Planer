@@ -4,6 +4,7 @@ import {
   DEFAULT_FEE,
   MAX_MEMO,
   computeFund,
+  entryType,
   feeList,
   fundBalanceSeries,
   fundExpenseError,
@@ -64,23 +65,35 @@ function SettingsForm({ fund, currentFee, today, busy, onSave, onCancel, updated
   );
 }
 
+const TYPE_LABEL = { expense: '지출', income: '수입' };
+
 function ExpenseForm({ expense, today, busy, onSave, onCancel }) {
+  const [type, setType] = useState(expense ? entryType(expense) : 'expense');
   const [date, setDate] = useState(expense?.date || today);
   const [amountInput, setAmountInput] = useState(amountText(expense?.amount));
   const [memo, setMemo] = useState(expense?.memo || '');
-  const input = { date, amount: parseWon(amountInput), memo };
+  const input = { type, date, amount: parseWon(amountInput), memo };
   const error = fundExpenseError(input, today);
+  const title = `${TYPE_LABEL[type]} ${expense ? '고치기' : '적기'}`;
   return (
     <form
       className="fg-box fg-fund-form"
-      aria-label={expense ? '지출 고치기' : '지출 적기'}
+      aria-label={title}
       onSubmit={(e) => {
         e.preventDefault();
         if (!error && !busy) onSave(input);
       }}
     >
-      <h3>{expense ? '지출 고치기' : '지출 적기'}</h3>
-      <div className="fg-fr fg-fund-fields">
+      <h3>{title}</h3>
+      <div className="fg-fr fg-fund-fields fg-fund-entry">
+        <div className="fg-field">
+          종류
+          <div className="fg-seg" role="group" aria-label="지출·수입">
+            {Object.entries(TYPE_LABEL).map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={type === key} onClick={() => setType(key)}>{label}</button>
+            ))}
+          </div>
+        </div>
         <label className="fg-field">
           날짜
           <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
@@ -90,9 +103,10 @@ function ExpenseForm({ expense, today, busy, onSave, onCancel }) {
           <input type="text" inputMode="numeric" className="fg-money" placeholder="38,000" autoFocus={!expense}
             value={amountInput} onChange={(e) => setAmountInput(e.target.value)} />
         </label>
-        <label className="fg-field fg-grow">
+        <label className="fg-field">
           메모
-          <input type="text" maxLength={MAX_MEMO} placeholder="예: 정기 모임 저녁" value={memo} onChange={(e) => setMemo(e.target.value)} />
+          <input type="text" className="fg-fund-memo-input" maxLength={MAX_MEMO} placeholder={type === 'income' ? '예: 이자' : '예: 정기 모임 저녁'}
+            value={memo} onChange={(e) => setMemo(e.target.value)} />
         </label>
         <button type="button" className="fg-btn" onClick={onCancel}>취소</button>
         <button type="submit" className="fg-btn is-primary" disabled={Boolean(error) || busy}>저장</button>
@@ -116,7 +130,7 @@ function RowText({ row, model, actions }) {
   }
   return (
     <span className="fg-fund-memo">
-      {row.memo || '지출'}
+      {row.memo || TYPE_LABEL[row.kind]}
       {actions}
     </span>
   );
@@ -202,7 +216,7 @@ const TrashIcon = () => (
   </svg>
 );
 
-const TAGS = { start: ['시작', 'is-start'], fee: ['회비', 'is-fee'], fine: ['벌금', 'is-fine'], expense: ['지출', 'is-exp'] };
+const TAGS = { start: ['시작', 'is-start'], fee: ['회비', 'is-fee'], fine: ['벌금', 'is-fine'], income: ['수입', 'is-inc'], expense: ['지출', 'is-exp'] };
 
 export default function GroupFund({ groupId, uid, detail, run, busy }) {
   const { today, members, ledger } = detail;
@@ -253,7 +267,7 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
     return run(
       'fund-expense',
       () => (editing ? updateFundExpense(groupId, editing, uid, input) : addFundExpense(groupId, uid, input)),
-      editing ? '지출을 고쳤어요.' : '지출을 적었어요.'
+      `${TYPE_LABEL[input.type]}${editing ? '을 고쳤어요.' : '을 적었어요.'}`
     ).then((ok) => ok && setForm(null));
   };
 
@@ -281,10 +295,10 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
   }
 
   const editing = form?.edit ? fundState.expenses.find((x) => x.id === form.edit) : null;
-  const amountClass = { start: '', fee: 'fg-in', fine: 'fg-fine-num', expense: 'fg-out' };
+  const amountClass = { start: '', fee: 'fg-in', fine: 'fg-fine-num', income: 'fg-in', expense: 'fg-out' };
   const rowActions = (row) => {
-    if (row.kind !== 'expense') return null;
-    const label = row.memo || '지출';
+    if (row.kind !== 'expense' && row.kind !== 'income') return null;
+    const label = row.memo || TYPE_LABEL[row.kind];
     if (confirmDelete === row.id) {
       return (
         <span className="fg-fund-row-actions">
@@ -293,7 +307,7 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
             className="fg-btn is-danger"
             disabled={Boolean(busy)}
             onClick={() =>
-              run('fund-delete', () => deleteFundExpense(groupId, row.id), '지출을 지웠어요.')
+              run('fund-delete', () => deleteFundExpense(groupId, row.id), `${TYPE_LABEL[row.kind]}을 지웠어요.`)
                 .then((ok) => ok && setConfirmDelete(null))
             }
           >
@@ -346,7 +360,8 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
         <p className="fg-formula" aria-label="잔액 계산">
           <span>시작 <b>{num(model.startAmount)}</b></span><i>+</i>
           <span>회비 <b className="fg-in">{num(model.feeTotal)}</b></span><i>+</i>
-          <span>벌금 <b className="fg-fine-num">{num(model.fineTotal)}</b></span><i>−</i>
+          <span>벌금 <b className="fg-fine-num">{num(model.fineTotal)}</b></span><i>{model.incomeTotal > 0 ? '+' : '−'}</i>
+          {model.incomeTotal > 0 && <><span>수입 <b className="fg-in">{num(model.incomeTotal)}</b></span><i>−</i></>}
           <span>지출 <b className="fg-out">{num(model.expenseTotal)}</b></span>
         </p>
       </div>
@@ -382,8 +397,8 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
                 type="button"
                 className="fg-fund-icon fg-fund-pen"
                 aria-pressed={editMode}
-                aria-label="지출 고치기·지우기"
-                title="지출 고치기·지우기"
+                aria-label="지출·수입 고치기·지우기"
+                title="지출·수입 고치기·지우기"
                 onClick={() => { setEditMode(!editMode); setConfirmDelete(null); }}
               >
                 <PenIcon />
@@ -397,7 +412,7 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
           {model.outside.map(renderRow)}
         </ul>
         {model.outside.length > 0 && (
-          <p className="fg-hint">시작일({md(model.startDate)}) 전 지출 {model.outside.length}건은 잔액에 넣지 않았어요.</p>
+          <p className="fg-hint">시작일({md(model.startDate)}) 전 지출·수입 {model.outside.length}건은 잔액에 넣지 않았어요.</p>
         )}
       </div>
     </section>

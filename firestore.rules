@@ -947,18 +947,20 @@ service cloud.firestore {
       }
       match /fundExpenses/{expenseId} {
         function validFundExpense(d) {
-          return isDate(d.date) && fundWon(d.amount, 1, 100000000) && isText(d.memo, 0, 60)
+          // type: 'expense'(지출) | 'income'(수입·이자). 없으면 예전 앱이 쓴 지출이다.
+          return (!('type' in d) || d.type in ['expense', 'income'])
+            && isDate(d.date) && fundWon(d.amount, 1, 100000000) && isText(d.memo, 0, 60)
             && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
         }
         allow read: if isFriendGroupMember(groupId);
         allow create: if isFriendGroupMember(groupId)
-          && request.resource.data.keys().hasOnly(['date', 'amount', 'memo', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['type', 'date', 'amount', 'memo', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
           && request.resource.data.keys().hasAll(['date', 'amount', 'memo', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
           && validFundExpense(request.resource.data)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update: if isFriendGroupMember(groupId)
-          && changes().hasOnly(['date', 'amount', 'memo', 'updatedBy', 'updatedAt'])
+          && changes().hasOnly(['type', 'date', 'amount', 'memo', 'updatedBy', 'updatedAt'])
           && validFundExpense(request.resource.data);
         allow delete: if isFriendGroupMember(groupId);
       }

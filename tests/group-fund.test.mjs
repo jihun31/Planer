@@ -147,3 +147,21 @@ test('잔액 그래프는 일별 마감 잔액을 시작일부터(최대 days일
   assert.equal(short.before, 1_100_000, '창 앞의 잔액에서 시작');
   assert.deepEqual(fundBalanceSeries(null, '2026-11-30'), { before: 0, points: [] });
 });
+
+test('수입(이자 등)은 잔액에 더하고, type이 없는 예전 문서는 지출이다', () => {
+  const members = [member('a', '2026-10-01')];
+  const fund = { startAmount: 100000, startDate: '2026-11-01', createdDate: '2026-11-01' };
+  const fees = [{ month: '2026-11', amount: 0 }];
+  const expenses = [
+    { id: 'old', date: '2026-11-10', amount: 30000, memo: '예전 지출' },
+    { id: 'in', type: 'income', date: '2026-11-20', amount: 1234, memo: '이자' },
+    { id: 'ex', type: 'expense', date: '2026-11-25', amount: 1000, memo: '' },
+  ];
+  const model = computeFund({ fund, fees, expenses, members, today: '2026-11-30' });
+  assert.equal(model.balance, 100000 - 30000 + 1234 - 1000);
+  assert.equal(model.incomeTotal, 1234);
+  assert.equal(model.expenseTotal, 31000);
+  assert.deepEqual(model.rows.slice(0, 3).map((r) => r.kind), ['expense', 'income', 'expense']);
+  assert.equal(fundExpenseError({ type: 'refund', date: '2026-11-20', amount: 1, memo: '' }, '2026-11-30'), '지출인지 수입인지 골라 주세요.');
+  assert.equal(fundExpenseError({ type: 'income', date: '2026-11-20', amount: 1, memo: '' }, '2026-11-30'), null);
+});
