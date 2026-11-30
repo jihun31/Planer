@@ -5,6 +5,7 @@ import {
   computeFund,
   feeDepositDates,
   feeForMonth,
+  fundBalanceSeries,
   fundExpenseError,
   fundFeeDoc,
   fundSettingsError,
@@ -126,4 +127,23 @@ test('입력 검사와 문서 빌더', () => {
     id: '2026-11',
     data: { month: '2026-11', amount: 60000, setDate: '2026-11-30', updatedBy: 'a', updatedAt: 1 },
   });
+});
+
+test('잔액 그래프는 일별 마감 잔액을 시작일부터(최대 days일) 이어 그린다', () => {
+  const members = [member('a', '2026-10-01'), member('b', '2026-10-01')];
+  const fund = { startAmount: 1_000_000, startDate: '2026-11-01', createdDate: '2026-11-01' };
+  const fees = [{ month: '2026-11', amount: 50000 }];
+  const expenses = [{ id: 'e1', date: '2026-11-30', amount: 30000, memo: '회식' }];
+  const model = computeFund({ fund, fees, expenses, members, today: '2026-11-30' });
+  const s = fundBalanceSeries(model, '2026-11-30');
+  assert.equal(s.before, 1_000_000, '시작일부터 그리면 첫 계단은 시작 금액');
+  assert.equal(s.points.length, 30);
+  assert.deepEqual(s.points[0], { date: '2026-11-01', balance: 1_100_000 });
+  assert.equal(s.points[28].balance, 1_100_000);
+  assert.deepEqual(s.points[29], { date: '2026-11-30', balance: 1_070_000 });
+
+  const short = fundBalanceSeries(model, '2026-11-30', 10);
+  assert.equal(short.points[0].date, '2026-11-21');
+  assert.equal(short.before, 1_100_000, '창 앞의 잔액에서 시작');
+  assert.deepEqual(fundBalanceSeries(null, '2026-11-30'), { before: 0, points: [] });
 });

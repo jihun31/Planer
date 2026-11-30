@@ -133,6 +133,31 @@ export function computeFund({ fund, fees = [], expenses = [], members = [], fine
   };
 }
 
+const DAY_MS = 86_400_000;
+const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * 잔액 그래프용 일별 마감 잔액. computeFund 결과로 최근 days일(시작일보다 앞서지 않음)을 만든다.
+ * before는 첫날 움직임 전 잔액(시작일부터 그리면 시작 금액)이라 첫날 계단을 그릴 수 있다.
+ */
+export function fundBalanceSeries(model, today, days = 92) {
+  if (!model || !DATE_RE.test(today || '') || model.startDate > today) return { before: 0, points: [] };
+  const first = addDays(today, -(days - 1));
+  const from = first > model.startDate ? first : model.startDate;
+  const events = [...model.rows].reverse();
+  let before = model.startAmount;
+  for (const e of events) if (e.date < from) before = e.balance;
+  const points = [];
+  let balance = before;
+  let i = events.findIndex((e) => e.date >= from);
+  if (i < 0) i = events.length;
+  for (let d = from; d <= today; d = addDays(d, 1)) {
+    while (i < events.length && events[i].date === d) balance = events[i++].balance;
+    points.push({ date: d, balance });
+  }
+  return { before, points };
+}
+
 // ── 입력 검사 ──
 export function fundSettingsError({ startAmount, fee, startDate }) {
   if (!DATE_RE.test(startDate || '')) return '시작일을 골라 주세요.';

@@ -392,7 +392,7 @@ if (!process.versions.electron) {
           const fineWon = Number(fineText.replace(/[^0-9]/g, ''));
           const expectBalance = (expense) => (10000 + 50000 * 2 * deposits + fineWon - expense).toLocaleString('ko-KR') + '원';
           await wait(() => balanceText() === expectBalance(0), 'Fund balance wrong: ' + balanceText() + ' vs ' + expectBalance(0));
-          assert(body().includes('회비 매월 1일 50,000원 × 2명'), 'Fee summary missing');
+          assert(!body().includes('회비 매월 1일'), 'Fee summary should be removed');
           const fundRows = () => [...document.querySelectorAll('.fg-fund-log li')].map((li) => li.textContent);
           assert(fundRows().some((t) => t.includes('회비 50,000 × 2명') && t.includes('+100,000')), 'Fee row missing: ' + fundRows().join(' | '));
           assert(fundRows().some((t) => t.includes('확정 벌금')), 'Fine row missing: ' + fundRows().join(' | '));
@@ -404,18 +404,21 @@ if (!process.versions.electron) {
           setInput(memoInput, '치킨');
           fundForm().querySelector('button[type="submit"]').click();
           await wait(() => balanceText() === expectBalance(7000), 'Expense not subtracted: ' + balanceText());
-          assert(fundRows()[0].includes('치킨') && fundRows()[0].includes('앨리스2 적음') && fundRows()[0].includes('−7,000'), 'Expense row wrong: ' + fundRows()[0]);
+          assert(fundRows()[0].includes('치킨') && !fundRows()[0].includes('적음') && fundRows()[0].includes('−7,000'), 'Expense row wrong: ' + fundRows()[0]);
+          assert(document.querySelector('.fg-fund-graph'), 'Balance graph missing');
+          assert(!document.querySelector('.fg-fund-log button[aria-label="치킨 고치기"]'), 'Edit buttons should hide until pen is pressed');
           // 밥이 고치면 '밥 고침'이 붙는다
           await switchTo('bob');
           await openTab('ledger');
           segBtn('fund').click();
           await wait(() => balanceText() === expectBalance(7000), 'Bob sees a different balance: ' + balanceText());
+          document.querySelector('.fg-fund-pen').click();
+          await wait(() => document.querySelector('.fg-fund-log button[aria-label="치킨 고치기"]'), 'Pen did not show edit buttons');
           document.querySelector('.fg-fund-log button[aria-label="치킨 고치기"]').click();
           await wait(() => fundForm()?.getAttribute('aria-label') === '지출 고치기', 'Edit form missing');
           setInput(fundForm().querySelectorAll('input')[1], '8000');
           fundForm().querySelector('button[type="submit"]').click();
           await wait(() => balanceText() === expectBalance(8000), 'Expense edit not applied: ' + balanceText());
-          assert(fundRows()[0].includes('앨리스2 적음 · 밥 고침'), 'Editor not shown: ' + fundRows()[0]);
           // 지우기는 한 번 더 확인한다
           document.querySelector('.fg-fund-log button[aria-label="치킨 지우기"]').click();
           await wait(() => fundBtn('지우기 확인'), 'Delete confirm missing');

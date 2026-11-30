@@ -5,6 +5,7 @@ import {
   MAX_MEMO,
   computeFund,
   feeList,
+  fundBalanceSeries,
   fundExpenseError,
   fundSettingsError,
   parseWon,
@@ -101,7 +102,7 @@ function ExpenseForm({ expense, today, busy, onSave, onCancel }) {
   );
 }
 
-function RowText({ row, model, nameOf }) {
+function RowText({ row, model, actions }) {
   if (row.kind === 'start') return <span>시작 금액</span>;
   if (row.kind === 'fee') return <span>{monthName(row.month)} 회비 {num(row.perPerson)} × {row.count}명</span>;
   if (row.kind === 'fine') {
@@ -113,15 +114,93 @@ function RowText({ row, model, nameOf }) {
       </span>
     );
   }
-  const writer = nameOf(row.createdBy);
-  const editor = row.updatedBy && row.updatedBy !== row.createdBy ? nameOf(row.updatedBy) : '';
   return (
-    <span>
+    <span className="fg-fund-memo">
       {row.memo || '지출'}
-      <span className="fg-who"> — {writer} 적음{editor && ` · ${editor} 고침`}</span>
+      {actions}
     </span>
   );
 }
+
+const CW = 760;
+const CH = 170;
+const PAD = { l: 52, r: 12, t: 14, b: 26 };
+const manText = (v) => `${num(Math.round(v / 10000))}만`;
+
+/** 잔액 추이 계단 그래프. 마우스를 올리면 그날 마감 잔액을 보여준다. */
+function BalanceChart({ series }) {
+  const [hover, setHover] = useState(null);
+  const { before, points } = series;
+  if (!points.length) return null;
+  const values = [before, ...points.map((p) => p.balance)];
+  let lo = Math.min(...values);
+  let hi = Math.max(...values);
+  const span = Math.max(hi - lo, Math.abs(hi) * 0.1, 10000);
+  lo -= span * 0.25;
+  hi += span * 0.15;
+  const n = points.length;
+  const pw = CW - PAD.l - PAD.r;
+  const ph = CH - PAD.t - PAD.b;
+  const x = (i) => PAD.l + (n === 1 ? pw / 2 : (i / (n - 1)) * pw);
+  const y = (v) => PAD.t + ((hi - v) / (hi - lo)) * ph;
+  const step = n === 1 ? 0 : pw / (n - 1);
+  // 그날 움직임은 그 날짜 칸의 왼쪽 반 칸에서 계단으로 바뀐다
+  let d = `M${x(0)},${y(before)}`;
+  points.forEach((p, i) => {
+    const cx = i === 0 ? x(0) : x(i) - step / 2;
+    d += ` L${cx},${y(i === 0 ? before : points[i - 1].balance)} L${cx},${y(p.balance)}`;
+  });
+  d += ` L${x(n - 1)},${y(points[n - 1].balance)}`;
+  const area = `${d} L${x(n - 1)},${PAD.t + ph} L${x(0)},${PAD.t + ph}Z`;
+  const ticks = [0, 0.5, 1].map((t) => lo + (hi - lo) * t);
+  const labelIdx = n <= 1 ? [0] : [...new Set([0, 1, 2, 3, 4].map((k) => Math.round((k * (n - 1)) / 4)))];
+  const onMove = (e) => {
+    const r = e.currentTarget.ownerSVGElement.getBoundingClientRect();
+    const sx = ((e.clientX - r.left) * CW) / r.width;
+    setHover(Math.max(0, Math.min(n - 1, Math.round((sx - PAD.l) / (step || 1)))));
+  };
+  const hp = hover == null ? null : points[hover];
+  const label = hp ? `${md(hp.date)} · ${won(hp.balance)}` : '';
+  const tw = label.length * 7 + 14;
+  const last = points[n - 1];
+  return (
+    <svg className="fg-fund-graph" viewBox={`0 0 ${CW} ${CH}`} role="img"
+      aria-label={`잔액 추이: ${md(points[0].date)} ${won(points[0].balance)}에서 ${md(last.date)} ${won(last.balance)}`}>
+      {ticks.map((v) => (
+        <g key={v}>
+          <line x1={PAD.l} x2={CW - PAD.r} y1={y(v)} y2={y(v)} className="fg-fund-grid" />
+          <text x={PAD.l - 8} y={y(v) + 4} textAnchor="end" className="fg-fund-axis">{manText(v)}</text>
+        </g>
+      ))}
+      {labelIdx.map((i) => (
+        <text key={i} x={x(i)} y={CH - 8} textAnchor="middle" className="fg-fund-axis">{md(points[i].date)}</text>
+      ))}
+      <path d={area} className="fg-fund-area" />
+      <path d={d} className="fg-fund-line" />
+      <circle cx={x(n - 1)} cy={y(last.balance)} r="4.5" className="fg-fund-dot" />
+      {hp && (
+        <g pointerEvents="none">
+          <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={PAD.t + ph} className="fg-fund-cursor" />
+          <circle cx={x(hover)} cy={y(hp.balance)} r="4" className="fg-fund-dot" />
+          <rect x={Math.min(x(hover) + 8, CW - PAD.r - tw)} y={y(hp.balance) - 32} width={tw} height="22" rx="6" className="fg-fund-tip" />
+          <text x={Math.min(x(hover) + 8, CW - PAD.r - tw) + 7} y={y(hp.balance) - 17} className="fg-fund-tip-text">{label}</text>
+        </g>
+      )}
+      <rect x={PAD.l} y={PAD.t} width={pw} height={ph} fill="transparent" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
+    </svg>
+  );
+}
+
+const PenIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
+);
+const TrashIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" />
+  </svg>
+);
 
 const TAGS = { start: ['시작', 'is-start'], fee: ['회비', 'is-fee'], fine: ['벌금', 'is-fine'], expense: ['지출', 'is-exp'] };
 
@@ -131,6 +210,7 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
   const { fund } = fundState;
   const [form, setForm] = useState(null); // 'settings' | 'add' | { edit: id }
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [editMode, setEditMode] = useState(false);
 
   const model = useMemo(
     () => (fund
@@ -146,6 +226,7 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
       : null),
     [fund, fundState.fees, fundState.expenses, members, ledger, today]
   );
+  const series = useMemo(() => fundBalanceSeries(model, today), [model, today]);
 
   const nameOf = (id) => members.find((m) => (m.uid || m.id) === id)?.displayName || '알 수 없음';
   const year = today.slice(0, 4);
@@ -201,42 +282,51 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
 
   const editing = form?.edit ? fundState.expenses.find((x) => x.id === form.edit) : null;
   const amountClass = { start: '', fee: 'fg-in', fine: 'fg-fine-num', expense: 'fg-out' };
+  const rowActions = (row) => {
+    if (row.kind !== 'expense') return null;
+    const label = row.memo || '지출';
+    if (confirmDelete === row.id) {
+      return (
+        <span className="fg-fund-row-actions">
+          <button
+            type="button"
+            className="fg-btn is-danger"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              run('fund-delete', () => deleteFundExpense(groupId, row.id), '지출을 지웠어요.')
+                .then((ok) => ok && setConfirmDelete(null))
+            }
+          >
+            지우기 확인
+          </button>
+          <button type="button" className="fg-btn" onClick={() => setConfirmDelete(null)}>취소</button>
+        </span>
+      );
+    }
+    if (!editMode) return null;
+    return (
+      <span className="fg-fund-row-actions">
+        <button type="button" className="fg-fund-icon" title="고치기" aria-label={`${label} 고치기`} onClick={() => setForm({ edit: row.id })}>
+          <PenIcon />
+        </button>
+        <button type="button" className="fg-fund-icon is-danger" title="지우기" aria-label={`${label} 지우기`} onClick={() => setConfirmDelete(row.id)}>
+          <TrashIcon />
+        </button>
+      </span>
+    );
+  };
   const renderRow = (row) => (
     <li key={row.id} className={`is-${row.kind}${row.counted === false ? ' is-outside' : ''}`}>
       <time dateTime={row.kind === 'fine' ? row.month : row.date}>{dateText(row)}</time>
       <span className={`fg-fund-tag ${TAGS[row.kind][1]}`}>{TAGS[row.kind][0]}</span>
-      <RowText row={row} model={model} nameOf={nameOf} />
+      <RowText row={row} model={model} actions={rowActions(row)} />
       <span className={`fg-fund-amt ${amountClass[row.kind]}`}>
         {row.kind === 'start' ? num(row.amount) : `${row.kind === 'expense' ? '−' : '+'}${num(row.amount)}`}
       </span>
       <span className="fg-fund-bal" title="이 줄까지 잔액">{row.counted === false ? '잔액 미포함' : num(row.balance)}</span>
-      {row.kind === 'expense' && (
-        <span className="fg-fr fg-fund-row-actions">
-          {confirmDelete === row.id ? (
-            <>
-              <button
-                type="button"
-                className="fg-btn is-danger"
-                disabled={Boolean(busy)}
-                onClick={() =>
-                  run('fund-delete', () => deleteFundExpense(groupId, row.id), '지출을 지웠어요.')
-                    .then((ok) => ok && setConfirmDelete(null))
-                }
-              >
-                지우기 확인
-              </button>
-              <button type="button" className="fg-btn" onClick={() => setConfirmDelete(null)}>취소</button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="fg-btn" aria-label={`${row.memo || '지출'} 고치기`} onClick={() => setForm({ edit: row.id })}>고치기</button>
-              <button type="button" className="fg-btn is-danger" aria-label={`${row.memo || '지출'} 지우기`} onClick={() => setConfirmDelete(row.id)}>지우기</button>
-            </>
-          )}
-        </span>
-      )}
     </li>
   );
+  const hasExpenses = fundState.expenses.length > 0;
   return (
     <section className="fg-view fg-fund" aria-label="모임 통장">
       <div className="fg-box fg-fund-card">
@@ -252,12 +342,12 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
             </button>
           </span>
         </div>
+        <BalanceChart series={series} />
         <p className="fg-formula" aria-label="잔액 계산">
           <span>시작 <b>{num(model.startAmount)}</b></span><i>+</i>
           <span>회비 <b className="fg-in">{num(model.feeTotal)}</b></span><i>+</i>
           <span>벌금 <b className="fg-fine-num">{num(model.fineTotal)}</b></span><i>−</i>
           <span>지출 <b className="fg-out">{num(model.expenseTotal)}</b></span>
-          <span>· {md(model.startDate)}부터 · 회비 매월 1일 {won(model.currentFee)} × {model.currentCount}명</span>
         </p>
       </div>
 
@@ -286,7 +376,21 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
       <div className="fg-box fg-fund-log">
         <div className="fg-line">
           <h3>내역</h3>
-          <em>최신순 · 벌금은 달마다 묶음</em>
+          <span className="fg-fr fg-fund-log-meta">
+            {hasExpenses && (
+              <button
+                type="button"
+                className="fg-fund-icon fg-fund-pen"
+                aria-pressed={editMode}
+                aria-label="지출 고치기·지우기"
+                title="지출 고치기·지우기"
+                onClick={() => { setEditMode(!editMode); setConfirmDelete(null); }}
+              >
+                <PenIcon />
+              </button>
+            )}
+            <em>최신순 · 벌금은 달마다 묶음</em>
+          </span>
         </div>
         <ul>
           {model.rows.map(renderRow)}

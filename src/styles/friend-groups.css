@@ -229,8 +229,28 @@
 .fg-who { color: var(--text-muted, #64748b); font-size: 0.78rem; }
 .fg-fund-amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fg-fund-bal { text-align: right; color: var(--text-muted, #64748b); font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fg-fund-row-actions { grid-column: 3 / -1; justify-self: end; gap: 4px; }
-.fg-fund-row-actions .fg-btn { padding: 3px 9px; font-size: 0.78rem; }
+.fg-fund-memo { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }
+.fg-fund-row-actions { display: inline-flex; align-items: center; gap: 2px; }
+.fg-fund-row-actions .fg-btn { padding: 2px 8px; font-size: 0.75rem; }
+.fg-fund-icon {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent;
+  border-radius: 6px; background: none; color: var(--text-muted, #64748b); cursor: pointer;
+}
+.fg-fund-icon:hover { background: #f1f5f9; color: var(--text, #0f172a); }
+.fg-fund-icon.is-danger:hover { background: #fee2e2; color: var(--fg-out); }
+.fg-fund-icon:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 1px; }
+.fg-fund-pen[aria-pressed="true"] { background: #eef2ff; border-color: #c7d2fe; color: var(--primary, #6366f1); }
+.fg-fund-log-meta { align-items: center; gap: 4px; }
+.fg-fund-graph { display: block; width: 100%; height: auto; }
+.fg-fund-graph text { font-family: inherit; }
+.fg-fund-grid { stroke: #eef0f3; }
+.fg-fund-axis { font-size: 11px; fill: #94a3b8; }
+.fg-fund-line { fill: none; stroke: var(--primary, #6366f1); stroke-width: 2.5; stroke-linejoin: round; }
+.fg-fund-area { fill: var(--primary, #6366f1); opacity: 0.08; }
+.fg-fund-dot { fill: var(--primary, #6366f1); stroke: #fff; stroke-width: 2; }
+.fg-fund-cursor { stroke: #cbd5e1; stroke-dasharray: 3 3; }
+.fg-fund-tip { fill: #0f172a; }
+.fg-fund-tip-text { font-size: 11.5px; fill: #fff; }
 .fg-fund-tag {
   display: inline-flex; justify-content: center; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
   width: fit-content; background: #f1f5f9; color: #475569;
@@ -243,7 +263,6 @@
   .fg-fund-log { padding: 11px 12px; }
   .fg-fund-log li { grid-template-columns: minmax(76px, max-content) minmax(0, 1fr) max-content; }
   .fg-fund-tag, .fg-fund-bal { display: none; }
-  .fg-fund-row-actions { grid-column: 1 / -1; }
 }
 .fg-ledger-list { margin-top: 8px; }
 
