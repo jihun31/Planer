@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   clearRestReminder: key => ipcRenderer.send('rest:clear-reminder', key),
   showCheckInAlert: data => ipcRenderer.send('checkin:show-alert', data),
   onCheckInAlertClick: cb => listen('checkin:open', cb),
+  showNudgeAlert: data => ipcRenderer.send('groups:nudge-alert', data),
+  onNudgeAlertClick: cb => listen('groups:open', cb),
   onTimerStopped: (cb) => listen('timer:stopped', cb),
   onTimerData: (cb) => listen('timer:data', cb),
   minimizeMain: () => ipcRenderer.send('window:minimize-main'),

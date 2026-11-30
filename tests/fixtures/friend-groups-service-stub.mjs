@@ -15,6 +15,7 @@ import {
   normalizeInviteCode,
   presenceDoc,
 } from '../../src/features/groups/groupWrites.mjs';
+import { NUDGE_COOLDOWN_MS, nudgeDoc, nudgeId } from '../../src/features/groups/nudgeModel.mjs';
 
 const nowTs = () => {
   const ms = Date.now();
@@ -222,4 +223,44 @@ export async function writeFriendPresence(groupId, payload) {
   const sub = ensureSub(groupId);
   sub.presence.set(payload.uid, { ...presenceDoc({ ...payload, ts: nowTs() }), id: payload.uid });
   emitSub(groupId, 'presence');
+}
+
+// ── 깨우기(nudges): 규칙과 같게 같은 쌍은 5분 안에 다시 보낼 수 없다 ──
+const nudgeStore = new Map(); // groupId -> Map(id -> doc)
+const nudgeListeners = new Set(); // { groupId, field, uid, fn }
+const nudgesOf = (groupId) => {
+  if (!nudgeStore.has(groupId)) nudgeStore.set(groupId, new Map());
+  return nudgeStore.get(groupId);
+};
+function emitNudges(groupId) {
+  const all = [...nudgesOf(groupId).values()];
+  for (const l of nudgeListeners) {
+    if (l.groupId === groupId) l.fn(all.filter((d) => d[l.field] === l.uid).map((d) => ({ ...d })));
+  }
+}
+
+export function __putNudge(groupId, nudge) {
+  nudgesOf(groupId).set(nudge.id, nudge);
+  emitNudges(groupId);
+}
+
+export function subscribeFriendNudges(groupId, field, uid, onDocs) {
+  const listener = { groupId, field, uid, fn: onDocs };
+  nudgeListeners.add(listener);
+  onDocs([...nudgesOf(groupId).values()].filter((d) => d[field] === uid).map((d) => ({ ...d })));
+  return () => nudgeListeners.delete(listener);
+}
+
+export async function sendFriendNudge(groupId, { fromUid, toUid, fromName, message, pet, sentDate }) {
+  const id = nudgeId(fromUid, toUid);
+  const prev = nudgesOf(groupId).get(id);
+  if (fromUid === toUid) throw new Error('permission-denied');
+  if (prev && prev.sentAt.toMillis() + NUDGE_COOLDOWN_MS > Date.now()) throw new Error('permission-denied');
+  __putNudge(groupId, { ...nudgeDoc({ fromUid, toUid, fromName, message, pet, sentDate, ts: nowTs() }), id });
+}
+
+export async function markFriendNudgeSeen(groupId, id) {
+  const prev = nudgesOf(groupId).get(id);
+  if (!prev || prev.seenAt != null) throw new Error('permission-denied');
+  __putNudge(groupId, { ...prev, seenAt: nowTs() });
 }

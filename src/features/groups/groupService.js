@@ -36,6 +36,7 @@ import {
   normalizeInviteCode,
   presenceDoc,
 } from './groupWrites.mjs';
+import { nudgeDoc, nudgeId } from './nudgeModel.mjs';
 
 const docs = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
 
@@ -230,5 +231,30 @@ export function writeFriendPresence(groupId, payload) {
   return setDoc(
     doc(db, 'friendGroups', groupId, 'presence', payload.uid),
     presenceDoc({ ...payload, ts: serverTimestamp() })
+  );
+}
+
+// ── 깨우기(nudges): 보낸 사람·받는 사람 한 쌍에 문서 하나(friendGroups/{groupId}/nudges/{from_to}) ──
+const nudgeDocs = (snap) => snap.docs.map((d) => ({ ...d.data({ serverTimestamps: 'estimate' }), id: d.id }));
+
+/** 깨우기 보내기. 같은 상대에게 5분 안에 다시 보내면 규칙이 거절한다. */
+export function sendFriendNudge(groupId, { fromUid, toUid, fromName, message, pet, sentDate }) {
+  return setDoc(
+    doc(db, 'friendGroups', groupId, 'nudges', nudgeId(fromUid, toUid)),
+    nudgeDoc({ fromUid, toUid, fromName, message, pet, sentDate, ts: serverTimestamp() })
+  );
+}
+
+/** 받는 사람: 알림을 띄웠다고 표시(보낸 사람 화면의 '전달됨') */
+export function markFriendNudgeSeen(groupId, id) {
+  return updateDoc(doc(db, 'friendGroups', groupId, 'nudges', id), { seenAt: serverTimestamp() });
+}
+
+/** 내가 보낸(field 'fromUid') 또는 받은(field 'toUid') 깨우기 구독 */
+export function subscribeFriendNudges(groupId, field, uid, onDocs, onError) {
+  return onSnapshot(
+    query(collection(db, 'friendGroups', groupId, 'nudges'), where(field, '==', uid)),
+    (snap) => onDocs(nudgeDocs(snap)),
+    onError
   );
 }

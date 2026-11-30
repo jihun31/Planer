@@ -3,10 +3,15 @@ import { createRoot } from 'react-dom/client';
 import FriendGroupsTab from '../../src/components/tabs/FriendGroupsTab';
 import { useMyFriendGroups } from '../../src/features/groups/useFriendGroups';
 import { useGroupBackgroundSync } from '../../src/features/groups/useGroupBackgroundSync';
+import { useGroupNudgeAlerts } from '../../src/features/groups/useGroupNudgeAlerts';
 import { publishRunningTimer } from '../../src/features/planner/runningTimer';
 import { addDays, baseDate } from '../../src/features/tonkatsu/tonkatsuCore.mjs';
-import { __getStoreSnapshot } from './friend-groups-service-stub.mjs';
+import { __getStoreSnapshot, __putNudge } from './friend-groups-service-stub.mjs';
 import '../../src/styles/friend-groups.css';
+
+// Windows 알림 대신 띄운 알림을 모아 둔다(useGroupNudgeAlerts가 window.electronAPI.showNudgeAlert를 부른다).
+window.__fgAlerts = [];
+window.electronAPI = { showNudgeAlert: (data) => window.__fgAlerts.push(data) };
 
 const USERS = {
   alice: { uid: 'alice-uid', displayName: '앨리스', photoURL: null },
@@ -35,6 +40,7 @@ function Harness() {
   };
   const friendGroups = useMyFriendGroups(user.uid);
   useGroupBackgroundSync({ uid: user.uid, groups: friendGroups.groups, learning, pet: pets[account] || null });
+  useGroupNudgeAlerts({ uid: user.uid, groups: friendGroups.groups });
 
   // 테스트 스크립트에서 계정 전환·학습 기록 추가·타이머 시작/정지를 제어할 수 있게 노출
   window.__fgTest = {
@@ -54,6 +60,11 @@ function Harness() {
       sub.presence.set(uid, next);
       const listeners = store.subListeners.get(groupId);
       if (listeners) for (const fn of listeners) fn('presence', [...sub.presence.values()]);
+    },
+    // 저장된 깨우기 문서를 직접 넣는다(지난 날짜에 보낸 깨우기 흉내).
+    putNudge: (nudge) => {
+      const [groupId] = [...__getStoreSnapshot().groups.keys()];
+      __putNudge(groupId, nudge);
     },
     addStudyBlock: (minutes) => {
       const today = baseDate();
@@ -83,7 +94,7 @@ function Harness() {
   return (
     <div style={{ padding: 16 }}>
       <div data-testid="active-account">{account}</div>
-      <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} />
+      <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={pets[account] || null} />
     </div>
   );
 }

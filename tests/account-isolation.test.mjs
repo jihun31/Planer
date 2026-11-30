@@ -159,6 +159,7 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
       if (name === './window-state.cjs') return { loadWindowState: () => ({ bounds: { width: 1280, height: 800 }, maximized: false }), trackWindowState() {} };
       if (name === './rest-reminder.cjs') return restReminder;
       if (name === './checkin-toast.cjs') return createRequire(import.meta.url)('../electron/checkin-toast.cjs');
+      if (name === './nudge-toast.cjs') return createRequire(import.meta.url)('../electron/nudge-toast.cjs');
       if (name === './note-image-store.cjs') return { registerNoteImages: (_ipcMain, allowed) => { noteImagesAllowed = allowed; } };
       throw Error('Unexpected require ' + name);
     },
@@ -231,6 +232,22 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 1);
   assert.equal(main.minimized, false);
   appEvents.get('second-instance')({}, ['Planer.exe']); // 그냥 다시 실행하면 창만 앞으로
+  assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 1);
+  // 깨우기 알림도 메인 창만 띄울 수 있다. 한 줄이고, 누르면 second-instance로 친구 그룹 탭을 연다.
+  handlers.get('groups:nudge-alert')(eventFor(timer), { id: 'g-u', text: '⏰ 밥님이 깨웠어요' });
+  handlers.get('groups:nudge-alert')(maliciousFrame, { id: 'g-u', text: '⏰ 밥님이 깨웠어요' });
+  handlers.get('groups:nudge-alert')(eventFor(main), { id: '../g', text: '⏰ 밥님이 깨웠어요' });
+  assert.equal(notifications.length, 1);
+  handlers.get('groups:nudge-alert')(eventFor(main), { id: 'g-u', text: '⏰ 밥님이 깨웠어요' });
+  assert.equal(notifications.length, 2);
+  assert.ok(notifications[1].shown);
+  assert.equal(notifications[1].options.id, 'nudge-g-u');
+  assert.match(notifications[1].options.toastXml, /<toast launch="planer:\/\/friends" activationType="protocol">/);
+  assert.equal(notifications[1].options.toastXml.match(/<text>/g).length, 1);
+  handlers.get('groups:nudge-alert')(eventFor(main), { id: 'g-u', text: '⏰ 밥: 다시' }); // 같은 사람은 바꿔 끼운다
+  assert.ok(notifications[1].closed);
+  appEvents.get('second-instance')({}, ['Planer.exe', 'planer://friends/']);
+  assert.equal(main.sent.filter(x => x.name === 'groups:open').length, 1);
   assert.equal(main.sent.filter(x => x.name === 'checkin:open').length, 1);
   handlers.get('timer:stop-from-popup')(eventFor(main));
   assert.ok(!timer.dead);

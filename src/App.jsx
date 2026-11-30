@@ -20,6 +20,7 @@ import { useTonkatsu } from './features/tonkatsu/useTonkatsu';
 import { useCheckInAlert, useCheckInAlertTime } from './features/tonkatsu/useCheckInAlert';
 import { useMyFriendGroups } from './features/groups/useFriendGroups';
 import { useGroupBackgroundSync } from './features/groups/useGroupBackgroundSync';
+import { useGroupNudgeAlerts } from './features/groups/useGroupNudgeAlerts';
 import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
@@ -127,11 +128,13 @@ function App() {
   const sharedPet = useMemo(() => (currentPet ? { type: currentPet.pet, stage: currentPet.stage } : null),
     [currentPet]);
   useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, learning, pet: sharedPet });
+  useGroupNudgeAlerts({ uid: user?.uid, groups: friendGroups.groups });
   const activateView = useCallback(viewId => {
     setActiveView(viewId);
     setOpenedViews(opened => opened[viewId] ? opened : { ...opened, [viewId]: true });
   }, []);
   useEffect(() => window.electronAPI?.onCheckInAlertClick?.(() => activateView('checkin')), [activateView]);
+  useEffect(() => window.electronAPI?.onNudgeAlertClick?.(() => activateView('groups')), [activateView]);
   // 보던 화면이 숨겨지면 같은 탭의 다른 화면(없으면 오늘 할 일)으로 옮긴다.
   useEffect(() => { if (activeView !== currentView) activateView(currentView); }, [activeView, currentView, activateView]);
   const currentTabId = currentTab?.id;
@@ -295,7 +298,7 @@ function App() {
     arrival: () => <ArrivalTab key={user.uid} uid={user.uid} />,
     notes: () => <NotesTab key={user.uid} uid={user.uid} />,
     calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={currentView === 'calendar'} />,
-    groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} />,
+    groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={sharedPet} />,
     checkin: () => <CheckInTab key={user.uid} tonkatsu={tonkatsu} discordId={discordId} />,
   };
 

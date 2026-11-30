@@ -264,6 +264,7 @@ if (!process.versions.electron) {
           assert(aliceCard.querySelector('.fg-face').title.includes('학자 부엉이'), 'Alice pet stage name should be the picture tooltip');
           assert(!aliceCard.textContent.includes('3단계') && !aliceCard.querySelector('.fg-steps, .fg-segs'), 'Pet stage text/dots should be gone');
           assert(aliceCard.classList.contains('is-live'), 'Studying card not highlighted');
+          assert(!aliceCard.querySelector('.fg-wake'), 'Studying friend should have no wake button');
           // 계획별 인증 표시 2개(✅✅)와 '오늘 인증 끝' 배지, 'n/m' 숫자는 없음
           const marks = [...aliceCard.querySelectorAll('.fg-marks > span')].map((s) => s.textContent);
           assert(marks.length === 2 && marks.every((m) => m === '✅'), 'Per-plan marks wrong: ' + marks.join(','));
@@ -374,6 +375,57 @@ if (!process.versions.electron) {
           await wait(() => cardOf('앨리스2'), 'Friend card missing');
           assert(!body().includes('미납'), 'Unpaid badge still shown on friends cards');
 
+          // 6. 깨우기: 앨리스(펫 고양이 2단계)가 밥을 깨운다 → 밥 앱에 알림 한 번 → 앨리스 화면에 '전달됨'
+          window.__fgTest.setPet('alice', { type: 'cat', stage: 2 });
+          await tick();
+          assert(!cardOf('앨리스2').querySelector('.fg-wake'), 'My own card should have no wake button');
+          const wakeBtn = () => cardOf('밥').querySelector('.fg-wake');
+          await wait(() => wakeBtn()?.textContent === '⏰ 깨우기', 'Wake button missing on Bob card');
+          wakeBtn().click();
+          await wait(() => cardOf('밥').querySelector('.fg-compose input'), 'Wake compose box did not open');
+          const compose = () => cardOf('밥').querySelector('.fg-compose');
+          assert(compose().querySelector('.fg-compose-preview').textContent.includes('⏰ 앨리스2님이 깨웠어요'), 'Default nudge preview wrong: ' + compose().textContent);
+          compose().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await wait(() => !compose() && wakeBtn().getAttribute('aria-expanded') === 'false', 'Esc did not close compose');
+          wakeBtn().click();
+          await wait(() => compose(), 'Wake compose box did not reopen');
+          setInput(compose().querySelector('input'), '  일어나   공부하자!  ');
+          await wait(() => compose().querySelector('.fg-compose-preview').textContent.includes('⏰ 앨리스2: 일어나 공부하자!'), 'Custom nudge preview wrong: ' + compose().textContent);
+          assert(compose().querySelector('input').maxLength === 30, 'Message should be limited to 30 chars');
+          compose().querySelector('button[type="submit"]').click();
+          await wait(() => !compose() && cardOf('밥').querySelector('.fg-nudge-status')?.textContent.includes('아직 안 봤어요'), 'Sent status not shown');
+          assert(/^⏰ \\d\\d:\\d\\d 깨움/.test(cardOf('밥').querySelector('.fg-nudge-status').textContent), 'Sent time missing');
+          assert(wakeBtn().disabled && /^⏰ [45]:\\d\\d$/.test(wakeBtn().textContent), 'Cooldown not shown: ' + wakeBtn().textContent);
+          // 지난 날짜에 앨리스에게 온 미확인 깨우기는 띄우지 않는다
+          window.__fgTest.putNudge({
+            id: 'bob-uid_alice-uid', fromUid: 'bob-uid', toUid: 'alice-uid', fromName: '밥', message: '', petType: null, petStage: null,
+            sentDate: yesterdayDate, sentAt: { toMillis: () => Date.now() - 86400e3 }, seenAt: null,
+          });
+          await tick();
+          assert(window.__fgAlerts.length === 0, 'Stale or own-sent nudges should not alert: ' + JSON.stringify(window.__fgAlerts));
+          // 밥 앱: 알림 한 줄(왼쪽에 보낸 사람 펫 PNG)을 띄우고 받았다고 표시
+          await switchTo('bob');
+          await wait(() => window.__fgAlerts.length === 1, 'Bob did not get the nudge alert');
+          const alert = window.__fgAlerts[0];
+          assert(alert.text === '⏰ 앨리스2: 일어나 공부하자!', 'Alert text wrong: ' + alert.text);
+          assert(/^data:image\\/png;base64,/.test(alert.icon || ''), 'Alert icon should be the sender pet PNG');
+          assert(/^[A-Za-z0-9_-]+$/.test(alert.id), 'Alert id wrong: ' + alert.id);
+          await switchTo('alice');
+          await wait(() => cardOf('밥')?.querySelector('.fg-nudge-status')?.textContent.includes('✓ 전달됨'), 'Delivered status not shown');
+          await switchTo('bob');
+          await tick();
+          assert(window.__fgAlerts.length === 1, 'Seen nudge should not alert again');
+          // 밥 → 앨리스 깨우기는 바로 보낼 수 있다(쌍마다 따로). 펫을 끈 밥의 알림은 그림 없이 기본 문구
+          await openTab('friends');
+          const aliceWake = () => cardOf('앨리스2')?.querySelector('.fg-wake');
+          await wait(() => aliceWake() && !aliceWake().disabled, 'Bob cannot wake Alice');
+          aliceWake().click();
+          await wait(() => cardOf('앨리스2').querySelector('.fg-compose'), 'Bob compose did not open');
+          cardOf('앨리스2').querySelector('.fg-compose button[type="submit"]').click();
+          await switchTo('alice');
+          await wait(() => window.__fgAlerts.length === 2, 'Alice did not get Bob nudge');
+          assert(window.__fgAlerts[1].text === '⏰ 밥님이 깨웠어요' && window.__fgAlerts[1].icon == null, 'Pet-off default alert wrong: ' + JSON.stringify(window.__fgAlerts[1]));
+
           return {
             groupCreatedAndJoined: true,
             settingsMenuKeyboard: true,
@@ -385,6 +437,7 @@ if (!process.versions.electron) {
             memberPetVisible: true,
             cardExpand: true,
             fineChart: true,
+            wakeFriend: true,
           };
         } catch (error) {
           return { failure: String((error && error.stack) || error) };

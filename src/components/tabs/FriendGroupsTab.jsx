@@ -21,7 +21,7 @@ const SUB_VIEWS = [
   { id: 'ledger', label: '벌금' },
 ];
 
-export default function FriendGroupsTab({ user, friendGroups, learning }) {
+export default function FriendGroupsTab({ user, friendGroups, learning, pet = null }) {
   const uid = user.uid;
   const today = useBaseDate();
   const [subView, setSubView] = useState('friends');
@@ -310,7 +310,15 @@ export default function FriendGroupsTab({ user, friendGroups, learning }) {
       {detail.error && <p role="alert">그룹 데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>}
       {!detail.ready && !detail.error && <p role="status">그룹 데이터를 불러오는 중…</p>}
 
-      {detail.ready && subView === 'friends' && <GroupFriendsBoard detail={detail} myUid={uid} />}
+      {detail.ready && subView === 'friends' && (
+        <GroupFriendsBoard
+          detail={detail}
+          myUid={uid}
+          groupId={activeGroup.id}
+          myName={myMember?.displayName || ''}
+          pet={pet}
+        />
+      )}
       {detail.ready && subView === 'my' && (
         <GroupMyPlans
           groupId={activeGroup.id}

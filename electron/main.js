@@ -120,6 +120,7 @@ function createMainWindow() {
     timerStopPending = false;
     clearRestReminder();
     closeCheckInNotification();
+    closeNudgeNotifications();
     if (timerWindow && !timerWindow.isDestroyed()) timerWindow.close();
   });
 }
@@ -294,8 +295,48 @@ ipcMain.on('checkin:show-alert', (event, data) => {
   if (process.platform !== 'win32') checkInNotification.on('click', openCheckIn);
   checkInNotification.show();
 });
+// 친구 그룹 깨우기 알림. 보낸 사람마다 하나씩(같은 사람이 다시 깨우면 바꿔 끼움) 띄우고, 누르면 친구 그룹 탭을 연다.
+// 왼쪽 그림은 렌더러가 그린 보낸 사람의 펫 PNG를 임시 폴더에 저장해 쓴다(내용이 같으면 같은 파일).
+// 앱을 끌 때 지운다: 남겨 두면 누를 때 Windows가 꺼진 앱을 다시 켠다.
+const nudgeNotifications = new Map();
+function closeNudgeNotifications() {
+  for (const notification of nudgeNotifications.values()) notification.close();
+  nudgeNotifications.clear();
+}
+const openFriends = () => {
+  revealMain();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('groups:open');
+};
+function saveNudgeIcon(png) {
+  try {
+    const dir = path.join(app.getPath('temp'), 'planer-nudge-icons');
+    const file = path.join(dir, `${require('node:crypto').createHash('sha1').update(png).digest('hex')}.png`);
+    if (!fs.existsSync(file)) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, png);
+    }
+    return file;
+  } catch { return null; }
+}
+ipcMain.on('groups:nudge-alert', (event, data) => {
+  if (!fromMain(event) || !Notification.isSupported()) return;
+  const { readNudgeAlert, nudgeToastXml } = require('./nudge-toast.cjs');
+  const alert = readNudgeAlert(data);
+  if (!alert) return;
+  const iconPath = alert.icon ? saveNudgeIcon(alert.icon) : null;
+  nudgeNotifications.get(alert.id)?.close();
+  const options = { id: `nudge-${alert.id}`, groupId: 'nudge', title: alert.text, body: '' };
+  if (process.platform === 'win32') options.toastXml = nudgeToastXml(alert.text, iconPath);
+  else if (iconPath) options.icon = iconPath;
+  const notification = new Notification(options);
+  nudgeNotifications.set(alert.id, notification);
+  if (process.platform !== 'win32') notification.on('click', openFriends);
+  notification.on('close', () => { if (nudgeNotifications.get(alert.id) === notification) nudgeNotifications.delete(alert.id); });
+  notification.show();
+});
 app.on('second-instance', (_event, argv) => {
   if (argv.some(require('./checkin-toast.cjs').isCheckInUrl)) openCheckIn();
+  else if (argv.some(require('./nudge-toast.cjs').isFriendsUrl)) openFriends();
   else revealMain();
 });
 app.whenReady().then(() => {
@@ -334,6 +375,7 @@ app.on('before-quit', () => {
   stopAutoUpdate();
   clearRestReminder();
   closeCheckInNotification();
+  closeNudgeNotifications();
 });
 app.on('activate', () => { if (!mainWindow) createMainWindow(); });
 }

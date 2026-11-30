@@ -156,6 +156,32 @@
   .fg-act b { animation: none; }
   .fg-stack i { transition: none; }
 }
+/* 깨우기: 카드 오른쪽 위 버튼, 한마디 입력 상자, 보낸 뒤 상태 */
+.fg-fcard { position: relative; }
+.fg-fcard.has-wake .fg-name { padding-right: 84px; }
+.fg-wake {
+  position: absolute; top: 10px; right: 10px; z-index: 2; border: 1px solid #fcd34d; background: #fffbeb; color: #92400e;
+  border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 0.76rem; font-weight: 800; white-space: nowrap;
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.fg-wake:hover:not(:disabled), .fg-wake[aria-expanded="true"] { background: #fef3c7; border-color: #f59e0b; }
+.fg-wake:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 1px; }
+.fg-wake:disabled { cursor: default; border-color: var(--border, #e2e8f0); background: #f8fafc; color: var(--text-light, #94a3b8); }
+.fg-nudge-status { font-size: 0.74rem; color: #b45309; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fg-nudge-status.is-seen { color: #15803d; }
+.fg-compose {
+  position: absolute; top: 40px; right: 10px; z-index: 5; width: min(280px, calc(100% - 20px));
+  background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14); padding: 12px; display: grid; gap: 8px;
+}
+.fg-compose strong { font-size: 0.88rem; }
+.fg-compose input { border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 0.86rem; width: 100%; box-sizing: border-box; }
+.fg-compose-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.72rem; color: var(--text-muted, #64748b); }
+.fg-compose-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fg-compose-preview b { color: var(--text, #0f172a); }
+.fg-compose-count { flex: none; font-variant-numeric: tabular-nums; }
+.fg-compose-error { font-size: 0.76rem; color: #b91c1c; }
+.fg-compose-btns { display: flex; justify-content: flex-end; gap: 6px; }
 .fg-detail { border-top: 1px solid var(--border, #e2e8f0); padding: 10px 12px 12px; display: grid; gap: 8px; }
 .fg-detail[hidden] { display: none; }
 .fg-plans { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { addDays, progressLine } from '../../features/tonkatsu/tonkatsuCore.mjs';
 import {
   effectiveMemberPresence,
@@ -11,6 +11,8 @@ import {
   swatchBackground,
 } from '../../features/groups/presenceModel.mjs';
 import { markOrder } from '../../features/groups/fineChart.mjs';
+import { NUDGE_MESSAGE_MAX, formatNudgeWait, nudgeText, sentNudgeStatus } from '../../features/groups/nudgeModel.mjs';
+import { sendFriendNudge, subscribeFriendNudges } from '../../features/groups/groupService';
 import { planItemsOf, planLine } from '../../features/groups/planLabels.mjs';
 import PetArt from '../pet/PetArt';
 
@@ -99,7 +101,133 @@ function WeekBars({ week, color, maxDay }) {
   );
 }
 
-function FriendCard({ entry, isMe, today, checkIns, maxDay }) {
+const clockOf = (ms) => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+/** 내가 이 그룹에서 보낸 깨우기(받는 사람 uid → 문서). 친구들 탭을 볼 때만 구독한다. */
+function useSentNudges(groupId, uid) {
+  const [state, setState] = useState({ key: '', byUid: {} });
+  const key = groupId && uid ? `${groupId}/${uid}` : '';
+  useEffect(() => {
+    if (!key) return undefined;
+    let active = true;
+    const stop = subscribeFriendNudges(
+      groupId,
+      'fromUid',
+      uid,
+      (docs) => active && setState({ key, byUid: Object.fromEntries(docs.map((d) => [d.toUid, d])) }),
+      () => {}
+    );
+    return () => { active = false; stop(); };
+  }, [key, groupId, uid]);
+  return state.key === key ? state.byUid : {};
+}
+
+function NudgeStatus({ status }) {
+  if (!status.shown) return null;
+  const at = status.sentMs != null ? `${clockOf(status.sentMs)} ` : '';
+  return (
+    <span className={`fg-nudge-status ${status.seen ? 'is-seen' : ''}`}>
+      ⏰ {at}깨움 · {status.seen ? '✓ 전달됨' : '아직 안 봤어요'}
+    </span>
+  );
+}
+
+/** 카드 오른쪽 위 깨우기 버튼과 한마디 입력 상자 */
+function WakeControl({ name, myName, status, open, onOpenChange, onSend }) {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const boxRef = useRef(null);
+  const buttonRef = useRef(null);
+  const boxId = useId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (!boxRef.current?.contains(e.target) && !buttonRef.current?.contains(e.target)) onOpenChange(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open, onOpenChange]);
+
+  const waiting = status.waitMs > 0;
+  const close = () => {
+    onOpenChange(false);
+    buttonRef.current?.focus();
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (sending || waiting) return;
+    setSending(true);
+    setError('');
+    try {
+      await onSend(text);
+      setText('');
+      onOpenChange(false);
+    } catch {
+      setError('보내지 못했어요. 잠시 뒤에 다시 시도해 주세요.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="fg-wake"
+        disabled={waiting}
+        aria-expanded={open}
+        aria-controls={open ? boxId : undefined}
+        title={waiting ? '같은 친구는 5분 뒤에 다시 깨울 수 있어요' : `${name}님 깨우기`}
+        aria-label={waiting ? `${name}님 깨우기, ${formatNudgeWait(status.waitMs)} 뒤에 다시 보낼 수 있어요` : `${name}님 깨우기`}
+        onClick={() => {
+          setError('');
+          onOpenChange(!open);
+        }}
+      >
+        ⏰ {waiting ? formatNudgeWait(status.waitMs) : '깨우기'}
+      </button>
+      {open && !waiting && (
+        <form
+          ref={boxRef}
+          id={boxId}
+          className="fg-compose"
+          role="dialog"
+          aria-label={`${name}님 깨우기`}
+          onSubmit={submit}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
+        >
+          <strong>{name}님 깨우기</strong>
+          <input
+            type="text"
+            maxLength={NUDGE_MESSAGE_MAX}
+            autoFocus
+            value={text}
+            placeholder="한마디 (비워 두면 기본 문구)"
+            aria-label="한마디"
+            onChange={(e) => setText(e.target.value)}
+          />
+          <span className="fg-compose-meta">
+            <span className="fg-compose-preview">알림: <b>{nudgeText({ fromName: myName, message: text })}</b></span>
+            <span className="fg-compose-count">{text.length}/{NUDGE_MESSAGE_MAX}</span>
+          </span>
+          {error && <span className="fg-compose-error" role="alert">{error}</span>}
+          <span className="fg-compose-btns">
+            <button type="button" className="fg-btn" onClick={close}>취소</button>
+            <button type="submit" className="fg-btn is-primary" disabled={sending}>{sending ? '보내는 중…' : '깨우기'}</button>
+          </span>
+        </form>
+      )}
+    </>
+  );
+}
+
+function FriendCard({ entry, isMe, today, checkIns, maxDay, wake }) {
   const { member, presence, progress, pet, view, week, swatch } = entry;
   const [open, setOpen] = useState(false);
   const [dateValue, setDateValue] = useState('today');
@@ -113,7 +241,17 @@ function FriendCard({ entry, isMe, today, checkIns, maxDay }) {
   const allDone = progress.total > 0 && progress.done === progress.total;
 
   return (
-    <article className={`fg-fcard ${presence.studying ? 'is-live' : ''}`}>
+    <article className={`fg-fcard ${presence.studying ? 'is-live' : ''} ${wake?.canWake ? 'has-wake' : ''}`}>
+      {wake?.canWake && (
+        <WakeControl
+          name={member.displayName}
+          myName={wake.myName}
+          status={wake.status}
+          open={wake.open}
+          onOpenChange={wake.onOpenChange}
+          onSend={wake.onSend}
+        />
+      )}
       <button
         type="button"
         className="fg-open"
@@ -139,6 +277,7 @@ function FriendCard({ entry, isMe, today, checkIns, maxDay }) {
                 <em>{formatStudyMinutes(Math.floor(presence.sessionSeconds / 60))}째</em>
               </span>
             )}
+            {wake && <NudgeStatus status={wake.status} />}
           </span>
         </span>
         <WeekBars week={week} color={swatch.color} maxDay={maxDay} />
@@ -203,9 +342,11 @@ function FriendCard({ entry, isMe, today, checkIns, maxDay }) {
   );
 }
 
-export default function GroupFriendsBoard({ detail, myUid }) {
+export default function GroupFriendsBoard({ detail, myUid, groupId = null, myName = '', pet = null }) {
   const { today, members, plans, checkIns, views, presence: presenceList } = detail;
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [composeUid, setComposeUid] = useState(null);
+  const sentByUid = useSentNudges(groupId, myUid);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
@@ -297,6 +438,17 @@ export default function GroupFriendsBoard({ detail, myUid }) {
             today={today}
             checkIns={checkIns}
             maxDay={maxDay}
+            wake={entry.uid === myUid || !groupId ? null : {
+              // 공부 중인 친구와 나에게는 버튼이 없다. 이미 보낸 상태는 그대로 보여 준다.
+              canWake: !entry.presence.studying && Boolean(myName),
+              myName,
+              status: sentNudgeStatus(sentByUid[entry.uid], today, nowMs),
+              open: composeUid === entry.uid,
+              onOpenChange: (open) => setComposeUid(open ? entry.uid : null),
+              onSend: (message) => sendFriendNudge(groupId, {
+                fromUid: myUid, toUid: entry.uid, fromName: myName, message, pet, sentDate: today,
+              }),
+            }}
           />
         ))}
       </div>

@@ -624,6 +624,14 @@ service cloud.firestore {
     function isFriendGroupMember(groupId) {
       return signedIn() && request.auth.uid in friendGroupData(groupId).memberUids;
     }
+    // 친구 화면에 보이는 펫(종류·0~5단계). 펫을 껐으면 둘 다 null, 이전 버전 앱은 두 필드 없이 쓴다.
+    // petType 목록은 src/features/pet/petModel.mjs의 PET_TYPES id와 같아야 한다(tests/friend-groups.test.mjs가 검사).
+    function validSharedPet(data) {
+      return (!('petType' in data) || data.petType == null
+          || data.petType in ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire'])
+        && (!('petStage' in data) || data.petStage == null
+          || (data.petStage is int && data.petStage >= 0 && data.petStage <= 5));
+    }
     function validFriendPlan(d) {
       let baseKeys = ['ownerId', 'category', 'content', 'verifyMode', 'startDate', 'status',
         'completedAt', 'deletedDate', 'createdAt', 'updatedAt']
@@ -880,7 +888,6 @@ service cloud.firestore {
         }
         function validPresence() {
           // petType·petStage는 펫 공유를 넣은 버전부터 쓴다. 이전 버전 앱은 두 필드 없이 쓴다.
-          // petType 목록은 src/features/pet/petModel.mjs의 PET_TYPES id와 같아야 한다(tests/friend-groups.test.mjs가 검사).
           return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt', 'petType', 'petStage', 'recentMinutes'])
             && request.resource.data.keys().hasAll(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt'])
             && request.resource.data.uid == request.auth.uid
@@ -893,15 +900,44 @@ service cloud.firestore {
             && request.resource.data.todayBaseMinutes is int
             && request.resource.data.todayBaseMinutes >= 0 && request.resource.data.todayBaseMinutes <= 1440
             && request.resource.data.heartbeatAt == request.time
-            && (!('petType' in request.resource.data) || request.resource.data.petType == null
-              || request.resource.data.petType in ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire'])
-            && (!('petStage' in request.resource.data) || request.resource.data.petStage == null
-              || (request.resource.data.petStage is int && request.resource.data.petStage >= 0 && request.resource.data.petStage <= 5))
+            && validSharedPet(request.resource.data)
             && validRecentMinutes(request.resource.data);
         }
         allow read: if isFriendGroupMember(groupId);
         allow create, update: if isFriendGroupMember(groupId) && uid == request.auth.uid && validPresence();
         allow delete: if isFriendGroupMember(groupId) && uid == request.auth.uid;
+      }
+
+      // 깨우기: 보낸 사람·받는 사람 한 쌍에 문서 하나({fromUid}_{toUid})를 덮어쓴다.
+      // 보낸 사람과 받는 사람만 읽는다. 같은 상대에게는 5분 안에 다시 보낼 수 없다.
+      // 받는 사람은 알림을 띄운 뒤 seenAt만 한 번 채운다(보낸 사람 화면의 '전달됨').
+      match /nudges/{nudgeId} {
+        function validNudge() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'message', 'petType', 'petStage', 'sentDate', 'sentAt', 'seenAt'])
+            && d.keys().hasAll(['fromUid', 'toUid', 'fromName', 'message', 'petType', 'petStage', 'sentDate', 'sentAt', 'seenAt'])
+            && d.fromUid == request.auth.uid
+            && d.toUid is string && d.toUid != request.auth.uid
+            && nudgeId == d.fromUid + '_' + d.toUid
+            && d.toUid in friendGroupData(groupId).memberUids
+            && d.fromName == get(/databases/$(database)/documents/friendGroups/$(groupId)/members/$(request.auth.uid)).data.displayName
+            && isText(d.message, 0, 30)
+            && validSharedPet(d)
+            && todayDay(d.sentDate)
+            && d.sentAt == request.time
+            && d.seenAt == null;
+        }
+        function markSeen() {
+          return resource.data.toUid == request.auth.uid && resource.data.seenAt == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt'])
+            && request.resource.data.seenAt == request.time;
+        }
+        allow read: if isFriendGroupMember(groupId)
+          && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+        allow create: if isFriendGroupMember(groupId) && validNudge();
+        allow update: if isFriendGroupMember(groupId)
+          && ((validNudge() && request.time >= resource.data.sentAt + duration.value(5, 'm')) || markSeen());
+        allow delete: if false;
       }
     }
 
