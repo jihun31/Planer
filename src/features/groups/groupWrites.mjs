@@ -3,6 +3,7 @@
 import { formatLinkCode, generateLinkCode, isLinkCode } from '../discord/linkCode.mjs';
 import { FINE_AMOUNT, WEEKDAY_NAMES } from '../tonkatsu/tonkatsuCore.mjs';
 import { PET_IDS } from '../pet/petModel.mjs';
+import { PLAN_SLOTS } from '../habits/habitCore.mjs';
 import { RECENT_DAYS, clampDayMinutes } from './presenceModel.mjs';
 
 const EXTRA_KEYS = {
@@ -40,6 +41,13 @@ export function inviteCodeError(raw) {
   return isLinkCode(code) ? null : '8자리 초대 코드를 정확히 입력해 주세요.';
 }
 
+/** 하루 계획에 고정할 수 있는 계획인지: 버튼 인증(manual) 계획만, 제한 계획은 제외 */
+export const canPinFriendPlan = (plan) =>
+  Boolean(plan) && plan.category !== 'Limit' && (plan.verifyMode || 'manual') === 'manual';
+
+/** 저장할 하루 계획 칸. 고정할 수 없는 계획이거나 칸이 아니면 ''(고정 안 함) */
+export const friendPlanSlot = (plan, slot) => (canPinFriendPlan(plan) && PLAN_SLOTS.includes(slot) ? slot : '');
+
 export function friendPlanInputError(input) {
   const content = String(input.content || '').trim();
   if (!content) return '계획 내용을 입력해 주세요.';
@@ -55,6 +63,7 @@ export function friendPlanInputError(input) {
     }
     if (String(input.activityName || '').trim().length > 80) return '활동 이름이 너무 길어요.';
   }
+  if (input.planSlot && !PLAN_SLOTS.includes(input.planSlot)) return '하루 계획 칸을 골라 주세요.';
 
   switch (input.category) {
     case 'Daily': return null;
@@ -139,6 +148,7 @@ export function friendPlanDoc(ownerId, input, startDate, ts) {
     data.activityId = input.activityId || null;
     data.activityName = String(input.activityName || (data.activityId ? '' : '전체 학습')).trim().slice(0, 80);
   }
+  if (canPinFriendPlan(data)) data.planSlot = friendPlanSlot(data, input.planSlot);
   for (const key of EXTRA_KEYS[input.category]) data[key] = input[key];
   if (input.category === 'Routine') {
     data.days = WEEKDAY_NAMES.filter((d) => input.days.includes(d));
@@ -147,6 +157,8 @@ export function friendPlanDoc(ownerId, input, startDate, ts) {
 }
 
 export const friendPlanRenameUpdate = (content, ts) => ({ content: content.trim(), updatedAt: ts });
+/** 하루 계획 칸 바꾸기(''이면 고정 해제). 조건 필드가 아니라 정산과 무관하다. */
+export const friendPlanSlotUpdate = (plan, slot, ts) => ({ planSlot: friendPlanSlot(plan, slot), updatedAt: ts });
 export const friendPlanDeleteUpdate = (deletedDate, ts) => ({ status: 'deleted', deletedDate, updatedAt: ts });
 export const friendGoalCompleteUpdate = (date, ts) => ({ status: 'completed', completedAt: date, updatedAt: ts });
 export const friendGoalUndoUpdate = (ts, del) => ({ status: 'active', completedAt: del, updatedAt: ts });

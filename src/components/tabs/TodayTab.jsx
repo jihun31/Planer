@@ -6,9 +6,10 @@ import PriorityBar from "../today/PriorityBar";
 import TodayMain from "../today/TodayMain";
 import DayPlanBlock from '../today/DayPlanBlock';
 import TodayHabitsBlock from '../today/TodayHabitsBlock';
+import { cancelFriendCheckIn, checkInFriendPlan } from "../../features/groups/groupService";
 
 /* ── 탭 루트 ── */
-function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priorityData, habitsData, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
+function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priorityData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
   const { tasks, addTask, toggleTask, deleteTask } = tasksData;
   const { todos, addTodo, deleteTodo } = todosData;
   const { goals = [], subGoals = [], addGoal, deleteGoal, updateGoalColor, updateGoalTitle, addSubGoal, deleteSubGoal, toggleSubGoal } = goalsData;
@@ -16,6 +17,11 @@ function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priority
   const [selectedDate, setSelectedDate] = useState(todayStr());
   const [goalPopup,    setGoalPopup]    = useState(false);
   const [taskPopup,    setTaskPopup]    = useState(false);
+
+  // 하루 계획에 고정한 그룹 계획: 그룹 탭의 인증·인증 취소와 같은 기록을 쓴다.
+  const toggleGroupPlan = (item, action, date) => (action.type === 'cancel'
+    ? cancelFriendCheckIn(item.groupId, item.plan, action.checkInId)
+    : checkInFriendPlan(item.groupId, item.plan, uid, date));
 
   return (
     <div className="today-page">
@@ -26,6 +32,7 @@ function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priority
         <section className="today-plan-card" aria-label="하루 계획">
           <TodayMain
             tasks={tasks} habits={habitsData?.habits} onSetHabitLog={habitsData?.setLog} selectedDate={selectedDate}
+            uid={uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan}
             onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask}
             onDateChange={setSelectedDate}
           />

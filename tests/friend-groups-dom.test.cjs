@@ -182,6 +182,9 @@ if (!process.versions.electron) {
           await wait(() => body().includes('＋ 계획 등록'), 'My plans view did not open');
           clickButton('＋ 계획 등록', true);
           await wait(() => document.querySelector('input[aria-label="계획 내용"]'), 'Add form did not open');
+          // 새 계획은 '하루 계획에 고정'이 켜진 채(오전) 시작한다
+          assert(document.querySelector('.fg-addform [aria-label="하루 계획 칸"] button[aria-pressed="true"]')?.textContent === '오전',
+            'New plans should start pinned to the 오전 slot');
           setInput(document.querySelector('input[aria-label="계획 내용"]'), '영단어 50개');
           await tick();
           clickButton('등록', true);
@@ -194,6 +197,30 @@ if (!process.versions.electron) {
           await wait(() => planRow('영단어 50개').textContent.includes('⬜'), 'Check-in cancel failed');
           rowButton('영단어 50개', '인증').click();
           await wait(() => planRow('영단어 50개').textContent.includes('✅'), 'Manual re-check-in failed');
+
+          // 3-1-0) 하루 계획 고정: 그룹 탭 인증이 하루 계획에 완료로 보이고, 하루 계획에서 체크·해제하면 그룹 인증도 같이 바뀐다
+          const dayItem = (name) => [...document.querySelectorAll('#fg-today-plan .today-group-item')].find((li) => li.textContent.includes(name));
+          const dayBox = (name) => dayItem(name)?.querySelector('input[type="checkbox"]');
+          const laneOf = (name) => dayItem(name)?.closest('.today-lane')?.getAttribute('aria-label');
+          await wait(() => dayBox('영단어 50개')?.checked && laneOf('영단어 50개') === '오전 할 일', 'Group check-in should show as done in the 오전 lane');
+          assert(dayItem('영단어 50개').textContent.includes('빡공 스터디'), 'Day plan row should show the group name');
+          dayBox('영단어 50개').click();
+          await wait(() => !dayBox('영단어 50개')?.checked && !dayBox('영단어 50개').disabled && rowButton('영단어 50개', '인증'), 'Unchecking in the day plan should cancel the group check-in');
+          dayBox('영단어 50개').click();
+          await wait(() => dayBox('영단어 50개')?.checked && rowButton('영단어 50개', '인증 취소'), 'Checking in the day plan should check in the group plan');
+          planRow('영단어 50개').querySelector('button[aria-label$="더보기"]').click();
+          await wait(() => planRow('영단어 50개').querySelector('[role="menu"]'), 'Plan menu did not open (slot)');
+          clickButton('하루 계획 칸', true);
+          const slotGroup = () => planRow('영단어 50개').querySelector('[aria-label="하루 계획 칸"]');
+          await wait(() => slotGroup(), 'Slot editor did not open');
+          [...slotGroup().querySelectorAll('button')].find((b) => b.textContent === '저녁').click();
+          await wait(() => laneOf('영단어 50개') === '저녁 할 일', 'Changing the slot should move the plan to the 저녁 lane');
+          planRow('영단어 50개').querySelector('.fg-confirm input[type="checkbox"]').click();
+          await wait(() => !dayItem('영단어 50개') && !slotGroup() && !planRow('영단어 50개').querySelector('.fg-confirm input[type="checkbox"]').disabled, 'Unpinning should remove the plan from the day plan');
+          planRow('영단어 50개').querySelector('.fg-confirm input[type="checkbox"]').click();
+          await wait(() => laneOf('영단어 50개') === '오전 할 일', 'Pinning again should put the plan back in the 오전 lane');
+          [...planRow('영단어 50개').querySelectorAll('.fg-confirm button')].find((b) => b.textContent.trim() === '닫기').click();
+          await wait(() => !planRow('영단어 50개').querySelector('.fg-confirm'), 'Slot editor did not close');
 
           // 3-1-1) ⋯ 메뉴: 이름 수정, 계획 종료는 확인 단계 후 취소
           const more = () => planRow('영단어').querySelector('button[aria-label$="더보기"]');
@@ -239,6 +266,7 @@ if (!process.versions.electron) {
           await wait(() => body().includes('알고리즘 1분') && body().includes('0/1분'), 'Auto study plan (1 min) not rendered');
           window.__fgTest.addStudyBlock(75);
           await wait(() => body().includes('자동 인증됨 (75분)'), 'Auto check-in did not trigger from study block');
+          assert(!dayItem('알고리즘 1분'), 'Study (auto) plans must not be pinned to the day plan');
 
           // 3-3) 휴식권: 확인 단계 → 사용 → 취소
           clickButton('오늘 휴식하기');

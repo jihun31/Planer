@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import FriendGroupsTab from '../../src/components/tabs/FriendGroupsTab';
+import TodayMain from '../../src/components/today/TodayMain';
+import { cancelFriendCheckIn, checkInFriendPlan } from '../../src/features/groups/groupService';
+import { useMyGroupPlanData } from '../../src/features/groups/useMyGroupPlanData';
 import { useMyFriendGroups } from '../../src/features/groups/useFriendGroups';
 import { useGroupBackgroundSync } from '../../src/features/groups/useGroupBackgroundSync';
 import { useGroupNudgeAlerts } from '../../src/features/groups/useGroupNudgeAlerts';
@@ -39,7 +42,12 @@ function Harness() {
     stats: { todayMinutes, today, days },
   };
   const friendGroups = useMyFriendGroups(user.uid);
-  useGroupBackgroundSync({ uid: user.uid, groups: friendGroups.groups, learning, pet: pets[account] || null });
+  const myGroupPlanData = useMyGroupPlanData(user.uid, friendGroups.groups);
+  useGroupBackgroundSync({ uid: user.uid, groups: friendGroups.groups, groupDataById: myGroupPlanData, learning, pet: pets[account] || null });
+  // 하루 계획(TodayTab과 같은 연결): 고정한 그룹 계획을 체크하면 그룹 인증·인증 취소
+  const toggleGroupPlan = (item, action, date) => (action.type === 'cancel'
+    ? cancelFriendCheckIn(item.groupId, item.plan, action.checkInId)
+    : checkInFriendPlan(item.groupId, item.plan, user.uid, date));
   useGroupNudgeAlerts({ uid: user.uid, groups: friendGroups.groups });
 
   // 테스트 스크립트에서 계정 전환·학습 기록 추가·타이머 시작/정지를 제어할 수 있게 노출
@@ -95,6 +103,10 @@ function Harness() {
     <div style={{ padding: 16 }}>
       <div data-testid="active-account">{account}</div>
       <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={pets[account] || null} />
+      <section id="fg-today-plan">
+        <TodayMain tasks={[]} selectedDate={today} uid={user.uid} groupPlans={{ groups: friendGroups.groups, dataById: myGroupPlanData }}
+          onToggleGroupPlan={toggleGroupPlan} onAdd={async () => {}} onToggle={() => {}} onDelete={() => {}} onDateChange={() => {}} />
+      </section>
     </div>
   );
 }

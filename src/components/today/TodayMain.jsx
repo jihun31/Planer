@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { todayStr } from "../../features/habits/habitService";
 import { isCalendarDate } from "../../features/calendar/calendarDates.mjs";
 import { addDays, isSkipped, planChecked, planHabits, planToggleValue } from "../../features/habits/habitCore.mjs";
+import { groupDayPlanAction, groupDayPlanItems } from "../../features/groups/groupDayPlan.mjs";
 
 function shiftDate(dateStr, delta) {
   return addDays(dateStr, delta);
@@ -36,9 +37,24 @@ function HabitRow({ habit, date, onToggle, pending }) {
   );
 }
 
+/* 하루 계획에 고정한 친구 그룹 계획: 체크하면 그룹 인증(체크인)이 같이 되고, 그룹 탭에서 인증해도 여기 완료로 보인다.
+   인증을 바꿀 수 없는 날(지난 정산·미래)에는 체크칸을 잠근다. */
+function GroupPlanRow({ item, action, onToggle, pending }) {
+  const { plan, groupName, done } = item;
+  return (
+    <li className={`today-task-item today-habit-item today-group-item ${done ? 'today-task-done' : ''}`}>
+      <input type="checkbox" className="today-checkbox" aria-label={`${plan.content} 그룹 인증`}
+        checked={done} disabled={!action || pending} onChange={() => onToggle(item, action)} />
+      <span className="today-task-title">{plan.content}</span>
+      <span className="today-habit-tag" title={groupName ? `친구 그룹 '${groupName}'` : '친구 그룹'}>{groupName || '그룹'}</span>
+    </li>
+  );
+}
+
 /* 시간대 한 칸: 항목이 없어도 항상 보여서 빈 시간대를 바로 알 수 있다.
    평소엔 '+ 추가' 글자만 보이고, 누르면 입력칸이 열린다. Enter 뒤에도 열려 있어 연달아 적을 수 있다. */
-function SlotLane({ slot, items, habits = [], date, onAdd, onToggle, onDelete, onToggleHabit, pendingHabit }) {
+function SlotLane({ slot, items, habits = [], groupItems = [], date, onAdd, onToggle, onDelete, onToggleHabit, pendingHabit,
+  groupAction, onToggleGroup, pendingGroup }) {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,13 +76,15 @@ function SlotLane({ slot, items, habits = [], date, onAdd, onToggle, onDelete, o
     }
   };
   const { icon, cls } = SLOT_STYLE[slot];
+  const count = items.length + habits.length + groupItems.length;
   return (
     <section className={`today-lane ${cls}`} aria-label={`${slot} 할 일`}>
       <h3 className="today-lane-label"><span aria-hidden="true">{icon}</span>{slot}
-        {items.length + habits.length > 0 && <span className="today-lane-count">{items.length + habits.length}</span>}</h3>
-      {items.length + habits.length > 0 && (
+        {count > 0 && <span className="today-lane-count">{count}</span>}</h3>
+      {count > 0 && (
         <ul className="today-task-list">
           {habits.map(h => <HabitRow key={`habit-${h.id}`} habit={h} date={date} onToggle={onToggleHabit} pending={pendingHabit === h.id} />)}
+          {groupItems.map(g => <GroupPlanRow key={g.key} item={g} action={groupAction(g)} onToggle={onToggleGroup} pending={pendingGroup === g.key} />)}
           {items.map(t => <TaskRow key={t.id} task={t} onToggle={onToggle} onDelete={onDelete} />)}
         </ul>
       )}
@@ -86,14 +104,19 @@ function SlotLane({ slot, items, habits = [], date, onAdd, onToggle, onDelete, o
 }
 
 /* ── 하루 계획: 날짜 헤더 + 오전/오후/저녁 ── */
-function TodayMain({ tasks, habits = [], selectedDate, onAdd, onToggle, onDelete, onDateChange, onSetHabitLog }) {
+function TodayMain({ tasks, habits = [], selectedDate, onAdd, onToggle, onDelete, onDateChange, onSetHabitLog,
+  uid, groupPlans, onToggleGroupPlan }) {
   const dateTasks = useMemo(() => tasks.filter(t => t.dueDate === selectedDate), [tasks, selectedDate]);
   const slotHabits = useMemo(() => Object.fromEntries(TIME_SLOTS.map(slot => [slot, planHabits(habits, selectedDate, slot)])),
     [habits, selectedDate]);
   // 쉬는 날로 기록한 습관은 진행률에서 뺀다
   const countedHabits = TIME_SLOTS.flatMap(slot => slotHabits[slot]).filter(h => !isSkipped(h, selectedDate));
-  const done  = dateTasks.filter(t => t.completed).length + countedHabits.filter(h => planChecked(h, selectedDate)).length;
-  const total = dateTasks.length + countedHabits.length;
+  // 하루 계획에 고정한 친구 그룹 계획(모든 그룹의 내 계획 중 그날 인증이 필요한 것)
+  const groupItems = useMemo(() => groupDayPlanItems({ groups: groupPlans?.groups, dataById: groupPlans?.dataById, uid, date: selectedDate }),
+    [groupPlans?.groups, groupPlans?.dataById, uid, selectedDate]);
+  const done  = dateTasks.filter(t => t.completed).length + countedHabits.filter(h => planChecked(h, selectedDate)).length
+    + groupItems.filter(g => g.done).length;
+  const total = dateTasks.length + countedHabits.length + groupItems.length;
 
   const [pendingHabit, setPendingHabit] = useState(null);
   const [habitFailure, setHabitFailure] = useState('');
@@ -104,6 +127,18 @@ function TodayMain({ tasks, habits = [], selectedDate, onAdd, onToggle, onDelete
     try { await onSetHabitLog(habit.id, selectedDate, planToggleValue(habit, selectedDate)); }
     catch { setHabitFailure('습관 기록을 저장하지 못했어요. 연결 상태를 확인해 주세요.'); }
     finally { setPendingHabit(null); }
+  };
+
+  const [pendingGroup, setPendingGroup] = useState(null);
+  const [groupFailure, setGroupFailure] = useState('');
+  const groupAction = item => (onToggleGroupPlan ? groupDayPlanAction(item, selectedDate) : null);
+  const toggleGroup = async (item, action) => {
+    if (!action || pendingGroup) return;
+    setPendingGroup(item.key);
+    setGroupFailure('');
+    try { await onToggleGroupPlan(item, action, selectedDate); }
+    catch { setGroupFailure('그룹 인증을 저장하지 못했어요. 연결 상태를 확인하거나 그룹 탭에서 다시 시도해 주세요.'); }
+    finally { setPendingGroup(null); }
   };
 
   const grouped = useMemo(() => {
@@ -156,10 +191,12 @@ function TodayMain({ tasks, habits = [], selectedDate, onAdd, onToggle, onDelete
       <div className="today-lanes">
         {TIME_SLOTS.map(slot => (
           <SlotLane key={`${selectedDate}-${slot}`} slot={slot} items={grouped[slot]} habits={slotHabits[slot]} date={selectedDate}
+            groupItems={groupItems.filter(g => g.slot === slot)} groupAction={groupAction} onToggleGroup={toggleGroup} pendingGroup={pendingGroup}
             onAdd={onAdd} onToggle={onToggle} onDelete={onDelete} onToggleHabit={toggleHabit} pendingHabit={pendingHabit} />
         ))}
       </div>
       {habitFailure && <p role="alert" className="habit-error">{habitFailure}</p>}
+      {groupFailure && <p role="alert" className="habit-error">{groupFailure}</p>}
 
       {grouped['기타'].length > 0 && (
         <section className="today-lane-extra" aria-label="시간대 없는 할 일">

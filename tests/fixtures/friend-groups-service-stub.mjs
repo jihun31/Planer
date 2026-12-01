@@ -6,6 +6,7 @@ import {
   friendPlanDeleteUpdate,
   friendPlanDoc,
   friendPlanRenameUpdate,
+  friendPlanSlotUpdate,
   friendRestDoc,
   groupDoc,
   memberDoc,
@@ -98,10 +99,10 @@ export function subscribeGroupData(groupId, onData) {
   return () => store.subListeners.get(groupId)?.delete(onData);
 }
 
-export function subscribeMyAutoCheckInData(groupId, uid, onData) {
+export function subscribeMyGroupPlanData(groupId, uid, onData) {
   const wrapper = (name, docs) => {
     if (!['plans', 'checkIns', 'offDays'].includes(name)) return;
-    const filtered = docs.filter((d) => d.ownerId === uid && (name !== 'plans' || d.status === 'active'));
+    const filtered = docs.filter((d) => d.ownerId === uid);
     onData(name, filtered);
   };
   return subscribeGroupData(groupId, wrapper);
@@ -174,6 +175,12 @@ export async function addFriendPlan(groupId, ownerId, input, startDate) {
 export async function renameFriendPlan(groupId, planId, content) {
   const sub = ensureSub(groupId);
   sub.plans.set(planId, { ...sub.plans.get(planId), ...friendPlanRenameUpdate(content, nowTs()) });
+  emitSub(groupId, 'plans');
+}
+
+export async function setFriendPlanSlot(groupId, plan, slot) {
+  const sub = ensureSub(groupId);
+  sub.plans.set(plan.id, { ...sub.plans.get(plan.id), ...friendPlanSlotUpdate(plan, slot, nowTs()) });
   emitSub(groupId, 'plans');
 }
 

@@ -24,6 +24,7 @@ import {
   friendPlanDeleteUpdate,
   friendPlanDoc,
   friendPlanRenameUpdate,
+  friendPlanSlotUpdate,
   friendRestDoc,
   generateLinkCode,
   groupDoc,
@@ -76,11 +77,14 @@ export function subscribeGroupData(groupId, onData, onError) {
   return () => stops.forEach((stop) => stop());
 }
 
-/** 백그라운드 자동 인증용: 특정 그룹의 내 활성 자동 인증 계획·최근 인증·휴식만 가볍게 구독 */
-export function subscribeMyAutoCheckInData(groupId, uid, onData, onError) {
+/**
+ * 특정 그룹의 내 계획·인증·휴식만 가볍게 구독 (학습 기록 자동 인증과 하루 계획 고정이 같이 쓴다).
+ * 하루 계획에서 달성한 목표(completed)도 완료로 보여야 해서 상태로 거르지 않는다. 종료한 계획은 화면에서 뺀다.
+ */
+export function subscribeMyGroupPlanData(groupId, uid, onData, onError) {
   const sub = (name) => collection(db, 'friendGroups', groupId, name);
   const sources = {
-    plans: query(sub('plans'), where('ownerId', '==', uid), where('status', '==', 'active')),
+    plans: query(sub('plans'), where('ownerId', '==', uid)),
     checkIns: query(sub('checkIns'), where('ownerId', '==', uid)),
     offDays: query(sub('offDays'), where('ownerId', '==', uid)),
   };
@@ -195,6 +199,14 @@ export function renameFriendPlan(groupId, planId, content) {
   return updateDoc(
     doc(db, 'friendGroups', groupId, 'plans', planId),
     friendPlanRenameUpdate(content, serverTimestamp())
+  );
+}
+
+/** 하루 계획에 고정할 칸 바꾸기(''이면 고정 해제) */
+export function setFriendPlanSlot(groupId, plan, slot) {
+  return updateDoc(
+    doc(db, 'friendGroups', groupId, 'plans', plan.id),
+    friendPlanSlotUpdate(plan, slot, serverTimestamp())
   );
 }
 

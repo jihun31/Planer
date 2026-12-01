@@ -85,7 +85,10 @@ friendGroupInvites/{code}
 | `status` | `'active' \| 'completed' \| 'deleted'` | 계획 상태 (문서 삭제 금지) |
 | `completedAt` | `'YYYY-MM-DD'` | `OneTime` 달성 날짜 |
 | `deletedDate` | `'YYYY-MM-DD'` | 종료(삭제) 날짜 (규칙이 오늘로 고정, 되살리기 불가) |
+| `planSlot` | `'' \| '오전' \| '오후' \| '저녁'` | 하루 계획에 고정할 칸(`''`·필드 없음 = 고정 안 함). `manual`이고 `Limit`이 아닌 계획만 칸을 가질 수 있다. 정산과 무관해 활성 계획이면 언제든 바꿀 수 있다. 새 계획은 앱이 `'오전'`으로 켜서 시작한다 |
 | `createdAt`, `updatedAt` | timestamp | 서버 시각 |
+
+하루 계획에 고정한 계획(`src/features/groups/groupDayPlan.mjs`)은 인증이 필요한 날에만 하루 계획의 그 칸에 올라온다: 매일·요일·N일마다는 해당하는 날, 주 N회·월 N회는 횟수를 채우기 전까지, 목표는 마감일(달성한 날은 완료로). 따로 할 일 문서를 만들지 않고, 하루 계획에서 체크·해제하면 그룹 탭과 같은 인증 기록(`checkIns`)을 만들고 지운다(인증 허용 구간도 같다).
 
 ### 2.5 `friendGroups/{groupId}/checkIns/{checkInId}` (인증 기록)
 

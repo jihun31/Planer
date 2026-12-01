@@ -634,7 +634,7 @@ service cloud.firestore {
     }
     function validFriendPlan(d) {
       let baseKeys = ['ownerId', 'category', 'content', 'verifyMode', 'startDate', 'status',
-        'completedAt', 'deletedDate', 'createdAt', 'updatedAt']
+        'completedAt', 'deletedDate', 'createdAt', 'updatedAt', 'planSlot']
         .concat(d.verifyMode == 'study' ? ['targetMinutes', 'activityId', 'activityName'] : []);
       return isDocId(d.ownerId)
         && isText(d.content, 1, 80)
@@ -645,6 +645,9 @@ service cloud.firestore {
             && (d.activityId == null || isDocId(d.activityId))
             && isText(d.activityName, 0, 80)))
         && isDate(d.startDate)
+        // 하루 계획에 고정할 칸. ''는 고정 안 함. 버튼 인증(manual) 계획만 칸을 고를 수 있고 제한 계획은 안 된다.
+        && (!('planSlot' in d) || d.planSlot == ''
+          || (d.planSlot in ['오전', '오후', '저녁'] && d.verifyMode == 'manual' && d.category != 'Limit'))
         && d.status in ['active', 'completed', 'deleted']
         && (!('completedAt' in d) || (d.category == 'OneTime' && d.status == 'completed' && isDate(d.completedAt)))
         && (d.status != 'completed' || ('completedAt' in d))
@@ -796,14 +799,14 @@ service cloud.firestore {
           && todayDay(request.resource.data.startDate)
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
-        // 과거 정산 조작 방지: 조건 필드는 수정 불가. 이름 수정·종료(deletedDate=오늘)·목표 달성/취소만 허용
+        // 과거 정산 조작 방지: 조건 필드는 수정 불가. 이름·하루 계획 칸 수정·종료(deletedDate=오늘)·목표 달성/취소만 허용
         allow update: if isFriendGroupMember(groupId)
           && resource.data.ownerId == request.auth.uid
           && validFriendPlan(request.resource.data)
           && request.resource.data.updatedAt == request.time
           && (
             (resource.data.status == 'active' && request.resource.data.status == 'active'
-              && changes().hasOnly(['content', 'updatedAt']))
+              && changes().hasOnly(['content', 'planSlot', 'updatedAt']))
             || (resource.data.status == 'active' && request.resource.data.status == 'deleted'
               && changes().hasOnly(['status', 'deletedDate', 'updatedAt'])
               && todayDay(request.resource.data.deletedDate))

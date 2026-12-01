@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBaseDate } from '../tonkatsu/useTonkatsu';
 import { useRunningStudyTimer } from '../planner/runningTimer';
 import { HEARTBEAT_INTERVAL_MS, recentDailyMinutes } from './presenceModel.mjs';
 import { findAutoCheckInCandidates } from './studyAutoCheckIn.mjs';
-import { checkInFriendPlan, subscribeMyAutoCheckInData, writeFriendPresence } from './groupService';
+import { checkInFriendPlan, writeFriendPresence } from './groupService';
 
 /**
  * 가입된 친구 그룹이 있을 때 백그라운드로 동작하는 동기화 훅:
@@ -12,9 +12,10 @@ import { checkInFriendPlan, subscribeMyAutoCheckInData, writeFriendPresence } fr
  *    최근 7일 하루 총 공부 시간(recentMinutes)도 같은 문서에 싣는다. 오늘 값이 바뀌거나 날짜가 넘어갈 때
  *    이미 쓰는 문서라 쓰기가 늘지 않고, 앱을 켠 뒤 첫 쓰기에 지난 날짜가 채워진다.
  * 2. 학습 기록 연동 자동 인증: 타이머·학습 블록이 목표 공부 시간에 도달하면 자동으로 checkIn 저장.
+ *    그룹별 내 계획·인증·휴식(groupDataById)은 useMyGroupPlanData가 구독해 넘겨준다.
  * 그룹에 가입하지 않은 사용자는 아무 리스너·쓰기도 실행하지 않습니다.
  */
-export function useGroupBackgroundSync({ uid, groups, learning, pet = null }) {
+export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learning, pet = null }) {
   const today = useBaseDate();
   const runningStudyTimer = useRunningStudyTimer(uid);
   const groupIdsKey = groups.map((g) => g.id).sort().join(',');
@@ -97,31 +98,6 @@ export function useGroupBackgroundSync({ uid, groups, learning, pet = null }) {
   }, [uid, groupIdsKey]);
 
   // 2) 학습 기록 연동 계획 자동 인증
-  const [groupDataById, setGroupDataById] = useState({});
-  useEffect(() => {
-    if (!uid || !groupIdsKey) return undefined;
-    let active = true;
-    const ids = groupIdsKey.split(',');
-    const stops = ids.map((groupId) =>
-      subscribeMyAutoCheckInData(
-        groupId,
-        uid,
-        (name, docs) => {
-          if (!active) return;
-          setGroupDataById((prev) => ({
-            ...prev,
-            [groupId]: { ...(prev[groupId] || {}), [name]: docs },
-          }));
-        },
-        () => {}
-      )
-    );
-    return () => {
-      active = false;
-      stops.forEach((stop) => stop());
-    };
-  }, [uid, groupIdsKey]);
-
   const inFlightRef = useRef(new Set());
   useEffect(() => {
     if (!uid || !groupIdsKey || !learning?.ready) return;

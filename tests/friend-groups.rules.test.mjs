@@ -28,6 +28,7 @@ import {
   friendPlanDeleteUpdate,
   friendPlanDoc,
   friendPlanRenameUpdate,
+  friendPlanSlotUpdate,
   friendRestDoc,
   groupDoc,
   inviteDoc,
@@ -175,6 +176,31 @@ test('계획 등록·이름 수정·종료(과거 조작 차단: 조건 수정·
   await assertFails(updateDoc(studyRef, { count: 1, updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(studyRef, { targetMinutes: 5, updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(studyRef, { startDate: TOMORROW, updatedAt: serverTimestamp() }));
+
+  // 하루 계획 고정 칸: 버튼 인증 계획만, 칸은 언제든 켜고 끄고 바꿀 수 있다(조건 필드와 같이 바꾸는 건 차단)
+  const pinnedRef = doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-pinned');
+  await assertSucceeds(setDoc(pinnedRef, friendPlanDoc(ALICE, {
+    category: 'Weekly', content: '헬스', count: 3, verifyMode: 'manual', planSlot: '저녁',
+  }, TODAY, serverTimestamp())));
+  const pinnedPlan = { category: 'Weekly', verifyMode: 'manual' };
+  await assertSucceeds(updateDoc(pinnedRef, friendPlanSlotUpdate(pinnedPlan, '오전', serverTimestamp())));
+  await assertSucceeds(updateDoc(pinnedRef, friendPlanSlotUpdate(pinnedPlan, '', serverTimestamp())));
+  await assertFails(updateDoc(pinnedRef, { planSlot: '새벽', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(pinnedRef, { planSlot: '오후', count: 1, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(studyRef, { planSlot: '오전', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(limitRef, { planSlot: '오전', updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-pinned-study'), {
+    ...friendPlanDoc(ALICE, { category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 30, activityId: null }, TODAY, serverTimestamp()),
+    planSlot: '오전',
+  }));
+  // planSlot이 없는 예전 계획에도 나중에 칸을 붙일 수 있다
+  await seed((f) => setDoc(doc(f, 'friendGroups', GROUP_ID, 'plans', 'p-old'), {
+    ownerId: ALICE, category: 'Daily', content: '예전 계획', verifyMode: 'manual', startDate: TWO_DAYS_AGO, status: 'active',
+    createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+  }));
+  await assertSucceeds(updateDoc(doc(alice, 'friendGroups', GROUP_ID, 'plans', 'p-old'),
+    friendPlanSlotUpdate({ category: 'Daily', verifyMode: 'manual' }, '오후', serverTimestamp())));
+  await assertFails(updateDoc(doc(bob, 'friendGroups', GROUP_ID, 'plans', 'p-old'), { planSlot: '저녁', updatedAt: serverTimestamp() }));
 
   // 계획 문서 직접 삭제 금지 (항상 status='deleted' + deletedDate=TODAY만 허용, 되살리기 금지)
   await assertFails(deleteDoc(manualRef));

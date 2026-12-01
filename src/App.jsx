@@ -20,6 +20,7 @@ import { useTonkatsu } from './features/tonkatsu/useTonkatsu';
 import { useCheckInAlert, useCheckInAlertTime } from './features/tonkatsu/useCheckInAlert';
 import { useMyFriendGroups } from './features/groups/useFriendGroups';
 import { useGroupBackgroundSync } from './features/groups/useGroupBackgroundSync';
+import { useMyGroupPlanData } from './features/groups/useMyGroupPlanData';
 import { useGroupNudgeAlerts } from './features/groups/useGroupNudgeAlerts';
 import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
@@ -127,7 +128,9 @@ function App() {
   // 친구 그룹에는 펫 종류와 단계만 공유한다(펫을 껐으면 null).
   const sharedPet = useMemo(() => (currentPet ? { type: currentPet.pet, stage: currentPet.stage } : null),
     [currentPet]);
-  useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, learning, pet: sharedPet });
+  // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.
+  const myGroupPlanData = useMyGroupPlanData(user?.uid, friendGroups.groups);
+  useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, groupDataById: myGroupPlanData, learning, pet: sharedPet });
   useGroupNudgeAlerts({ uid: user?.uid, groups: friendGroups.groups });
   const activateView = useCallback(viewId => {
     setActiveView(viewId);
@@ -266,6 +269,7 @@ function App() {
   // 보기 id(appTabs.mjs)마다 그릴 화면
   const panels = {
     today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData} goalsData={goalsData}
+      groupPlans={{ groups: friendGroups.groups, dataById: myGroupPlanData }}
       priorityData={priorityData} habitsData={habitsData} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
     planner: () => {

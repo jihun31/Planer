@@ -7,7 +7,8 @@ import {
   isDawn,
 } from '../../features/tonkatsu/tonkatsuCore.mjs';
 import { canCheckInDate } from '../../features/groups/groupSettlement.mjs';
-import { friendPlanInputError } from '../../features/groups/groupWrites.mjs';
+import { canPinFriendPlan, friendPlanInputError } from '../../features/groups/groupWrites.mjs';
+import { PLAN_SLOTS } from '../../features/habits/habitCore.mjs';
 import { studyMinutesForDate } from '../../features/groups/studyAutoCheckIn.mjs';
 import { planItemsOf, planLine } from '../../features/groups/planLabels.mjs';
 import {
@@ -17,6 +18,7 @@ import {
   checkInFriendPlan,
   deleteFriendPlan,
   renameFriendPlan,
+  setFriendPlanSlot,
   takeFriendRest,
 } from '../../features/groups/groupService';
 import GroupMenu from './GroupMenu';
@@ -30,6 +32,28 @@ const KINDS = [
   ['OneTime', '목표'],
 ];
 const millis = (v) => v?.toMillis?.() ?? 0;
+
+/* 하루 계획에 고정: 습관과 같은 구성(켜기 → 오전·오후·저녁 중 한 칸). 버튼 인증 계획에만 보인다. */
+function PlanSlotPicker({ value, onChange, disabled }) {
+  return (
+    <span className="fg-fr">
+      <label className="fg-check">
+        <input type="checkbox" checked={Boolean(value)} disabled={disabled}
+          onChange={(e) => onChange(e.target.checked ? PLAN_SLOTS[0] : '')} />
+        하루 계획에 고정 <em>인증할 날마다 하루 계획의 정한 칸에 올라와요</em>
+      </label>
+      {value && (
+        <span className="fg-seg is-small" role="group" aria-label="하루 계획 칸">
+          {PLAN_SLOTS.map((slot) => (
+            <button key={slot} type="button" aria-pressed={value === slot} disabled={disabled} onClick={() => onChange(slot)}>
+              {slot}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
 
 function AddFriendPlanForm({ groupId, uid, today, activities, onDone, run, busy }) {
   const activeActivities = (activities || []).filter((a) => !a.archived);
@@ -45,6 +69,7 @@ function AddFriendPlanForm({ groupId, uid, today, activities, onDone, run, busy 
     verifyMode: 'manual',
     targetMinutes: 60,
     activityId: '',
+    planSlot: PLAN_SLOTS[0],
   });
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   // 제한 계획은 기간이 있는 매일·주간·월간에서만 고를 수 있다.
@@ -71,6 +96,7 @@ function AddFriendPlanForm({ groupId, uid, today, activities, onDone, run, busy 
         days: form.days,
         interval: Number(form.interval),
         deadline: form.deadline,
+        planSlot: form.verifyMode === 'manual' ? form.planSlot : '',
       };
   const error = friendPlanInputError(input);
 
@@ -172,6 +198,12 @@ function AddFriendPlanForm({ groupId, uid, today, activities, onDone, run, busy 
         </div>
       )}
 
+      {!isLimit && form.verifyMode === 'manual' && (
+        <div className="fg-fr">
+          <PlanSlotPicker value={form.planSlot} onChange={(slot) => set('planSlot', slot)} />
+        </div>
+      )}
+
       {periodKind && (
         <label className="fg-check">
           <input type="checkbox" checked={form.limitOn} onChange={(e) => set('limitOn', e.target.checked)} />
@@ -200,6 +232,7 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
   const [renamingId, setRenamingId] = useState(null);
   const [renameText, setRenameText] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [slotEditId, setSlotEditId] = useState(null);
   const [confirmRest, setConfirmRest] = useState(false);
 
   const { today, nowMs, views, checkIns, offDays } = detail;
@@ -247,7 +280,7 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
           <span className="fg-mark">{mark}</span>
           <span className="fg-plan-main">
             <strong>{plan.content}</strong>
-            <em>{[line, autoText].filter(Boolean).join(' · ')}</em>
+            <em>{[line, autoText, plan.planSlot && canPinFriendPlan(plan) ? `📅 ${plan.planSlot}` : ''].filter(Boolean).join(' · ')}</em>
           </span>
           <span className="fg-fr fg-plan-actions">
             {isStudyAuto && !beforeStart && (
@@ -302,12 +335,28 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
                 onClick={() => {
                   setMenuId(null);
                   setConfirmDeleteId(null);
+                  setSlotEditId(null);
                   setRenamingId(plan.id);
                   setRenameText(plan.content);
                 }}
               >
                 이름 수정
               </button>
+              {canPinFriendPlan(plan) && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={Boolean(busy)}
+                  onClick={() => {
+                    setMenuId(null);
+                    setRenamingId(null);
+                    setConfirmDeleteId(null);
+                    setSlotEditId(plan.id);
+                  }}
+                >
+                  하루 계획 칸
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -316,6 +365,7 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
                 onClick={() => {
                   setMenuId(null);
                   setRenamingId(null);
+                  setSlotEditId(null);
                   setConfirmDeleteId(plan.id);
                 }}
               >
@@ -344,6 +394,21 @@ export default function GroupMyPlans({ groupId, uid, detail, learning, run, busy
                 취소
               </button>
             </span>
+          </div>
+        )}
+
+        {slotEditId === plan.id && (
+          <div className="fg-confirm" role="group" aria-label={`${plan.content} 하루 계획 칸`}>
+            <span className="fg-fr">
+              <PlanSlotPicker
+                value={plan.planSlot || ''}
+                disabled={Boolean(busy)}
+                onChange={(slot) => run(plan.id, () => setFriendPlanSlot(groupId, plan, slot),
+                  slot ? `하루 계획 ${slot} 칸에 고정했어요.` : '하루 계획 고정을 풀었어요.')}
+              />
+              <button type="button" className="fg-btn" onClick={() => setSlotEditId(null)}>닫기</button>
+            </span>
+            <em>칸은 언제든 바꿀 수 있고 벌금 정산에는 영향이 없어요.</em>
           </div>
         )}
 
