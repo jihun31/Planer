@@ -83,7 +83,7 @@ function createMainWindow() {
   const { bounds, maximized } = loadWindowState(windowStatePath(), { workAreas, minWidth, minHeight });
   mainWindow = new BrowserWindow({
     ...bounds, minWidth, minHeight, show: false,
-    title: 'Planner', autoHideMenuBar: true,
+    title: 'Planner', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.ico'),
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, sandbox: true,
       preload: path.join(__dirname, 'preload.cjs'),
