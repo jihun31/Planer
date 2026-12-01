@@ -214,6 +214,12 @@ export async function cancelFriendCheckIn(groupId, plan, checkInId) {
   emitSub(groupId, 'checkIns');
 }
 
+export function toggleFriendDayPlan(item, action, uid, date) {
+  return action.type === 'cancel'
+    ? cancelFriendCheckIn(item.groupId, item.plan, action.checkInId)
+    : checkInFriendPlan(item.groupId, item.plan, uid, date);
+}
+
 export async function takeFriendRest(groupId, ownerId, date) {
   const sub = ensureSub(groupId);
   const { id, data } = friendRestDoc(ownerId, date, nowTs());

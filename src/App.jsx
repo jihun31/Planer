@@ -21,6 +21,7 @@ import { useCheckInAlert, useCheckInAlertTime } from './features/tonkatsu/useChe
 import { useMyFriendGroups } from './features/groups/useFriendGroups';
 import { useGroupBackgroundSync } from './features/groups/useGroupBackgroundSync';
 import { useMyGroupPlanData } from './features/groups/useMyGroupPlanData';
+import { toggleFriendDayPlan } from './features/groups/groupService';
 import { useGroupNudgeAlerts } from './features/groups/useGroupNudgeAlerts';
 import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
@@ -131,6 +132,9 @@ function App() {
   // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.
   const myGroupPlanData = useMyGroupPlanData(user?.uid, friendGroups.groups);
   useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, groupDataById: myGroupPlanData, learning, pet: sharedPet });
+  // 하루 계획에 고정한 그룹 계획: 오늘 할 일 탭과 시간 관리 상단 줄이 같이 쓴다.
+  const groupPlans = useMemo(() => ({ groups: friendGroups.groups, dataById: myGroupPlanData }), [friendGroups.groups, myGroupPlanData]);
+  const toggleGroupPlan = useCallback((item, action, date) => toggleFriendDayPlan(item, action, user?.uid, date), [user?.uid]);
   useGroupNudgeAlerts({ uid: user?.uid, groups: friendGroups.groups });
   const activateView = useCallback(viewId => {
     setActiveView(viewId);
@@ -269,7 +273,7 @@ function App() {
   // 보기 id(appTabs.mjs)마다 그릴 화면
   const panels = {
     today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData} goalsData={goalsData}
-      groupPlans={{ groups: friendGroups.groups, dataById: myGroupPlanData }}
+      groupPlans={groupPlans}
       priorityData={priorityData} habitsData={habitsData} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
     planner: () => {
@@ -360,7 +364,8 @@ function App() {
           데이터를 불러오지 못했습니다. 인터넷 연결과 계정 접근 권한을 확인해 주세요.
         </p>}
         {currentTabId === 'time' && <TaskReminder key={user.uid} tasks={tasksData.tasks} onToggle={tasksData.toggleTask}
-          habits={habitsData.habits} onSetHabitLog={habitsData.setLog} />}
+          habits={habitsData.habits} onSetHabitLog={habitsData.setLog}
+          uid={user.uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan} />}
         {availableViews(tabContext).map(view => <div key={view.id} hidden={currentView !== view.id}>
           {(view.eager || openedViews[view.id]) && <ErrorBoundary scope={view.label || '화면'} resetKey={`${user.uid}-${view.id}`}>
             <Suspense fallback={viewLoading}>{panels[view.id]()}</Suspense>

@@ -6,7 +6,7 @@ import PriorityBar from "../today/PriorityBar";
 import TodayMain from "../today/TodayMain";
 import DayPlanBlock from '../today/DayPlanBlock';
 import TodayHabitsBlock from '../today/TodayHabitsBlock';
-import { cancelFriendCheckIn, checkInFriendPlan } from "../../features/groups/groupService";
+import { toggleFriendDayPlan } from "../../features/groups/groupService";
 
 /* ── 탭 루트 ── */
 function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priorityData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
@@ -19,9 +19,7 @@ function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priority
   const [taskPopup,    setTaskPopup]    = useState(false);
 
   // 하루 계획에 고정한 그룹 계획: 그룹 탭의 인증·인증 취소와 같은 기록을 쓴다.
-  const toggleGroupPlan = (item, action, date) => (action.type === 'cancel'
-    ? cancelFriendCheckIn(item.groupId, item.plan, action.checkInId)
-    : checkInFriendPlan(item.groupId, item.plan, uid, date));
+  const toggleGroupPlan = (item, action, date) => toggleFriendDayPlan(item, action, uid, date);
 
   return (
     <div className="today-page">

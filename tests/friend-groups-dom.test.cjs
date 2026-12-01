@@ -222,6 +222,18 @@ if (!process.versions.electron) {
           [...planRow('영단어 50개').querySelectorAll('.fg-confirm button')].find((b) => b.textContent.trim() === '닫기').click();
           await wait(() => !planRow('영단어 50개').querySelector('.fg-confirm'), 'Slot editor did not close');
 
+          // 3-1-0-1) 시간 관리 상단 줄에도 고정한 그룹 계획이 보이고, 체크·해제가 그룹 인증과 같이 바뀐다
+          if (document.querySelector('#fg-reminder').dataset.sameDay === 'true') {
+            const reminderBox = () => document.querySelector('#fg-reminder input[aria-label="영단어 50개 그룹 인증"]');
+            await wait(() => reminderBox()?.checked && !reminderBox().disabled, 'Pinned group plan should show checked in the reminder line');
+            reminderBox().click();
+            await wait(() => !reminderBox().checked && !reminderBox().disabled && rowButton('영단어 50개', '인증') && !dayBox('영단어 50개').checked,
+              'Unchecking in the reminder line should cancel the group check-in');
+            reminderBox().click();
+            await wait(() => reminderBox().checked && rowButton('영단어 50개', '인증 취소') && dayBox('영단어 50개').checked,
+              'Checking in the reminder line should check in the group plan');
+          }
+
           // 3-1-1) ⋯ 메뉴: 이름 수정, 계획 종료는 확인 단계 후 취소
           const more = () => planRow('영단어').querySelector('button[aria-label$="더보기"]');
           more().click();

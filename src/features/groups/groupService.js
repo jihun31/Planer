@@ -238,6 +238,13 @@ export function cancelFriendCheckIn(groupId, plan, checkInId) {
   return batch.commit();
 }
 
+/** 하루 계획에 고정한 그룹 계획 체크·해제 (groupDayPlanAction의 결과대로 그룹 탭과 같은 인증·인증 취소) */
+export function toggleFriendDayPlan(item, action, uid, date) {
+  return action.type === 'cancel'
+    ? cancelFriendCheckIn(item.groupId, item.plan, action.checkInId)
+    : checkInFriendPlan(item.groupId, item.plan, uid, date);
+}
+
 export function takeFriendRest(groupId, ownerId, date) {
   const { id, data } = friendRestDoc(ownerId, date, serverTimestamp());
   return setDoc(doc(db, 'friendGroups', groupId, 'offDays', id), data);
