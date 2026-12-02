@@ -7,7 +7,9 @@ const { readDesktopConfig, startGoogleLogin } = require('./google-auth.cjs');
 const isDev = !app.isPackaged;
 const mainUrl = isDev ? 'http://localhost:5173/' : pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
 const timerUrl = pathToFileURL(path.join(__dirname, 'timer-popup.html')).href;
-let mainWindow = null, timerWindow = null, loginSession = null;
+const galleryUrl = pathToFileURL(path.join(__dirname, 'gallery.html')).href;
+let mainWindow = null, timerWindow = null, galleryWindow = null, loginSession = null;
+let stopGalleryWatch = () => {};
 let timerStopPending = false;
 let timerMode = 'elapsed';
 let timerState = null;
@@ -23,7 +25,7 @@ if (!hasInstanceLock) {
 }
 
 function revealMain() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow || mainWindow.isDestroyed()) { createMainWindow(); return; }
   if (mainWindow.isMinimized()) mainWindow.restore();
   if (!mainWindow.isVisible()) mainWindow.show();
   mainWindow.focus();
@@ -47,9 +49,70 @@ function fromWindow(event, win, expectedUrl) {
 }
 const fromMain = event => fromWindow(event, mainWindow, mainUrl);
 const fromTimer = event => fromWindow(event, timerWindow, timerUrl);
+const fromGallery = event => fromWindow(event, galleryWindow, galleryUrl);
 
 if (hasInstanceLock) {
 require('./note-image-store.cjs').registerNoteImages(ipcMain, fromMain, () => path.join(app.getPath('userData'), 'note-images'));
+
+const { createGalleryStore, registerGalleryIpc } = require('./gallery-store.cjs');
+const galleryStore = createGalleryStore(() => process.env.PLANER_GALLERY_DIR || path.join(app.getPath('userData'), 'gallery'));
+registerGalleryIpc({ ipcMain, shell, fromGallery, store: galleryStore });
+
+function openGalleryWindow() {
+  if (galleryWindow && !galleryWindow.isDestroyed()) {
+    if (galleryWindow.isMinimized()) galleryWindow.restore();
+    if (!galleryWindow.isVisible()) galleryWindow.show();
+    galleryWindow.focus();
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 1120,
+    height: 780,
+    minWidth: 640,
+    minHeight: 500,
+    title: '작품 갤러리',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'icon.ico'),
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'gallery-preload.cjs'),
+    },
+  });
+  galleryWindow = win;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url !== galleryUrl) event.preventDefault();
+  });
+  win.webContents.on('before-input-event', (event, input) => {
+    const zoomModifier = process.platform === 'darwin' ? input.meta : input.control;
+    if (input.type !== 'keyDown' || !zoomModifier || input.alt) return;
+    if (input.key !== '=' && input.key !== '+' && input.code !== 'NumpadAdd') return;
+    event.preventDefault();
+    win.webContents.setZoomLevel(win.webContents.getZoomLevel() + 0.5);
+  });
+  stopGalleryWatch();
+  stopGalleryWatch = galleryStore.watch(() => {
+    if (galleryWindow && !galleryWindow.isDestroyed()) {
+      galleryWindow.webContents.send('gallery:external-change');
+    }
+  });
+  win.on('closed', () => {
+    if (galleryWindow === win) {
+      galleryWindow = null;
+      stopGalleryWatch();
+      stopGalleryWatch = () => {};
+    }
+  });
+  win.loadURL(galleryUrl);
+}
+
+ipcMain.handle('gallery:open', event => {
+  if (!fromMain(event)) return { ok: false, code: 'desktop/forbidden' };
+  openGalleryWindow();
+  return { ok: true };
+});
 
 let uiTextStore;
 const uiTextPath = () => isDev ? path.join(__dirname,'../local-data/ui-text-edits.json')
@@ -373,6 +436,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 app.on('before-quit', () => {
   loginSession?.cancel();
   stopAutoUpdate();
+  stopGalleryWatch();
   clearRestReminder();
   closeCheckInNotification();
   closeNudgeNotifications();

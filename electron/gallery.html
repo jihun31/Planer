@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none';">
+  <title>작품 갤러리</title>
+  <link rel="stylesheet" href="./gallery.css">
+</head>
+<body>
+  <div class="gallery-app">
+    <header class="gallery-header">
+      <div class="gallery-title-group">
+        <h1>작품 갤러리</h1>
+        <p class="gallery-subtitle" id="gallery-summary">책·영화·음악을 표지와 함께 모아 봅니다.</p>
+      </div>
+      <div class="gallery-header-actions">
+        <button type="button" class="btn btn-secondary" id="refresh-btn" title="works.json 다시 읽기">새로고침</button>
+        <button type="button" class="btn btn-secondary" id="open-folder-btn" title="works.json과 covers 폴더 열기">데이터 폴더</button>
+        <button type="button" class="btn btn-primary" id="add-work-btn">＋ 작품 추가</button>
+      </div>
+    </header>
+
+    <div class="gallery-banner is-error" id="error-banner" role="alert" hidden>
+      <div class="gallery-banner-text" id="error-banner-text"></div>
+      <div class="gallery-banner-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="error-reload-btn">다시 불러오기</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="error-folder-btn">폴더 열기</button>
+      </div>
+    </div>
+
+    <section class="gallery-controls" aria-label="작품 필터와 검색">
+      <div class="filter-row">
+        <div class="filter-group" id="type-filters" role="group" aria-label="작품 종류 필터"></div>
+        <div class="filter-divider" aria-hidden="true"></div>
+        <div class="filter-group" id="status-filters" role="group" aria-label="상태 필터"></div>
+      </div>
+      <div class="search-row">
+        <input type="search" id="search-input" class="search-input" placeholder="제목, 만든 이, 진행 상황, 메모 검색" aria-label="작품 검색">
+        <select id="sort-select" class="sort-select" aria-label="정렬 기준">
+          <option value="updated">최근 수정순</option>
+          <option value="rating">별점 높은순</option>
+          <option value="title">제목순</option>
+          <option value="year">연도 최신순</option>
+        </select>
+      </div>
+    </section>
+
+    <main class="gallery-main">
+      <div class="gallery-grid" id="gallery-grid" aria-live="polite"></div>
+      <div class="gallery-empty" id="gallery-empty" hidden></div>
+    </main>
+
+    <footer class="gallery-footer">
+      <span id="data-dir-label" class="data-dir-label"></span>
+      <span class="gallery-footer-hint">Claude가 works.json을 고치면 자동으로 반영됩니다.</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="modal-backdrop" id="work-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 id="modal-title">작품 추가</h2>
+        <button type="button" class="icon-btn" id="modal-close-btn" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="modal-alert is-warning" id="conflict-banner" role="alert" hidden>
+        <p id="conflict-message">이 작품이 외부 파일(works.json)에서 변경되었습니다. 어떻게 할까요?</p>
+        <div class="modal-alert-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="conflict-reload-btn">최신 파일 내용 불러오기</button>
+          <button type="button" class="btn btn-primary btn-sm" id="conflict-overwrite-btn">내 입력으로 덮어쓰기</button>
+        </div>
+      </div>
+
+      <div class="modal-alert is-error" id="form-error" role="alert" hidden></div>
+
+      <form id="work-form" class="work-form" novalidate>
+        <div class="work-form-body">
+          <div class="cover-column">
+            <div class="cover-dropzone" id="cover-dropzone" tabindex="0" role="button" aria-label="표지 이미지 끌어다 놓기, 붙여넣기 또는 선택">
+              <img id="cover-preview" class="cover-preview" alt="표지 미리보기" hidden>
+              <div class="cover-placeholder" id="cover-placeholder">
+                <span class="cover-placeholder-icon" aria-hidden="true">🖼</span>
+                <strong>표지 이미지</strong>
+                <span>끌어다 놓기 · Ctrl+V 붙여넣기</span>
+              </div>
+            </div>
+            <div class="cover-actions">
+              <input type="file" id="cover-file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" hidden>
+              <button type="button" class="btn btn-secondary btn-sm" id="cover-pick-btn">파일 선택</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="cover-clear-btn" hidden>표지 지우기</button>
+            </div>
+            <p class="cover-hint" id="cover-path-hint"></p>
+          </div>
+
+          <div class="fields-column">
+            <div class="field-row two-col">
+              <label class="field">
+                <span>종류</span>
+                <select id="field-type" name="type">
+                  <option value="book">책</option>
+                  <option value="movie">영화</option>
+                  <option value="music">음악</option>
+                  <option value="other">기타</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>연도</span>
+                <input type="number" id="field-year" name="year" min="0" max="9999" step="1" placeholder="예: 2024">
+              </label>
+            </div>
+
+            <label class="field">
+              <span>제목 *</span>
+              <input type="text" id="field-title" name="title" maxlength="300" required placeholder="작품 제목을 입력하세요">
+            </label>
+
+            <label class="field">
+              <span id="creator-label">만든 이</span>
+              <input type="text" id="field-creator" name="creator" maxlength="300" placeholder="저자, 감독, 아티스트">
+            </label>
+
+            <div class="field">
+              <span>상태</span>
+              <div class="segmented" id="status-picker" role="radiogroup" aria-label="작품 상태">
+                <button type="button" class="segmented-btn" data-status="planned" aria-pressed="false">볼 예정</button>
+                <button type="button" class="segmented-btn" data-status="in_progress" aria-pressed="false">보는 중</button>
+                <button type="button" class="segmented-btn" data-status="done" aria-pressed="false">다 봄</button>
+              </div>
+            </div>
+
+            <div class="field-row two-col">
+              <div class="field">
+                <span>별점</span>
+                <div class="rating-picker" id="rating-picker" role="group" aria-label="별점 선택">
+                  <button type="button" class="star-btn" data-value="1" aria-label="별 1개">★</button>
+                  <button type="button" class="star-btn" data-value="2" aria-label="별 2개">★</button>
+                  <button type="button" class="star-btn" data-value="3" aria-label="별 3개">★</button>
+                  <button type="button" class="star-btn" data-value="4" aria-label="별 4개">★</button>
+                  <button type="button" class="star-btn" data-value="5" aria-label="별 5개">★</button>
+                  <span class="rating-value" id="rating-value">미입력</span>
+                  <button type="button" class="btn-link" id="rating-clear-btn" hidden>지우기</button>
+                </div>
+              </div>
+
+              <label class="field">
+                <span>진행 상황</span>
+                <input type="text" id="field-progress" name="progress" maxlength="200" placeholder="예: 120/400쪽, 3화까지">
+              </label>
+            </div>
+
+            <label class="field">
+              <span>감상 메모</span>
+              <textarea id="field-memo" name="memo" rows="5" maxlength="20000" placeholder="기억해 두고 싶은 인상이나 한 줄 평을 적어 두세요."></textarea>
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger" id="delete-work-btn" hidden>삭제</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" id="modal-cancel-btn">취소</button>
+            <button type="submit" class="btn btn-primary" id="save-work-btn">저장</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="./gallery.js"></script>
+</body>
+</html>

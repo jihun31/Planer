@@ -91,6 +91,7 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   ];
   const titleRequests = [];
   let noteImagesAllowed = null;
+  let galleryAllowed = null;
   let permissionRequestHandler = null, permissionCheckHandler = null;
   class FakeWindow {
     constructor({ width, height }) {
@@ -161,6 +162,10 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
       if (name === './checkin-toast.cjs') return createRequire(import.meta.url)('../electron/checkin-toast.cjs');
       if (name === './nudge-toast.cjs') return createRequire(import.meta.url)('../electron/nudge-toast.cjs');
       if (name === './note-image-store.cjs') return { registerNoteImages: (_ipcMain, allowed) => { noteImagesAllowed = allowed; } };
+      if (name === './gallery-store.cjs') return {
+        createGalleryStore: () => ({ watch: () => () => {} }),
+        registerGalleryIpc: ({ fromGallery }) => { galleryAllowed = fromGallery; },
+      };
       throw Error('Unexpected require ' + name);
     },
     URL, AbortSignal, encodeURIComponent, process: { platform: 'win32' },
@@ -274,6 +279,20 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   assert.deepEqual(windows.at(-1).position, [1000 + 1200 - 176 - 28, 900 - 128 - 16]);
   handlers.get('timer:close')(eventFor(main));
   delete main.bounds;
+  // 작품 갤러리 열기는 메인 창만, 갤러리 IPC는 갤러리 창만 허용한다.
+  assert.equal((await invokes.get('gallery:open')(maliciousFrame)).code, 'desktop/forbidden');
+  assert.equal((await invokes.get('gallery:open')(eventFor(timer))).code, 'desktop/forbidden');
+  assert.equal(galleryAllowed(eventFor(main)), false);
+  const windowCountBeforeGallery = windows.length;
+  assert.equal((await invokes.get('gallery:open')(eventFor(main))).ok, true);
+  assert.equal(windows.length, windowCountBeforeGallery + 1);
+  const gallery = windows[windowCountBeforeGallery];
+  assert.equal(galleryAllowed(eventFor(gallery)), true);
+  assert.equal(galleryAllowed(eventFor(main)), false);
+  assert.equal(galleryAllowed(eventFor(timer)), false);
+  assert.equal((await invokes.get('gallery:open')(eventFor(main))).ok, true);
+  assert.equal(windows.length, windowCountBeforeGallery + 1);
+  gallery.close();
   // A second launch brings the existing window forward instead of opening another app.
   assert.equal(typeof appEvents.get('second-instance'), 'function');
   const rest = { ...data, endTs: 60100 };

@@ -97,6 +97,9 @@
 .notes-conflict summary { cursor:pointer; }
 .notes-conflict pre { max-height:180px; overflow:auto; padding:10px; margin-top:8px; background:white; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; }
 .notes-conflict button + button { margin-left:8px; }
+.notes-heading-actions { display:flex; align-items:center; gap:8px; }
+.notes-gallery-button { padding:8px 13px; border:1px solid var(--border); border-radius:9px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; cursor:pointer; }
+.notes-gallery-button:hover { border-color:var(--primary); color:var(--primary-dark); background:var(--primary-light); }
 .notes-primary-button { padding:9px 15px; border:0; border-radius:9px; background:var(--primary); color:white; font:inherit; font-size:13px; cursor:pointer; }
 .notes-primary-button:disabled,.notes-workspace button:disabled { opacity:.5; cursor:default; }
 .notes-workspace { display:grid; grid-template-columns:155px 220px minmax(0,1fr); min-height:520px; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); box-shadow:var(--shadow-sm); }
