@@ -30,6 +30,8 @@ def counts(raw):
             for name in ("plans", "checkIns", "offDays", "members", "fineEvents", "votes", "botState")}
 
 async def test_migration_is_complete_and_idempotent(store, raw):
+    # 기록 기간은 오늘 날짜로 정해진다. 실제 날짜를 쓰면 10월 기록이 기간 밖으로 밀려나므로 예시 데이터의 날짜로 고정한다.
+    store.refresh_window(datetime(2026, 11, 10, 12, tzinfo=core.KST))
     writes, warnings = mig.convert(PLANS, VOTES, STATE)
     assert any("마감일이 이상한" in w for w in warnings) and any("면책 날짜" in w for w in warnings)
     mig.apply(raw, writes)
