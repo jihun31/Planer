@@ -63,7 +63,7 @@ C:\Users\baek\AppData\Roaming\planer\gallery
 | 필드 | 필수 | 형식 / 값 | 설명 |
 | --- | --- | --- | --- |
 | `id` | 권장 | 문자열 (예: `"dune-1"`) | 고유 ID. 생략해도 앱이 읽을 때 임시 ID를 부여합니다. |
-| `type` | 필수 | `"book"` \| `"movie"` \| `"drama"` \| `"anime"` \| `"comic"` \| `"game"` \| `"music"` \| `"other"` | 종류(책·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 자동 인식합니다. |
+| `type` | 필수 | `"book"` \| `"webnovel"` \| `"movie"` \| `"drama"` \| `"anime"` \| `"comic"` \| `"game"` \| `"music"` \| `"other"` | 종류(책·웹소설·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 자동 인식합니다. |
 | `title` | 필수 | 문자열 | 작품 제목 |
 | `creator` | 선택 | 문자열 | 저자 / 감독 / 아티스트 / 만든 이 |
 | `year` | 선택 | 정수 또는 `null` | 출간·개봉·발매 연도 |

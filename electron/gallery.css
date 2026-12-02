@@ -400,6 +400,10 @@ textarea {
   background: linear-gradient(150deg, #8a5a2e, #3a210d);
 }
 
+.work-cover-fallback.type-webnovel {
+  background: linear-gradient(150deg, #8a4038, #351411);
+}
+
 .work-cover-fallback.type-movie {
   background: linear-gradient(150deg, #2f5f73, #0e1f2a);
 }

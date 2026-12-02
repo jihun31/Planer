@@ -9,7 +9,7 @@ const SCHEMA_VERSION = 1;
 const MAX_COVER_BYTES = 20 * 1024 * 1024;
 const MAX_WORKS = 5000;
 
-const VALID_TYPES = new Set(['book', 'movie', 'drama', 'anime', 'comic', 'game', 'music', 'other']);
+const VALID_TYPES = new Set(['book', 'webnovel', 'movie', 'drama', 'anime', 'comic', 'game', 'music', 'other']);
 const VALID_STATUSES = new Set(['planned', 'in_progress', 'done']);
 
 const TYPE_ALIASES = {
@@ -18,6 +18,12 @@ const TYPE_ALIASES = {
   책: 'book',
   도서: 'book',
   소설: 'book',
+  webnovel: 'webnovel',
+  'web novel': 'webnovel',
+  웹소설: 'webnovel',
+  '웹 소설': 'webnovel',
+  인터넷소설: 'webnovel',
+  '인터넷 소설': 'webnovel',
   movie: 'movie',
   movies: 'movie',
   film: 'movie',
@@ -154,7 +160,7 @@ const README_CONTENT = `${README_HEADING}
 | 필드 | 필수 | 형식 / 허용 값 | 설명 |
 | --- | --- | --- | --- |
 | \`id\` | 권장 | 문자열 (예: \`"dune-1"\`) | 고유 식별자. 비워 두면 앱이 자동 부여합니다. |
-| \`type\` | 필수 | \`"book"\` \\| \`"movie"\` \\| \`"drama"\` \\| \`"anime"\` \\| \`"comic"\` \\| \`"game"\` \\| \`"music"\` \\| \`"other"\` | 작품 종류 (책·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 인식합니다. |
+| \`type\` | 필수 | \`"book"\` \\| \`"webnovel"\` \\| \`"movie"\` \\| \`"drama"\` \\| \`"anime"\` \\| \`"comic"\` \\| \`"game"\` \\| \`"music"\` \\| \`"other"\` | 작품 종류 (책·웹소설·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 인식합니다. |
 | \`title\` | 필수 | 문자열 | 작품 제목 |
 | \`creator\` | 선택 | 문자열 | 저자, 감독, 아티스트 등 |
 | \`year\` | 선택 | 숫자 또는 \`null\` | 출간·개봉·발매 연도 (예: \`1965\`) |

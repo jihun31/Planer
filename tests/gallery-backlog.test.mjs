@@ -79,12 +79,12 @@ test('새 종류와 한글 이름을 알아듣고, 예전 works.json도 그대�
   await withStore(async ({ store, writeJson }) => {
     await writeJson('works.json', {
       version: 1,
-      works: ['book', 'movie', 'music', 'other', 'drama', 'anime', 'comic', 'game', '애니', '드라마', '만화', '게임']
+      works: ['book', 'movie', 'music', 'other', 'drama', 'anime', 'comic', 'game', '애니', '드라마', '만화', '게임', 'webnovel', '웹소설', '인터넷 소설', '소설']
         .map(type => ({ id: `w-${type}`, type, title: type, status: 'done' })),
     });
     assert.deepEqual(
       (await store.load()).works.map(work => work.type),
-      ['book', 'movie', 'music', 'other', 'drama', 'anime', 'comic', 'game', 'anime', 'drama', 'comic', 'game'],
+      ['book', 'movie', 'music', 'other', 'drama', 'anime', 'comic', 'game', 'anime', 'drama', 'comic', 'game', 'webnovel', 'webnovel', 'webnovel', 'book'],
     );
 
     await writeJson('backlog.json', {

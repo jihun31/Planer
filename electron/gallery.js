@@ -7,6 +7,7 @@
   const TYPE_META = [
     { key: 'all', label: '전체', icon: '' },
     { key: 'book', label: '책', icon: '📚', creatorLabel: '저자', creatorPlaceholder: '예: 프랭크 허버트' },
+    { key: 'webnovel', label: '웹소설', icon: '📱', creatorLabel: '작가', creatorPlaceholder: '작가 또는 연재처' },
     { key: 'movie', label: '영화', icon: '🎬', creatorLabel: '감독', creatorPlaceholder: '예: 드니 빌뇌브' },
     { key: 'drama', label: '드라마', icon: '📺', creatorLabel: '연출', creatorPlaceholder: '연출, 극본 또는 방송사' },
     { key: 'anime', label: '애니', icon: '🌸', creatorLabel: '감독', creatorPlaceholder: '감독 또는 제작사' },
