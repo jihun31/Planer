@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useBaseDate } from '../tonkatsu/useTonkatsu';
 import { useRunningStudyTimer } from '../planner/runningTimer';
 import { HEARTBEAT_INTERVAL_MS, recentDailyMinutes } from './presenceModel.mjs';
-import { findAutoCheckInCandidates } from './studyAutoCheckIn.mjs';
-import { checkInFriendPlan, writeFriendPresence } from './groupService';
+import { findAutoCheckInCandidates, findAutoCheckInRevocations } from './studyAutoCheckIn.mjs';
+import { cancelFriendCheckIn, checkInFriendPlan, writeFriendPresence } from './groupService';
 
 /**
  * 가입된 친구 그룹이 있을 때 백그라운드로 동작하는 동기화 훅:
@@ -12,6 +12,7 @@ import { checkInFriendPlan, writeFriendPresence } from './groupService';
  *    최근 7일 하루 총 공부 시간(recentMinutes)도 같은 문서에 싣는다. 오늘 값이 바뀌거나 날짜가 넘어갈 때
  *    이미 쓰는 문서라 쓰기가 늘지 않고, 앱을 켠 뒤 첫 쓰기에 지난 날짜가 채워진다.
  * 2. 학습 기록 연동 자동 인증: 타이머·학습 블록이 목표 공부 시간에 도달하면 자동으로 checkIn 저장.
+ *    블록을 지워 마감 전 날짜의 학습 시간이 목표 아래로 내려가면 그 자동 인증을 취소한다.
  *    그룹별 내 계획·인증·휴식(groupDataById)은 useMyGroupPlanData가 구독해 넘겨준다.
  * 그룹에 가입하지 않은 사용자는 아무 리스너·쓰기도 실행하지 않습니다.
  */
@@ -100,7 +101,7 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
   // 2) 학습 기록 연동 계획 자동 인증
   const inFlightRef = useRef(new Set());
   useEffect(() => {
-    if (!uid || !groupIdsKey || !learning?.ready) return;
+    if (!uid || !groupIdsKey || !learning?.ready || learning?.error) return;
     const ids = groupIdsKey.split(',');
     const now = new Date();
     for (const groupId of ids) {
@@ -124,6 +125,23 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
           .catch(() => {})
           .finally(() => { inFlightRef.current.delete(key); });
       }
+      const revocations = findAutoCheckInRevocations({
+        plans: data.plans,
+        checkIns: data.checkIns,
+        ownerId: uid,
+        blocks: learning.blocks,
+        history: learning.history,
+        activities: learning.activities,
+        now,
+      });
+      for (const { plan, checkInId } of revocations) {
+        const key = `${groupId}:${checkInId}:cancel`;
+        if (inFlightRef.current.has(key)) continue;
+        inFlightRef.current.add(key);
+        cancelFriendCheckIn(groupId, plan, checkInId)
+          .catch(() => {})
+          .finally(() => { inFlightRef.current.delete(key); });
+      }
     }
-  }, [uid, groupIdsKey, groupDataById, learning?.ready, learning?.blocks, learning?.history, learning?.activities, today]);
+  }, [uid, groupIdsKey, groupDataById, learning?.ready, learning?.error, learning?.blocks, learning?.history, learning?.activities, today]);
 }

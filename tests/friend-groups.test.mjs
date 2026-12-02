@@ -7,7 +7,7 @@ import { planItemsOf, planLine } from '../src/features/groups/planLabels.mjs';
 import { FINE_AMOUNT, buildViews, settleUser } from '../src/features/tonkatsu/tonkatsuCore.mjs';
 import { canCheckInDate, computeGroupLedger, computeMemberSettlement, latestSettledDate } from '../src/features/groups/groupSettlement.mjs';
 import { buildFineChart, markOrder, memberMark } from '../src/features/groups/fineChart.mjs';
-import { findAutoCheckInCandidates, studyMinutesForDate } from '../src/features/groups/studyAutoCheckIn.mjs';
+import { findAutoCheckInCandidates, findAutoCheckInRevocations, studyMinutesForDate } from '../src/features/groups/studyAutoCheckIn.mjs';
 import {
   FRIEND_COLORS,
   STALE_PRESENCE_MS,
@@ -236,6 +236,25 @@ test('studyAutoCheckIn computes union study minutes, ignores future time, and de
     plans, checkIns: [], offDays: [], ownerId: 'u1', blocks, activities, now: kstMs('2026-11-29T12:05:00'),
   });
   assert.ok(afterNoon.every((c) => c.date === '2026-11-29'));
+});
+
+test('findAutoCheckInRevocations cancels auto check-ins that fell below target after blocks were removed', () => {
+  const now = kstMs('2026-11-29T11:00:00');
+  const plans = [
+    { id: 'p-all', ownerId: 'u1', category: 'Daily', content: '공부 90분', verifyMode: 'study', targetMinutes: 90, activityId: null, startDate: '2026-11-20', status: 'active' },
+    { id: 'p-manual', ownerId: 'u1', category: 'Daily', content: '양심', verifyMode: 'manual', startDate: '2026-11-20', status: 'active' },
+  ];
+  const checkIns = [
+    { id: 'p-all_2026-11-29', planId: 'p-all', ownerId: 'u1', date: '2026-11-29', source: 'auto', achievedMinutes: 120 },
+    { id: 'p-all_2026-11-27', planId: 'p-all', ownerId: 'u1', date: '2026-11-27', source: 'auto', achievedMinutes: 120 },
+    { id: 'p-manual_2026-11-29', planId: 'p-manual', ownerId: 'u1', date: '2026-11-29', source: 'manual' },
+  ];
+  const enough = [{ id: 'b1', kind: 'study', date: '2026-11-29', startMin: 0, endMin: 120 }];
+  assert.deepEqual(findAutoCheckInRevocations({ plans, checkIns, ownerId: 'u1', blocks: enough, now }), []);
+  // 블록을 지워 30분만 남으면 오늘 자동 인증만 취소 (마감된 11-27·양심 인증은 그대로)
+  const shrunk = [{ id: 'b1', kind: 'study', date: '2026-11-29', startMin: 0, endMin: 30 }];
+  const revoked = findAutoCheckInRevocations({ plans, checkIns, ownerId: 'u1', blocks: shrunk, now });
+  assert.deepEqual(revoked.map((r) => `${r.checkInId}:${r.achievedMinutes}`), ['p-all_2026-11-29:30']);
 });
 
 test('presenceModel handles live ticking, stale heartbeat, 5AM reset, and board sorting', () => {

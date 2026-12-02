@@ -118,3 +118,46 @@ export function findAutoCheckInCandidates({
   }
   return candidates;
 }
+
+/**
+ * 자동 인증(source 'auto')했지만 학습 블록을 지우거나 줄여 지금은 목표 시간에 못 미치는 인증 목록.
+ * 아직 마감 전인 날짜(오늘, 낮 12시 전이면 어제)만 되돌린다. 양심 인증은 건드리지 않는다.
+ */
+export function findAutoCheckInRevocations({
+  plans = [],
+  checkIns = [],
+  ownerId,
+  blocks = [],
+  history = [],
+  activities = [],
+  now = new Date(),
+}) {
+  if (!ownerId) return [];
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const views = buildViews({
+    plans: plans.filter((p) => p.ownerId === ownerId),
+    checkIns: checkIns.filter((c) => c.ownerId === ownerId),
+    members: [{ id: ownerId }],
+  });
+  const myView = views[ownerId] || {};
+  const viewPlans = new Map();
+  for (const value of Object.values(myView)) {
+    if (!Array.isArray(value)) continue;
+    for (const p of value) if (p?.id) viewPlans.set(p.id, p);
+  }
+
+  const revocations = [];
+  for (const checkIn of checkIns) {
+    if (checkIn.ownerId !== ownerId || checkIn.source !== 'auto' || !checkIn.id) continue;
+    if (!canCheckInDate(checkIn.date, nowMs)) continue;
+    const plan = viewPlans.get(checkIn.planId);
+    if (!plan || plan.verifyMode !== 'study' || plan.category === 'Limit') continue;
+    const target = Number(plan.targetMinutes);
+    if (!Number.isInteger(target) || target < 1) continue;
+    const achievedMinutes = studyMinutesForDate({
+      blocks, history, activities, date: checkIn.date, now: nowMs, activityId: plan.activityId || null,
+    });
+    if (achievedMinutes < target) revocations.push({ plan, checkInId: checkIn.id, date: checkIn.date, achievedMinutes });
+  }
+  return revocations;
+}
