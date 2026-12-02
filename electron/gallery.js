@@ -218,21 +218,43 @@
   }
 
   function createStarsRow(rating) {
-    const row = document.createElement('div');
+    const row = document.createElement('span');
     row.className = 'work-rating-row';
+    row.setAttribute('aria-label', `별점 ${rating}`);
     const full = Math.floor(rating);
     const filled = document.createElement('span');
     filled.className = 'stars-filled';
-    filled.textContent = '★'.repeat(full) + (rating - full >= 0.5 ? '★' : '');
-    const emptyCount = Math.max(0, 5 - Math.ceil(rating));
-    const empty = document.createElement('span');
-    empty.className = 'stars-empty';
-    empty.textContent = '★'.repeat(emptyCount);
-    const num = document.createElement('span');
-    num.className = 'rating-number';
-    num.textContent = Number.isInteger(rating) ? `${rating}.0` : String(rating);
-    row.append(filled, empty, num);
+    filled.textContent = '★'.repeat(full) + (rating - full >= 0.5 ? '½' : '');
+    row.append(filled);
     return row;
+  }
+
+  function createCardFooter(work) {
+    const body = document.createElement('div');
+    body.className = 'work-body';
+
+    if (work.status === 'done' && work.rating != null) {
+      body.append(createStarsRow(work.rating));
+    } else if (work.status === 'in_progress' && work.progress) {
+      const progress = document.createElement('span');
+      progress.className = 'work-progress';
+      progress.textContent = work.progress;
+      body.append(progress);
+    } else {
+      const status = document.createElement('span');
+      status.className = 'work-status-text';
+      status.textContent = statusLabel(work.status);
+      body.append(status);
+    }
+
+    if (work.memo) {
+      const memo = document.createElement('span');
+      memo.className = 'work-memo-mark';
+      memo.textContent = '✎';
+      memo.title = '감상 메모 있음';
+      body.append(memo);
+    }
+    return body;
   }
 
   function createWorkCard(work) {
@@ -242,6 +264,12 @@
     card.dataset.workId = work.id;
     card.dataset.type = work.type;
     card.dataset.status = work.status;
+
+    const metaParts = [typeLabel(work.type)];
+    if (work.creator) metaParts.push(work.creator);
+    if (work.year != null) metaParts.push(String(work.year));
+    card.title = `${work.title}
+${metaParts.join(' · ')}`;
 
     const coverBox = document.createElement('div');
     coverBox.className = 'work-cover-box';
@@ -259,54 +287,25 @@
       });
     }
 
-    const badges = document.createElement('div');
-    badges.className = 'card-badges';
-    const typeBadge = document.createElement('span');
-    typeBadge.className = 'badge badge-type';
-    typeBadge.textContent = typeLabel(work.type);
-    const statusBadge = document.createElement('span');
-    statusBadge.className = `badge badge-status-${work.status}`;
-    statusBadge.textContent = statusLabel(work.status);
-    badges.append(typeBadge, statusBadge);
-    coverBox.append(badges);
+    if (work.status === 'in_progress') {
+      const nowBadge = document.createElement('span');
+      nowBadge.className = 'badge-now';
+      nowBadge.textContent = statusLabel(work.status);
+      coverBox.append(nowBadge);
+    }
 
-    const body = document.createElement('div');
-    body.className = 'work-body';
-
+    const hover = document.createElement('div');
+    hover.className = 'work-hover';
     const title = document.createElement('h3');
     title.className = 'work-title';
     title.textContent = work.title;
-    body.append(title);
+    const meta = document.createElement('p');
+    meta.className = 'work-meta';
+    meta.textContent = metaParts.join(' · ');
+    hover.append(title, meta);
+    coverBox.append(hover);
 
-    const metaParts = [];
-    if (work.creator) metaParts.push(work.creator);
-    if (work.year != null) metaParts.push(String(work.year));
-    if (metaParts.length) {
-      const meta = document.createElement('p');
-      meta.className = 'work-meta';
-      meta.textContent = metaParts.join(' · ');
-      body.append(meta);
-    }
-
-    if (work.rating != null) {
-      body.append(createStarsRow(work.rating));
-    }
-
-    if (work.progress) {
-      const progress = document.createElement('span');
-      progress.className = 'work-progress';
-      progress.textContent = work.progress;
-      body.append(progress);
-    }
-
-    if (work.memo) {
-      const memo = document.createElement('p');
-      memo.className = 'work-memo-preview';
-      memo.textContent = work.memo;
-      body.append(memo);
-    }
-
-    card.append(coverBox, body);
+    card.append(coverBox, createCardFooter(work));
     card.addEventListener('click', () => openModal(work));
     return card;
   }

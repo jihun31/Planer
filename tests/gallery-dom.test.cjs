@@ -229,7 +229,12 @@ if (!process.versions.electron) {
         const cards = () => [...document.querySelectorAll('.work-card')];
         await wait(() => cards().length === 2 && document.querySelectorAll('.work-cover-img').length === 2);
         const movieCard = cards().find(c => c.textContent.includes('인터스텔라'));
-        assert(movieCard && movieCard.dataset.status === 'done' && movieCard.textContent.includes('완주'), 'Edited work did not persist across reload');
+        assert(movieCard && movieCard.dataset.status === 'done', 'Edited status did not persist across reload');
+        movieCard.click();
+        await wait(() => !document.getElementById('work-modal').hidden);
+        assert(document.getElementById('field-progress').value === '완주', 'Edited progress did not persist across reload');
+        document.getElementById('modal-cancel-btn').click();
+        await wait(() => document.getElementById('work-modal').hidden);
         return { persistedCount: cards().length, coversLoaded: document.querySelectorAll('.work-cover-img').length };
       })()`);
 
