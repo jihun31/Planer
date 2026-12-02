@@ -8,6 +8,10 @@
     { key: 'all', label: '전체', icon: '' },
     { key: 'book', label: '책', icon: '📚', creatorLabel: '저자', creatorPlaceholder: '예: 프랭크 허버트' },
     { key: 'movie', label: '영화', icon: '🎬', creatorLabel: '감독', creatorPlaceholder: '예: 드니 빌뇌브' },
+    { key: 'drama', label: '드라마', icon: '📺', creatorLabel: '연출', creatorPlaceholder: '연출, 극본 또는 방송사' },
+    { key: 'anime', label: '애니', icon: '🌸', creatorLabel: '감독', creatorPlaceholder: '감독 또는 제작사' },
+    { key: 'comic', label: '만화', icon: '💬', creatorLabel: '작가', creatorPlaceholder: '글·그림 작가' },
+    { key: 'game', label: '게임', icon: '🎮', creatorLabel: '개발사', creatorPlaceholder: '개발사 또는 디렉터' },
     { key: 'music', label: '음악', icon: '🎵', creatorLabel: '아티스트', creatorPlaceholder: '예: 라디오헤드' },
     { key: 'other', label: '기타', icon: '✨', creatorLabel: '만든 이', creatorPlaceholder: '만든 이 또는 제작사' },
   ];
@@ -25,6 +29,11 @@
 
   const els = {
     summary: document.getElementById('gallery-summary'),
+    galleryTab: document.getElementById('gallery-tab'),
+    galleryTabCount: document.getElementById('gallery-tab-count'),
+    backlogTab: document.getElementById('backlog-tab'),
+    galleryView: document.getElementById('gallery-view'),
+    backlogView: document.getElementById('backlog-view'),
     refreshBtn: document.getElementById('refresh-btn'),
     openFolderBtn: document.getElementById('open-folder-btn'),
     addWorkBtn: document.getElementById('add-work-btn'),
@@ -73,6 +82,7 @@
   };
 
   const state = {
+    view: 'gallery',
     works: [],
     dataDir: '',
     loadError: '',
@@ -313,11 +323,14 @@ ${metaParts.join(' · ')}`;
   function renderGrid() {
     const visible = filteredWorks();
     const total = state.works.length;
-    els.summary.textContent = total === 0
-      ? '책·영화·음악을 표지와 함께 모아 봅니다.'
-      : visible.length === total
-        ? `총 ${total}개의 작품`
-        : `${total}개 중 ${visible.length}개 표시`;
+    els.galleryTabCount.textContent = String(total);
+    if (state.view === 'gallery') {
+      els.summary.textContent = total === 0
+        ? '책·영화·음악을 표지와 함께 모아 봅니다.'
+        : visible.length === total
+          ? `총 ${total}개의 작품`
+          : `${total}개 중 ${visible.length}개 표시`;
+    }
 
     els.grid.replaceChildren();
     if (visible.length === 0) {
@@ -370,12 +383,9 @@ ${metaParts.join(' · ')}`;
   }
 
   function renderErrorBanner() {
-    if (!state.loadError) {
-      els.errorBanner.hidden = true;
-      return;
-    }
-    els.errorBannerText.textContent = state.loadError;
-    els.errorBanner.hidden = false;
+    const message = state.view === 'backlog' ? backlog.getLoadError() : state.loadError;
+    els.errorBannerText.textContent = message;
+    els.errorBanner.hidden = !message;
   }
 
   function renderAll() {
@@ -383,6 +393,36 @@ ${metaParts.join(' · ')}`;
     renderFilters();
     renderGrid();
     els.dataDirLabel.textContent = state.dataDir ? `저장 폴더: ${state.dataDir}` : '';
+  }
+
+  const backlog = window.createBacklogView({
+    api,
+    types: TYPE_META.filter(item => item.key !== 'all'),
+    statuses: STATUS_META.filter(item => item.key !== 'all'),
+    showToast,
+    onErrorChange: renderErrorBanner,
+    onMoved: works => {
+      state.works = works;
+      renderAll();
+    },
+  });
+
+  function showView(view) {
+    state.view = view;
+    const isBacklog = view === 'backlog';
+    els.galleryView.hidden = isBacklog;
+    els.backlogView.hidden = !isBacklog;
+    els.addWorkBtn.hidden = isBacklog;
+    els.galleryTab.setAttribute('aria-pressed', String(!isBacklog));
+    els.backlogTab.setAttribute('aria-pressed', String(isBacklog));
+    if (isBacklog) els.summary.textContent = '볼까 싶은 것을 적어 두고, 볼 것이 필요할 때 꺼냅니다.';
+    renderAll();
+    window.scrollTo(0, 0);
+    if (isBacklog) backlog.focusAdd();
+  }
+
+  function loadAll(options) {
+    return Promise.all([loadGallery(options), backlog.load()]);
   }
 
   function updateCreatorHints() {
@@ -638,8 +678,10 @@ ${metaParts.join(' · ')}`;
 
   // Event bindings
   els.addWorkBtn.addEventListener('click', () => openModal(null));
-  els.refreshBtn.addEventListener('click', () => loadGallery({ notify: true }));
-  els.errorReloadBtn.addEventListener('click', () => loadGallery({ notify: true }));
+  els.galleryTab.addEventListener('click', () => showView('gallery'));
+  els.backlogTab.addEventListener('click', () => showView('backlog'));
+  els.refreshBtn.addEventListener('click', () => loadAll({ notify: true }));
+  els.errorReloadBtn.addEventListener('click', () => loadAll({ notify: true }));
 
   const openFolder = async () => {
     const result = await api.openDataFolder();
@@ -764,12 +806,12 @@ ${metaParts.join(' · ')}`;
   els.deleteWorkBtn.addEventListener('click', handleDelete);
 
   window.addEventListener('focus', () => {
-    loadGallery({ notify: false });
+    loadAll({ notify: false });
   });
 
   api.onExternalChange(() => {
-    loadGallery({ notify: true });
+    loadAll({ notify: true });
   });
 
-  loadGallery({ notify: false });
+  loadAll({ notify: false });
 })();

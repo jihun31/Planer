@@ -1,0 +1,357 @@
+'use strict';
+
+// 작품 갤러리 창의 "보관함" 화면. gallery.js가 createBacklogView로 만들어 쓴다.
+window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, onMoved }) => {
+  const PRIORITIES = [
+    { key: 'high', label: '높음' },
+    { key: 'normal', label: '보통' },
+    { key: 'low', label: '낮음' },
+  ];
+  const FILTERS = [{ key: 'all', label: '전체' }, ...types, { key: '', label: '종류 없음' }];
+  const typeLabel = key => types.find(item => item.key === key)?.label || '';
+
+  const byId = id => document.getElementById(id);
+  const els = {
+    tabCount: byId('backlog-tab-count'),
+    addForm: byId('backlog-add-form'),
+    addTitle: byId('backlog-add-title'),
+    addMemo: byId('backlog-add-memo'),
+    addType: byId('backlog-add-type'),
+    filters: byId('backlog-type-filters'),
+    search: byId('backlog-search'),
+    list: byId('backlog-list'),
+    empty: byId('backlog-empty'),
+    modal: byId('backlog-modal'),
+    form: byId('backlog-form'),
+    conflict: byId('backlog-conflict'),
+    formError: byId('backlog-form-error'),
+    fieldTitle: byId('backlog-field-title'),
+    fieldType: byId('backlog-field-type'),
+    fieldPriority: byId('backlog-field-priority'),
+    fieldMemo: byId('backlog-field-memo'),
+    deleteBtn: byId('backlog-delete'),
+    saveBtn: byId('backlog-save'),
+  };
+
+  const state = {
+    items: [],
+    loaded: false,
+    loadError: '',
+    filterType: 'all',
+    search: '',
+    movingId: null,
+    moveBusy: false,
+    editing: null,
+    conflictItem: null,
+    saving: false,
+  };
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(className, text, onClick) {
+    const node = element('button', className, text);
+    node.type = 'button';
+    node.addEventListener('click', onClick);
+    return node;
+  }
+
+  function applyItems(items) {
+    state.items = items;
+    state.loadError = '';
+    render();
+    onErrorChange();
+  }
+
+  async function load() {
+    const result = await api.loadBacklog();
+    if (!result?.ok) {
+      state.loadError = result?.message || '보관함을 불러오지 못했습니다.';
+      onErrorChange();
+      return;
+    }
+    // 창에 초점이 돌아올 때마다 읽으므로, 그대로면 다시 그리지 않아야 누르던 버튼이 사라지지 않는다.
+    if (!state.loaded || state.loadError || JSON.stringify(result.items) !== JSON.stringify(state.items)) {
+      state.loaded = true;
+      applyItems(result.items);
+    }
+    const latest = state.editing && state.items.find(item => item.id === state.editing.id);
+    if (latest && latest._fingerprint !== state.editing._fingerprint) showConflict(latest);
+  }
+
+  const matchesSearch = item => {
+    const query = state.search.trim().toLowerCase();
+    return !query || `${item.title}\n${item.memo}`.toLowerCase().includes(query);
+  };
+
+  function renderFilters(found) {
+    els.filters.replaceChildren(...FILTERS.map(filter => {
+      const active = state.filterType === filter.key;
+      const chip = button(`filter-chip${active ? ' is-active' : ''}`, undefined, () => {
+        state.filterType = filter.key;
+        els.addType.value = filter.key === 'all' ? '' : filter.key;
+        render();
+      });
+      chip.dataset.backlogFilter = filter.key;
+      chip.setAttribute('aria-pressed', String(active));
+      const count = filter.key === 'all' ? found.length : found.filter(item => item.type === filter.key).length;
+      chip.append(
+        element('span', '', filter.icon ? `${filter.icon} ${filter.label}` : filter.label),
+        element('span', 'chip-count', String(count)),
+      );
+      return chip;
+    }));
+  }
+
+  function createMoveActions(item) {
+    const actions = element('div', 'backlog-actions');
+    actions.append(element('span', 'backlog-move-label', '갤러리에 어떻게 넣을까요?'));
+    for (const status of statuses) {
+      const pick = button('btn btn-secondary btn-sm', status.label, () => moveItem(item, status));
+      pick.dataset.moveStatus = status.key;
+      actions.append(pick);
+    }
+    actions.append(button('btn btn-ghost btn-sm', '취소', () => setMoving(null)));
+    return actions;
+  }
+
+  function createRowActions(item) {
+    const actions = element('div', 'backlog-actions');
+    const priority = element('select', 'backlog-priority');
+    priority.setAttribute('aria-label', `${item.title} 우선순위`);
+    for (const option of PRIORITIES) priority.append(new Option(option.label, option.key));
+    priority.value = item.priority;
+    priority.addEventListener('change', () => changePriority(item, priority.value));
+
+    const move = button('btn btn-secondary btn-sm backlog-move', '갤러리로', () => setMoving(item.id));
+    const remove = button('icon-btn backlog-remove', '✕', () => deleteItem(item));
+    remove.title = '보관함에서 지우기';
+    remove.setAttribute('aria-label', `${item.title} 보관함에서 지우기`);
+    actions.append(priority, move, remove);
+    return actions;
+  }
+
+  function createRow(item) {
+    const row = element('div', 'backlog-row');
+    row.dataset.itemId = item.id;
+    row.dataset.priority = item.priority;
+    const text = button('backlog-text', undefined, () => openModal(item));
+    text.title = '눌러서 고치기';
+    text.append(element('span', 'backlog-title', item.title));
+    if (item.memo) text.append(element('span', 'backlog-memo', item.memo));
+    row.append(
+      element('span', 'backlog-type', typeLabel(item.type)),
+      text,
+      state.movingId === item.id ? createMoveActions(item) : createRowActions(item),
+    );
+    return row;
+  }
+
+  function renderEmpty() {
+    const total = state.items.length;
+    els.empty.replaceChildren(
+      element('h2', '', total ? '조건에 맞는 항목이 없습니다' : '보관함이 비어 있습니다'),
+      element('p', '', total ? '종류를 "전체"로 바꾸거나 검색어를 지워 보세요.' : '볼까 싶은 것이 떠오르면 위 칸에 제목만 적고 Enter를 누르세요.'),
+    );
+  }
+
+  function render() {
+    const found = state.items.filter(matchesSearch);
+    const visible = state.filterType === 'all' ? found : found.filter(item => item.type === state.filterType);
+    els.tabCount.textContent = String(state.items.length);
+    renderFilters(found);
+
+    els.list.replaceChildren(...PRIORITIES.flatMap(priority => {
+      const items = visible.filter(item => item.priority === priority.key);
+      if (items.length === 0) return [];
+      const group = element('section', 'backlog-group');
+      const heading = element('h2', 'backlog-group-title', priority.label);
+      heading.append(element('span', 'chip-count', String(items.length)));
+      group.append(heading, ...items.map(createRow));
+      return [group];
+    }));
+
+    els.empty.hidden = visible.length > 0;
+    if (visible.length === 0) renderEmpty();
+  }
+
+  const findRow = id => [...els.list.querySelectorAll('.backlog-row')].find(row => row.dataset.itemId === id);
+
+  function setMoving(id) {
+    const previous = state.movingId;
+    state.movingId = id;
+    render();
+    if (id) findRow(id)?.querySelector('[data-move-status]')?.focus();
+    else if (previous) findRow(previous)?.querySelector('.backlog-move')?.focus();
+  }
+
+  // 실패한 뒤에는 파일의 실제 상태를 다시 보여 준다.
+  async function reportFailure(result, fallback) {
+    showToast(result?.message || fallback);
+    await load();
+  }
+
+  async function addItem() {
+    const draft = { title: els.addTitle.value.trim(), memo: els.addMemo.value.trim(), type: els.addType.value };
+    if (!draft.title) {
+      els.addTitle.focus();
+      return;
+    }
+    // 저장을 기다리지 않고 바로 다음 제목을 칠 수 있게 먼저 비운다.
+    els.addTitle.value = '';
+    els.addMemo.value = '';
+    els.addTitle.focus();
+    const result = await api.addBacklogItem(draft);
+    if (!result?.ok) {
+      if (!els.addTitle.value && !els.addMemo.value) {
+        els.addTitle.value = draft.title;
+        els.addMemo.value = draft.memo;
+      }
+      await reportFailure({ message: `'${draft.title}'을(를) 적지 못했습니다. ${result?.message || ''}` });
+      return;
+    }
+    applyItems(result.items);
+    showToast(`'${draft.title}'을(를) 보관함에 적었습니다.`);
+  }
+
+  async function changePriority(item, priority) {
+    const result = await api.updateBacklogItem(item.id, { priority });
+    if (!result?.ok) {
+      await reportFailure(result, '우선순위를 바꾸지 못했습니다.');
+      return;
+    }
+    applyItems(result.items);
+    findRow(item.id)?.querySelector('.backlog-priority')?.focus({ preventScroll: true });
+  }
+
+  async function moveItem(item, status) {
+    if (state.moveBusy) return;
+    state.moveBusy = true;
+    try {
+      const result = await api.moveBacklogItem(item.id, status.key);
+      state.movingId = null;
+      if (!result?.ok) {
+        await reportFailure(result, '갤러리로 옮기지 못했습니다.');
+        return;
+      }
+      applyItems(result.items);
+      onMoved(result.works);
+      showToast(`'${item.title}'을(를) 갤러리의 '${status.label}'(으)로 옮겼습니다.`);
+    } finally {
+      state.moveBusy = false;
+    }
+  }
+
+  async function deleteItem(item) {
+    if (!window.confirm(`'${item.title}'을(를) 보관함에서 지울까요?`)) return;
+    const result = await api.deleteBacklogItem(item.id, { expectedFingerprint: item._fingerprint });
+    if (!result?.ok) {
+      await reportFailure(result, '항목을 지우지 못했습니다.');
+      return;
+    }
+    if (state.editing?.id === item.id) closeModal();
+    applyItems(result.items);
+    showToast('보관함에서 지웠습니다.');
+  }
+
+  function showConflict(item) {
+    state.conflictItem = item;
+    els.conflict.hidden = !item;
+  }
+
+  function showFormError(message) {
+    els.formError.textContent = message;
+    els.formError.hidden = !message;
+  }
+
+  function openModal(item) {
+    state.editing = item;
+    els.fieldTitle.value = item.title;
+    els.fieldType.value = item.type;
+    els.fieldPriority.value = item.priority;
+    els.fieldMemo.value = item.memo;
+    showConflict(null);
+    showFormError('');
+    els.modal.hidden = false;
+    els.fieldMemo.focus();
+  }
+
+  function closeModal() {
+    const id = state.editing?.id;
+    state.editing = null;
+    els.modal.hidden = true;
+    findRow(id)?.querySelector('.backlog-text').focus({ preventScroll: true });
+  }
+
+  async function saveModal({ force = false } = {}) {
+    if (!state.editing || state.saving) return;
+    const patch = {
+      title: els.fieldTitle.value.trim(),
+      type: els.fieldType.value,
+      priority: els.fieldPriority.value,
+      memo: els.fieldMemo.value.trim(),
+    };
+    showFormError('');
+    state.saving = true;
+    els.saveBtn.disabled = true;
+    try {
+      const result = await api.updateBacklogItem(state.editing.id, patch, {
+        expectedFingerprint: state.editing._fingerprint,
+        force,
+      });
+      if (result?.currentItem) {
+        showConflict(result.currentItem);
+        return;
+      }
+      if (!result?.ok) {
+        // 입력한 글을 잃지 않도록 창을 닫지 않는다.
+        showFormError(result?.message || '항목을 저장하지 못했습니다.');
+        return;
+      }
+      applyItems(result.items);
+      closeModal();
+      showToast('항목을 고쳤습니다.');
+    } finally {
+      state.saving = false;
+      els.saveBtn.disabled = false;
+    }
+  }
+
+  els.addForm.addEventListener('submit', event => {
+    event.preventDefault();
+    addItem();
+  });
+  els.search.addEventListener('input', () => {
+    state.search = els.search.value;
+    render();
+  });
+  els.form.addEventListener('submit', event => {
+    event.preventDefault();
+    saveModal();
+  });
+  els.deleteBtn.addEventListener('click', () => deleteItem(state.editing));
+  byId('backlog-cancel').addEventListener('click', closeModal);
+  byId('backlog-modal-close').addEventListener('click', closeModal);
+  byId('backlog-conflict-reload').addEventListener('click', () => openModal(state.conflictItem));
+  byId('backlog-conflict-overwrite').addEventListener('click', () => saveModal({ force: true }));
+  els.modal.addEventListener('click', event => {
+    if (event.target === els.modal) closeModal();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    if (state.editing) closeModal();
+    else if (state.movingId) setMoving(null);
+    else return;
+    event.preventDefault();
+  });
+
+  return {
+    load,
+    getLoadError: () => state.loadError,
+    focusAdd: () => els.addTitle.focus(),
+  };
+};

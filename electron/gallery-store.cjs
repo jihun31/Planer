@@ -9,7 +9,7 @@ const SCHEMA_VERSION = 1;
 const MAX_COVER_BYTES = 20 * 1024 * 1024;
 const MAX_WORKS = 5000;
 
-const VALID_TYPES = new Set(['book', 'movie', 'music', 'other']);
+const VALID_TYPES = new Set(['book', 'movie', 'drama', 'anime', 'comic', 'game', 'music', 'other']);
 const VALID_STATUSES = new Set(['planned', 'in_progress', 'done']);
 
 const TYPE_ALIASES = {
@@ -18,12 +18,24 @@ const TYPE_ALIASES = {
   책: 'book',
   도서: 'book',
   소설: 'book',
-  만화: 'book',
   movie: 'movie',
   movies: 'movie',
   film: 'movie',
   영화: 'movie',
-  드라마: 'movie',
+  drama: 'drama',
+  tv: 'drama',
+  드라마: 'drama',
+  anime: 'anime',
+  애니: 'anime',
+  애니메이션: 'anime',
+  comic: 'comic',
+  comics: 'comic',
+  manga: 'comic',
+  만화: 'comic',
+  웹툰: 'comic',
+  game: 'game',
+  games: 'game',
+  게임: 'game',
   music: 'music',
   album: 'music',
   song: 'music',
@@ -65,6 +77,15 @@ const STATUS_ALIASES = {
   완료: 'done',
 };
 
+const PRIORITY_ALIASES = {
+  high: 'high',
+  높음: 'high',
+  normal: 'normal',
+  보통: 'normal',
+  low: 'low',
+  낮음: 'low',
+};
+
 const KNOWN_WORK_KEYS = new Set([
   'id',
   'type',
@@ -91,14 +112,16 @@ const MIME_TO_EXT = {
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-const README_CONTENT = `# 작품 갤러리 데이터 폴더
-
+const README_HEADING = '# 작품 갤러리 데이터 폴더\n';
+const README_CONTENT = `${README_HEADING}
 이 폴더는 Planner의 **작품 갤러리** 데이터를 저장합니다.
 설치 폴더(\`AppData\\Local\\Programs\\Planer\`) 밖에 있어 앱이 자동 업데이트되어도 지워지지 않습니다.
+이 안내서는 앱이 자동으로 다시 쓰므로 여기에 따로 적은 내용은 남지 않습니다.
 
 ## 폴더 구조
 
-- \`works.json\`: 작품 목록 (UTF-8 JSON)
+- \`works.json\`: 갤러리에 보이는 작품 목록 (UTF-8 JSON)
+- \`backlog.json\`: 보관함. 볼까 싶은 것을 적어 두는 목록 (UTF-8 JSON)
 - \`covers/\`: PC에 내려받아 둔 표지 이미지 파일들 (PNG, JPG, WEBP, GIF, BMP, AVIF)
 
 ## \`works.json\` 형식
@@ -131,7 +154,7 @@ const README_CONTENT = `# 작품 갤러리 데이터 폴더
 | 필드 | 필수 | 형식 / 허용 값 | 설명 |
 | --- | --- | --- | --- |
 | \`id\` | 권장 | 문자열 (예: \`"dune-1"\`) | 고유 식별자. 비워 두면 앱이 자동 부여합니다. |
-| \`type\` | 필수 | \`"book"\` \\| \`"movie"\` \\| \`"music"\` \\| \`"other"\` | 작품 종류 (책·영화·음악·기타). 한글(\`"책"\`, \`"영화"\`, \`"음악"\`, \`"기타"\`)도 인식합니다. |
+| \`type\` | 필수 | \`"book"\` \\| \`"movie"\` \\| \`"drama"\` \\| \`"anime"\` \\| \`"comic"\` \\| \`"game"\` \\| \`"music"\` \\| \`"other"\` | 작품 종류 (책·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 인식합니다. |
 | \`title\` | 필수 | 문자열 | 작품 제목 |
 | \`creator\` | 선택 | 문자열 | 저자, 감독, 아티스트 등 |
 | \`year\` | 선택 | 숫자 또는 \`null\` | 출간·개봉·발매 연도 (예: \`1965\`) |
@@ -143,10 +166,43 @@ const README_CONTENT = `# 작품 갤러리 데이터 폴더
 | \`createdAt\` | 선택 | ISO 8601 문자열 | 추가 시각 |
 | \`updatedAt\` | 선택 | ISO 8601 문자열 | 마지막 수정 시각 |
 
+## \`backlog.json\` 형식 (보관함)
+
+\`\`\`json
+{
+  "version": 1,
+  "updatedAt": "2026-12-02T04:00:00.000Z",
+  "items": [
+    {
+      "id": "shinsei",
+      "type": "book",
+      "title": "신생",
+      "priority": "normal",
+      "memo": "김요팬 - 아카네 도슨트",
+      "createdAt": "2026-12-02T04:00:00.000Z",
+      "updatedAt": "2026-12-02T04:00:00.000Z"
+    }
+  ]
+}
+\`\`\`
+
+| 필드 | 필수 | 형식 / 허용 값 | 설명 |
+| --- | --- | --- | --- |
+| \`id\` | 권장 | 문자열 | 고유 식별자. 비워 두면 앱이 자동 부여합니다. |
+| \`type\` | 선택 | \`works.json\`과 같은 값 또는 \`""\` | 비워 두면 "종류 없음"입니다. 한글 이름도 인식합니다. |
+| \`title\` | 필수 | 문자열 | 제목 |
+| \`priority\` | 선택 | \`"high"\` \\| \`"normal"\` \\| \`"low"\` | 우선순위 (높음 / 보통 / 낮음). 비워 두면 보통입니다. |
+| \`memo\` | 선택 | 문자열 | 왜·어떤 맥락에서 보려고 했는지 (줄바꿈 \`\\n\` 가능) |
+| \`createdAt\` | 선택 | ISO 8601 문자열 | 적은 시각 |
+| \`updatedAt\` | 선택 | ISO 8601 문자열 | 마지막 수정 시각 |
+
+보관함에서 갤러리로 옮길 때는 **\`works.json\`에 먼저 추가하고, 저장된 것을 확인한 뒤 \`backlog.json\`에서 지우세요.** 메모는 작품의 \`memo\`로 함께 옮깁니다.
+\`works.json\` 작품에 \`backlogMove\` 필드가 보이면 앱이 옮기는 중이라는 표시입니다. 건드리지 않으면 앱이 정리합니다.
+
 ## Claude가 작품을 추가·수정할 때 주의할 점
 
 1. 표지 이미지는 반드시 \`covers/\` 폴더 안에 파일로 내려받고, \`cover\` 필드에는 \`"covers/파일명.jpg"\`처럼 상대 경로를 적으세요.
-2. 기존 \`works\` 배열의 다른 항목은 유지하고 새 항목을 추가하거나 대상 항목만 고치세요.
+2. 파일을 고치기 직전에 다시 읽고, 목록 전체를 새로 쓰지 말고 대상 항목만 추가하거나 고치세요. 그래야 앱이 그 사이 저장한 내용이 지워지지 않습니다.
 3. 수정한 항목의 \`updatedAt\`을 현재 ISO 시각으로 갱신하면 갤러리 창과 충돌 없이 자연스럽게 반영됩니다.
 `;
 
@@ -171,6 +227,16 @@ function normalizeType(value) {
   if (typeof value !== 'string') return 'other';
   const key = value.trim().toLowerCase();
   return TYPE_ALIASES[key] || (VALID_TYPES.has(key) ? key : 'other');
+}
+
+// 보관함은 종류를 비워 둘 수 있다. 빈 문자열이 "종류 없음"이다.
+function normalizeBacklogType(value) {
+  const key = typeof value === 'string' ? value.trim() : '';
+  return !key || key === 'none' || key === '없음' || key === '종류 없음' ? '' : normalizeType(key);
+}
+
+function normalizePriority(value) {
+  return (typeof value === 'string' && PRIORITY_ALIASES[value.trim().toLowerCase()]) || 'normal';
 }
 
 function normalizeStatus(value) {
@@ -281,121 +347,216 @@ function slugFromHint(hint) {
     .slice(0, 48);
 }
 
+function normalizeBacklogItem(raw, { index = 0, now = new Date().toISOString() } = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 300) : '';
+  if (!title) return null;
+  const createdAt = typeof raw.createdAt === 'string' && raw.createdAt.trim() ? raw.createdAt.trim() : now;
+  const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt.trim() ? raw.updatedAt.trim() : createdAt;
+  return {
+    ...raw,
+    id: sanitizeId(raw.id) || fallbackWorkId(raw, index),
+    type: normalizeBacklogType(raw.type),
+    title,
+    priority: normalizePriority(raw.priority),
+    memo: typeof raw.memo === 'string' ? raw.memo.slice(0, 20000) : '',
+    createdAt,
+    updatedAt,
+  };
+}
+
+// 내용이 같으면 같은 항목으로 본다(시각은 넣지 않는다).
+function backlogFingerprint(item) {
+  return createHash('sha1')
+    .update(JSON.stringify([item.type, item.title, item.priority, item.memo]))
+    .digest('hex');
+}
+
+function galleryError(code, message, extra) {
+  return Object.assign(new Error(message), { code }, extra);
+}
+
+function stripInternal(item) {
+  const copy = { ...item };
+  delete copy._fingerprint;
+  return copy;
+}
+
+function uniqueId(baseId, items) {
+  let id = baseId;
+  let suffix = 2;
+  while (items.some(item => item.id === id)) id = `${baseId}-${suffix++}`;
+  return id;
+}
+
+const newId = (title, fallback) => `${slugFromHint(title) || fallback}-${randomUUID().slice(0, 8)}`;
+
+// works.json과 backlog.json은 모양이 같다: { version, updatedAt, [key]: [...] }
+function createListFile({ getPath, key, normalize, fingerprint, prepare }) {
+  let lastWrittenText = null;
+  const withFingerprint = item => ({ ...item, _fingerprint: fingerprint(item) });
+
+  async function readText() {
+    try {
+      return await fs.readFile(getPath(), 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  async function read() {
+    const name = path.basename(getPath());
+    const text = await readText();
+    if (text === null) return { text, updatedAt: null, items: [], unreadable: [], extraRoot: {} };
+
+    let parsed;
+    try {
+      parsed = JSON.parse(text.replace(/^﻿/, ''));
+    } catch (error) {
+      throw galleryError('invalid-json', `${name} 형식이 올바르지 않습니다: ${error.message}`);
+    }
+    const root = Array.isArray(parsed) ? { [key]: parsed } : parsed;
+    if (!root || typeof root !== 'object' || !Array.isArray(root[key])) {
+      throw galleryError('invalid-json', `${name}에는 "${key}" 배열이 있어야 합니다.`);
+    }
+
+    const { version: _version, updatedAt, [key]: rawItems, ...extraRoot } = root;
+    // 시각을 적지 않은 항목은 파일이 바뀐 시각으로 본다. 읽을 때마다 현재 시각을 넣으면 매번 외부에서 고친 것처럼 보인다.
+    const now = (await fs.stat(getPath())).mtime.toISOString();
+    const items = [];
+    // 제목이 없어 화면에 보일 수 없는 항목도 저장할 때 지우지 않고 그대로 돌려 쓴다.
+    const unreadable = [];
+    const seenIds = new Set();
+    rawItems.forEach((raw, index) => {
+      const item = normalize(raw, { index, now });
+      if (!item) {
+        unreadable.push(raw);
+        return;
+      }
+      let id = item.id;
+      for (let suffix = 2; seenIds.has(id); suffix++) id = `${item.id}-${suffix}`;
+      seenIds.add(id);
+      items.push(withFingerprint({ ...item, id }));
+    });
+    return { text, updatedAt: typeof updatedAt === 'string' ? updatedAt : null, items, unreadable, extraRoot };
+  }
+
+  // 읽은 뒤 쓰기 직전까지 파일이 바뀌었으면 최신 내용에 change를 다시 적용한다.
+  // change가 false를 돌려주면 쓰지 않는다.
+  async function mutate(change) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const data = await read();
+      if (change(data) === false) return data;
+
+      const updatedAt = new Date().toISOString();
+      const items = data.items.map(stripInternal);
+      const text = `${JSON.stringify(
+        { ...data.extraRoot, version: SCHEMA_VERSION, updatedAt, [key]: [...items, ...data.unreadable] },
+        null,
+        2,
+      )}\n`;
+      await prepare();
+      const tempFile = `${getPath()}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+      try {
+        await fs.writeFile(tempFile, text, 'utf8');
+        if ((await readText()) !== data.text) continue;
+        await fs.rename(tempFile, getPath());
+        lastWrittenText = text;
+      } finally {
+        await fs.rm(tempFile, { force: true }).catch(() => {});
+      }
+      return { ...data, text, updatedAt, items: items.map(withFingerprint) };
+    }
+    throw galleryError('busy', '다른 프로그램이 파일을 계속 고치고 있습니다. 잠시 뒤 다시 시도해 주세요.');
+  }
+
+  return {
+    read,
+    mutate,
+    changedOutside: async () => (await readText().catch(() => null)) !== lastWrittenText,
+  };
+}
+
 function createGalleryStore(directory) {
   const getDir = typeof directory === 'function' ? directory : () => directory;
   const worksFilePath = () => path.join(getDir(), 'works.json');
+  const backlogFilePath = () => path.join(getDir(), 'backlog.json');
   const coversDirPath = () => path.join(getDir(), 'covers');
   const readmeFilePath = () => path.join(getDir(), 'README.md');
 
   let queue = Promise.resolve();
-  let lastSelfWriteAt = 0;
 
   async function ensureScaffold() {
-    const dir = getDir();
-    await fs.mkdir(dir, { recursive: true });
     await fs.mkdir(coversDirPath(), { recursive: true });
-    try {
-      await fs.access(readmeFilePath());
-    } catch (error) {
-      if (error.code === 'ENOENT') {
-        await fs.writeFile(readmeFilePath(), README_CONTENT, 'utf8').catch(() => {});
-      }
-    }
+    const readme = await fs.readFile(readmeFilePath(), 'utf8').catch(error => (error.code === 'ENOENT' ? '' : null));
+    // 예전 버전이 만든 안내서는 새 형식에 맞게 바꾼다. 제목이 다른 파일은 사용자가 쓴 것으로 보고 그대로 둔다.
+    if (readme === null || readme === README_CONTENT || (readme && !readme.startsWith(README_HEADING))) return;
+    await fs.writeFile(readmeFilePath(), README_CONTENT, 'utf8').catch(() => {});
   }
 
-  async function readRawData() {
-    const file = worksFilePath();
-    let text;
-    try {
-      text = await fs.readFile(file, 'utf8');
-    } catch (error) {
-      if (error.code === 'ENOENT') {
-        return { version: SCHEMA_VERSION, updatedAt: null, works: [], extraRoot: {}, exists: false };
-      }
-      throw error;
-    }
-
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch (error) {
-      const invalid = new Error(`works.json 형식이 올바르지 않습니다: ${error.message}`);
-      invalid.code = 'invalid-json';
-      throw invalid;
-    }
-
-    let rawWorks;
-    let extraRoot = {};
-    let updatedAt = null;
-    if (Array.isArray(parsed)) {
-      rawWorks = parsed;
-    } else if (parsed && typeof parsed === 'object' && Array.isArray(parsed.works)) {
-      rawWorks = parsed.works;
-      updatedAt = typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null;
-      for (const [key, value] of Object.entries(parsed)) {
-        if (key !== 'version' && key !== 'updatedAt' && key !== 'works') extraRoot[key] = value;
-      }
-    } else {
-      const invalid = new Error('works.json에는 "works" 배열이 있어야 합니다.');
-      invalid.code = 'invalid-json';
-      throw invalid;
-    }
-
-    const seenIds = new Set();
-    const works = [];
-    for (let i = 0; i < rawWorks.length && works.length < MAX_WORKS; i++) {
-      const item = normalizeWork(rawWorks[i], { index: i });
-      if (!item) continue;
-      let uniqueId = item.id;
-      let suffix = 2;
-      while (seenIds.has(uniqueId)) {
-        uniqueId = `${item.id}-${suffix++}`;
-      }
-      seenIds.add(uniqueId);
-      works.push({ ...item, id: uniqueId, _fingerprint: workFingerprint({ ...item, id: uniqueId }) });
-    }
-
-    return {
-      version: SCHEMA_VERSION,
-      updatedAt,
-      works,
-      extraRoot,
-      exists: true,
-    };
-  }
-
-  function stripInternal(work) {
-    const copy = { ...work };
-    delete copy._fingerprint;
-    return copy;
-  }
-
-  async function writeAtomicData(data) {
-    await ensureScaffold();
-    const file = worksFilePath();
-    const now = new Date().toISOString();
-    const payload = {
-      ...data.extraRoot,
-      version: SCHEMA_VERSION,
-      updatedAt: now,
-      works: data.works.map(stripInternal),
-    };
-    const tempFile = `${file}.${process.pid}.${Date.now()}.tmp`;
-    lastSelfWriteAt = Date.now();
-    await fs.writeFile(tempFile, JSON.stringify(payload, null, 2) + '\n', 'utf8');
-    await fs.rename(tempFile, file);
-    lastSelfWriteAt = Date.now();
-    return {
-      version: SCHEMA_VERSION,
-      updatedAt: now,
-      works: payload.works.map(item => ({ ...item, _fingerprint: workFingerprint(item) })),
-    };
-  }
+  const worksFile = createListFile({
+    getPath: worksFilePath,
+    key: 'works',
+    normalize: normalizeWork,
+    fingerprint: workFingerprint,
+    prepare: ensureScaffold,
+  });
+  const backlogFile = createListFile({
+    getPath: backlogFilePath,
+    key: 'items',
+    normalize: normalizeBacklogItem,
+    fingerprint: backlogFingerprint,
+    prepare: ensureScaffold,
+  });
 
   function enqueue(fn) {
     const operation = queue.then(fn);
     queue = operation.catch(() => {});
     return operation;
+  }
+
+  function assertUnchanged(existing, options, message, currentKey) {
+    const expected = typeof options.expectedFingerprint === 'string' ? options.expectedFingerprint : null;
+    if (!options.force && expected && existing._fingerprint !== expected) {
+      throw galleryError('conflict', message, { [currentKey]: existing });
+    }
+  }
+
+  function assertRoom(items) {
+    if (items.length >= MAX_WORKS) throw galleryError('limit', '저장할 수 있는 최대 작품 수에 도달했습니다.');
+  }
+
+  const isMoved = (item, moves) => moves.some(move => move.id === item.id && move.fingerprint === item._fingerprint);
+
+  // 꺼내기는 (1) 갤러리에 표식(backlogMove)과 함께 추가 → (2) 보관함에서 제거 → (3) 표식 제거 순서다.
+  // (1)까지만 되고 멈췄으면 여기서 나머지를 끝낸다. 끝내지 못한 표식을 돌려주며, 그 항목은 보관함에 보이지 않는다.
+  async function settleMoves() {
+    const moves = (await worksFile.read()).items.map(work => work.backlogMove).filter(Boolean);
+    if (moves.length === 0) return [];
+    try {
+      await backlogFile.mutate(data => {
+        const rest = data.items.filter(item => !isMoved(item, moves));
+        if (rest.length === data.items.length) return false;
+        data.items = rest;
+        return true;
+      });
+      await worksFile.mutate(data => {
+        for (const work of data.items) {
+          if (moves.some(move => move.id === work.backlogMove?.id)) delete work.backlogMove;
+        }
+      });
+      return [];
+    } catch {
+      return moves;
+    }
+  }
+
+  async function readBacklog() {
+    // works.json을 읽을 수 없어도 보관함은 보여 준다.
+    const moves = await settleMoves().catch(() => []);
+    const data = await backlogFile.read();
+    return data.items.filter(item => !isMoved(item, moves));
   }
 
   function resolveCoverAbsolute(cover) {
@@ -411,16 +572,15 @@ function createGalleryStore(directory) {
     getDataDir: () => getDir(),
     getWorksPath: worksFilePath,
     getCoversDir: coversDirPath,
-    wasJustWrittenBySelf: (windowMs = 600) => Date.now() - lastSelfWriteAt < windowMs,
 
     async load() {
       await queue;
       await ensureScaffold();
-      const data = await readRawData();
+      const data = await worksFile.read();
       return {
-        version: data.version,
+        version: SCHEMA_VERSION,
         updatedAt: data.updatedAt,
-        works: data.works,
+        works: data.items,
         dataDir: getDir(),
         worksPath: worksFilePath(),
       };
@@ -429,101 +589,138 @@ function createGalleryStore(directory) {
     upsertWork(input, options = {}) {
       return enqueue(async () => {
         if (!input || typeof input !== 'object' || Array.isArray(input)) {
-          const err = new Error('작품 정보가 올바르지 않습니다.');
-          err.code = 'invalid-work';
-          throw err;
+          throw galleryError('invalid-work', '작품 정보가 올바르지 않습니다.');
         }
         const title = typeof input.title === 'string' ? input.title.trim() : '';
-        if (!title) {
-          const err = new Error('작품 제목을 입력해 주세요.');
-          err.code = 'invalid-work';
-          throw err;
-        }
+        if (!title) throw galleryError('invalid-work', '작품 제목을 입력해 주세요.');
 
-        const current = await readRawData();
         const now = new Date().toISOString();
         const requestedId = sanitizeId(input.id);
-        const existingIndex = requestedId ? current.works.findIndex(item => item.id === requestedId) : -1;
-
-        if (existingIndex >= 0) {
-          const existing = current.works[existingIndex];
-          const expectedFingerprint = typeof options.expectedFingerprint === 'string' ? options.expectedFingerprint : null;
-          if (!options.force && expectedFingerprint && existing._fingerprint !== expectedFingerprint) {
-            const conflict = new Error('이 작품이 외부에서 수정되었습니다.');
-            conflict.code = 'conflict';
-            conflict.currentWork = existing;
-            throw conflict;
+        const createId = requestedId || newId(title, 'work');
+        let savedId;
+        const saved = await worksFile.mutate(data => {
+          const index = requestedId ? data.items.findIndex(item => item.id === requestedId) : -1;
+          if (index >= 0) {
+            const existing = data.items[index];
+            assertUnchanged(existing, options, '이 작품이 외부에서 수정되었습니다.', 'currentWork');
+            savedId = existing.id;
+            data.items[index] = normalizeWork(
+              { ...stripInternal(existing), ...input, id: existing.id, createdAt: existing.createdAt, updatedAt: now },
+              { now },
+            );
+            return;
           }
-
-          const merged = normalizeWork(
-            {
-              ...stripInternal(existing),
-              ...input,
-              id: existing.id,
-              createdAt: existing.createdAt,
-              updatedAt: now,
-            },
-            { now, preserveUnknown: true },
-          );
-          current.works[existingIndex] = merged;
-          const saved = await writeAtomicData(current);
-          const savedWork = saved.works.find(item => item.id === existing.id);
-          return { work: savedWork, works: saved.works, updatedAt: saved.updatedAt };
-        }
-
-        if (current.works.length >= MAX_WORKS) {
-          const err = new Error('저장할 수 있는 최대 작품 수에 도달했습니다.');
-          err.code = 'limit';
-          throw err;
-        }
-
-        const baseId = requestedId || `${slugFromHint(title) || 'work'}-${randomUUID().slice(0, 8)}`;
-        let newId = baseId;
-        let suffix = 2;
-        while (current.works.some(item => item.id === newId)) {
-          newId = `${baseId}-${suffix++}`;
-        }
-
-        const created = normalizeWork(
-          {
-            ...input,
-            id: newId,
-            createdAt: now,
-            updatedAt: now,
-          },
-          { now, preserveUnknown: true },
-        );
-        current.works.unshift(created);
-        const saved = await writeAtomicData(current);
-        const savedWork = saved.works.find(item => item.id === newId);
-        return { work: savedWork, works: saved.works, updatedAt: saved.updatedAt };
+          assertRoom(data.items);
+          savedId = uniqueId(createId, data.items);
+          data.items.unshift(normalizeWork({ ...input, id: savedId, createdAt: now, updatedAt: now }, { now }));
+        });
+        return { work: saved.items.find(item => item.id === savedId), works: saved.items, updatedAt: saved.updatedAt };
       });
     },
 
     deleteWork(id, options = {}) {
       return enqueue(async () => {
         const safeId = sanitizeId(id);
-        if (!safeId) {
-          const err = new Error('삭제할 작품 ID가 올바르지 않습니다.');
-          err.code = 'invalid-work';
-          throw err;
+        if (!safeId) throw galleryError('invalid-work', '삭제할 작품 ID가 올바르지 않습니다.');
+        let deleted = false;
+        const saved = await worksFile.mutate(data => {
+          const index = data.items.findIndex(item => item.id === safeId);
+          deleted = index >= 0;
+          if (!deleted) return false;
+          assertUnchanged(data.items[index], options, '이 작품이 외부에서 수정되어 삭제를 멈췄습니다.', 'currentWork');
+          data.items.splice(index, 1);
+          return true;
+        });
+        return { deleted, works: saved.items, updatedAt: saved.updatedAt };
+      });
+    },
+
+    loadBacklog() {
+      return enqueue(async () => {
+        await ensureScaffold();
+        return { items: await readBacklog() };
+      });
+    },
+
+    addBacklogItem(input) {
+      return enqueue(async () => {
+        const title = typeof input?.title === 'string' ? input.title.trim() : '';
+        if (!title) throw galleryError('invalid-item', '제목을 입력해 주세요.');
+        const now = new Date().toISOString();
+        const { type, priority, memo } = input;
+        const baseId = newId(title, 'item');
+        await backlogFile.mutate(data => {
+          assertRoom(data.items);
+          const id = uniqueId(baseId, data.items);
+          data.items.unshift(normalizeBacklogItem({ id, type, title, priority, memo, createdAt: now, updatedAt: now }));
+        });
+        return { items: await readBacklog() };
+      });
+    },
+
+    // patch에 든 필드만 최신 파일에 반영한다. 없는 항목을 새로 만들지 않아야 옮긴 항목이 되살아나지 않는다.
+    updateBacklogItem(id, patch, options = {}) {
+      return enqueue(async () => {
+        const changes = {};
+        for (const field of ['type', 'title', 'priority', 'memo']) {
+          if (typeof patch?.[field] === 'string') changes[field] = patch[field];
         }
-        const current = await readRawData();
-        const index = current.works.findIndex(item => item.id === safeId);
-        if (index < 0) {
-          return { deleted: false, works: current.works, updatedAt: current.updatedAt };
+        if (changes.title !== undefined && !changes.title.trim()) {
+          throw galleryError('invalid-item', '제목을 입력해 주세요.');
         }
-        const existing = current.works[index];
-        const expectedFingerprint = typeof options.expectedFingerprint === 'string' ? options.expectedFingerprint : null;
-        if (!options.force && expectedFingerprint && existing._fingerprint !== expectedFingerprint) {
-          const conflict = new Error('이 작품이 외부에서 수정되어 삭제를 멈췄습니다.');
-          conflict.code = 'conflict';
-          conflict.currentWork = existing;
-          throw conflict;
-        }
-        current.works.splice(index, 1);
-        const saved = await writeAtomicData(current);
-        return { deleted: true, works: saved.works, updatedAt: saved.updatedAt };
+        await settleMoves().catch(() => {});
+        await backlogFile.mutate(data => {
+          const index = data.items.findIndex(item => item.id === id);
+          if (index < 0) throw galleryError('not-found', '보관함에 없는 항목입니다. 이미 옮겼거나 지웠을 수 있습니다.');
+          const existing = data.items[index];
+          assertUnchanged(existing, options, '이 항목이 외부에서 수정되었습니다.', 'currentItem');
+          data.items[index] = normalizeBacklogItem({
+            ...stripInternal(existing),
+            ...changes,
+            updatedAt: new Date().toISOString(),
+          });
+        });
+        return { items: await readBacklog() };
+      });
+    },
+
+    deleteBacklogItem(id, options = {}) {
+      return enqueue(async () => {
+        await backlogFile.mutate(data => {
+          const index = data.items.findIndex(item => item.id === id);
+          if (index < 0) return false;
+          assertUnchanged(data.items[index], options, '이 항목이 외부에서 수정되어 삭제를 멈췄습니다.', 'currentItem');
+          data.items.splice(index, 1);
+          return true;
+        });
+        return { items: await readBacklog() };
+      });
+    },
+
+    moveBacklogItem(id, status) {
+      return enqueue(async () => {
+        if (!VALID_STATUSES.has(status)) throw galleryError('invalid-item', '갤러리로 옮길 상태를 골라 주세요.');
+        const item = (await readBacklog()).find(entry => entry.id === id);
+        if (!item) throw galleryError('not-found', '보관함에 없는 항목입니다. 이미 옮겼거나 지웠을 수 있습니다.');
+
+        const { priority: _priority, _fingerprint: fingerprint, ...rest } = item;
+        const now = new Date().toISOString();
+        const saved = await worksFile.mutate(data => {
+          assertRoom(data.items);
+          data.items.unshift(normalizeWork({
+            ...rest,
+            id: uniqueId(item.id, data.items),
+            status,
+            createdAt: now,
+            updatedAt: now,
+            backlogMove: { id: item.id, fingerprint },
+          }, { now }));
+        });
+
+        // 여기부터는 실패해도 옮긴 것으로 본다. 남은 정리는 다음에 보관함을 읽을 때 끝난다.
+        const moves = await settleMoves().catch(() => [{ id: item.id, fingerprint }]);
+        const left = (await backlogFile.read()).items.filter(entry => !isMoved(entry, moves));
+        return { works: saved.items, items: left };
       });
     },
 
@@ -606,15 +803,20 @@ function createGalleryStore(directory) {
     watch(onExternalChange) {
       let watcher = null;
       let timer = null;
+      const changedFiles = new Set();
       try {
         fsSync.mkdirSync(getDir(), { recursive: true });
         watcher = fsSync.watch(getDir(), (_eventType, filename) => {
-          if (filename && filename.toLowerCase() !== 'works.json') return;
-          if (Date.now() - lastSelfWriteAt < 600) return;
+          const name = filename?.toLowerCase();
+          if (name && name !== 'works.json' && name !== 'backlog.json') return;
+          if (name !== 'backlog.json') changedFiles.add(worksFile);
+          if (name !== 'works.json') changedFiles.add(backlogFile);
           clearTimeout(timer);
-          timer = setTimeout(() => {
-            if (Date.now() - lastSelfWriteAt < 600) return;
-            onExternalChange();
+          timer = setTimeout(async () => {
+            const files = [...changedFiles];
+            changedFiles.clear();
+            const changed = await Promise.all(files.map(file => file.changedOutside()));
+            if (changed.some(Boolean)) onExternalChange();
           }, 220);
         });
         watcher.on('error', () => {});
@@ -680,6 +882,29 @@ function registerGalleryIpc({ ipcMain, shell, fromGallery, store }) {
     }
   });
 
+  const backlogHandlers = {
+    'gallery:backlog-load': () => store.loadBacklog(),
+    'gallery:backlog-add': input => store.addBacklogItem(input),
+    'gallery:backlog-update': (id, patch, options) => store.updateBacklogItem(id, patch, options || {}),
+    'gallery:backlog-delete': (id, options) => store.deleteBacklogItem(id, options || {}),
+    'gallery:backlog-move': (id, status) => store.moveBacklogItem(id, status),
+  };
+  for (const [channel, run] of Object.entries(backlogHandlers)) {
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (!fromGallery(event)) return { ok: false, code: 'forbidden' };
+      try {
+        return { ok: true, ...(await run(...args)) };
+      } catch (error) {
+        return {
+          ok: false,
+          code: error.code || 'backlog-failed',
+          message: error.message || '보관함을 처리하지 못했습니다.',
+          ...(error.currentItem ? { currentItem: error.currentItem } : {}),
+        };
+      }
+    });
+  }
+
   ipcMain.handle('gallery:save-cover', async (event, data, hint) => {
     if (!fromGallery(event)) return { ok: false, code: 'forbidden' };
     try {
@@ -723,6 +948,7 @@ module.exports = {
   sanitizeCoverPath,
   normalizeWork,
   workFingerprint,
+  normalizeBacklogItem,
   createGalleryStore,
   registerGalleryIpc,
 };

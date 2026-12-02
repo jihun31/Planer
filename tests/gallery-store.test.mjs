@@ -143,6 +143,17 @@ test('external Claude edits to works.json are preserved when the gallery saves a
   });
 });
 
+test('a work Claude added without timestamps can be edited without a false conflict', async () => {
+  await withTempDir(async dir => {
+    await fs.writeFile(path.join(dir, 'works.json'), JSON.stringify({ works: [{ id: 'a', type: 'book', title: '가' }] }));
+    const store = createGalleryStore(dir);
+    const { works } = await store.load();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const saved = await store.upsertWork({ id: 'a', title: '나' }, { expectedFingerprint: works[0]._fingerprint });
+    assert.equal(saved.work.title, '나');
+  });
+});
+
 test('malformed works.json is reported as invalid-json and never overwritten on save', async () => {
   await withTempDir(async dir => {
     const store = createGalleryStore(dir);
@@ -214,12 +225,17 @@ test('gallery preload, main preload, and gallery.html enforce minimal API and st
     }),
   });
   assert.deepEqual(Object.keys(galleryApi).sort(), [
+    'addBacklogItem',
+    'deleteBacklogItem',
     'deleteWork',
     'load',
+    'loadBacklog',
+    'moveBacklogItem',
     'onExternalChange',
     'openDataFolder',
     'readCover',
     'saveCover',
+    'updateBacklogItem',
     'upsertWork',
   ]);
   let notified = false;
@@ -245,9 +261,12 @@ test('gallery preload, main preload, and gallery.html enforce minimal API and st
   );
   assert.match(html, /<link\s+rel="stylesheet"\s+href="\.\/gallery\.css">/);
   assert.match(html, /<script\s+src="\.\/gallery\.js"><\/script>/);
-  assert.doesNotMatch(html, /<script(?:\s[^>]*)?>[\s\S]*?\S[\s\S]*?<\/script>/);
+  assert.doesNotMatch(html, /<script(?:\s[^>]*)?>(?!\s*<\/script>)/);
 
-  const js = fsSync.readFileSync(path.join(root, 'electron/gallery.js'), 'utf8');
-  assert.doesNotMatch(js, /\.innerHTML\s*=/, 'gallery.js must not assign innerHTML');
+  assert.match(html, /<script\s+src="\.\/gallery-backlog\.js"><\/script>/);
+  for (const name of ['electron/gallery.js', 'electron/gallery-backlog.js']) {
+    const js = fsSync.readFileSync(path.join(root, name), 'utf8');
+    assert.doesNotMatch(js, /\.innerHTML\s*=/, `${name} must not assign innerHTML`);
+  }
   assert.ok(fsSync.existsSync(path.join(root, 'electron/gallery.css')));
 });
