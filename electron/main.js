@@ -70,6 +70,8 @@ function openGalleryWindow() {
     height: 780,
     minWidth: 640,
     minHeight: 500,
+    show: false,
+    backgroundColor: '#14181c',
     title: '작품 갤러리',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.ico'),
@@ -81,6 +83,8 @@ function openGalleryWindow() {
     },
   });
   galleryWindow = win;
+  // 숨긴 창을 최대화하면 바로 최대화된 모습으로 나타난다.
+  win.maximize();
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event, url) => {
     if (url !== galleryUrl) event.preventDefault();
