@@ -126,6 +126,68 @@ if (!process.versions.electron) {
         assert($('#backlog-add-memo').value === '' && document.activeElement === $('#backlog-add-title'), 'Add form was not reset');
       `);
 
+      // 2-1) 적을 때 우선순위를 고른다. 적은 뒤에는 보통으로 돌아오고, "선택 유지"를 켜면 그대로 남는다.
+      await run(`
+        const chip = key => $('#backlog-add-priority [data-priority="' + key + '"]');
+        const pressed = () => $$('#backlog-add-priority .priority-chip').filter(node => node.getAttribute('aria-pressed') === 'true').map(node => node.dataset.priority).join();
+        assert($$('#backlog-add-priority .priority-chip').length === 4 && pressed() === 'normal', 'Normal should be the default: ' + pressed());
+        chip('high').click();
+        assert(pressed() === 'high' && document.activeElement === $('#backlog-add-title'), 'Priority chip did not apply');
+        $('#backlog-add-title').value = 'urgent';
+        $('#backlog-add-form').requestSubmit();
+        await wait(() => row('urgent'), 'add with a chosen priority');
+        assert(row('urgent').dataset.priority === 'high' && titles()[0] === 'urgent', 'Chosen priority was ignored');
+        assert(pressed() === 'normal', 'Priority should go back to normal after adding: ' + pressed());
+
+        chip('seen').click();
+        assert(!$('#backlog-add-seen-note').hidden, 'Seen should explain where it shows up');
+        chip('normal').click();
+        assert($('#backlog-add-seen-note').hidden, 'Seen note should go away');
+
+        $('#backlog-add-keep').click();
+        chip('low').click();
+        $('#backlog-add-title').value = 'kept';
+        $('#backlog-add-form').requestSubmit();
+        await wait(() => row('kept'), 'add with a kept priority');
+        assert(row('kept').dataset.priority === 'low' && pressed() === 'low', 'Priority should stay while it is kept');
+
+        const press = key => $('#backlog-add-title').dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
+        press('ArrowUp');
+        assert(pressed() === 'normal', 'Ctrl+Up should go to a higher priority: ' + pressed());
+        press('ArrowDown'); press('ArrowDown');
+        assert(pressed() === 'seen', 'Ctrl+Down should go to a lower priority: ' + pressed());
+        press('ArrowDown');
+        assert(pressed() === 'high', 'Ctrl+Down should wrap around: ' + pressed());
+        $('#backlog-add-keep').click();
+        chip('normal').click();
+
+        window.confirm = () => true;
+        row('urgent').querySelector('.backlog-remove').click();
+        await wait(() => !row('urgent'), 'delete urgent');
+        row('kept').querySelector('.backlog-remove').click();
+        await wait(() => !row('kept'), 'delete kept');
+      `);
+
+      // 2-2) 테마는 바로 바뀌고, 다시 열어도 기억한다.
+      await run(`
+        const root = document.documentElement;
+        assert(root.dataset.theme === 'dark', 'Dark should be the default theme');
+        $('[data-theme-choice="light"]').click();
+        assert(root.dataset.theme === 'light' && $('[data-theme-choice="light"]').getAttribute('aria-pressed') === 'true', 'Light theme did not apply');
+        assert(getComputedStyle(document.body).backgroundColor === 'rgb(243, 245, 248)', 'Light palette did not apply');
+        $('[data-theme-choice="sepia"]').click();
+        assert(root.dataset.theme === 'sepia', 'Sepia theme did not apply');
+      `);
+      await win.loadURL(galleryUrl);
+      await run(`
+        assert(document.documentElement.dataset.theme === 'sepia', 'Theme was not remembered');
+        $('[data-theme-choice="auto"]').click();
+        assert(['dark', 'light'].includes(document.documentElement.dataset.theme), 'Auto theme did not resolve');
+        $('[data-theme-choice="dark"]').click();
+        await wait(() => $('#backlog-tab-count').textContent === '5', 'reload after the theme test');
+        $('#backlog-tab').click();
+      `);
+
       // 3) 우선순위 변경, 메모 수정, 종류 필터, 메모 검색
       await run(`
         change(row('컷').querySelector('.backlog-priority'), 'high');
@@ -216,6 +278,8 @@ if (!process.versions.electron) {
         assert($('#backlog-genre-filters').hidden && $('#backlog-add-genre').hidden, 'Genre controls should be for books only');
         $('[data-backlog-filter="book"]').click();
         assert(!$('#backlog-genre-filters').hidden && !$('#backlog-add-genre').hidden, 'Genre controls did not appear');
+        assert([...$('#backlog-add-genre').options].some(option => option.value === 'essay' && option.textContent === '에세이'), 'Essay genre is missing');
+        assert(!!$('[data-backlog-genre="essay"]'), 'Essay genre filter is missing');
         row('Claude 항목').querySelector('.backlog-text').click();
         $('#backlog-field-genre').value = 'science';
         $('#backlog-save').click();

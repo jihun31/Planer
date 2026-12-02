@@ -105,9 +105,11 @@ test('책 분류는 책에만 붙고, 꺼낼 때 갤러리로 함께 옮겨진�
         { id: 'b', title: '모르는 분류', type: 'book', genre: '요리' },
         { id: 'c', title: '영화', type: 'movie', genre: 'literature' },
         { id: 'd', title: '예전 항목', type: 'book' },
+        { id: 'e', title: '역행자', type: 'book', genre: '에세이' },
+        { id: 'f', title: '수필집', type: 'book', genre: 'essay' },
       ],
     });
-    assert.deepEqual((await store.loadBacklog()).items.map(item => item.genre), ['literature', '', '', '']);
+    assert.deepEqual((await store.loadBacklog()).items.map(item => item.genre), ['literature', '', '', '', 'essay', 'essay']);
 
     await store.updateBacklogItem('d', { genre: 'investing' });
     const reopened = createGalleryStore(dir);

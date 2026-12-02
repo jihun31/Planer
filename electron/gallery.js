@@ -27,6 +27,7 @@
   // 책에만 붙는 분류
   const GENRES = [
     { key: 'literature', label: '문학' },
+    { key: 'essay', label: '에세이' },
     { key: 'investing', label: '투자·경제' },
     { key: 'humanities', label: '심리·인문' },
     { key: 'science', label: '과학·기술' },
@@ -57,6 +58,8 @@
     statusFilters: document.getElementById('status-filters'),
     searchInput: document.getElementById('search-input'),
     sortSelect: document.getElementById('sort-select'),
+    cardSize: document.getElementById('card-size'),
+    themeSwitch: document.getElementById('theme-switch'),
     grid: document.getElementById('gallery-grid'),
     empty: document.getElementById('gallery-empty'),
     dataDirLabel: document.getElementById('data-dir-label'),
@@ -339,9 +342,9 @@ ${metaParts.join(' · ')}`;
       });
     }
 
-    if (work.status === 'in_progress') {
+    if (work.status === 'in_progress' || work.status === 'planned') {
       const nowBadge = document.createElement('span');
-      nowBadge.className = 'badge-now';
+      nowBadge.className = `badge-now${work.status === 'planned' ? ' is-planned' : ''}`;
       nowBadge.textContent = statusLabel(work.status);
       coverBox.append(nowBadge);
     }
@@ -744,6 +747,25 @@ ${metaParts.join(' · ')}`;
   els.sortSelect.addEventListener('change', event => {
     state.sort = event.target.value;
     renderGrid();
+  });
+
+  els.themeSwitch.addEventListener('click', event => {
+    const btn = event.target.closest('[data-theme-choice]');
+    if (!btn) return;
+    const label = window.galleryTheme?.set(btn.dataset.themeChoice);
+    if (label) showToast(`테마: ${label}`);
+  });
+
+  const CARD_SIZE_KEY = 'planer-gallery-card-size';
+  const applyCardSize = value => els.grid.style.setProperty('--card-min', `${value}px`);
+  try {
+    const saved = Number(localStorage.getItem(CARD_SIZE_KEY));
+    if (saved >= 100 && saved <= 200) els.cardSize.value = String(saved);
+  } catch { /* 저장소를 못 쓰면 기본 크기 */ }
+  applyCardSize(els.cardSize.value);
+  els.cardSize.addEventListener('input', () => {
+    applyCardSize(els.cardSize.value);
+    try { localStorage.setItem(CARD_SIZE_KEY, els.cardSize.value); } catch { /* 이번 창에서만 적용 */ }
   });
 
   els.modalCloseBtn.addEventListener('click', closeModal);

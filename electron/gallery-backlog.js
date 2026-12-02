@@ -3,11 +3,12 @@
 // 작품 갤러리 창의 "보관함" 화면. gallery.js가 createBacklogView로 만들어 쓴다.
 window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMoved }) => {
   const PRIORITIES = [
-    { key: 'high', label: '높음' },
-    { key: 'normal', label: '보통' },
-    { key: 'low', label: '낮음' },
-    { key: 'seen', label: '본 것' },
+    { key: 'high', label: '높음', glyph: '▲' },
+    { key: 'normal', label: '보통', glyph: '●' },
+    { key: 'low', label: '낮음', glyph: '▼' },
+    { key: 'seen', label: '본 것', glyph: '✓' },
   ];
+  const priorityLabel = key => PRIORITIES.find(item => item.key === key)?.label || '';
   const FILTERS = [{ key: 'all', label: '전체' }, ...types, { key: 'seen', label: '본 것' }];
   const GENRE_FILTERS = [{ key: 'all', label: '책 전체' }, ...genres];
   const typeLabel = key => types.find(item => item.key === key)?.label || '';
@@ -21,6 +22,9 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
     addMemo: byId('backlog-add-memo'),
     addType: byId('backlog-add-type'),
     addGenre: byId('backlog-add-genre'),
+    addPriority: byId('backlog-add-priority'),
+    addKeep: byId('backlog-add-keep'),
+    addSeenNote: byId('backlog-add-seen-note'),
     filters: byId('backlog-type-filters'),
     genreFilters: byId('backlog-genre-filters'),
     search: byId('backlog-search'),
@@ -47,6 +51,7 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
     filterType: 'all',
     filterGenre: 'all',
     search: '',
+    addPriority: 'normal',
     moveBusy: false,
     editing: null,
     conflictItem: null,
@@ -102,6 +107,24 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
     return item.type === key && item.priority !== 'seen';
   }
 
+  // 적을 때 고르는 우선순위. "본 것" 필터를 보는 중이면 새 항목도 본 것으로 들어간다.
+  function renderAddPriority() {
+    for (const chip of els.addPriority.children) chip.setAttribute('aria-pressed', String(chip.dataset.priority === state.addPriority));
+    els.addSeenNote.hidden = state.addPriority !== 'seen';
+  }
+
+  function setAddPriority(key) {
+    state.addPriority = key;
+    renderAddPriority();
+  }
+
+  const defaultAddPriority = () => (state.filterType === 'seen' ? 'seen' : 'normal');
+
+  function cycleAddPriority(step) {
+    const index = PRIORITIES.findIndex(item => item.key === state.addPriority);
+    setAddPriority(PRIORITIES[(index + step + PRIORITIES.length) % PRIORITIES.length].key);
+  }
+
   // 책 분류 칸은 종류가 책일 때만 보인다.
   function syncGenreFields() {
     els.addGenre.hidden = els.addType.value !== 'book';
@@ -124,6 +147,8 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
       const chip = createChip(filter, state.filterType === filter.key, count, () => {
         state.filterType = filter.key;
         state.filterGenre = 'all';
+        if (filter.key === 'seen') setAddPriority('seen');
+        else if (state.addPriority === 'seen') setAddPriority('normal');
         els.addType.value = types.some(type => type.key === filter.key) ? filter.key : '';
         els.addGenre.value = '';
         syncGenreFields();
@@ -204,7 +229,11 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
       const items = visible.filter(item => item.priority === priority.key);
       if (items.length === 0) return [];
       const group = element('section', 'backlog-group');
-      const heading = element('h2', 'backlog-group-title', priority.label);
+      group.dataset.priority = priority.key;
+      const heading = element('h2', 'backlog-group-title');
+      const glyph = element('span', 'priority-glyph', priority.glyph);
+      glyph.setAttribute('aria-hidden', 'true');
+      heading.append(glyph, priority.label);
       heading.append(element('span', 'chip-count', String(items.length)));
       group.append(heading, ...items.map(createRow));
       return [group];
@@ -228,7 +257,7 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
       memo: els.addMemo.value.trim(),
       type: els.addType.value,
       genre: els.addGenre.value,
-      priority: state.filterType === 'seen' ? 'seen' : 'normal',
+      priority: state.addPriority,
     };
     if (!draft.title) {
       els.addTitle.focus();
@@ -247,8 +276,17 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
       await reportFailure({ message: `'${draft.title}'을(를) 적지 못했습니다. ${result?.message || ''}` });
       return;
     }
+    // 고른 우선순위가 지금 보는 필터와 어긋나면 적은 항목이 안 보이므로 필터를 푼다.
+    const hidden = !matchesFilter(draft, state.filterType);
+    if (hidden) {
+      state.filterType = 'all';
+      state.filterGenre = 'all';
+    }
+    if (!els.addKeep.checked) setAddPriority(defaultAddPriority());
     applyItems(result.items);
-    showToast(`'${draft.title}'을(를) 보관함에 적었습니다.`);
+    showToast(draft.priority === 'normal'
+      ? `'${draft.title}'을(를) 보관함에 적었습니다.`
+      : `'${draft.title}'을(를) 보관함에 '${priorityLabel(draft.priority)}'으로 적었습니다.`);
   }
 
   async function changePriority(item, priority) {
@@ -360,6 +398,24 @@ window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMo
     select.append(...genres.map(item => new Option(item.label, item.key)));
     select.value = '';
   }
+  els.addPriority.append(...PRIORITIES.map(item => {
+    const chip = button('priority-chip', undefined, () => {
+      setAddPriority(item.key);
+      els.addTitle.focus();
+    });
+    chip.dataset.priority = item.key;
+    const glyph = element('span', 'priority-glyph', item.glyph);
+    glyph.setAttribute('aria-hidden', 'true');
+    chip.append(glyph, item.label);
+    return chip;
+  }));
+  renderAddPriority();
+  // 제목·메모를 치는 중에도 우선순위를 바꿀 수 있다.
+  els.addForm.addEventListener('keydown', event => {
+    if (!event.ctrlKey || event.isComposing || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+    event.preventDefault();
+    cycleAddPriority(event.key === 'ArrowUp' ? -1 : 1);
+  });
   els.addType.addEventListener('change', syncGenreFields);
   els.fieldType.addEventListener('change', syncGenreFields);
   els.addForm.addEventListener('submit', event => {

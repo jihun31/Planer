@@ -100,6 +100,9 @@ const GENRE_ALIASES = {
   literature: 'literature',
   문학: 'literature',
   소설: 'literature',
+  essay: 'essay',
+  에세이: 'essay',
+  수필: 'essay',
   investing: 'investing',
   '투자·경제': 'investing',
   투자: 'investing',
@@ -185,7 +188,7 @@ const README_CONTENT = `${README_HEADING}
 | --- | --- | --- | --- |
 | \`id\` | 권장 | 문자열 (예: \`"dune-1"\`) | 고유 식별자. 비워 두면 앱이 자동 부여합니다. |
 | \`type\` | 필수 | \`"book"\` \\| \`"webnovel"\` \\| \`"movie"\` \\| \`"drama"\` \\| \`"anime"\` \\| \`"comic"\` \\| \`"game"\` \\| \`"music"\` \\| \`"other"\` | 작품 종류 (책·웹소설·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 인식합니다. |
-| \`genre\` | 선택 | \`"literature"\` \\| \`"investing"\` \\| \`"humanities"\` \\| \`"science"\` \\| \`""\` | 책 분류 (문학 / 투자·경제 / 심리·인문 / 과학·기술). 책에만 쓰고, 비워 두면 "분류 없음"입니다. 한글도 인식합니다. |
+| \`genre\` | 선택 | \`"literature"\` \\| \`"essay"\` \\| \`"investing"\` \\| \`"humanities"\` \\| \`"science"\` \\| \`""\` | 책 분류 (문학 / 에세이 / 투자·경제 / 심리·인문 / 과학·기술). 책에만 쓰고, 비워 두면 "분류 없음"입니다. 한글도 인식합니다. |
 | \`title\` | 필수 | 문자열 | 작품 제목 |
 | \`creator\` | 선택 | 문자열 | 저자, 감독, 아티스트 등 |
 | \`year\` | 선택 | 숫자 또는 \`null\` | 출간·개봉·발매 연도 (예: \`1965\`) |

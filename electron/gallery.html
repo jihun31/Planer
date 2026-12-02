@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none';">
   <title>작품 갤러리</title>
   <link rel="stylesheet" href="./gallery.css">
+  <script src="./gallery-theme.js"></script>
 </head>
 <body>
   <div class="gallery-app">
@@ -15,6 +16,12 @@
         <p class="gallery-subtitle" id="gallery-summary">책·영화·음악을 표지와 함께 모아 봅니다.</p>
       </div>
       <div class="gallery-header-actions">
+        <div class="theme-switch" id="theme-switch" role="group" aria-label="테마">
+          <button type="button" data-theme-choice="auto" aria-pressed="false" title="Windows 설정을 따라갑니다"><i class="theme-swatch swatch-auto" aria-hidden="true"></i>자동</button>
+          <button type="button" data-theme-choice="dark" aria-pressed="true"><i class="theme-swatch swatch-dark" aria-hidden="true"></i>다크</button>
+          <button type="button" data-theme-choice="light" aria-pressed="false"><i class="theme-swatch swatch-light" aria-hidden="true"></i>라이트</button>
+          <button type="button" data-theme-choice="sepia" aria-pressed="false"><i class="theme-swatch swatch-sepia" aria-hidden="true"></i>세피아</button>
+        </div>
         <button type="button" class="btn btn-secondary" id="refresh-btn" title="works.json과 backlog.json 다시 읽기">새로고침</button>
         <button type="button" class="btn btn-secondary" id="open-folder-btn" title="works.json, backlog.json, covers 폴더 열기">데이터 폴더</button>
         <button type="button" class="btn btn-primary" id="add-work-btn">＋ 작품 추가</button>
@@ -43,6 +50,7 @@
         </div>
         <div class="search-row">
           <input type="search" id="search-input" class="search-input" placeholder="제목, 만든 이, 진행 상황, 메모 검색" aria-label="작품 검색">
+          <label class="size-control">표지 크기 <input type="range" id="card-size" min="100" max="200" step="4" value="138" aria-label="표지 크기"></label>
           <select id="sort-select" class="sort-select" aria-label="정렬 기준">
             <option value="updated">최근 수정순</option>
             <option value="rating">별점 높은순</option>
@@ -60,24 +68,37 @@
 
     <div class="gallery-view" id="backlog-view" hidden>
       <form class="backlog-add" id="backlog-add-form" aria-label="보관함에 적기" novalidate>
-        <div class="backlog-add-main">
-          <input type="text" id="backlog-add-title" class="backlog-add-title" maxlength="300" autocomplete="off" placeholder="볼까 싶은 것의 제목을 적고 Enter" aria-label="제목">
-          <input type="text" id="backlog-add-memo" class="backlog-add-memo" maxlength="20000" autocomplete="off" placeholder="메모 (선택) — 왜, 어떤 맥락에서 보려고 했는지" aria-label="메모 (선택)">
+        <div class="backlog-add-top">
+          <div class="backlog-add-main">
+            <input type="text" id="backlog-add-title" class="backlog-add-title" maxlength="300" autocomplete="off" placeholder="볼까 싶은 것의 제목을 적고 Enter" aria-label="제목">
+            <input type="text" id="backlog-add-memo" class="backlog-add-memo" maxlength="20000" autocomplete="off" placeholder="메모 (선택) — 왜, 어떤 맥락에서 보려고 했는지" aria-label="메모 (선택)">
+          </div>
+          <div class="backlog-add-side">
+            <select id="backlog-add-type" class="sort-select" aria-label="종류 (선택)">
+              <option value="">종류 없음</option>
+              <option value="book">책</option>
+              <option value="webnovel">웹소설</option>
+              <option value="movie">영화</option>
+              <option value="drama">드라마</option>
+              <option value="anime">애니</option>
+              <option value="comic">만화</option>
+              <option value="game">게임</option>
+              <option value="music">음악</option>
+              <option value="other">기타</option>
+            </select>
+            <select id="backlog-add-genre" class="sort-select" aria-label="책 분류 (선택)" hidden></select>
+            <button type="submit" class="btn btn-primary">적기</button>
+          </div>
         </div>
-        <select id="backlog-add-type" class="sort-select" aria-label="종류 (선택)">
-          <option value="">종류 없음</option>
-          <option value="book">책</option>
-          <option value="webnovel">웹소설</option>
-          <option value="movie">영화</option>
-          <option value="drama">드라마</option>
-          <option value="anime">애니</option>
-          <option value="comic">만화</option>
-          <option value="game">게임</option>
-          <option value="music">음악</option>
-          <option value="other">기타</option>
-        </select>
-        <select id="backlog-add-genre" class="sort-select" aria-label="책 분류 (선택)" hidden></select>
-        <button type="submit" class="btn btn-primary">적기</button>
+        <div class="backlog-add-bottom">
+          <span class="backlog-add-label" id="backlog-add-priority-label">우선순위</span>
+          <div class="priority-picker" id="backlog-add-priority" role="group" aria-labelledby="backlog-add-priority-label"></div>
+          <div class="backlog-add-hint">
+            <label><input type="checkbox" id="backlog-add-keep"> 선택 유지</label>
+            <span><kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd> 바꾸기</span>
+          </div>
+          <p class="backlog-add-note" id="backlog-add-seen-note" hidden>이미 본 것으로 적습니다. 종류 필터에서는 빠지고 "본 것"에서만 보입니다.</p>
+        </div>
       </form>
 
       <section class="gallery-controls" aria-label="보관함 필터와 검색">
