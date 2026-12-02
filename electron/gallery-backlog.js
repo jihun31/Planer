@@ -1,7 +1,7 @@
 'use strict';
 
 // 작품 갤러리 창의 "보관함" 화면. gallery.js가 createBacklogView로 만들어 쓴다.
-window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorChange, onMoved }) => {
+window.createBacklogView = ({ api, types, genres, showToast, onErrorChange, onMoved }) => {
   const PRIORITIES = [
     { key: 'high', label: '높음' },
     { key: 'normal', label: '보통' },
@@ -47,7 +47,6 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     filterType: 'all',
     filterGenre: 'all',
     search: '',
-    movingId: null,
     moveBusy: false,
     editing: null,
     conflictItem: null,
@@ -150,18 +149,6 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     }));
   }
 
-  function createMoveActions(item) {
-    const actions = element('div', 'backlog-actions');
-    actions.append(element('span', 'backlog-move-label', '갤러리에 어떻게 넣을까요?'));
-    for (const status of statuses) {
-      const pick = button('btn btn-secondary btn-sm', status.label, () => moveItem(item, status));
-      pick.dataset.moveStatus = status.key;
-      actions.append(pick);
-    }
-    actions.append(button('btn btn-ghost btn-sm', '취소', () => setMoving(null)));
-    return actions;
-  }
-
   function createRowActions(item) {
     const actions = element('div', 'backlog-actions');
     const priority = element('select', 'backlog-priority');
@@ -170,7 +157,11 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     priority.value = item.priority;
     priority.addEventListener('change', () => changePriority(item, priority.value));
 
-    const move = button('btn btn-secondary btn-sm backlog-move', '갤러리로', () => setMoving(item.id));
+    const move = button('btn btn-secondary btn-sm backlog-move', '갤러리로', event => {
+      // 옮기면 다음 줄이 올라오므로, 더블클릭의 두 번째 클릭이 다음 항목까지 옮기지 않게 한다.
+      if (event.detail <= 1) moveItem(item);
+    });
+    move.title = '갤러리의 다 봄으로 옮기기';
     const remove = button('icon-btn backlog-remove', '✕', () => deleteItem(item));
     remove.title = '보관함에서 지우기';
     remove.setAttribute('aria-label', `${item.title} 보관함에서 지우기`);
@@ -189,7 +180,7 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     row.append(
       element('span', 'backlog-type', genreLabel(item.genre) || typeLabel(item.type)),
       text,
-      state.movingId === item.id ? createMoveActions(item) : createRowActions(item),
+      createRowActions(item),
     );
     return row;
   }
@@ -224,15 +215,6 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
   }
 
   const findRow = id => [...els.list.querySelectorAll('.backlog-row')].find(row => row.dataset.itemId === id);
-
-  function setMoving(id) {
-    const previous = state.movingId;
-    state.movingId = id;
-    render();
-    const seen = state.items.find(item => item.id === id)?.priority === 'seen';
-    if (id) findRow(id)?.querySelector(seen ? '[data-move-status="done"]' : '[data-move-status]')?.focus();
-    else if (previous) findRow(previous)?.querySelector('.backlog-move')?.focus();
-  }
 
   // 실패한 뒤에는 파일의 실제 상태를 다시 보여 준다.
   async function reportFailure(result, fallback) {
@@ -279,19 +261,18 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     findRow(item.id)?.querySelector('.backlog-priority')?.focus({ preventScroll: true });
   }
 
-  async function moveItem(item, status) {
+  async function moveItem(item) {
     if (state.moveBusy) return;
     state.moveBusy = true;
     try {
-      const result = await api.moveBacklogItem(item.id, status.key);
-      state.movingId = null;
+      const result = await api.moveBacklogItem(item.id, 'done');
       if (!result?.ok) {
         await reportFailure(result, '갤러리로 옮기지 못했습니다.');
         return;
       }
       applyItems(result.items);
       onMoved(result.works);
-      showToast(`'${item.title}'을(를) 갤러리의 '${status.label}'(으)로 옮겼습니다.`);
+      showToast(`'${item.title}'을(를) 갤러리의 '다 봄'으로 옮겼습니다.`);
     } finally {
       state.moveBusy = false;
     }
@@ -403,9 +384,8 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.isComposing) return;
-    if (state.editing) closeModal();
-    else if (state.movingId) setMoving(null);
-    else return;
+    if (!state.editing) return;
+    closeModal();
     event.preventDefault();
   });
 

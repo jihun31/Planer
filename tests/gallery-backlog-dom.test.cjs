@@ -149,15 +149,12 @@ if (!process.versions.electron) {
         $('[data-backlog-filter="seen"]').click();
         assert(titles().join() === '하이큐' && row('하이큐').querySelector('.backlog-type').textContent === '만화', 'Seen filter failed');
         assert($('#backlog-add-type').value === '', 'Seen is not a type');
-        row('하이큐').querySelector('.backlog-move').click();
-        assert(document.activeElement.dataset.moveStatus === 'done', 'Seen item should suggest done');
         $('#backlog-add-title').value = '이미 본 것';
         $('#backlog-add-form').requestSubmit();
         await wait(() => row('이미 본 것'), 'add while the seen filter is on');
         window.confirm = () => true;
         row('이미 본 것').querySelector('.backlog-remove').click();
         await wait(() => !row('이미 본 것'), 'delete seen item');
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         $('[data-backlog-filter="all"]').click();
         assert(titles().at(-1) === '하이큐', 'Seen items should come last');
         search('김요팬');
@@ -165,18 +162,16 @@ if (!process.versions.electron) {
         search('');
       `);
 
-      // 4) 꺼내기: 상태를 고르면 갤러리로 옮겨지고 메모가 따라간다. 취소하면 그대로다.
+      // 4) 꺼내기: 누르면 묻지 않고 갤러리의 다 봄으로 옮겨지고 메모가 따라간다. 더블클릭의 두 번째 클릭은 무시한다.
       await run(`
+        row('99.9').querySelector('.backlog-move').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+        await new Promise(r => setTimeout(r, 200));
+        assert(row('99.9'), 'Second click of a double click must not move an item');
         row('99.9').querySelector('.backlog-move').click();
-        assert($$('[data-move-status]').length === 3, 'Status choices missing');
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        assert($$('[data-move-status]').length === 0 && row('99.9'), 'Escape should cancel the move');
-        row('99.9').querySelector('.backlog-move').click();
-        $('[data-move-status="in_progress"]').click();
         await wait(() => !row('99.9') && $('#gallery-tab-count').textContent === '1', 'move');
         $('#gallery-tab').click();
         const card = $('.work-card');
-        assert(card.dataset.type === 'drama' && card.dataset.status === 'in_progress', 'Moved card is wrong');
+        assert(card.dataset.type === 'drama' && card.dataset.status === 'done', 'Moved card is wrong');
         card.click();
         assert($('#field-memo').value === '김요팬 추천', 'Memo did not move along');
         $('#modal-cancel-btn').click();
@@ -235,7 +230,6 @@ if (!process.versions.electron) {
         assert(titles().join() === 'Claude 항목', 'Genre filter failed: ' + titles());
 
         row('Claude 항목').querySelector('.backlog-move').click();
-        $('[data-move-status="planned"]').click();
         await wait(() => $('#gallery-tab-count').textContent === '2', 'move book');
         $('[data-backlog-filter="anime"]').click();
         assert($('#backlog-genre-filters').hidden, 'Genre filter should hide for other types');
