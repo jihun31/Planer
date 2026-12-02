@@ -141,9 +141,25 @@ if (!process.versions.electron) {
         $('[data-backlog-filter="comic"]').click();
         assert(titles().join() === '하이큐', 'Type filter failed');
         assert($('#backlog-add-type').value === 'comic', 'New items should follow the chosen type');
-        $('[data-backlog-filter=""]').click();
-        assert(titles().join() === '컷,second,first', 'No-type filter failed: ' + titles());
+        assert(!$('[data-backlog-filter=""]'), 'No-type filter should be gone');
+
+        // 본 것으로 바꾸면 종류 필터에서 빠지고, 종류는 남는다.
+        change(row('하이큐').querySelector('.backlog-priority'), 'seen');
+        await wait(() => titles().length === 0, 'seen item leaves the type filter');
+        $('[data-backlog-filter="seen"]').click();
+        assert(titles().join() === '하이큐' && row('하이큐').querySelector('.backlog-type').textContent === '만화', 'Seen filter failed');
+        assert($('#backlog-add-type').value === '', 'Seen is not a type');
+        row('하이큐').querySelector('.backlog-move').click();
+        assert(document.activeElement.dataset.moveStatus === 'done', 'Seen item should suggest done');
+        $('#backlog-add-title').value = '이미 본 것';
+        $('#backlog-add-form').requestSubmit();
+        await wait(() => row('이미 본 것'), 'add while the seen filter is on');
+        window.confirm = () => true;
+        row('이미 본 것').querySelector('.backlog-remove').click();
+        await wait(() => !row('이미 본 것'), 'delete seen item');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         $('[data-backlog-filter="all"]').click();
+        assert(titles().at(-1) === '하이큐', 'Seen items should come last');
         search('김요팬');
         assert(titles().join() === '99.9', 'Memo search failed');
         search('');

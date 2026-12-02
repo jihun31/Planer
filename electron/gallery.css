@@ -705,7 +705,8 @@ textarea {
   font-weight: 700;
 }
 
-.backlog-row[data-priority="low"] .backlog-title {
+.backlog-row[data-priority="low"] .backlog-title,
+.backlog-row[data-priority="seen"] .backlog-title {
   color: var(--text-muted);
 }
 

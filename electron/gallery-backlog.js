@@ -6,8 +6,9 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     { key: 'high', label: '높음' },
     { key: 'normal', label: '보통' },
     { key: 'low', label: '낮음' },
+    { key: 'seen', label: '본 것' },
   ];
-  const FILTERS = [{ key: 'all', label: '전체' }, ...types, { key: '', label: '종류 없음' }];
+  const FILTERS = [{ key: 'all', label: '전체' }, ...types, { key: 'seen', label: '본 것' }];
   const GENRE_FILTERS = [{ key: 'all', label: '책 전체' }, ...genres];
   const typeLabel = key => types.find(item => item.key === key)?.label || '';
   const genreLabel = key => (key && genres.find(item => item.key === key)?.label) || '';
@@ -95,6 +96,13 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     return !query || `${item.title}\n${item.memo}`.toLowerCase().includes(query);
   };
 
+  // 본 것은 종류 필터에서 빠지고 "본 것" 필터와 전체에서만 보인다.
+  function matchesFilter(item, key) {
+    if (key === 'all') return true;
+    if (key === 'seen') return item.priority === 'seen';
+    return item.type === key && item.priority !== 'seen';
+  }
+
   // 책 분류 칸은 종류가 책일 때만 보인다.
   function syncGenreFields() {
     els.addGenre.hidden = els.addType.value !== 'book';
@@ -113,11 +121,11 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
 
   function renderFilters(found) {
     els.filters.replaceChildren(...FILTERS.map(filter => {
-      const count = filter.key === 'all' ? found.length : found.filter(item => item.type === filter.key).length;
+      const count = found.filter(item => matchesFilter(item, filter.key)).length;
       const chip = createChip(filter, state.filterType === filter.key, count, () => {
         state.filterType = filter.key;
         state.filterGenre = 'all';
-        els.addType.value = filter.key === 'all' ? '' : filter.key;
+        els.addType.value = types.some(type => type.key === filter.key) ? filter.key : '';
         els.addGenre.value = '';
         syncGenreFields();
         render();
@@ -126,7 +134,7 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
       return chip;
     }));
 
-    const books = found.filter(item => item.type === 'book');
+    const books = found.filter(item => matchesFilter(item, 'book'));
     els.genreFilters.hidden = state.filterType !== 'book';
     els.genreFilters.replaceChildren(...GENRE_FILTERS.map(filter => {
       const count = filter.key === 'all' ? books.length : books.filter(item => item.genre === filter.key).length;
@@ -196,7 +204,7 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
 
   function render() {
     const found = state.items.filter(matchesSearch);
-    const visible = found.filter(item => (state.filterType === 'all' || item.type === state.filterType)
+    const visible = found.filter(item => matchesFilter(item, state.filterType)
       && (state.filterGenre === 'all' || item.genre === state.filterGenre));
     els.tabCount.textContent = String(state.items.length);
     renderFilters(found);
@@ -221,7 +229,8 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
     const previous = state.movingId;
     state.movingId = id;
     render();
-    if (id) findRow(id)?.querySelector('[data-move-status]')?.focus();
+    const seen = state.items.find(item => item.id === id)?.priority === 'seen';
+    if (id) findRow(id)?.querySelector(seen ? '[data-move-status="done"]' : '[data-move-status]')?.focus();
     else if (previous) findRow(previous)?.querySelector('.backlog-move')?.focus();
   }
 
@@ -237,6 +246,7 @@ window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorCh
       memo: els.addMemo.value.trim(),
       type: els.addType.value,
       genre: els.addGenre.value,
+      priority: state.filterType === 'seen' ? 'seen' : 'normal',
     };
     if (!draft.title) {
       els.addTitle.focus();

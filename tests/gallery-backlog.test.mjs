@@ -88,11 +88,11 @@ test('새 종류와 한글 이름을 알아듣고, 예전 works.json도 그대�
     );
 
     await writeJson('backlog.json', {
-      items: [{ title: 'ㄱ', type: '만화', priority: '낮음' }, { title: 'ㄴ', type: '종류 없음' }, { title: 'ㄷ' }],
+      items: [{ title: 'ㄱ', type: '만화', priority: '낮음' }, { title: 'ㄴ', type: '종류 없음' }, { title: 'ㄷ' }, { title: 'ㄹ', type: '책', priority: '본 것' }],
     });
     assert.deepEqual(
       (await store.loadBacklog()).items.map(item => [item.type, item.priority]),
-      [['comic', 'low'], ['', 'normal'], ['', 'normal']],
+      [['comic', 'low'], ['', 'normal'], ['', 'normal'], ['book', 'seen']],
     );
   });
 });
