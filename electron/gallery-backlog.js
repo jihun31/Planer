@@ -1,14 +1,16 @@
 'use strict';
 
 // 작품 갤러리 창의 "보관함" 화면. gallery.js가 createBacklogView로 만들어 쓴다.
-window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, onMoved }) => {
+window.createBacklogView = ({ api, types, genres, statuses, showToast, onErrorChange, onMoved }) => {
   const PRIORITIES = [
     { key: 'high', label: '높음' },
     { key: 'normal', label: '보통' },
     { key: 'low', label: '낮음' },
   ];
   const FILTERS = [{ key: 'all', label: '전체' }, ...types, { key: '', label: '종류 없음' }];
+  const GENRE_FILTERS = [{ key: 'all', label: '책 전체' }, ...genres];
   const typeLabel = key => types.find(item => item.key === key)?.label || '';
+  const genreLabel = key => (key && genres.find(item => item.key === key)?.label) || '';
 
   const byId = id => document.getElementById(id);
   const els = {
@@ -17,7 +19,9 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     addTitle: byId('backlog-add-title'),
     addMemo: byId('backlog-add-memo'),
     addType: byId('backlog-add-type'),
+    addGenre: byId('backlog-add-genre'),
     filters: byId('backlog-type-filters'),
+    genreFilters: byId('backlog-genre-filters'),
     search: byId('backlog-search'),
     list: byId('backlog-list'),
     empty: byId('backlog-empty'),
@@ -27,6 +31,8 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     formError: byId('backlog-form-error'),
     fieldTitle: byId('backlog-field-title'),
     fieldType: byId('backlog-field-type'),
+    genreField: byId('backlog-genre-field'),
+    fieldGenre: byId('backlog-field-genre'),
     fieldPriority: byId('backlog-field-priority'),
     fieldMemo: byId('backlog-field-memo'),
     deleteBtn: byId('backlog-delete'),
@@ -38,6 +44,7 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     loaded: false,
     loadError: '',
     filterType: 'all',
+    filterGenre: 'all',
     search: '',
     movingId: null,
     moveBusy: false,
@@ -88,21 +95,49 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     return !query || `${item.title}\n${item.memo}`.toLowerCase().includes(query);
   };
 
+  // 책 분류 칸은 종류가 책일 때만 보인다.
+  function syncGenreFields() {
+    els.addGenre.hidden = els.addType.value !== 'book';
+    els.genreField.hidden = els.fieldType.value !== 'book';
+  }
+
+  function createChip(filter, active, count, onClick) {
+    const chip = button(`filter-chip${active ? ' is-active' : ''}`, undefined, onClick);
+    chip.setAttribute('aria-pressed', String(active));
+    chip.append(
+      element('span', '', filter.icon ? `${filter.icon} ${filter.label}` : filter.label),
+      element('span', 'chip-count', String(count)),
+    );
+    return chip;
+  }
+
   function renderFilters(found) {
     els.filters.replaceChildren(...FILTERS.map(filter => {
-      const active = state.filterType === filter.key;
-      const chip = button(`filter-chip${active ? ' is-active' : ''}`, undefined, () => {
+      const count = filter.key === 'all' ? found.length : found.filter(item => item.type === filter.key).length;
+      const chip = createChip(filter, state.filterType === filter.key, count, () => {
         state.filterType = filter.key;
+        state.filterGenre = 'all';
         els.addType.value = filter.key === 'all' ? '' : filter.key;
+        els.addGenre.value = '';
+        syncGenreFields();
         render();
       });
       chip.dataset.backlogFilter = filter.key;
-      chip.setAttribute('aria-pressed', String(active));
-      const count = filter.key === 'all' ? found.length : found.filter(item => item.type === filter.key).length;
-      chip.append(
-        element('span', '', filter.icon ? `${filter.icon} ${filter.label}` : filter.label),
-        element('span', 'chip-count', String(count)),
-      );
+      return chip;
+    }));
+
+    const books = found.filter(item => item.type === 'book');
+    els.genreFilters.hidden = state.filterType !== 'book';
+    els.genreFilters.replaceChildren(...GENRE_FILTERS.map(filter => {
+      const count = filter.key === 'all' ? books.length : books.filter(item => item.genre === filter.key).length;
+      const chip = createChip(filter, state.filterGenre === filter.key, count, () => {
+        state.filterGenre = filter.key;
+        els.addType.value = 'book';
+        els.addGenre.value = filter.key === 'all' ? '' : filter.key;
+        syncGenreFields();
+        render();
+      });
+      chip.dataset.backlogGenre = filter.key;
       return chip;
     }));
   }
@@ -144,7 +179,7 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     text.append(element('span', 'backlog-title', item.title));
     if (item.memo) text.append(element('span', 'backlog-memo', item.memo));
     row.append(
-      element('span', 'backlog-type', typeLabel(item.type)),
+      element('span', 'backlog-type', genreLabel(item.genre) || typeLabel(item.type)),
       text,
       state.movingId === item.id ? createMoveActions(item) : createRowActions(item),
     );
@@ -161,7 +196,8 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
 
   function render() {
     const found = state.items.filter(matchesSearch);
-    const visible = state.filterType === 'all' ? found : found.filter(item => item.type === state.filterType);
+    const visible = found.filter(item => (state.filterType === 'all' || item.type === state.filterType)
+      && (state.filterGenre === 'all' || item.genre === state.filterGenre));
     els.tabCount.textContent = String(state.items.length);
     renderFilters(found);
 
@@ -196,7 +232,12 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
   }
 
   async function addItem() {
-    const draft = { title: els.addTitle.value.trim(), memo: els.addMemo.value.trim(), type: els.addType.value };
+    const draft = {
+      title: els.addTitle.value.trim(),
+      memo: els.addMemo.value.trim(),
+      type: els.addType.value,
+      genre: els.addGenre.value,
+    };
     if (!draft.title) {
       els.addTitle.focus();
       return;
@@ -272,6 +313,8 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     state.editing = item;
     els.fieldTitle.value = item.title;
     els.fieldType.value = item.type;
+    els.fieldGenre.value = item.genre;
+    syncGenreFields();
     els.fieldPriority.value = item.priority;
     els.fieldMemo.value = item.memo;
     showConflict(null);
@@ -292,6 +335,7 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     const patch = {
       title: els.fieldTitle.value.trim(),
       type: els.fieldType.value,
+      genre: els.fieldGenre.value,
       priority: els.fieldPriority.value,
       memo: els.fieldMemo.value.trim(),
     };
@@ -321,6 +365,12 @@ window.createBacklogView = ({ api, types, statuses, showToast, onErrorChange, on
     }
   }
 
+  for (const select of [els.addGenre, els.fieldGenre]) {
+    select.append(...genres.map(item => new Option(item.label, item.key)));
+    select.value = '';
+  }
+  els.addType.addEventListener('change', syncGenreFields);
+  els.fieldType.addEventListener('change', syncGenreFields);
   els.addForm.addEventListener('submit', event => {
     event.preventDefault();
     addItem();

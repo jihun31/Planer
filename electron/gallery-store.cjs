@@ -92,9 +92,29 @@ const PRIORITY_ALIASES = {
   낮음: 'low',
 };
 
+// 책에만 붙는 분류. 빈 문자열이 "분류 없음"이다.
+const GENRE_ALIASES = {
+  literature: 'literature',
+  문학: 'literature',
+  소설: 'literature',
+  investing: 'investing',
+  '투자·경제': 'investing',
+  투자: 'investing',
+  경제: 'investing',
+  humanities: 'humanities',
+  '심리·인문': 'humanities',
+  심리: 'humanities',
+  인문: 'humanities',
+  science: 'science',
+  '과학·기술': 'science',
+  과학: 'science',
+  기술: 'science',
+};
+
 const KNOWN_WORK_KEYS = new Set([
   'id',
   'type',
+  'genre',
   'title',
   'creator',
   'year',
@@ -140,6 +160,7 @@ const README_CONTENT = `${README_HEADING}
     {
       "id": "dune-1",
       "type": "book",
+      "genre": "literature",
       "title": "듄 1",
       "creator": "프랭크 허버트",
       "year": 1965,
@@ -161,6 +182,7 @@ const README_CONTENT = `${README_HEADING}
 | --- | --- | --- | --- |
 | \`id\` | 권장 | 문자열 (예: \`"dune-1"\`) | 고유 식별자. 비워 두면 앱이 자동 부여합니다. |
 | \`type\` | 필수 | \`"book"\` \\| \`"webnovel"\` \\| \`"movie"\` \\| \`"drama"\` \\| \`"anime"\` \\| \`"comic"\` \\| \`"game"\` \\| \`"music"\` \\| \`"other"\` | 작품 종류 (책·웹소설·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 인식합니다. |
+| \`genre\` | 선택 | \`"literature"\` \\| \`"investing"\` \\| \`"humanities"\` \\| \`"science"\` \\| \`""\` | 책 분류 (문학 / 투자·경제 / 심리·인문 / 과학·기술). 책에만 쓰고, 비워 두면 "분류 없음"입니다. 한글도 인식합니다. |
 | \`title\` | 필수 | 문자열 | 작품 제목 |
 | \`creator\` | 선택 | 문자열 | 저자, 감독, 아티스트 등 |
 | \`year\` | 선택 | 숫자 또는 \`null\` | 출간·개봉·발매 연도 (예: \`1965\`) |
@@ -182,6 +204,7 @@ const README_CONTENT = `${README_HEADING}
     {
       "id": "shinsei",
       "type": "book",
+      "genre": "literature",
       "title": "신생",
       "priority": "normal",
       "memo": "김요팬 - 아카네 도슨트",
@@ -196,6 +219,7 @@ const README_CONTENT = `${README_HEADING}
 | --- | --- | --- | --- |
 | \`id\` | 권장 | 문자열 | 고유 식별자. 비워 두면 앱이 자동 부여합니다. |
 | \`type\` | 선택 | \`works.json\`과 같은 값 또는 \`""\` | 비워 두면 "종류 없음"입니다. 한글 이름도 인식합니다. |
+| \`genre\` | 선택 | \`works.json\`과 같은 값 | 책 분류. 갤러리로 옮길 때 함께 옮깁니다. |
 | \`title\` | 필수 | 문자열 | 제목 |
 | \`priority\` | 선택 | \`"high"\` \\| \`"normal"\` \\| \`"low"\` | 우선순위 (높음 / 보통 / 낮음). 비워 두면 보통입니다. |
 | \`memo\` | 선택 | 문자열 | 왜·어떤 맥락에서 보려고 했는지 (줄바꿈 \`\\n\` 가능) |
@@ -239,6 +263,11 @@ function normalizeType(value) {
 function normalizeBacklogType(value) {
   const key = typeof value === 'string' ? value.trim() : '';
   return !key || key === 'none' || key === '없음' || key === '종류 없음' ? '' : normalizeType(key);
+}
+
+function normalizeGenre(value, type) {
+  if (type !== 'book' || typeof value !== 'string') return '';
+  return GENRE_ALIASES[value.trim().toLowerCase()] || '';
 }
 
 function normalizePriority(value) {
@@ -301,6 +330,8 @@ function normalizeWork(raw, { index = 0, now = new Date().toISOString(), preserv
   const createdAt = typeof raw.createdAt === 'string' && raw.createdAt.trim() ? raw.createdAt.trim() : now;
   const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt.trim() ? raw.updatedAt.trim() : createdAt;
 
+  const type = normalizeType(raw.type);
+
   const extra = {};
   if (preserveUnknown) {
     for (const [key, value] of Object.entries(raw)) {
@@ -311,7 +342,8 @@ function normalizeWork(raw, { index = 0, now = new Date().toISOString(), preserv
   return {
     ...extra,
     id,
-    type: normalizeType(raw.type),
+    type,
+    genre: normalizeGenre(raw.genre, type),
     title,
     creator: typeof raw.creator === 'string' ? raw.creator.trim().slice(0, 300) : '',
     year: normalizeYear(raw.year),
@@ -329,6 +361,7 @@ function workFingerprint(work) {
   return createHash('sha1')
     .update(JSON.stringify({
       type: work.type,
+      genre: work.genre,
       title: work.title,
       creator: work.creator,
       year: work.year,
@@ -359,10 +392,12 @@ function normalizeBacklogItem(raw, { index = 0, now = new Date().toISOString() }
   if (!title) return null;
   const createdAt = typeof raw.createdAt === 'string' && raw.createdAt.trim() ? raw.createdAt.trim() : now;
   const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt.trim() ? raw.updatedAt.trim() : createdAt;
+  const type = normalizeBacklogType(raw.type);
   return {
     ...raw,
     id: sanitizeId(raw.id) || fallbackWorkId(raw, index),
-    type: normalizeBacklogType(raw.type),
+    type,
+    genre: normalizeGenre(raw.genre, type),
     title,
     priority: normalizePriority(raw.priority),
     memo: typeof raw.memo === 'string' ? raw.memo.slice(0, 20000) : '',
@@ -374,7 +409,7 @@ function normalizeBacklogItem(raw, { index = 0, now = new Date().toISOString() }
 // 내용이 같으면 같은 항목으로 본다(시각은 넣지 않는다).
 function backlogFingerprint(item) {
   return createHash('sha1')
-    .update(JSON.stringify([item.type, item.title, item.priority, item.memo]))
+    .update(JSON.stringify([item.type, item.genre, item.title, item.priority, item.memo]))
     .digest('hex');
 }
 
@@ -653,12 +688,12 @@ function createGalleryStore(directory) {
         const title = typeof input?.title === 'string' ? input.title.trim() : '';
         if (!title) throw galleryError('invalid-item', '제목을 입력해 주세요.');
         const now = new Date().toISOString();
-        const { type, priority, memo } = input;
+        const { type, genre, priority, memo } = input;
         const baseId = newId(title, 'item');
         await backlogFile.mutate(data => {
           assertRoom(data.items);
           const id = uniqueId(baseId, data.items);
-          data.items.unshift(normalizeBacklogItem({ id, type, title, priority, memo, createdAt: now, updatedAt: now }));
+          data.items.unshift(normalizeBacklogItem({ id, type, genre, title, priority, memo, createdAt: now, updatedAt: now }));
         });
         return { items: await readBacklog() };
       });
@@ -668,7 +703,7 @@ function createGalleryStore(directory) {
     updateBacklogItem(id, patch, options = {}) {
       return enqueue(async () => {
         const changes = {};
-        for (const field of ['type', 'title', 'priority', 'memo']) {
+        for (const field of ['type', 'genre', 'title', 'priority', 'memo']) {
           if (typeof patch?.[field] === 'string') changes[field] = patch[field];
         }
         if (changes.title !== undefined && !changes.title.trim()) {

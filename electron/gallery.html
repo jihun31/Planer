@@ -38,6 +38,7 @@
       <section class="gallery-controls" aria-label="작품 필터와 검색">
         <div class="filter-row">
           <div class="filter-group" id="type-filters" role="group" aria-label="작품 종류 필터"></div>
+          <div class="filter-group genre-filters" id="genre-filters" role="group" aria-label="책 분류 필터" hidden></div>
           <div class="filter-group" id="status-filters" role="group" aria-label="상태 필터"></div>
         </div>
         <div class="search-row">
@@ -75,11 +76,13 @@
           <option value="music">음악</option>
           <option value="other">기타</option>
         </select>
+        <select id="backlog-add-genre" class="sort-select" aria-label="책 분류 (선택)" hidden></select>
         <button type="submit" class="btn btn-primary">적기</button>
       </form>
 
       <section class="gallery-controls" aria-label="보관함 필터와 검색">
         <div class="filter-group" id="backlog-type-filters" role="group" aria-label="보관함 종류 필터"></div>
+        <div class="filter-group genre-filters" id="backlog-genre-filters" role="group" aria-label="보관함 책 분류 필터" hidden></div>
         <input type="search" id="backlog-search" class="search-input" placeholder="제목, 메모 검색" aria-label="보관함 검색">
       </section>
 
@@ -154,6 +157,11 @@
                 <input type="number" id="field-year" name="year" min="0" max="9999" step="1" placeholder="예: 2024">
               </label>
             </div>
+
+            <label class="field" id="genre-field">
+              <span>책 분류</span>
+              <select id="field-genre" name="genre"></select>
+            </label>
 
             <label class="field">
               <span>제목 *</span>
@@ -260,6 +268,10 @@
               </select>
             </label>
           </div>
+          <label class="field" id="backlog-genre-field">
+            <span>책 분류</span>
+            <select id="backlog-field-genre"></select>
+          </label>
           <label class="field">
             <span>메모</span>
             <textarea id="backlog-field-memo" rows="5" maxlength="20000" placeholder="왜, 어떤 맥락에서 보려고 했는지 적어 두세요."></textarea>

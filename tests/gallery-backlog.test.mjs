@@ -97,6 +97,33 @@ test('새 종류와 한글 이름을 알아듣고, 예전 works.json도 그대�
   });
 });
 
+test('책 분류는 책에만 붙고, 꺼낼 때 갤러리로 함께 옮겨진다', async () => {
+  await withStore(async ({ dir, store, writeJson }) => {
+    await writeJson('backlog.json', {
+      items: [
+        { id: 'a', title: '노인과 바다', type: 'book', genre: '문학' },
+        { id: 'b', title: '모르는 분류', type: 'book', genre: '요리' },
+        { id: 'c', title: '영화', type: 'movie', genre: 'literature' },
+        { id: 'd', title: '예전 항목', type: 'book' },
+      ],
+    });
+    assert.deepEqual((await store.loadBacklog()).items.map(item => item.genre), ['literature', '', '', '']);
+
+    await store.updateBacklogItem('d', { genre: 'investing' });
+    const reopened = createGalleryStore(dir);
+    assert.equal((await reopened.loadBacklog()).items.find(item => item.id === 'd').genre, 'investing');
+
+    const moved = await reopened.moveBacklogItem('d', 'planned');
+    assert.equal(moved.works[0].genre, 'investing');
+    const [work] = (await reopened.load()).works;
+    const changed = await reopened.upsertWork({ id: work.id, title: work.title, type: 'webnovel', genre: 'investing' });
+    assert.equal(changed.work.genre, '');
+
+    const added = await reopened.addBacklogItem({ title: '이기적 유전자', type: 'book', genre: 'science' });
+    assert.equal(added.items[0].genre, 'science');
+  });
+});
+
 test('Claude가 파일을 고친 뒤 앱이 저장해도 서로의 변경이 남는다', async () => {
   await withStore(async ({ store, readJson, writeJson }) => {
     const [item] = (await store.addBacklogItem({ title: '원래 항목' })).items;

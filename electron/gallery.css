@@ -255,6 +255,16 @@ textarea {
   flex-wrap: wrap;
 }
 
+.genre-filters {
+  padding-left: 10px;
+  border-left: 2px solid var(--border-strong);
+}
+
+.genre-filters .filter-chip {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 .filter-chip {
   display: inline-flex;
   align-items: center;

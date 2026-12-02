@@ -24,6 +24,16 @@
     { key: 'done', label: '다 봄' },
   ];
 
+  // 책에만 붙는 분류
+  const GENRES = [
+    { key: 'literature', label: '문학' },
+    { key: 'investing', label: '투자·경제' },
+    { key: 'humanities', label: '심리·인문' },
+    { key: 'science', label: '과학·기술' },
+    { key: '', label: '분류 없음' },
+  ];
+
+  const genreLabel = key => (key && GENRES.find(item => item.key === key)?.label) || '';
   const typeLabel = key => TYPE_META.find(item => item.key === key)?.label || '기타';
   const typeIcon = key => TYPE_META.find(item => item.key === key)?.icon || '✨';
   const statusLabel = key => STATUS_META.find(item => item.key === key)?.label || '볼 예정';
@@ -43,6 +53,7 @@
     errorReloadBtn: document.getElementById('error-reload-btn'),
     errorFolderBtn: document.getElementById('error-folder-btn'),
     typeFilters: document.getElementById('type-filters'),
+    genreFilters: document.getElementById('genre-filters'),
     statusFilters: document.getElementById('status-filters'),
     searchInput: document.getElementById('search-input'),
     sortSelect: document.getElementById('sort-select'),
@@ -68,6 +79,8 @@
     coverClearBtn: document.getElementById('cover-clear-btn'),
     coverPathHint: document.getElementById('cover-path-hint'),
     fieldType: document.getElementById('field-type'),
+    genreField: document.getElementById('genre-field'),
+    fieldGenre: document.getElementById('field-genre'),
     fieldYear: document.getElementById('field-year'),
     fieldTitle: document.getElementById('field-title'),
     creatorLabel: document.getElementById('creator-label'),
@@ -88,6 +101,7 @@
     dataDir: '',
     loadError: '',
     filterType: 'all',
+    filterGenre: 'all',
     filterStatus: 'all',
     search: '',
     sort: 'updated',
@@ -133,10 +147,13 @@
     return target.includes(query);
   }
 
+  const matchesGenre = work => state.filterGenre === 'all' || work.genre === state.filterGenre;
+
   function filteredWorks() {
     const query = state.search.trim().toLowerCase();
     const list = state.works.filter(work => {
       if (state.filterType !== 'all' && work.type !== state.filterType) return false;
+      if (!matchesGenre(work)) return false;
       if (state.filterStatus !== 'all' && work.status !== state.filterStatus) return false;
       return matchesSearch(work, query);
     });
@@ -180,15 +197,39 @@
       btn.append(labelSpan, countSpan);
       btn.addEventListener('click', () => {
         state.filterType = item.key;
+        state.filterGenre = 'all';
         renderAll();
       });
       els.typeFilters.append(btn);
     }
 
+    els.genreFilters.hidden = state.filterType !== 'book';
+    const books = state.works.filter(work => work.type === 'book'
+      && (state.filterStatus === 'all' || work.status === state.filterStatus)
+      && matchesSearch(work, query));
+    els.genreFilters.replaceChildren(...[{ key: 'all', label: '책 전체' }, ...GENRES].map(item => {
+      const active = state.filterGenre === item.key;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `filter-chip${active ? ' is-active' : ''}`;
+      btn.dataset.genreFilter = item.key;
+      btn.setAttribute('aria-pressed', String(active));
+      const countSpan = document.createElement('span');
+      countSpan.className = 'chip-count';
+      countSpan.textContent = String(item.key === 'all' ? books.length : books.filter(work => work.genre === item.key).length);
+      btn.append(item.label, countSpan);
+      btn.addEventListener('click', () => {
+        state.filterGenre = item.key;
+        renderAll();
+      });
+      return btn;
+    }));
+
     els.statusFilters.replaceChildren();
     for (const item of STATUS_META) {
       const count = state.works.filter(work => {
         if (state.filterType !== 'all' && work.type !== state.filterType) return false;
+        if (!matchesGenre(work)) return false;
         if (item.key !== 'all' && work.status !== item.key) return false;
         return matchesSearch(work, query);
       }).length;
@@ -276,7 +317,7 @@
     card.dataset.type = work.type;
     card.dataset.status = work.status;
 
-    const metaParts = [typeLabel(work.type)];
+    const metaParts = [genreLabel(work.genre) || typeLabel(work.type)];
     if (work.creator) metaParts.push(work.creator);
     if (work.year != null) metaParts.push(String(work.year));
     card.title = `${work.title}
@@ -362,6 +403,7 @@ ${metaParts.join(' · ')}`;
         resetBtn.textContent = '필터 초기화';
         resetBtn.addEventListener('click', () => {
           state.filterType = 'all';
+          state.filterGenre = 'all';
           state.filterStatus = 'all';
           state.search = '';
           els.searchInput.value = '';
@@ -399,6 +441,7 @@ ${metaParts.join(' · ')}`;
   const backlog = window.createBacklogView({
     api,
     types: TYPE_META.filter(item => item.key !== 'all'),
+    genres: GENRES,
     statuses: STATUS_META.filter(item => item.key !== 'all'),
     showToast,
     onErrorChange: renderErrorBanner,
@@ -427,6 +470,7 @@ ${metaParts.join(' · ')}`;
   }
 
   function updateCreatorHints() {
+    els.genreField.hidden = els.fieldType.value !== 'book';
     const meta = TYPE_META.find(item => item.key === els.fieldType.value) || TYPE_META[TYPE_META.length - 1];
     els.creatorLabel.textContent = meta.creatorLabel || '만든 이';
     els.fieldCreator.placeholder = meta.creatorPlaceholder || '저자, 감독, 아티스트';
@@ -494,6 +538,7 @@ ${metaParts.join(' · ')}`;
 
     els.fieldType.value = work ? work.type : (state.filterType !== 'all' ? state.filterType : 'book');
     updateCreatorHints();
+    els.fieldGenre.value = work ? work.genre : (state.filterGenre !== 'all' ? state.filterGenre : '');
     els.fieldTitle.value = work ? work.title : '';
     els.fieldCreator.value = work ? work.creator : '';
     els.fieldYear.value = work && work.year != null ? String(work.year) : '';
@@ -611,6 +656,7 @@ ${metaParts.join(' · ')}`;
     const payload = {
       ...(state.editingId ? { id: state.editingId } : {}),
       type: els.fieldType.value,
+      genre: els.fieldGenre.value,
       title,
       creator: els.fieldCreator.value.trim(),
       year,
@@ -714,6 +760,7 @@ ${metaParts.join(' · ')}`;
     }
   });
 
+  els.fieldGenre.append(...GENRES.map(item => new Option(item.label, item.key)));
   els.fieldType.addEventListener('change', updateCreatorHints);
 
   els.statusPicker.addEventListener('click', event => {

@@ -200,7 +200,50 @@ if (!process.versions.electron) {
         await wait(() => $('#backlog-modal').hidden && row('second').textContent.includes('내가 쓰던 메모'), 'overwrite');
       `);
 
-      // 8) backlog.json이 손상되면 보관함에만 오류를 보여 주고 파일은 건드리지 않는다.
+      // 8) 책을 고르면 책 분류 필터가 나타나고, 분류는 저장되어 갤러리까지 따라간다.
+      await run(`
+        assert($('#backlog-genre-filters').hidden && $('#backlog-add-genre').hidden, 'Genre controls should be for books only');
+        $('[data-backlog-filter="book"]').click();
+        assert(!$('#backlog-genre-filters').hidden && !$('#backlog-add-genre').hidden, 'Genre controls did not appear');
+        row('Claude 항목').querySelector('.backlog-text').click();
+        $('#backlog-field-genre').value = 'science';
+        $('#backlog-save').click();
+        await wait(() => $('#backlog-modal').hidden && row('Claude 항목').querySelector('.backlog-type').textContent === '과학·기술', 'genre edit');
+
+        $('[data-backlog-genre="literature"]').click();
+        assert(titles().length === 0 && $('#backlog-add-genre').value === 'literature', 'Genre filter failed');
+        $('#backlog-add-title').value = '새 소설';
+        $('#backlog-add-form').requestSubmit();
+        await wait(() => titles().join() === '새 소설', 'add with the chosen genre');
+        $('[data-backlog-genre="science"]').click();
+        assert(titles().join() === 'Claude 항목', 'Genre filter failed: ' + titles());
+
+        row('Claude 항목').querySelector('.backlog-move').click();
+        $('[data-move-status="planned"]').click();
+        await wait(() => $('#gallery-tab-count').textContent === '2', 'move book');
+        $('[data-backlog-filter="anime"]').click();
+        assert($('#backlog-genre-filters').hidden, 'Genre filter should hide for other types');
+        $('[data-backlog-filter="all"]').click();
+        assert(row('새 소설') && row('컷'), 'Genre filter was not cleared');
+
+        $('#gallery-tab').click();
+        assert($('#genre-filters').hidden, 'Gallery genre filter should be for books only');
+        $('[data-type-filter="book"]').click();
+        $('[data-genre-filter="literature"]').click();
+        assert($$('.work-card').length === 0, 'Gallery genre filter failed');
+        $('[data-genre-filter="science"]').click();
+        assert($$('.work-card').length === 1, 'Genre did not move along');
+        $('.work-card').click();
+        assert(!$('#genre-field').hidden && $('#field-genre').value === 'science', 'Genre is missing in the form');
+        change($('#field-type'), 'movie');
+        assert($('#genre-field').hidden, 'Genre field should hide for other types');
+        $('#modal-cancel-btn').click();
+        $('[data-type-filter="all"]').click();
+        assert($$('.work-card').length === 2, 'Gallery genre filter was not cleared');
+        $('#backlog-tab').click();
+      `);
+
+      // 9) backlog.json이 손상되면 보관함에만 오류를 보여 주고 파일은 건드리지 않는다.
       fs.writeFileSync(backlogPath, '{ broken', 'utf8');
       win.webContents.send('gallery:external-change');
       await run(`
@@ -209,10 +252,10 @@ if (!process.versions.electron) {
         $('#backlog-add-form').requestSubmit();
         await wait(() => $('#backlog-add-title').value === '못 적는 항목', 'failed add keeps the text');
         $('#gallery-tab').click();
-        assert($('#error-banner').hidden && $$('.work-card').length === 1, 'Gallery must keep working');
+        assert($('#error-banner').hidden && $$('.work-card').length === 2, 'Gallery must keep working');
       `);
       if (fs.readFileSync(backlogPath, 'utf8') !== '{ broken') throw new Error('Broken backlog.json was overwritten');
-      if (readJson('works.json').works.length !== 1) throw new Error('Unexpected works.json content');
+      if (readJson('works.json').works.length !== 2) throw new Error('Unexpected works.json content');
 
       console.log('gallery backlog dom test passed');
       app.exit(0);
