@@ -118,4 +118,8 @@ jobs:
           if (-not (Select-String -LiteralPath (Join-Path 'release' 'latest.yml') -SimpleMatch "Planner-Setup-$version.exe" -Quiet)) {
             throw 'latest.yml does not point to the new installer'
           }
-          gh release create $tag @files --target $env:GITHUB_SHA --title "Planner $version" --generate-notes
+          # docs/release-notes.md의 내용 뒤에 GitHub가 만든 비교 링크가 붙는다
+          $notes = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          node scripts/release-notes.mjs $notes
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the release notes' }
+          gh release create $tag @files --target $env:GITHUB_SHA --title "Planner $version" --notes-file $notes --generate-notes
