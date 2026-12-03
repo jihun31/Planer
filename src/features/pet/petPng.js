@@ -13,25 +13,20 @@ export function petPngDataUrl(petId, stage, size = 96) {
   if (!cache.has(key)) {
     const job = new Promise((resolve) => {
       const type = petTypeById(petId);
-      const image = petImageFor(type.id, stage);
+      const imageSrc = petImageFor(type.id, stage);
       const img = new Image();
       img.onload = () => {
         try {
           const canvas = document.createElement('canvas');
           canvas.width = size;
           canvas.height = size;
-          const ctx = canvas.getContext('2d');
-          if (image?.muted) {
-            ctx.filter = 'saturate(0.35)';
-            ctx.globalAlpha = 0.55;
-          }
-          ctx.drawImage(img, 0, 0, size, size);
+          canvas.getContext('2d').drawImage(img, 0, 0, size, size);
           resolve(canvas.toDataURL('image/png'));
         } catch { resolve(null); }
       };
       img.onerror = () => resolve(null);
-      if (image) {
-        img.src = image.src;
+      if (imageSrc) {
+        img.src = imageSrc;
       } else {
         const svg = petSvgMarkup(type.id, stage, 'png-').replace('<svg ', `<svg width="${size}" height="${size}" `);
         img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

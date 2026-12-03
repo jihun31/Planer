@@ -8,16 +8,16 @@ export default function PetArt({ pet, stage, size = 44, className = '' }) {
   const prefix = `p${rawId.replace(/[^a-zA-Z0-9]/g, '')}-`;
   const type = petTypeById(pet);
   const clamped = Math.max(0, Math.min(5, Math.floor(stage) || 0));
-  const image = petImageFor(type.id, clamped);
-  const html = useMemo(() => (image ? '' : petSvgMarkup(type.id, clamped, prefix)), [image, type.id, clamped, prefix]);
+  const imageSrc = petImageFor(type.id, clamped);
+  const html = useMemo(() => (imageSrc ? '' : petSvgMarkup(type.id, clamped, prefix)), [imageSrc, type.id, clamped, prefix]);
 
-  if (image) {
+  if (imageSrc) {
     return (
       <span
-        className={`pet-art pet-art-img${image.muted ? ' is-muted' : ''} ${className}`.trim()}
+        className={`pet-art pet-art-img ${className}`.trim()}
         style={{ width: size, height: size }}
       >
-        <img src={image.src} alt={`${clamped}단계 ${type.names[clamped]}`} draggable={false} />
+        <img src={imageSrc} alt={`${clamped}단계 ${type.names[clamped]}`} draggable={false} />
       </span>
     );
   }

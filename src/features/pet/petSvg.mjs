@@ -42,9 +42,9 @@ function openBook(cx, cy) {
     path(`M${cx} ${cy + 5}Q${cx + 7} ${cy + 3} ${cx + 14} ${cy + 5}V${cy - 4}Q${cx + 7} ${cy - 6} ${cx} ${cy - 3}Z`, '#f8fafc', ' stroke="#64748b" stroke-width="1.2"') +
     line(`M${cx - 10} ${cy - 1}h6M${cx - 10} ${cy + 2}h5M${cx + 4} ${cy - 1}h6M${cx + 4} ${cy + 2}h5`, '#94a3b8', 1.1);
 }
-function zzz(x, y) {
-  return `<text x="${x}" y="${y}" fill="#64748b" font-size="9" font-weight="800" font-family="sans-serif" opacity="0.8">z</text>` +
-    `<text x="${x + 6}" y="${y - 6}" fill="#64748b" font-size="11" font-weight="800" font-family="sans-serif" opacity="0.65">Z</text>`;
+function zzz(x, y, fill = '#64748b') {
+  return `<text x="${x}" y="${y}" fill="${fill}" font-size="9" font-weight="800" font-family="sans-serif" opacity="0.8">z</text>` +
+    `<text x="${x + 6}" y="${y - 6}" fill="${fill}" font-size="11" font-weight="800" font-family="sans-serif" opacity="0.65">Z</text>`;
 }
 
 function catArt(stage, id) {
@@ -117,7 +117,7 @@ function owlArt(stage, id) {
     return out + ellipse(32, 49, 20, 7, '#a16207') + ellipse(32, 48, 17, 5, '#ca8a04') +
       path('M21 47C21 31 26 21 32 21C38 21 43 31 43 47Z', '#f8fafc', ' stroke="#cbd5e1" stroke-width="1.2"') +
       circle(28, 33, 2.2, '#cbd5e1') + circle(36, 38, 1.8, '#cbd5e1') + circle(31, 42, 1.5, '#cbd5e1') +
-      line('M31 27l3 4-3 3 2 3', '#64748b', 1.3);
+      line('M31 27l3 4-3 3 2 3', '#64748b', 1.3) + zzz(44, 23);
   }
   if (stage === 1) {
     return out + ellipse(32, 37, 12.5, 13, '#8b6f5c') +
@@ -231,7 +231,7 @@ function dragonArt(stage, id) {
       ellipse(26, 31, 4, 6, '#34d399', ' transform="rotate(-18 26 31)" opacity="0.7"') +
       poly('32,26 36,32 32,38 28,32', '#a7f3d0') +
       poly('24,42 27,46 24,50 21,46', '#6ee7b7') + poly('40,40 43,44 40,48 37,44', '#6ee7b7') +
-      sparkle(48, 17, 4, '#10b981', 0);
+      sparkle(48, 17, 4, '#10b981', 0) + zzz(7, 22);
   }
   if (stage === 1) {
     return out + poly('22,25 19,17 26,22', '#fbbf24') + poly('42,25 45,17 38,22', '#fbbf24') +
@@ -300,7 +300,7 @@ function plantArt(stage, id) {
   const stem = '#3f8f4e';
   if (stage === 0) {
     out += ellipse(32, 43.5, 5.2, 3.6, '#b98a55', ' transform="rotate(-18 32 43.5)"') + line('M29.5 43.5q2.5-2.5 5.5-1.8', '#f3d9ac', 1) +
-      path('M45 18c3 4.5 4.5 7 4.5 9a4.5 4.5 0 0 1-9 0c0-2 1.5-4.5 4.5-9Z', '#7cc4f0', ' class="pet-tw"') + line('M22 34l-2-3M32 32v-4M26 25l-1-2', '#c2bfb3', 1.4);
+      path('M45 18c3 4.5 4.5 7 4.5 9a4.5 4.5 0 0 1-9 0c0-2 1.5-4.5 4.5-9Z', '#7cc4f0', ' class="pet-tw"') + line('M22 34l-2-3M32 32v-4M26 25l-1-2', '#c2bfb3', 1.4) + zzz(10, 21);
   } else if (stage === 1) {
     out += line('M32 45C32 41 31.5 38 32 34', stem, 2.8) + leaf(32, 35, -1, 12, '#6cc46f') + leaf(32, 35, 1, 12, '#86d684');
   } else if (stage === 2) {
@@ -350,7 +350,7 @@ function fireArt(stage, id) {
   if (flames) out += `<g class="pet-fl">${flames}</g>`;
   out += log(13, '#7c4f34') + log(-13, '#9a6642');
   out += circle(13, 57, 3, '#64748b') + circle(20.5, 59, 2.6, '#94a3b8') + circle(44, 59, 2.6, '#64748b') + circle(51.5, 57, 3, '#94a3b8');
-  if (stage === 0) out += line('M31 45c-4-4 3-7 0-12s2-7 1-9', '#94a3b8', 1.6, ' opacity="0.45"');
+  if (stage === 0) out += line('M31 45c-4-4 3-7 0-12s2-7 1-9', '#94a3b8', 1.6, ' opacity="0.45"') + zzz(9, 36, '#e2e8f0');
   if (stage === 1) out += circle(27, 51, 2.2, '#fb923c', ' class="pet-tw"') + circle(34, 52.5, 2.6, '#f97316') + circle(39, 49.5, 1.6, '#fbbf24', ' class="pet-tw" style="animation-delay:.7s"') + circle(37, 33, 0.9, '#fdba74', ' class="pet-tw" style="animation-delay:.3s"');
   const sparks = [[], [], [[43, 28], [22, 33]], [[47, 23], [17, 27], [40, 14], [20, 40]],
     [[51, 21], [13, 22], [45, 9], [22, 11], [55, 35], [9, 38]],

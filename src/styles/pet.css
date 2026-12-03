@@ -15,10 +15,6 @@
   object-fit: contain;
   user-select: none;
 }
-.pet-art.is-muted img {
-  filter: saturate(0.35);
-  opacity: 0.55;
-}
 
 .pet-stage-text {
   display: flex;

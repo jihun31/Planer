@@ -69,7 +69,7 @@ test('petProgress는 하루 일과를 시작하면 바로 1단계가 되고 2~5�
   assert.equal(noGoal.hasGoal, false);
 });
 
-test('petSvgMarkup은 SVG 펫 6종 × 6단계 SVG를 생성하고, 이미지 펫에는 예외를 던진다', () => {
+test('petSvgMarkup은 SVG 펫 6종 × 6단계 SVG를 생성하고 0단계에만 z Z가 있으며, 이미지 펫에는 예외를 던진다', () => {
   const svgPets = PET_TYPES.filter(item => item.art !== 'image');
   assert.deepEqual(svgPets.map(item => item.id), ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']);
   for (const pet of svgPets) {
@@ -77,16 +77,18 @@ test('petSvgMarkup은 SVG 펫 6종 × 6단계 SVG를 생성하고, 이미지 펫
       const svg = petSvgMarkup(pet.id, stage, `t-${pet.id}-${stage}-`);
       assert.equal(svg.startsWith('<svg '), true, `${pet.id} stage ${stage} should start with <svg`);
       assert.equal(svg.endsWith('</svg>'), true, `${pet.id} stage ${stage} should end with </svg>`);
+      const hasZzz = svg.includes('>z</text>') && svg.includes('>Z</text>');
+      assert.equal(hasZzz, stage === 0, `${pet.id} stage ${stage} zzz presence should be ${stage === 0}`);
     }
   }
   assert.throws(() => petSvgMarkup('maomao', 1, 't-maomao-'), /No SVG renderer/);
 });
 
-test('이미지 펫은 1~5단계 그림 파일이 모두 있다', () => {
+test('이미지 펫은 0~5단계 그림 파일이 모두 있다', () => {
   const imagePets = PET_TYPES.filter(item => item.art === 'image');
   assert.equal(imagePets.length > 0, true);
   for (const pet of imagePets) {
-    for (let stage = 1; stage <= 5; stage++) {
+    for (let stage = 0; stage <= 5; stage++) {
       const file = path.join(PET_ASSETS_DIR, `${pet.id}-${stage}.webp`);
       assert.equal(fs.existsSync(file), true, `${pet.id}-${stage}.webp should exist`);
     }
