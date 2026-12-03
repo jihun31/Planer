@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Planner 처음 시작하기 — 사용자 가이드</title>
+  <style>
+    :root {
+      --primary: #6366f1;
+      --primary-dark: #4f46e5;
+      --primary-light: #eef2ff;
+      --green: #10b981;
+      --green-light: #ecfdf5;
+      --amber: #f59e0b;
+      --amber-light: #fffbeb;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --text-light: #94a3b8;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: "Pretendard", "Apple SD Gothic Neo", -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── 히어로 ── */
+    .hero {
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 55%, #7c3aed 100%);
+      color: #fff;
+      padding: 56px 24px 68px;
+      text-align: center;
+    }
+
+    .hero-inner {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+      backdrop-filter: blur(6px);
+    }
+
+    .hero h1 {
+      font-size: clamp(1.9rem, 4vw, 2.6rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 12px;
+    }
+
+    .hero p {
+      font-size: 1.05rem;
+      color: rgba(255, 255, 255, 0.9);
+      max-width: 560px;
+      margin: 0 auto 28px;
+    }
+
+    .quick-nav {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .quick-nav a {
+      text-decoration: none;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .quick-nav a:hover {
+      background: rgba(255, 255, 255, 0.26);
+      transform: translateY(-1px);
+    }
+
+    /* ── 본문 레이아웃 ── */
+    .container {
+      max-width: 860px;
+      margin: -32px auto 64px;
+      padding: 0 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .section-label {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--primary-dark);
+      background: var(--primary-light);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .card h2 {
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .section-desc {
+      color: var(--text-muted);
+      font-size: 0.96rem;
+      margin-bottom: 24px;
+    }
+
+    /* ── 초기 설정 체크리스트 ── */
+    .progress-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding: 12px 16px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .progress-track {
+      flex: 1;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--green));
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .progress-text {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .setup-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .setup-item {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #fff;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .setup-item.done {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+    }
+
+    .setup-item.done .setup-title {
+      color: var(--text-muted);
+      text-decoration: line-through;
+    }
+
+    .setup-check {
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      min-width: 22px;
+      border: 2px solid #cbd5e1;
+      border-radius: 6px;
+      margin-top: 2px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .setup-check:checked {
+      background: var(--green);
+      border-color: var(--green);
+    }
+
+    .setup-check:checked::after {
+      content: "✓";
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 800;
+    }
+
+    .setup-body { flex: 1; }
+
+    .setup-title {
+      font-size: 1.03rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+      cursor: pointer;
+      display: block;
+    }
+
+    .setup-body p {
+      font-size: 0.93rem;
+      color: var(--text-muted);
+    }
+
+    .ui-chip {
+      display: inline-block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--primary-dark);
+      background: var(--primary-light);
+      padding: 1px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    /* ── 콜아웃 / 선택 설정 ── */
+    .callout {
+      margin-top: 18px;
+      padding: 16px 18px;
+      border-radius: var(--radius-sm);
+      background: var(--amber-light);
+      border: 1px solid #fde68a;
+      font-size: 0.92rem;
+      color: #78350f;
+    }
+
+    .callout strong { color: #92400e; }
+
+    .optional-box {
+      margin-top: 18px;
+      border: 1px dashed #cbd5e1;
+      border-radius: var(--radius-sm);
+      padding: 14px 18px;
+      background: #f8fafc;
+    }
+
+    .optional-box summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--text);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .optional-box summary::after {
+      content: "펼치기 ▾";
+      font-size: 0.82rem;
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .optional-box[open] summary::after {
+      content: "접기 ▴";
+    }
+
+    .optional-list {
+      margin-top: 12px;
+      padding-left: 18px;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* ── 매일 루틴 3단계 ── */
+    .routine-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .routine-step {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 20px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+    }
+
+    .routine-time {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--primary-dark);
+      background: var(--primary-light);
+      padding: 4px 10px;
+      border-radius: 999px;
+      align-self: flex-start;
+    }
+
+    .routine-step h3 {
+      font-size: 1.08rem;
+      font-weight: 800;
+    }
+
+    .routine-step ul {
+      padding-left: 18px;
+      color: var(--text-muted);
+      font-size: 0.91rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .routine-step li strong { color: var(--text); }
+
+    /* ── 탭 한눈에 보기 ── */
+    .tab-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .tab-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px 18px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .tab-card.core {
+      border-color: #c7d2fe;
+      background: #fafbff;
+    }
+
+    .tab-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tab-name {
+      font-weight: 800;
+      font-size: 1rem;
+    }
+
+    .tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .tag-core {
+      background: var(--primary-light);
+      color: var(--primary-dark);
+    }
+
+    .tag-opt {
+      background: #f1f5f9;
+      color: var(--text-muted);
+    }
+
+    .tab-card p {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    /* ── 꿀팁 & 단축키 ── */
+    .tips-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .tip-item {
+      padding: 16px 18px;
+      border-radius: var(--radius-sm);
+      background: #f8fafc;
+      border: 1px solid var(--border);
+    }
+
+    .tip-item h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tip-item p {
+      font-size: 0.89rem;
+      color: var(--text-muted);
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-bottom-width: 2px;
+      border-radius: 6px;
+    }
+
+    /* ── 푸터 ── */
+    footer {
+      text-align: center;
+      color: var(--text-light);
+      font-size: 0.86rem;
+      padding: 12px 20px 40px;
+    }
+
+    /* ── 반응형 ── */
+    @media (max-width: 720px) {
+      .card { padding: 22px 18px; }
+      .routine-grid,
+      .tab-grid,
+      .tips-grid { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .hero { background: #4f46e5; padding: 28px 20px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .quick-nav, .progress-bar-wrap { display: none; }
+      .container { margin-top: 16px; }
+      .card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-badge">🗓 Planner 빠른 시작 가이드</div>
+      <h1>처음 써도 3분이면 충분해요</h1>
+      <p>
+        기능을 전부 외울 필요는 없습니다.<br />
+        딱 필요한 초기 설정과 매일 쓰는 흐름만 가볍게 정리했어요.
+      </p>
+      <nav class="quick-nav" aria-label="목차">
+        <a href="#setup">1. 초기 설정</a>
+        <a href="#routine">2. 매일 쓰는 법</a>
+        <a href="#tabs">3. 탭 한눈에 보기</a>
+        <a href="#tips">4. 편하게 쓰는 팁</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- 1. 초기 설정 -->
+    <section id="setup" class="card">
+      <span class="section-label">STEP 1 · 처음 3분</span>
+      <h2>시작하기 전, 이것만 설정해 두세요</h2>
+      <p class="section-desc">아래 4가지만 끝내면 바로 오늘 계획을 세우고 시간을 기록할 수 있어요. 직접 체크하면서 따라해 보세요.</p>
+
+      <div class="progress-bar-wrap" aria-live="polite">
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <span class="progress-text" id="progressText">0 / 4 완료</span>
+      </div>
+
+      <ul class="setup-list">
+        <li class="setup-item">
+          <input class="setup-check" type="checkbox" id="s1" />
+          <div class="setup-body">
+            <label class="setup-title" for="s1">1. Google 계정으로 로그인하기</label>
+            <p>
+              앱을 켜고 <span class="ui-chip">Google로 시작하기</span>를 누르면 브라우저 창이 열립니다.
+              로그인을 마치면 자동으로 앱에 연결되고, 모든 기록이 계정에 안전하게 저장돼요.
+            </p>
+          </div>
+        </li>
+
+        <li class="setup-item">
+          <input class="setup-check" type="checkbox" id="s2" />
+          <div class="setup-body">
+            <label class="setup-title" for="s2">2. 내 하루 시간표 범위 맞추기</label>
+            <p>
+              오른쪽 위 <span class="ui-chip">⚙ 설정</span>에서 <strong>시간 관리·통제 캘린더</strong>의 시작·종료 시각을 내 생활 패턴에 맞게 고르고 <span class="ui-chip">저장</span>을 누르세요. (예: 07:00 ~ 24:00)
+            </p>
+          </div>
+        </li>
+
+        <li class="setup-item">
+          <input class="setup-check" type="checkbox" id="s3" />
+          <div class="setup-body">
+            <label class="setup-title" for="s3">3. 당장 쓸 탭만 남겨서 화면 가볍게 만들기</label>
+            <p>
+              처음부터 모든 탭을 다 쓰지 않아도 돼요. <span class="ui-chip">⚙ 설정</span>의 <strong>탭 표시·순서</strong>에서 아직 안 쓸 탭의 체크를 끄면 상단 메뉴가 깔끔해집니다. 나중에 필요할 때 언제든 다시 켤 수 있어요.
+            </p>
+          </div>
+        </li>
+
+        <li class="setup-item">
+          <input class="setup-check" type="checkbox" id="s4" />
+          <div class="setup-body">
+            <label class="setup-title" for="s4">4. 자주 하는 활동 2~3개만 먼저 등록하기</label>
+            <p>
+              <span class="ui-chip">🕐 시간 관리</span> 탭으로 이동해 자주 하는 공부·작업 이름(예: 전공 공부, 영어, 독서)을 몇 개만 추가해 두세요. 이제 클릭 한 번으로 타이머를 켤 준비가 끝났습니다.
+            </p>
+          </div>
+        </li>
+      </ul>
+
+      <div class="callout">
+        <strong>💡 알아두면 좋은 기준:</strong> Planner의 하루는 <strong>새벽 5시</strong>에 바뀝니다. 밤 12시를 넘어 새벽 1~2시까지 공부하더라도 ‘어제 하루’ 기록으로 자연스럽게 이어져요.
+      </div>
+
+      <details class="optional-box">
+        <summary>나중에 필요할 때 해보면 좋은 선택 설정</summary>
+        <ul class="optional-list">
+          <li><strong>하루 학습 목표 설정:</strong> <span class="ui-chip">🌱 학습 기록</span> 탭에서 목표 시간을 정해 두면 매일 달성 여부를 자동으로 계산해 줍니다.</li>
+          <li><strong>펫 키우기:</strong> 오른쪽 위 <span class="ui-chip">🐾 펫</span> 버튼에서 펫을 켜면, 오늘 공부한 만큼 펫이 단계별로 성장해요.</li>
+          <li><strong>친구와 함께 인증하기:</strong> <span class="ui-chip">👥 친구 그룹</span>에서 초대 코드로 그룹에 참여하거나, <span class="ui-chip">⚙ 설정</span>에서 디스코드(돈까스봇)를 연동할 수 있습니다.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- 2. 매일 쓰는 흐름 -->
+    <section id="routine" class="card">
+      <span class="section-label">STEP 2 · 하루 루틴</span>
+      <h2>매일 이렇게 사용하면 됩니다</h2>
+      <p class="section-desc">복잡하게 쓸 필요 없이 <strong>계획 → 기록 → 확인</strong> 세 단계만 반복하면 자연스럽게 손에 익어요.</p>
+
+      <div class="routine-grid">
+        <article class="routine-step">
+          <span class="routine-time">🌅 시작할 때 (또는 전날 밤)</span>
+          <h3>오늘 계획 세우기</h3>
+          <ul>
+            <li><span class="ui-chip">📋 오늘 할 일</span> 맨 위에 오늘의 <strong>1순위</strong> 한 가지를 적어 둡니다.</li>
+            <li><strong>하루 계획</strong>(오전·오후·저녁 / 시간표)에 오늘 할 일을 배치하세요.</li>
+            <li>가벼운 1회성 할 일과 오늘 챙길 습관을 한 번 훑어봅니다.</li>
+          </ul>
+        </article>
+
+        <article class="routine-step">
+          <span class="routine-time">⏱ 일·공부하는 동안</span>
+          <h3>시간 기록하기</h3>
+          <ul>
+            <li><span class="ui-chip">🕐 시간 관리</span>에서 상단 <strong>활동 이름</strong>을 누르면 바로 타이머가 시작됩니다.</li>
+            <li>타이머를 깜빡했어도 괜찮아요. 시간표 칸을 눌러 <strong>직접 시간을 채워 넣을 수</strong> 있습니다.</li>
+            <li>할 일이 끝나면 바로 체크해 두세요.</li>
+          </ul>
+        </article>
+
+        <article class="routine-step">
+          <span class="routine-time">🌙 하루 마무리</span>
+          <h3>체크하고 정리하기</h3>
+          <ul>
+            <li>오늘 채운 시간표와 남은 할 일·습관을 확인합니다.</li>
+            <li><span class="ui-chip">🌱 학습 기록</span>에서 목표 달성 여부와 누적 기록을 돌아보세요.</li>
+            <li>내일 계획을 1분만 미리 적어 두면 다음 날 시작이 훨씬 편해집니다.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. 탭 한눈에 보기 -->
+    <section id="tabs" class="card">
+      <span class="section-label">STEP 3 · 화면 안내</span>
+      <h2>각 탭은 언제 쓰나요?</h2>
+      <p class="section-desc">처음에는 <strong>핵심 탭 2개</strong>만 써도 충분합니다. 익숙해지면 나머지 탭을 하나씩 써 보세요.</p>
+
+      <div class="tab-grid">
+        <div class="tab-card core">
+          <div class="tab-head">
+            <span class="tab-name">📋 오늘 할 일</span>
+            <span class="tag tag-core">핵심 · 항상 표시</span>
+          </div>
+          <p>오늘의 1순위, 하루 계획표, 1회성 할 일, 오늘의 습관, 마감 임박 목표를 한 화면에서 보는 홈 화면입니다.</p>
+        </div>
+
+        <div class="tab-card core">
+          <div class="tab-head">
+            <span class="tab-name">🕐 시간 관리</span>
+            <span class="tag tag-core">핵심 · 항상 표시</span>
+          </div>
+          <p><strong>기록</strong>에서 타이머·시간표로 활동 시간을 남기고, 원하면 <strong>통제</strong>에서 계획한 시간과 낭비 시간을 나눠 관리합니다.</p>
+        </div>
+
+        <div class="tab-card">
+          <div class="tab-head">
+            <span class="tab-name">🔁 습관</span>
+            <span class="tag tag-opt">선택</span>
+          </div>
+          <p>매일 반복할 작은 습관을 체크하고, <strong>아침 도착</strong> 화면에서 하루 첫 활동 시작 시각을 자동으로 추적합니다.</p>
+        </div>
+
+        <div class="tab-card">
+          <div class="tab-head">
+            <span class="tab-name">📝 메모</span>
+            <span class="tag tag-opt">선택</span>
+          </div>
+          <p>폴더별로 메모를 정리하고, <strong>캘린더</strong> 화면에서 날짜별 일정과 마감일을 관리합니다.</p>
+        </div>
+
+        <div class="tab-card">
+          <div class="tab-head">
+            <span class="tab-name">🌱 학습 기록</span>
+            <span class="tag tag-opt">선택</span>
+          </div>
+          <p>목표 학습 시간을 정하고, 기록된 시간을 바탕으로 연속 학습일과 누적 통계를 확인합니다.</p>
+        </div>
+
+        <div class="tab-card">
+          <div class="tab-head">
+            <span class="tab-name">👥 친구 그룹 · 🔥 인증</span>
+            <span class="tag tag-opt">함께 쓸 때</span>
+          </div>
+          <p>친구 그룹에 들어가 공부 현황과 계획을 인증할 수 있어요. <strong>🔥 인증</strong> 탭은 디스코드를 연동한 경우에만 나타납니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 편하게 쓰는 팁 -->
+    <section id="tips" class="card">
+      <span class="section-label">STEP 4 · 소소한 팁</span>
+      <h2>알고 있으면 훨씬 편한 4가지</h2>
+      <p class="section-desc">손에 익으면 마우스 이동을 확 줄여 주는 기본 기능들이에요.</p>
+
+      <div class="tips-grid">
+        <div class="tip-item">
+          <h3><kbd>Tab</kbd> <kbd>Shift</kbd>+<kbd>Tab</kbd> 하위 화면 전환</h3>
+          <p>시간 관리(기록 ↔ 통제), 습관(습관 ↔ 아침 도착), 메모(메모 ↔ 캘린더) 안에서 키 한 번으로 화면을 전환합니다.</p>
+        </div>
+
+        <div class="tip-item">
+          <h3><kbd>←</kbd> <kbd>→</kbd> 날짜 이동</h3>
+          <p>각 탭에서 방향키만 누르면 어제 기록을 보거나 내일 계획을 미리 세우러 바로 이동할 수 있어요.</p>
+        </div>
+
+        <div class="tip-item">
+          <h3>우측 상단 <span class="ui-chip">?</span> 빠른 사용법</h3>
+          <p>쓰다가 헷갈리는 부분이 생기면 헤더의 <strong>?</strong> 버튼을 눌러 앱 안에서 바로 요약 설명을 볼 수 있습니다.</p>
+        </div>
+
+        <div class="tip-item">
+          <h3>타이머 자동 연결 (<span class="ui-chip">⚙ 설정</span>)</h3>
+          <p>익숙해지면 설정에서 ‘타이머 팝업’, ‘정지 후 다음 활동 선택’, ‘휴식 타이머 연결’을 켜 보세요. 흐름이 끊기지 않아요.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    Planner 사용자 가이드 · 언제든 <span class="ui-chip">⚙ 설정</span>과 <span class="ui-chip">?</span> 버튼에서 내 방식대로 조정해 보세요.
+  </footer>
+
+  <script>
+    (function () {
+      const checks = Array.from(document.querySelectorAll('.setup-check'));
+      const fill = document.getElementById('progressFill');
+      const text = document.getElementById('progressText');
+      const key = 'planner-guide-setup-v1';
+
+      function load() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(key) || '[]');
+          checks.forEach((box) => {
+            if (saved.includes(box.id)) box.checked = true;
+          });
+        } catch (_) {}
+      }
+
+      function render() {
+        const done = checks.filter((box) => {
+          const item = box.closest('.setup-item');
+          if (item) item.classList.toggle('done', box.checked);
+          return box.checked;
+        }).length;
+        const pct = Math.round((done / checks.length) * 100);
+        fill.style.width = pct + '%';
+        text.textContent = done === checks.length
+          ? '🎉 초기 설정 완료!'
+          : done + ' / ' + checks.length + ' 완료';
+      }
+
+      function save() {
+        try {
+          const ids = checks.filter((box) => box.checked).map((box) => box.id);
+          localStorage.setItem(key, JSON.stringify(ids));
+        } catch (_) {}
+      }
+
+      load();
+      render();
+      checks.forEach((box) => box.addEventListener('change', () => { render(); save(); }));
+    })();
+  </script>
+</body>
+</html>
