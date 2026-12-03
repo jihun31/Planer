@@ -17,7 +17,7 @@ export default function PetArt({ pet, stage, size = 44, className = '' }) {
         className={`pet-art pet-art-img ${className}`.trim()}
         style={{ width: size, height: size }}
       >
-        <img src={imageSrc} alt={`${clamped}단계 ${type.names[clamped]}`} draggable={false} />
+        <img src={imageSrc} alt={`${type.label} · ${type.names[clamped]}`} draggable={false} />
       </span>
     );
   }

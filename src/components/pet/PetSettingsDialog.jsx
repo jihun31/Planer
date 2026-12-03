@@ -1,10 +1,24 @@
-import { useEffect, useRef } from 'react';
-import { PET_LAYOUTS, PET_TYPES, STAGE_LABELS, petTypeById } from '../../features/pet/petModel.mjs';
+import { useEffect, useRef, useState } from 'react';
+import {
+  DEFAULT_STAGE_ART,
+  PET_LAYOUTS,
+  PET_TYPES,
+  STAGE_LABELS,
+  isDefaultStageArt,
+  isImagePet,
+  petTypeById,
+  stageArtForPet,
+  stopStageArtAt,
+  withStageArt,
+} from '../../features/pet/petModel.mjs';
 import PetArt from './PetArt';
 
 export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
   const dialogRef = useRef(null);
+  const [editingStage, setEditingStage] = useState(null);
   const selectedType = petTypeById(prefs.pet);
+  const stageArt = stageArtForPet(prefs, selectedType.id);
+  const isDefault = isDefaultStageArt(stageArt);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -12,6 +26,9 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
   }, []);
 
   const close = () => dialogRef.current?.close();
+  const updateStageArt = nextArr => onUpdate({
+    stageArtByPet: { ...prefs.stageArtByPet, [selectedType.id]: nextArr },
+  });
 
   return (
     <dialog
@@ -68,7 +85,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
               aria-checked={prefs.pet === item.id}
               className={`pet-type-card${prefs.pet === item.id ? ' is-selected' : ''}`}
               style={{ '--pet-accent': item.accent }}
-              onClick={() => onUpdate({ pet: item.id })}
+              onClick={() => { onUpdate({ pet: item.id }); setEditingStage(null); }}
             >
               <PetArt pet={item.id} stage={4} size={46} />
               <strong>{item.emoji} {item.label}</strong>
@@ -78,17 +95,74 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
       </section>
 
       <section className="pet-dialog-section">
-        <h3>성장 단계 미리보기 ({selectedType.label})</h3>
-        <p className="pet-dialog-note">하루 일과를 시작하면 바로 1단계가 되며, 2~5단계는 오늘 학습 목표 시간의 %로 구분됩니다.</p>
-        <div className="pet-preview-grid">
-          {selectedType.names.map((name, stage) => (
-            <div key={stage} className="pet-preview-step">
-              <PetArt pet={selectedType.id} stage={stage} size={48} />
-              <strong>{stage}단계 · {name}</strong>
-              <small>{STAGE_LABELS[stage]}</small>
-            </div>
-          ))}
+        <div className="pet-section-head">
+          <h3>구간별 그림 설정 ({selectedType.label})</h3>
+          <button
+            type="button"
+            className="pet-inline-btn"
+            disabled={isDefault}
+            onClick={() => updateStageArt(DEFAULT_STAGE_ART)}
+          >
+            기본값으로
+          </button>
         </div>
+        <p className="pet-dialog-note">
+          구간을 눌러 보여줄 그림을 바꿀 수 있습니다. 하루 일과를 시작하면 1단계, 2~5단계는 오늘 학습 목표의 %로 구분됩니다.
+          {isImagePet(selectedType) && ' 학습 타이머가 돌지 않을 때는 시작 전 구간 그림이 표시됩니다.'}
+        </p>
+        <div className="pet-preview-grid" style={{ '--pet-accent': selectedType.accent }}>
+          {stageArt.map((art, stage) => {
+            const active = editingStage === stage;
+            return (
+              <button
+                key={stage}
+                type="button"
+                className={`pet-preview-step${active ? ' is-editing' : ''}${art !== stage ? ' is-custom' : ''}`}
+                aria-pressed={active}
+                onClick={() => setEditingStage(active ? null : stage)}
+              >
+                <PetArt pet={selectedType.id} stage={art} size={48} />
+                <strong>{stage}단계 · {selectedType.names[art]}</strong>
+                <small>{STAGE_LABELS[stage]}</small>
+              </button>
+            );
+          })}
+        </div>
+
+        {editingStage !== null && (
+          <div className="pet-art-picker" style={{ '--pet-accent': selectedType.accent }}>
+            <div className="pet-art-picker-head">
+              <strong>{editingStage}단계 ({STAGE_LABELS[editingStage]}) 그림 선택</strong>
+              <button
+                type="button"
+                className="pet-inline-btn"
+                disabled={editingStage === 5}
+                title={editingStage === 5 ? '마지막 구간입니다' : '뒤 구간을 모두 현재 그림으로 채웁니다'}
+                onClick={() => updateStageArt(stopStageArtAt(stageArt, editingStage))}
+              >
+                여기서 멈추기
+              </button>
+            </div>
+            <div className="pet-art-options" role="radiogroup" aria-label={`${editingStage}단계 그림 선택`}>
+              {selectedType.names.map((name, art) => {
+                const selected = stageArt[editingStage] === art;
+                return (
+                  <button
+                    key={art}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`pet-art-option${selected ? ' is-selected' : ''}`}
+                    onClick={() => updateStageArt(withStageArt(stageArt, editingStage, art))}
+                  >
+                    <PetArt pet={selectedType.id} stage={art} size={44} />
+                    <span>{name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
     </dialog>
   );

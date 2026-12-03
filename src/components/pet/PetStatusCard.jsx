@@ -4,7 +4,7 @@ import PetArt from './PetArt';
 export function PetSummarySlot({ progress }) {
   return (
     <span className="pet-slot-a" style={{ '--pet-accent': progress.type.accent }}>
-      <PetArt pet={progress.pet} stage={progress.stage} size={40} />
+      <PetArt pet={progress.pet} stage={progress.artStage ?? progress.stage} size={40} />
       <span className="pet-stage-text">
         <small>{progress.stage}단계{progress.hasGoal ? ` · ${progress.pct}%` : ''}</small>
         <strong>{progress.stageName}</strong>
@@ -22,7 +22,7 @@ export function PetStatusCard({ progress, onOpenSettings }) {
       onClick={onOpenSettings}
       title="펫 및 배치 설정 열기"
     >
-      <PetArt pet={progress.pet} stage={progress.stage} size={44} />
+      <PetArt pet={progress.pet} stage={progress.artStage ?? progress.stage} size={44} />
       <span className="pet-stage-text">
         <small>{progress.stage}단계{progress.hasGoal ? ` · ${progress.pct}%` : ''}</small>
         <strong>{progress.stageName}</strong>
@@ -42,7 +42,7 @@ export function PetStatusCard({ progress, onOpenSettings }) {
 export function PetTimerSlot({ progress }) {
   return (
     <div className="pet-timer-art" style={{ '--pet-accent': progress.type.accent }}>
-      <PetArt pet={progress.pet} stage={progress.stage} size={96} />
+      <PetArt pet={progress.pet} stage={progress.artStage ?? progress.stage} size={96} />
     </div>
   );
 }

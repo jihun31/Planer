@@ -29,8 +29,8 @@ import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
 import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
 import { usePetPreferences } from './features/pet/usePetPreferences';
-import { isDayStarted, petProgress } from './features/pet/petModel.mjs';
-import { useRunningTimerStart } from './features/planner/runningTimer';
+import { isDayStarted, petProgress, sharedPetFromProgress, stageArtForPet } from './features/pet/petModel.mjs';
+import { useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
 import { PetStatusCard } from './components/pet/PetStatusCard';
 
 // 오늘 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
@@ -102,6 +102,8 @@ function App() {
   const [petDialogOpen, setPetDialogOpen] = useState(false);
   const [petPrefs, updatePetPrefs] = usePetPreferences(user?.uid);
   const runningTimerStart = useRunningTimerStart(user?.uid);
+  const runningStudyTimer = useRunningStudyTimer(user?.uid);
+  const studying = Boolean(runningStudyTimer);
   const [scheduleHistory, settingsReady, settingsError] = useCollection(user?.uid, subscribeScheduleSettings);
   // 한 번 연 화면은 숨겨도 계속 붙여 둔다(타이머 등 상태 유지).
   const [openedViews, setOpenedViews] = useState({});
@@ -124,11 +126,12 @@ function App() {
       todayMinutes: learning.stats.todayMinutes,
       goalMinutes: learning.stats.goal?.minutes ?? 0,
       started,
+      studying,
+      stageArt: stageArtForPet(petPrefs, petPrefs.pet),
     });
-  }, [user, petPrefs.enabled, petPrefs.pet, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart]);
-  // 친구 그룹에는 펫 종류와 단계만 공유한다(펫을 껐으면 null).
-  const sharedPet = useMemo(() => (currentPet ? { type: currentPet.pet, stage: currentPet.stage } : null),
-    [currentPet]);
+  }, [user, petPrefs, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart, studying]);
+  // 친구 그룹에는 펫 종류와 지금 보이는 그림 번호를 공유한다(펫을 껐으면 null).
+  const sharedPet = useMemo(() => sharedPetFromProgress(currentPet), [currentPet]);
   // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.
   const myGroupPlanData = useMyGroupPlanData(user?.uid, friendGroups.groups);
   useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, groupDataById: myGroupPlanData, learning, pet: sharedPet });

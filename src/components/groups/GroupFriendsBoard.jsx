@@ -49,7 +49,7 @@ function activityText(presence, resting) {
 function MemberFace({ member, pet }) {
   if (pet) {
     return (
-      <span className="fg-face" title={`${pet.type.label} ${pet.stage}단계 · ${pet.stageName}`}>
+      <span className="fg-face" title={`${pet.type.label} · ${pet.stageName}`}>
         <PetArt pet={pet.pet} stage={pet.stage} size={72} />
       </span>
     );
