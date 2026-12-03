@@ -81,7 +81,7 @@ test('깨우기 보내기: 그룹 멤버만, 자기 자신·남 사칭·잘못�
   await assertFails(carolToBob({ petType: 'unicorn', petStage: 1 }));
   await assertFails(carolToBob({ petType: 'cat', petStage: 6 }));
   await assertFails(carolToBob({ extra: true }));
-  await assertSucceeds(carolToBob({}));
+  await assertSucceeds(carolToBob({ petType: 'maomao', petStage: 3 }));
 });
 
 test('같은 친구에게 5분 안에 다시 보낼 수 없고, 다른 친구에게는 바로 보낼 수 있다', async () => {

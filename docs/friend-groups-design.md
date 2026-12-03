@@ -127,7 +127,7 @@ friendGroupInvites/{code}
 | `activityColor` | `#RRGGBB` \| `''` | 활동 색상 |
 | `todayBaseMinutes` | int (0~1440) | 오늘 저장 완료된 누적 학습 분 |
 | `heartbeatAt` | timestamp | 마지막 생존 신호 서버 시각 (유령 공부 차단) |
-| `petType` | `'cat'`·`'owl'`·`'shiba'`·`'dragon'`·`'plant'`·`'fire'` | null (선택) | 공유하는 펫 종류. 펫을 껐으면 null |
+| `petType` | `'cat'`·`'owl'`·`'shiba'`·`'dragon'`·`'plant'`·`'fire'`·`'maomao'` | null (선택) | 공유하는 펫 종류. 펫을 껐으면 null |
 | `petStage` | int (0~5) | null (선택) | 오늘 펫 단계. 각자 화면과 같은 `petProgress` 규칙으로 계산한 값 |
 | `recentMinutes` | int(0~1440) 7칸 배열 \| null (선택) | `baseDate` 포함 최근 7일 하루 총 공부 시간(분, 오래된 날 → `baseDate`). 마지막 칸은 `todayBaseMinutes`와 같음. 학습 기록을 아직 못 읽었으면 null |
 

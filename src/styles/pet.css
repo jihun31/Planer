@@ -5,10 +5,19 @@
   flex: none;
   line-height: 0;
 }
-.pet-art svg {
+.pet-art svg,
+.pet-art img {
   display: block;
   width: 100%;
   height: 100%;
+}
+.pet-art img {
+  object-fit: contain;
+  user-select: none;
+}
+.pet-art.is-muted img {
+  filter: saturate(0.35);
+  opacity: 0.55;
 }
 
 .pet-stage-text {

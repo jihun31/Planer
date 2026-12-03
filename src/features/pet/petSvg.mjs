@@ -367,6 +367,9 @@ const RENDERERS = { cat: catArt, owl: owlArt, shiba: shibaArt, dragon: dragonArt
 export function petSvgMarkup(petId, stage, idPrefix = 'pet-') {
   const type = petTypeById(petId);
   const clamped = Math.max(0, Math.min(5, Math.floor(stage) || 0));
-  const render = RENDERERS[type.id] || catArt;
+  const render = RENDERERS[type.id];
+  if (!render) {
+    throw new Error(`No SVG renderer for pet "${type.id}"`);
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="${clamped}단계 ${type.names[clamped]}">${render(clamped, idPrefix)}</svg>`;
 }

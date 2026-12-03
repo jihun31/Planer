@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PET_PREFERENCES,
   PET_IDS,
@@ -11,8 +14,11 @@ import {
 } from '../src/features/pet/petModel.mjs';
 import { petSvgMarkup } from '../src/features/pet/petSvg.mjs';
 
-test('펫 목록은 보석을 제외한 6종이고 배치는 타이머 내부·좌우 분할·학습 요약 순서의 3종이다', () => {
-  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PET_ASSETS_DIR = path.resolve(__dirname, '..', 'src', 'assets', 'pets');
+
+test('펫 목록은 보석을 제외한 7종이고 배치는 타이머 내부·좌우 분할·학습 요약 순서의 3종이다', () => {
+  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao']);
   assert.equal(PET_IDS.includes('gem'), false);
   // 화면의 안 A·C 순서를 바꿔도 저장 값(id)의 뜻은 그대로다.
   assert.deepEqual(PET_LAYOUTS.map(item => [item.id, item.label]), [
@@ -28,6 +34,10 @@ test('readPetPreferences는 기본값과 잘못된 입력 폴백을 처리한다
   assert.deepEqual(
     readPetPreferences(JSON.stringify({ pet: 'owl', layout: 'C', enabled: false })),
     { pet: 'owl', layout: 'C', enabled: false },
+  );
+  assert.deepEqual(
+    readPetPreferences({ pet: 'maomao', layout: 'C', enabled: true }),
+    { pet: 'maomao', layout: 'C', enabled: true },
   );
 });
 
@@ -59,12 +69,26 @@ test('petProgress는 하루 일과를 시작하면 바로 1단계가 되고 2~5�
   assert.equal(noGoal.hasGoal, false);
 });
 
-test('petSvgMarkup은 6종 펫 × 6단계 SVG를 모두 생성한다', () => {
-  for (const pet of PET_IDS) {
+test('petSvgMarkup은 SVG 펫 6종 × 6단계 SVG를 생성하고, 이미지 펫에는 예외를 던진다', () => {
+  const svgPets = PET_TYPES.filter(item => item.art !== 'image');
+  assert.deepEqual(svgPets.map(item => item.id), ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']);
+  for (const pet of svgPets) {
     for (let stage = 0; stage <= 5; stage++) {
-      const svg = petSvgMarkup(pet, stage, `t-${pet}-${stage}-`);
-      assert.equal(svg.startsWith('<svg '), true, `${pet} stage ${stage} should start with <svg`);
-      assert.equal(svg.endsWith('</svg>'), true, `${pet} stage ${stage} should end with </svg>`);
+      const svg = petSvgMarkup(pet.id, stage, `t-${pet.id}-${stage}-`);
+      assert.equal(svg.startsWith('<svg '), true, `${pet.id} stage ${stage} should start with <svg`);
+      assert.equal(svg.endsWith('</svg>'), true, `${pet.id} stage ${stage} should end with </svg>`);
+    }
+  }
+  assert.throws(() => petSvgMarkup('maomao', 1, 't-maomao-'), /No SVG renderer/);
+});
+
+test('이미지 펫은 1~5단계 그림 파일이 모두 있다', () => {
+  const imagePets = PET_TYPES.filter(item => item.art === 'image');
+  assert.equal(imagePets.length > 0, true);
+  for (const pet of imagePets) {
+    for (let stage = 1; stage <= 5; stage++) {
+      const file = path.join(PET_ASSETS_DIR, `${pet.id}-${stage}.webp`);
+      assert.equal(fs.existsSync(file), true, `${pet.id}-${stage}.webp should exist`);
     }
   }
 });

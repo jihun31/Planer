@@ -15,6 +15,7 @@ export const PET_TYPES = Object.freeze([
   { id: 'dragon', label: '아기 용', emoji: '🐉', accent: '#10b981', names: ['용의 알', '아기 부화', '꼬마 날개', '첫 불꽃', '에메랄드 용', '황금 드래곤'] },
   { id: 'plant', label: '식물', emoji: '🌱', accent: '#22a06b', names: ['씨앗', '새싹', '어린 잎', '꽃봉오리', '만개', '꽃 풍년'] },
   { id: 'fire', label: '모닥불', emoji: '🔥', accent: '#f97316', names: ['마른 장작', '불씨', '작은 불', '타오름', '캠프파이어', '큰 불꽃'] },
+  { id: 'maomao', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', art: 'image', names: ['출근 전', '약방 출근', '약재 손질', '동충하초 발견', '독 맛보기', '연회 단장'] },
 ]);
 
 export const PET_IDS = Object.freeze(PET_TYPES.map(item => item.id));
