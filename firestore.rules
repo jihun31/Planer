@@ -628,7 +628,7 @@ service cloud.firestore {
     // petType 목록은 src/features/pet/petModel.mjs의 PET_TYPES id와 같아야 한다(tests/friend-groups.test.mjs가 검사).
     function validSharedPet(data) {
       return (!('petType' in data) || data.petType == null
-          || data.petType in ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2'])
+          || data.petType in ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho'])
         && (!('petStage' in data) || data.petStage == null
           || (data.petStage is int && data.petStage >= 0 && data.petStage <= 5));
     }
