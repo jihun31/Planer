@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+import push
 import shared
 from store import Store, make_clients
 
@@ -64,6 +65,8 @@ class TonkatsuBot(commands.Bot):
         await shared.store.start()
         print(f"🔥 Firestore 연결 완료: 계획 {len(shared.store.data['plans'])}개, 멤버 {len(shared.store.data['members'])}명")
         shared.bot_state = await shared.load_state()
+        shared.push_sender = push.make_sender()
+        print("📱 휴대폰 알림(FCM) 사용" if shared.push_sender else "📱 휴대폰 알림(FCM) 꺼짐: 서비스 계정 키가 없습니다")
         for extension in EXTENSIONS:
             await self.load_extension(extension)
 

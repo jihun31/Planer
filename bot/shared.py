@@ -57,6 +57,8 @@ DATE_CHOICES = [
 # Firestore 저장소와 정산·백업 기록
 store: Store = None
 bot_state = {}
+# 휴대폰 웹앱 푸시 발송 (push.py). 서비스 계정 키가 없거나 테스트(에뮬레이터)면 None → 푸시를 건너뜀
+push_sender = None
 
 #정산·백업 기록 (Firestore botState/state)
 async def load_state():

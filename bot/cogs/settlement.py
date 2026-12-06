@@ -12,6 +12,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 import core
+import push
 import shared
 from cogs import offdays
 from core import CATEGORY_KR, PLAN_CATEGORIES, day_str
@@ -178,6 +179,15 @@ class Settlement(commands.Cog):
                 except Exception:
                     print(f"🚨 {name} 중 오류:")
                     traceback.print_exc()
+
+        # 휴대폰 웹앱 푸시는 디스코드 채널과 상관없이 보낸다
+        try:
+            sent, removed = await push.send_push_alerts(shared.store, shared.push_sender, now)
+            if sent or removed:
+                print(f"📱 휴대폰 알림 {sent}명에게 보냄" + (f", 쓸 수 없는 기기 {removed}개 정리" if removed else ""))
+        except Exception:
+            print("🚨 휴대폰 알림 전송 중 오류:")
+            traceback.print_exc()
 
         try:
             await run_daily_backup(now)

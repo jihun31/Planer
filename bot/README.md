@@ -138,7 +138,7 @@ cp .env.example .env
 ### 4. 서비스 계정 키
 
 1. [Google Cloud 콘솔](https://console.cloud.google.com/iam-admin/serviceaccounts?project=planer-f8cb7) → IAM 및 관리자 → 서비스 계정 → **서비스 계정 만들기** (이름 예: `tonkatsu-bot`)
-2. 역할은 **Cloud Datastore 사용자**(`roles/datastore.user`) 하나만 줍니다.
+2. 역할은 **Cloud Datastore 사용자**(`roles/datastore.user`)와, 휴대폰 웹앱 알림을 보내려면 **Firebase Cloud Messaging API 관리자**(`roles/firebasecloudmessaging.admin`)를 줍니다. 이미 만든 계정은 IAM 화면에서 역할만 추가하면 됩니다. [Firebase Cloud Messaging API](https://console.cloud.google.com/apis/library/fcm.googleapis.com?project=planer-f8cb7)도 사용 설정돼 있어야 합니다.
 3. 만든 계정 → 키 → 키 추가 → JSON. 내려받은 파일을 서버로 옮깁니다.
 4. 서버에서 저장소 **밖**에 두고 권한을 잠급니다.
    ```bash
@@ -155,6 +155,7 @@ venv/bin/python main.py
 ```
 
 `🔥 Firestore 연결 완료`와 `로그인 성공!`이 출력되면 정상입니다.
+`📱 휴대폰 알림(FCM) 사용`이 함께 나오면 웹앱 푸시도 보냅니다(`bot/push.py`). 매시간 정각에 알림 시각이 된 사람에게 아직 인증하지 않은 돈까스·친구 그룹 계획을 한 번에 보내고, 보낸 사람 수를 `📱 휴대폰 알림 N명에게 보냄`으로 남깁니다. 권한이 없으면 `휴대폰 알림 전송 실패 (403)`이 찍히니 2번의 역할을 확인하세요.
 
 ### 기존 JSON 데이터 옮기기 (한 번만)
 
