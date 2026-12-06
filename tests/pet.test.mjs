@@ -25,13 +25,13 @@ import { petSvgMarkup } from '../src/features/pet/petSvg.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PET_ASSETS_DIR = path.resolve(__dirname, '..', 'src', 'assets', 'pets');
 
-test('펫 목록은 보석을 제외한 16종이고 기본 SVG·캐릭터·요루시카로 나뉜다', () => {
-  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho']);
+test('펫 목록은 보석을 제외한 17종이고 기본 SVG·캐릭터·요루시카로 나뉜다', () => {
+  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']);
   assert.equal(PET_IDS.includes('gem'), false);
   assert.deepEqual(PET_GROUPS.map(group => [group.id, PET_TYPES.filter(item => item.group === group.id).map(item => item.id)]), [
     ['svg', ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']],
     ['character', ['maomao', 'frieren', 'esther']],
-    ['yorushika', ['chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho']],
+    ['yorushika', ['chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']],
   ]);
   assert.equal(PET_TYPES.every(item => item.names.length === 6), true);
 });

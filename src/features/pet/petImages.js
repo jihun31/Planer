@@ -58,6 +58,12 @@ import nininsho2 from '../../assets/pets/nininsho-2.webp';
 import nininsho3 from '../../assets/pets/nininsho-3.webp';
 import nininsho4 from '../../assets/pets/nininsho-4.webp';
 import nininsho5 from '../../assets/pets/nininsho-5.webp';
+import yorumembers0 from '../../assets/pets/yorumembers-0.webp';
+import yorumembers1 from '../../assets/pets/yorumembers-1.webp';
+import yorumembers2 from '../../assets/pets/yorumembers-2.webp';
+import yorumembers3 from '../../assets/pets/yorumembers-3.webp';
+import yorumembers4 from '../../assets/pets/yorumembers-4.webp';
+import yorumembers5 from '../../assets/pets/yorumembers-5.webp';
 
 const PET_IMAGES = {
   maomao: [maomao0, maomao1, maomao2, maomao3, maomao4, maomao5],
@@ -70,6 +76,7 @@ const PET_IMAGES = {
   gento: [gento0, gento1, gento2, gento3, gento4, gento5],
   gento2: [gento20, gento21, gento22, gento23, gento24, gento25],
   nininsho: [nininsho0, nininsho1, nininsho2, nininsho3, nininsho4, nininsho5],
+  yorumembers: [yorumembers0, yorumembers1, yorumembers2, yorumembers3, yorumembers4, yorumembers5],
 };
 
 export function petImageFor(petId, stage) {

@@ -25,6 +25,7 @@ export const PET_TYPES = Object.freeze([
   { id: 'gento', group: 'yorushika', label: '환등', emoji: '🏮', accent: '#b5651d', art: 'image', names: ['배 위 낮잠', '보석 문 제비', '브레멘 행진', '바람의 꼭대기', '달밤의 도약', '꽃 모자와 환등'] },
   { id: 'gento2', group: 'yorushika', label: '환등 2', emoji: '🌕', accent: '#8a6fb0', art: 'image', names: ['노인과 바다', '좌우맹', '치노카테', '브레멘', '달에 짖다', '마타사부로'] },
   { id: 'nininsho', group: 'yorushika', label: '이인칭', emoji: '🐙', accent: '#b8434a', art: 'image', names: ['꽃 그늘 낮잠', '손 든 아이', '열차의 소년', '춤추는 화성인', '날개 비행사', '노 젓는 소년'] },
+  { id: 'yorumembers', group: 'yorushika', label: '멤버', emoji: '🎸', accent: '#8b1e2b', art: 'image', names: ['n-buna', '平畑徹也', 'Masack', 'キタニタツヤ', '下鶴光康', 'suis'] },
 ]);
 
 export const PET_IDS = Object.freeze(PET_TYPES.map(item => item.id));
