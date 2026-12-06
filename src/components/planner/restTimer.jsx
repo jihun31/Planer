@@ -7,6 +7,9 @@ import {
 } from './restTimerCore.mjs';
 import { RestDialog, RestReview, RestSetup, Shortcut } from './RestTimerViews';
 import '../../styles/rest-timer.css';
+import { isWebApp } from '../../lib/platform';
+
+const clockTime = ts => new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
 function useReturnTimer(target, activities, start) {
   const applied = useRef(null);
@@ -40,6 +43,8 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     if (!active) return;
     const now = Date.now();
     if (hasEnded(active, now)) { setObservedTime(now); return; }
+    // 웹앱에는 별도 휴식 창이 없다. 화면 안의 안내(panel)가 끝나는 시각과 끝내기 버튼을 보여 준다.
+    if (isWebApp) return;
     let result;
     try {
       result = await window.electronAPI?.openRestPopup?.({
@@ -208,7 +213,11 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   </RestDialog> : reviewing ? <RestDialog key="review" mode="review" title={session.action ? '복귀 후 첫 행동' : '휴식 종료'} error={error}>
     <RestReview action={session.action} saving={saving} finalizing={session.finalizing}
       onEnd={() => finish(false)} onReturn={() => finish(true)} onExtend={extend} />
-  </RestDialog> : session && (popupError || error) ? <p role="alert">{popupError || error}</p> : null;
+  </RestDialog> : session && (popupError || error) ? <p role="alert">{popupError || error}</p>
+    : session && isWebApp ? <p role="status" className="rest-web-status">
+      🛌 {session.name} 중{session.endTs !== null ? ` · ${clockTime(session.endTs)}에 끝나요` : ''}
+      <button type="button" className="btn-signout" onClick={endEarly}>지금 끝내기</button>
+    </p> : null;
 
   return { open, startNow, busy: Boolean(editing || session), active: Boolean(session), panel };
 }

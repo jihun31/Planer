@@ -2,16 +2,21 @@ import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 
-const firebaseConfig = {
+// 휴대폰 웹앱(Firebase Hosting)에서는 로그인 처리 주소를 웹앱과 같은 도메인으로 둔다.
+// 다른 도메인이면 Safari·Chrome의 제3자 저장소 차단 때문에 redirect 로그인이 끝나지 않는다. PC 앱은 그대로.
+const HOSTED_DOMAINS = ["planer-f8cb7.web.app", "planer-f8cb7.firebaseapp.com"];
+const hostedDomain = typeof location !== "undefined" && HOSTED_DOMAINS.includes(location.hostname) ? location.hostname : null;
+
+export const firebaseConfig = {
   apiKey: "AIzaSyCVfR2Iy9HLivtiYfNKXWQFFxm3xKnM-m0",
-  authDomain: "planer-f8cb7.firebaseapp.com",
+  authDomain: hostedDomain || "planer-f8cb7.firebaseapp.com",
   projectId: "planer-f8cb7",
   storageBucket: "planer-f8cb7.firebasestorage.app",
   messagingSenderId: "406316957914",
   appId: "1:406316957914:web:1fd1e7fc8272efeafde5e3",
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();

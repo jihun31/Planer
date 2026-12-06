@@ -11,7 +11,9 @@ import { useEditableCopy } from '../features/copy/useEditableCopy';
 import DiscordLinkSection from './DiscordLinkSection';
 import ArrivalTargetSetting from './habits/ArrivalTargetSetting';
 import { useSettingHelp } from './SettingHelp';
-export default function ScheduleSettings({ uid, history, ready, error, onClose, discord, serverInfo }) {
+import { PushSettingsSection } from './push/PushSettings';
+import { isWebApp } from '../lib/platform';
+export default function ScheduleSettings({ uid, history, ready, error, onClose, discord, serverInfo, push }) {
   const copy = useEditableCopy('settings');
   const help = useSettingHelp(copy.editing);
   const labelWithHelp = (labelKey, noteKey) => <span className="setting-help-label">{copy.field(labelKey)}{help.button(noteKey, copy.value(labelKey))}</span>;
@@ -70,9 +72,12 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
   return <dialog ref={dialog} className="schedule-settings" onCancel={e => {e.preventDefault();close();}}>
     <div className="settings-dialog-heading"><h2>{copy.field('title')}</h2><div inert={saving ? true : undefined}>{copy.actions}</div></div>
     {copy.status}
+    {push && <PushSettingsSection uid={uid} discordId={discord?.link?.discordId || null} push={push} />}
     {discord && <DiscordLinkSection uid={uid} discord={discord} serverInfo={serverInfo} />}
     <section className="schedule-settings-timer">
       <h3>{copy.field('timerHeading')}</h3>
+      {/* 별도 타이머 창은 PC 앱에만 있다 */}
+      {!isWebApp && <>
       <label>{copy.field('timerPopup')}<input type="checkbox" disabled={copy.editing} checked={timerPopupEnabled}
         onChange={e => saveTimerPreference(() => setTimerPopupEnabled(e.target.checked))} /></label>
       <label>{copy.field('timerCompact')}<input type="checkbox" disabled={copy.editing} checked={timerCompactEnabled}
@@ -82,6 +87,7 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
         <option value="left">{copy.value('timerPopupLeft')}</option>
         <option value="right">{copy.value('timerPopupRight')}</option>
       </select></label>
+      </>}
       <label>{labelWithHelp('studyGap','studyGapNote')}<input type="checkbox" disabled={copy.editing} checked={studyGapEnabled}
         onChange={e => saveTimerPreference(() => setStudyGapEnabled(e.target.checked))} /></label>
       {help.shown('studyGapNote') && <p>{copy.field('studyGapNote')}</p>}

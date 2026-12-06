@@ -5,6 +5,7 @@ import { useSettingHelp } from './SettingHelp';
 import { useCheckInAlertTime } from '../features/tonkatsu/useCheckInAlert';
 import { DEFAULT_ALERT_TIME } from '../features/tonkatsu/checkInAlert.mjs';
 import TimeFields from './TimeFields';
+import { isWebApp } from '../lib/platform';
 
 // 오늘 할 인증이 남았을 때 띄우는 PC 알림의 시각. 이 기기에만 저장하고, 디스코드 알림 시간과는 따로 동작한다.
 function CheckInAlertSetting({ uid }) {
@@ -79,8 +80,9 @@ export default function DiscordLinkSection({ uid, discord, serverInfo }) {
         {busy ? '만드는 중…' : pending ? '새 코드 받기' : '연동 코드 받기'}
       </button>
     </>}
-    <CheckInAlertSetting uid={uid} />
-    {help.shown('discord') && <p className="discord-link-note">Planner가 켜져 있을 때, 정한 시각까지 오늘 인증할 계획(돈까스·친구 그룹)이 남아 있으면 Windows 알림을 한 번 보냅니다. 새벽 5시 전 시각은 그날 밤으로 칩니다.</p>}
+    {/* Windows 알림은 PC 앱에만 있다. 웹앱은 위의 '휴대폰 알림'으로 받는다 */}
+    {!isWebApp && <CheckInAlertSetting uid={uid} />}
+    {!isWebApp && help.shown('discord') && <p className="discord-link-note">Planner가 켜져 있을 때, 정한 시각까지 오늘 인증할 계획(돈까스·친구 그룹)이 남아 있으면 Windows 알림을 한 번 보냅니다. 새벽 5시 전 시각은 그날 밤으로 칩니다.</p>}
     {failure && <p role="alert">{failure}</p>}
   </section>;
 }

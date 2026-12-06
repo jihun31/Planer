@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import CopyField from '../../components/CopyField';
 import { UI_COPY, copyEdits, copyValues } from './uiCopy.mjs';
 import { readUiCopy, saveUiCopy } from './uiTextService';
+import { isWebApp } from '../../lib/platform';
 
 export function useEditableCopy(section) {
   const [values,setValues] = useState(UI_COPY[section]);
@@ -41,7 +42,8 @@ export function useEditableCopy(section) {
   const field = key => <CopyField name={UI_COPY[section][key]} value={(draft || values)[key]} editing={editing && !busy}
     onChange={text => setDraft(previous => ({...previous,[key]:text}))} />;
   return {field,editing,busy,canClose,
-    actions:<div className="copy-edit-actions">{editing ? <>
+    // 문구 파일 편집은 PC 앱 기능이라 웹앱에서는 수정 버튼을 두지 않는다
+    actions:isWebApp ? null : <div className="copy-edit-actions">{editing ? <>
       <button type="button" disabled={busy} onClick={cancel}>취소</button>
       <button type="button" className="copy-edit-button is-active" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
     </> : <button type="button" className="copy-edit-button" aria-label="수정" title="수정" disabled={!ready} onClick={() => {setDraft({...values});setSaved(false);setError('');}}><span aria-hidden="true">✎</span></button>}</div>,

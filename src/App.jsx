@@ -7,7 +7,10 @@ import { useTasks } from "./features/tasks/useTasks";
 import { useTodos } from "./features/todos/useTodos";
 import { usePriorityNotes } from "./features/priorities/usePriorityNotes";
 import { useLegacyBlockMigration } from './features/planner/useLegacyBlockMigration';
-import { loginWithGoogle, logout, cancelLogin, loginErrorMessage } from "./features/auth/authService";
+import { loginWithGoogle, logout, cancelLogin, loginErrorMessage, finishRedirectLogin } from "./features/auth/authService";
+import { isWebApp, onOpenViewRequest, takeOpenViewFromUrl } from './lib/platform';
+import { usePush } from './features/push/usePush';
+import { PushPrompt } from './components/push/PushSettings';
 import TodayTab from "./components/tabs/TodayTab";
 import { restTimer } from './components/planner/restTimer';
 import LearningSummary from './components/learning/LearningSummary';
@@ -148,6 +151,9 @@ function App() {
   }, []);
   useEffect(() => window.electronAPI?.onCheckInAlertClick?.(() => activateView('checkin')), [activateView]);
   useEffect(() => window.electronAPI?.onNudgeAlertClick?.(() => activateView('groups')), [activateView]);
+  // 웹앱: 휴대폰 알림을 눌러 이미 열린 앱으로 돌아오면 그 화면을 연다.
+  useEffect(() => onOpenViewRequest(activateView), [activateView]);
+  const push = usePush(isWebApp ? user?.uid : null);
   // 보던 화면이 숨겨지면 같은 탭의 다른 화면(없으면 오늘 할 일)으로 옮긴다.
   useEffect(() => { if (activeView !== currentView) activateView(currentView); }, [activeView, currentView, activateView]);
   const currentTabId = currentTab?.id;
@@ -165,6 +171,12 @@ function App() {
     setSettingsUser(null);
     setActiveView(HOME_VIEW);
   }, [user?.uid]);
+  // 웹앱: 휴대폰 알림을 눌러 앱을 새로 열었으면(주소의 ?open=) 로그인 뒤 그 화면을 연다.
+  useEffect(() => {
+    if (!user?.uid) return;
+    const view = takeOpenViewFromUrl();
+    if (view) activateView(view);
+  }, [user?.uid, activateView]);
   const [restTarget, setRestTarget] = useState(null);
   useEffect(() => { setRestTarget(null); }, [user?.uid]);
   const controlVisible = tabVisibility.control;
@@ -218,6 +230,8 @@ function App() {
 
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
+  // 웹앱: 휴대폰은 Google 로그인 페이지로 옮겨 갔다 돌아온다. 실패했으면 돌아온 화면에 알린다.
+  useEffect(() => { finishRedirectLogin().catch(error => setLoginError(loginErrorMessage(error))); }, []);
   const dataError = goalsData.error || tasksData.error || todosData.error || priorityData.error;
   const handleLogin = async () => {
     if (loginBusy) return;
@@ -320,12 +334,14 @@ function App() {
         </div>
       </header>
       <UpdateBanner />
+      {isWebApp && <PushPrompt push={push} />}
 
       <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}-${petDialogOpen}`}
         onReset={() => { setSettingsUser(null); setHelpOpen(false); setPetDialogOpen(false); }}>
         <Suspense fallback={null}>
           {settingsUser === user.uid && <ScheduleSettings key={user.uid} uid={user.uid} history={scheduleHistory}
-            ready={settingsReady} error={settingsError} onClose={() => setSettingsUser(null)} discord={discord} serverInfo={serverInfo} />}
+            ready={settingsReady} error={settingsError} onClose={() => setSettingsUser(null)} discord={discord} serverInfo={serverInfo}
+            push={isWebApp ? push : null} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
           {petDialogOpen && <PetSettingsDialog prefs={petPrefs} onUpdate={updatePetPrefs} onClose={() => setPetDialogOpen(false)} />}
         </Suspense>

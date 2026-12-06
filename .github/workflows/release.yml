@@ -1,7 +1,8 @@
 name: Windows installer
 
 # main에 병합될 때 앱 파일이 바뀌었으면 자동으로 설치본을 만들어 릴리스 (설치된 앱은 자동 업데이트)
-# 봇(bot/)·문서만 바뀐 경우에는 실행하지 않음. 필요하면 Run workflow로 직접 실행
+# 릴리스가 끝나면 같은 커밋으로 휴대폰 웹앱(Firebase Hosting, planer-f8cb7.web.app)도 배포한다 (docs/web-app.md)
+# 봇(bot/)·문서만 바뀐 경우에는 실행하지 않음. 웹앱 파일(web/)만 바꿨거나 필요하면 Run workflow로 직접 실행
 on:
   push:
     branches: [main]
@@ -123,3 +124,41 @@ jobs:
           node scripts/release-notes.mjs $notes
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the release notes' }
           gh release create $tag @files --target $env:GITHUB_SHA --title "Planner $version" --notes-file $notes --generate-notes
+
+  # PC 앱 릴리스와 같은 커밋으로 휴대폰 웹앱을 배포한다. 사용자가 정한 자동 배포(2026-12-06, AGENTS.md)
+  web:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npx vite build --config vite.web.config.mjs
+
+      # FIREBASE_HOSTING_SERVICE_ACCOUNT: Firebase Hosting 관리자 역할을 준 서비스 계정 키(JSON 원문) 저장소 비밀값.
+      # 없으면 PC 릴리스는 그대로 두고 경고만 남긴다.
+      - name: Deploy to Firebase Hosting
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_HOSTING_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "::warning::FIREBASE_HOSTING_SERVICE_ACCOUNT 비밀값이 없어 웹앱을 배포하지 않았습니다 (docs/web-app.md)."
+            exit 0
+          fi
+          key="$RUNNER_TEMP/firebase-hosting.json"
+          printf '%s' "$SERVICE_ACCOUNT" > "$key"
+          GOOGLE_APPLICATION_CREDENTIALS="$key" npx firebase deploy --only hosting --project planer-f8cb7 --non-interactive --message "Planner ${GITHUB_SHA::7}"
+          rm -f "$key"

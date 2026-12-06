@@ -15,3 +15,4 @@ import './app.css';
 import './goals.css';
 import './tasks.css';
 import './friend-groups.css';
+import './web-app.css';

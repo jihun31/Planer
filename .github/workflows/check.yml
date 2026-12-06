@@ -46,6 +46,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # 휴대폰 웹앱 배포본 (docs/web-app.md). release.yml이 같은 명령으로 Firebase Hosting에 올린다
+      - name: Build web app
+        run: npx vite build --config vite.web.config.mjs
+
   firestore:
     name: Firestore rules and bot tests
     runs-on: ubuntu-latest

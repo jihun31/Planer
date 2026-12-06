@@ -1,0 +1,32 @@
+/* ===== 휴대폰 웹앱 (docs/web-app.md) =====
+   main.jsx가 웹앱 배포본에서만 <html class="web-app">을 붙인다. PC 앱 화면은 바뀌지 않는다.
+   새 화면을 만들지 않고 기존 화면을 휴대폰 폭에 맞추는 정도만 한다. */
+
+.push-prompt { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: var(--primary-light); color: var(--primary-dark); font-weight: 600; border-bottom: 1px solid var(--border); }
+.push-prompt > span:first-child { flex: 1; min-width: 200px; }
+.push-prompt-note, .push-settings-note { font-size: 0.82rem; font-weight: 400; color: var(--text-muted); }
+.push-prompt-note { flex-basis: 100%; }
+.push-settings-hour { display: flex; align-items: center; gap: 8px; }
+.rest-web-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+html.web-app { -webkit-text-size-adjust: 100%; }
+html.web-app body { padding-bottom: env(safe-area-inset-bottom); }
+/* 홈 화면 앱은 상태 표시줄 아래까지 그려지므로 그만큼 띄운다 */
+html.web-app .header { padding-top: env(safe-area-inset-top); }
+
+@media (max-width: 720px) {
+  html.web-app .header { height: auto; min-height: 56px; padding-left: 12px; padding-right: 12px; gap: 8px; flex-wrap: wrap; }
+  html.web-app .brand-name { font-size: 1.1rem; }
+  html.web-app .header-user { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  html.web-app .user-name { display: none; }
+  html.web-app .btn-signout { padding: 6px 10px; font-size: 0.8rem; }
+  html.web-app .tab-nav { padding: 8px 12px; gap: 4px; -webkit-overflow-scrolling: touch; }
+  html.web-app .tab-btn { padding: 8px 14px; font-size: 0.85rem; }
+  html.web-app .subtab-nav { padding-left: 8px; }
+  html.web-app .main { padding: 14px 12px; }
+  /* 설정·도움말 같은 대화 상자가 화면 밖으로 나가지 않게 */
+  html.web-app dialog { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); box-sizing: border-box; }
+  /* 넓은 표·격자는 가로로 밀어서 본다 */
+  html.web-app table { display: block; max-width: 100%; overflow-x: auto; }
+  html.web-app input, html.web-app select, html.web-app textarea { font-size: 16px; } /* iPhone이 입력할 때 확대하지 않게 */
+}
