@@ -35,6 +35,7 @@ import {
   memberProfileUpdate,
   memberRejoinUpdate,
   normalizeInviteCode,
+  fineAdjustmentDoc,
   presenceDoc,
 } from './groupWrites.mjs';
 import { nudgeDoc, nudgeId } from './nudgeModel.mjs';
@@ -70,6 +71,7 @@ export function subscribeGroupData(groupId, onData, onError) {
     checkIns: sub('checkIns'),
     offDays: sub('offDays'),
     presence: sub('presence'),
+    fineAdjustments: sub('fineAdjustments'),
   };
   const stops = Object.entries(sources).map(([name, ref]) =>
     onSnapshot(ref, (snap) => onData(name, docs(snap)), onError)
@@ -259,6 +261,11 @@ export function writeFriendPresence(groupId, payload) {
     doc(db, 'friendGroups', groupId, 'presence', payload.uid),
     presenceDoc({ ...payload, ts: serverTimestamp() })
   );
+}
+
+/** 벌금 한 건 금액 고치기(eventId = 벌금 내역 ID). 0이면 그 벌금을 지운다. 그룹 멤버 누구나 할 수 있다. */
+export function setFriendFineAmount(groupId, eventId, amount) {
+  return setDoc(doc(db, 'friendGroups', groupId, 'fineAdjustments', eventId), fineAdjustmentDoc(amount, serverTimestamp()));
 }
 
 // ── 깨우기(nudges): 보낸 사람·받는 사람 한 쌍에 문서 하나(friendGroups/{groupId}/nudges/{from_to}) ──

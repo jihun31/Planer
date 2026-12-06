@@ -4,7 +4,7 @@ import { useBaseDate } from '../tonkatsu/useTonkatsu';
 import { computeGroupLedger } from './groupSettlement.mjs';
 import { subscribeGroupData, subscribeMyGroups } from './groupService';
 
-const DATA_KEYS = ['members', 'plans', 'checkIns', 'offDays', 'presence'];
+const DATA_KEYS = ['members', 'plans', 'checkIns', 'offDays', 'presence', 'fineAdjustments'];
 const EMPTY_DATA = {};
 const storageKey = (uid) => `planer:active-friend-group:${uid}`;
 
@@ -92,6 +92,7 @@ export function useFriendGroupDetail(group, enabled) {
   const checkIns = useMemo(() => data.checkIns || [], [data.checkIns]);
   const offDays = useMemo(() => data.offDays || [], [data.offDays]);
   const presence = useMemo(() => data.presence || [], [data.presence]);
+  const fineAdjustments = useMemo(() => data.fineAdjustments || [], [data.fineAdjustments]);
 
   const views = useMemo(
     () => (ready ? buildViews({ plans, checkIns, offDays, members }) : {}),
@@ -105,11 +106,12 @@ export function useFriendGroupDetail(group, enabled) {
           plans,
           checkIns,
           offDays,
+          fineAdjustments,
           fineAmount: group?.fineAmount ?? 3000,
           nowMs,
         })
       : { latestSettled: '', byMember: {}, entries: [] }),
-    [ready, members, plans, checkIns, offDays, group?.fineAmount, nowMs]
+    [ready, members, plans, checkIns, offDays, fineAdjustments, group?.fineAmount, nowMs]
   );
 
   return {

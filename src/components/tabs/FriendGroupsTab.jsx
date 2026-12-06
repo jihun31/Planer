@@ -351,7 +351,7 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
         </div>
       )}
       {detail.ready && subView === 'ledger' && ledgerView === 'fines' && (
-        <GroupFineLedger fineAmount={activeGroup.fineAmount ?? 3000} uid={uid} detail={detail} />
+        <GroupFineLedger fineAmount={activeGroup.fineAmount ?? 3000} groupId={activeGroup.id} detail={detail} run={run} busy={busy} />
       )}
       {detail.ready && subView === 'ledger' && ledgerView === 'fund' && (
         <GroupFund key={activeGroup.id} groupId={activeGroup.id} uid={uid} detail={detail} run={run} busy={busy} />

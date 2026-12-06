@@ -480,7 +480,42 @@ if (!process.versions.electron) {
           await wait(() => balanceText() === expectBalance(0), 'Income delete failed: ' + balanceText());
           segBtn('fines').click();
           await wait(() => document.querySelector('.fg-chart svg'), 'Fine chart did not come back');
+          // 5-2. 벌금 고치기·지우기: 밥이 앨리스 벌금 한 건을 5,000원으로 고치면 누적·그래프에 바로 반영되고 앨리스에게도 보인다
+          const openLog = async () => {
+            const box = document.querySelector('details.fg-log');
+            if (!box.open) box.querySelector('summary').click();
+            await wait(() => box.querySelector('li[data-fine]'), 'Fine log did not open');
+            return box;
+          };
+          const firstFine = (box) => box.querySelector('li[data-fine]');
+          let fineLog = await openLog();
+          const fineId = firstFine(fineLog).getAttribute('data-fine');
+          const fineCount = fineLog.querySelectorAll('li[data-fine]').length;
+          const fineRow = () => document.querySelector('details.fg-log li[data-fine="' + fineId + '"]');
+          fineRow().querySelector('button[aria-label$="벌금 고치기"]').click();
+          await wait(() => fineRow().querySelector('form.fg-fine-edit input'), 'Fine edit form missing');
+          const fineInput = fineRow().querySelector('form.fg-fine-edit input');
+          assert(fineInput.value === '3,000', 'Fine edit should start from the current amount: ' + fineInput.value);
+          setInput(fineInput, '0');
+          await tick();
+          assert(fineRow().querySelector('button[type="submit"]').disabled && fineRow().textContent.includes('지우기를 눌러'), 'Zero amount should be refused');
+          setInput(fineInput, '5,000');
+          fineRow().querySelector('button[type="submit"]').click();
+          const wonText = (n) => n.toLocaleString('ko-KR') + '원';
+          await wait(() => totalText() === wonText(fineWon + 2000), 'Fine edit not reflected: ' + totalText());
+          await wait(() => fineRow() && !fineRow().querySelector('form') && fineRow().textContent.includes('+5,000원') && fineRow().textContent.includes('수정됨'), 'Edited fine row wrong');
+          assert(picks().find((g) => g.getAttribute('aria-label').startsWith('앨리스2 ')).getAttribute('aria-label').includes(wonText(fineWon + 2000)), 'Chart label not updated after edit');
           await switchTo('alice');
+          await openTab('ledger');
+          if (segBtn('fines')?.getAttribute('aria-pressed') !== 'true') segBtn('fines').click();
+          await wait(() => totalText() === wonText(fineWon + 2000), 'Fine edit not synced to Alice: ' + totalText());
+          // 앨리스가 지운다: 한 번 더 확인 → 내역에서 빠지고 누적에서 빠진다
+          fineLog = await openLog();
+          fineRow().querySelector('button[aria-label$="벌금 지우기"]').click();
+          await wait(() => [...fineRow().querySelectorAll('button')].some((b) => b.textContent === '지우기 확인'), 'Fine delete confirm missing');
+          [...fineRow().querySelectorAll('button')].find((b) => b.textContent === '지우기 확인').click();
+          await wait(() => totalText() === wonText(fineWon - 3000) && !fineRow(), 'Fine delete not reflected: ' + totalText());
+          assert(fineLog.querySelector('summary').textContent.includes('벌금 발생 내역 ' + (fineCount - 1) + '건'), 'Fine log count not updated');
 
           // 친구들 카드에 미납 표시가 없다
           await openTab('friends');

@@ -133,12 +133,35 @@ export function computeMemberSettlement({
   return { events, restDays, totalFines };
 }
 
+/** 벌금 한 건에 적을 수 있는 최대 금액(firestore.rules fineAdjustments와 같아야 함) */
+export const MAX_FINE_ADJUST = 1000000;
+
+/**
+ * 멤버가 고친 금액(fineAdjustments: [{id: 벌금 내역 ID, amount}])을 계산된 벌금 내역에 덮어쓴다.
+ * amount 0은 지운 벌금이라 내역에서 빠진다. 고친 내역에는 원래 금액(baseAmount)과 edited 표시가 붙는다.
+ */
+export function applyFineAdjustments(events, fineAdjustments = []) {
+  const byId = new Map();
+  for (const a of fineAdjustments) {
+    if (Number.isInteger(a?.amount) && a.amount >= 0) byId.set(a.id, a.amount);
+  }
+  if (!byId.size) return events;
+  const out = [];
+  for (const e of events) {
+    if (!byId.has(e.id)) { out.push(e); continue; }
+    const amount = byId.get(e.id);
+    if (amount > 0) out.push({ ...e, amount, baseAmount: e.amount, edited: true });
+  }
+  return out;
+}
+
 /** 그룹 전체 멤버의 누적 벌금과 벌금 발생 내역(최신순) 계산 */
 export function computeGroupLedger({
   members = [],
   plans = [],
   checkIns = [],
   offDays = [],
+  fineAdjustments = [],
   fineAmount = FINE_AMOUNT,
   nowMs = Date.now(),
   endDate = null,
@@ -152,17 +175,20 @@ export function computeGroupLedger({
 
   for (const uid of memberIds) {
     const settlement = computeMemberSettlement({ plans, checkIns, offDays, ownerId: uid, fineAmount, nowMs, endDate });
+    const events = applyFineAdjustments(settlement.events, fineAdjustments);
     const member = memberMap[uid];
     byMember[uid] = {
       uid,
       displayName: member?.displayName || uid,
       status: member?.status || 'active',
-      totalFines: settlement.totalFines,
-      events: settlement.events,
+      totalFines: events.reduce((sum, e) => sum + e.amount, 0),
+      events,
       restDays: settlement.restDays,
     };
-    for (const e of settlement.events) {
-      entries.push({ id: e.id, uid: e.ownerId, date: e.date, amount: e.amount, reason: e.reason });
+    for (const e of events) {
+      const entry = { id: e.id, uid: e.ownerId, date: e.date, amount: e.amount, reason: e.reason };
+      if (e.edited) Object.assign(entry, { edited: true, baseAmount: e.baseAmount });
+      entries.push(entry);
     }
   }
   entries.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));

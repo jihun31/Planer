@@ -7,6 +7,7 @@ import {
   friendPlanDoc,
   friendPlanRenameUpdate,
   friendPlanSlotUpdate,
+  fineAdjustmentDoc,
   friendRestDoc,
   groupDoc,
   memberDoc,
@@ -43,6 +44,7 @@ function ensureSub(groupId) {
       checkIns: new Map(),
       offDays: new Map(),
       presence: new Map(),
+      fineAdjustments: new Map(),
     });
   }
   return store.sub.get(groupId);
@@ -332,4 +334,9 @@ export async function updateFundExpense(groupId, expenseId, uid, input) {
 export async function deleteFundExpense(groupId, expenseId) {
   fundOf(groupId).expenses.delete(expenseId);
   emitFund(groupId);
+}
+
+export async function setFriendFineAmount(groupId, eventId, amount) {
+  ensureSub(groupId).fineAdjustments.set(eventId, { ...fineAdjustmentDoc(amount, nowTs()), id: eventId });
+  emitSub(groupId, 'fineAdjustments');
 }

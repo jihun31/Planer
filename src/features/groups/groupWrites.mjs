@@ -5,6 +5,7 @@ import { FINE_AMOUNT, WEEKDAY_NAMES } from '../tonkatsu/tonkatsuCore.mjs';
 import { PET_IDS } from '../pet/petModel.mjs';
 import { PLAN_SLOTS } from '../habits/habitCore.mjs';
 import { RECENT_DAYS, clampDayMinutes } from './presenceModel.mjs';
+import { MAX_FINE_ADJUST } from './groupSettlement.mjs';
 
 const EXTRA_KEYS = {
   Daily: [],
@@ -228,4 +229,17 @@ export function presenceDoc({
     petStage,
     heartbeatAt: ts,
   };
+}
+
+/** 고칠 벌금 금액 입력 검사. 문제가 없으면 '' (지우기는 0을 따로 쓴다) */
+export function fineAmountError(amount) {
+  if (!Number.isInteger(amount)) return '금액을 숫자로 적어 주세요.';
+  if (amount < 1) return '0원으로 만들려면 지우기를 눌러 주세요.';
+  if (amount > MAX_FINE_ADJUST) return `${MAX_FINE_ADJUST.toLocaleString('ko-KR')}원까지 적을 수 있어요.`;
+  return '';
+}
+
+/** 벌금 고치기 문서(friendGroups/{groupId}/fineAdjustments/{벌금 내역 ID}). amount 0은 지운 벌금 */
+export function fineAdjustmentDoc(amount, ts) {
+  return { amount, updatedAt: ts };
 }

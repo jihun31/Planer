@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { PET_IDS } from '../src/features/pet/petModel.mjs';
 import { planItemsOf, planLine } from '../src/features/groups/planLabels.mjs';
 import { FINE_AMOUNT, buildViews, settleUser } from '../src/features/tonkatsu/tonkatsuCore.mjs';
-import { canCheckInDate, computeGroupLedger, computeMemberSettlement, latestSettledDate } from '../src/features/groups/groupSettlement.mjs';
+import { MAX_FINE_ADJUST, applyFineAdjustments, canCheckInDate, computeGroupLedger, computeMemberSettlement, latestSettledDate } from '../src/features/groups/groupSettlement.mjs';
 import { buildFineChart, markOrder, memberMark } from '../src/features/groups/fineChart.mjs';
 import { findAutoCheckInCandidates, findAutoCheckInRevocations, studyMinutesForDate } from '../src/features/groups/studyAutoCheckIn.mjs';
 import {
@@ -23,6 +23,8 @@ import {
   swatchBackground,
 } from '../src/features/groups/presenceModel.mjs';
 import {
+  fineAdjustmentDoc,
+  fineAmountError,
   displayNameError,
   friendCheckInDoc,
   friendPlanDoc,
@@ -143,6 +145,60 @@ test('computeGroupLedger totals fines per member and lists only fine entries, ne
     ['2026-11-21', 'a', 3000],
   ]);
   assert.equal(ledger.entries[0].reason, '[일일]독서');
+});
+
+test('computeGroupLedger applies edited and deleted fines to totals, entries and the chart', () => {
+  const input = {
+    members: [{ uid: 'a', displayName: '앨리스', status: 'active' }, { uid: 'b', displayName: '밥', status: 'active' }],
+    plans: [
+      { id: 'p1', ownerId: 'a', category: 'Daily', content: '독서', startDate: '2026-11-20', status: 'active' },
+      { id: 'p2', ownerId: 'b', category: 'Daily', content: '운동', startDate: '2026-11-22', status: 'active' },
+    ],
+    checkIns: [{ planId: 'p1', ownerId: 'a', date: '2026-11-20' }],
+    offDays: [],
+    endDate: '2026-11-22',
+  };
+  const base = computeGroupLedger(input);
+  assert.deepEqual(base.entries.map((e) => e.id), ['settle_2026-11-22_a', 'settle_2026-11-22_b', 'settle_2026-11-21_a']);
+
+  const ledger = computeGroupLedger({
+    ...input,
+    fineAdjustments: [
+      { id: 'settle_2026-11-21_a', amount: 1000 }, // 고침
+      { id: 'settle_2026-11-22_b', amount: 0 }, // 지움
+      { id: 'settle_2026-11-30_a', amount: 9999 }, // 아직 없는 벌금은 무시
+      { id: 'settle_2026-11-22_a', amount: 'x' }, // 잘못된 값은 무시
+    ],
+  });
+  assert.equal(ledger.byMember.a.totalFines, 4000);
+  assert.equal(ledger.byMember.b.totalFines, 0);
+  assert.deepEqual(ledger.byMember.b.events, []);
+  assert.deepEqual(ledger.entries.map((e) => [e.id, e.amount, Boolean(e.edited)]), [
+    ['settle_2026-11-22_a', 3000, false],
+    ['settle_2026-11-21_a', 1000, true],
+  ]);
+  assert.equal(ledger.entries[1].baseAmount, 3000);
+  assert.equal('baseAmount' in ledger.entries[0], false);
+
+  const chart = buildFineChart({ ledger, members: input.members, today: '2026-11-22' });
+  assert.equal(chart.total, 4000);
+  assert.deepEqual(chart.values, [1000, 4000]);
+  assert.equal(chart.members.find((m) => m.id === 'b').total, 0);
+
+  // 고친 것이 없으면 원래 배열을 그대로 돌려준다
+  assert.equal(applyFineAdjustments(base.byMember.a.events, []), base.byMember.a.events);
+});
+
+test('fine edit input and document match the rules (1원~MAX, 0 = 지우기)', () => {
+  assert.equal(fineAmountError(5000), '');
+  assert.equal(fineAmountError(MAX_FINE_ADJUST), '');
+  assert.match(fineAmountError(0), /지우기/);
+  assert.match(fineAmountError(MAX_FINE_ADJUST + 1), /까지/);
+  assert.match(fineAmountError(NaN), /숫자/);
+  assert.deepEqual(Object.keys(fineAdjustmentDoc(0, 'ts')).sort(), ['amount', 'updatedAt']);
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const block = rules.slice(rules.indexOf('match /fineAdjustments/'));
+  assert.match(block, new RegExp(`request\\.resource\\.data\\.amount <= ${MAX_FINE_ADJUST}\\b`));
 });
 
 test('buildFineChart makes daily cumulative steps from the first fine to today', () => {

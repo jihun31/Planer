@@ -968,6 +968,19 @@ service cloud.firestore {
         allow delete: if isFriendGroupMember(groupId);
       }
 
+      // 벌금 고치기: 문서 ID는 벌금 내역 ID(settle_날짜_uid). 그룹 멤버 누구나 금액을 고치거나(1원 이상) 지운다(0).
+      // 사유·고친 사람은 적지 않는다. 금액 상한은 groupSettlement.mjs의 MAX_FINE_ADJUST와 같다.
+      match /fineAdjustments/{eventId} {
+        allow read: if isFriendGroupMember(groupId);
+        allow create, update: if isFriendGroupMember(groupId)
+          && eventId.matches('^settle_[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly(['amount', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['amount', 'updatedAt'])
+          && request.resource.data.amount is int
+          && request.resource.data.amount >= 0 && request.resource.data.amount <= 1000000
+          && request.resource.data.updatedAt == request.time;
+      }
+
       // 깨우기: 보낸 사람·받는 사람 한 쌍에 문서 하나({fromUid}_{toUid})를 덮어쓴다.
       // 보낸 사람과 받는 사람만 읽는다. 같은 상대에게는 5분 안에 다시 보낼 수 없다.
       // 받는 사람은 알림을 띄운 뒤 seenAt만 한 번 채운다(보낸 사람 화면의 '전달됨').

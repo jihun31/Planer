@@ -1,5 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildFineChart, niceStep } from '../../features/groups/fineChart.mjs';
+import { parseWon } from '../../features/groups/groupFund.mjs';
+import { setFriendFineAmount } from '../../features/groups/groupService';
+import { fineAmountError } from '../../features/groups/groupWrites.mjs';
+import { PenIcon, TrashIcon } from './fgIcons';
 
 const won = (n) => `${n.toLocaleString('ko-KR')}원`;
 const parse = (d) => Date.parse(`${d}T00:00:00Z`);
@@ -242,21 +246,76 @@ function FineChart({ days, series }) {
   );
 }
 
-function FineLog({ entries, nameOf, today }) {
+function FineEditForm({ entry, busy, onSave, onCancel }) {
+  const [text, setText] = useState(entry.amount.toLocaleString('ko-KR'));
+  const amount = parseWon(text);
+  const error = fineAmountError(amount);
+  return (
+    <form
+      className="fg-fine-edit"
+      aria-label="벌금 금액 고치기"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!error && !busy) onSave(amount);
+      }}
+    >
+      <input type="text" inputMode="numeric" className="fg-money" aria-label="벌금 금액(원)" autoFocus
+        value={text} onChange={(e) => setText(e.target.value)} />
+      <button type="submit" className="fg-btn is-primary" disabled={Boolean(error) || busy}>저장</button>
+      <button type="button" className="fg-btn" onClick={onCancel}>취소</button>
+      {error && text && <span className="fg-hint fg-fund-error">{error}</span>}
+    </form>
+  );
+}
+
+function FineLog({ entries, nameOf, today, groupId, run, busy }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
   const year = today.slice(0, 4);
   const dateText = (d) => `${d.slice(0, 4) === year ? '' : `${d.slice(0, 4)}/`}${md(d)}(${weekday(d)})`;
+  const save = (e, amount) =>
+    run('fine-edit', () => setFriendFineAmount(groupId, e.id, amount), `${nameOf(e.uid)}님 ${md(e.date)} 벌금을 ${won(amount)}으로 고쳤어요.`)
+      .then((ok) => ok && setEditing(null));
+  const remove = (e) =>
+    run('fine-delete', () => setFriendFineAmount(groupId, e.id, 0), `${nameOf(e.uid)}님 ${md(e.date)} 벌금을 지웠어요.`)
+      .then((ok) => ok && setConfirmDelete(null));
+  const label = (e) => `${nameOf(e.uid)} ${md(e.date)} 벌금`;
   return (
     <details className="fg-box fg-fold fg-log" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>벌금 발생 내역 {entries.length}건</summary>
       {open && (entries.length ? (
         <ul>
           {entries.map((e) => (
-            <li key={e.id}>
+            <li key={e.id} data-fine={e.id}>
               <time dateTime={e.date}>{dateText(e.date)}</time>
               <strong>{nameOf(e.uid)}</strong>
-              <span className="fg-plus">+{won(e.amount)}</span>
+              {editing === e.id ? (
+                <FineEditForm entry={e} busy={Boolean(busy)} onSave={(amount) => save(e, amount)} onCancel={() => setEditing(null)} />
+              ) : (
+                <span className="fg-plus">
+                  +{won(e.amount)}
+                  {e.edited && <small className="fg-fine-edited" title={`원래 ${won(e.baseAmount)}`}> 수정됨</small>}
+                </span>
+              )}
               <span className="fg-why">{e.reason}</span>
+              {editing !== e.id && (confirmDelete === e.id ? (
+                <span className="fg-fund-row-actions">
+                  <button type="button" className="fg-btn is-danger" disabled={Boolean(busy)} onClick={() => remove(e)}>지우기 확인</button>
+                  <button type="button" className="fg-btn" onClick={() => setConfirmDelete(null)}>취소</button>
+                </span>
+              ) : (
+                <span className="fg-fund-row-actions">
+                  <button type="button" className="fg-fund-icon" title="금액 고치기" aria-label={`${label(e)} 고치기`}
+                    onClick={() => { setEditing(e.id); setConfirmDelete(null); }}>
+                    <PenIcon />
+                  </button>
+                  <button type="button" className="fg-fund-icon is-danger" title="지우기" aria-label={`${label(e)} 지우기`}
+                    onClick={() => { setConfirmDelete(e.id); setEditing(null); }}>
+                    <TrashIcon />
+                  </button>
+                </span>
+              ))}
             </li>
           ))}
         </ul>
@@ -267,7 +326,7 @@ function FineLog({ entries, nameOf, today }) {
   );
 }
 
-export default function GroupFineLedger({ fineAmount, detail }) {
+export default function GroupFineLedger({ fineAmount, detail, groupId, run, busy }) {
   const { today, members, ledger } = detail;
   const model = useMemo(() => buildFineChart({ ledger, members, today }), [ledger, members, today]);
   // 그룹 선 먼저, 이어서 멤버(금액 많은 순: 이름표·범례 순서). 색·모양·무늬는 사람에게 고정돼 있다.
@@ -304,7 +363,7 @@ export default function GroupFineLedger({ fineAmount, detail }) {
           </div>
         )}
       </div>
-      <FineLog entries={ledger.entries} nameOf={nameOf} today={today} />
+      <FineLog entries={ledger.entries} nameOf={nameOf} today={today} groupId={groupId} run={run} busy={busy} />
     </section>
   );
 }
