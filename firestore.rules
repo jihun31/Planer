@@ -1014,6 +1014,29 @@ service cloud.firestore {
       }
     }
 
+    // ===== 휴대폰 웹앱 푸시 알림 (docs/web-app.md) =====
+    // 본인만 읽고 쓴다. 봇(bot/push.py)이 서비스 계정으로 읽어 알림 시각에 FCM으로 보낸다.
+    // alertHour: 디스코드와 연동하지 않은 사람의 알림 시각(연동한 사람은 members.alertHour를 같이 쓴다).
+    match /pushUsers/{uid} {
+      allow read, delete: if signedIn() && uid == request.auth.uid;
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['alertHour', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['alertHour', 'updatedAt'])
+        && request.resource.data.alertHour is int
+        && request.resource.data.alertHour >= 0 && request.resource.data.alertHour <= 23
+        && request.resource.data.updatedAt == request.time;
+      // 기기마다 하나. 문서 ID는 FCM 토큰의 SHA-256(16진수 64자)라 같은 기기를 다시 등록하면 덮어쓴다.
+      match /pushTokens/{tokenId} {
+        allow read, delete: if signedIn() && uid == request.auth.uid;
+        allow create, update: if signedIn() && uid == request.auth.uid
+          && tokenId.matches('^[0-9a-f]{64}$')
+          && request.resource.data.keys().hasOnly(['token', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['token', 'updatedAt'])
+          && isText(request.resource.data.token, 1, 4096)
+          && request.resource.data.updatedAt == request.time;
+      }
+    }
+
     // Unmatched paths (including nested collections) remain denied.
   }
 }
