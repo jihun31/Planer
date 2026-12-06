@@ -203,6 +203,19 @@ if (!process.versions.electron) {
         document.querySelector('[data-status-filter="all"]').click();
         await wait(() => cards().length === 2, 'reset filters');
 
+        // 상태순 정렬: 다 봄(듄 1)과 보는 중(인터스텔라)의 순서가 양방향으로 바뀐다.
+        const sortBy = value => {
+          const select = document.getElementById('sort-select');
+          select.value = value;
+          select.dispatchEvent(new Event('change'));
+        };
+        const order = () => cards().map(c => c.dataset.status).join();
+        sortBy('status-done');
+        assert(order() === 'done,in_progress', 'Status sort (done first) failed: ' + order());
+        sortBy('status-planned');
+        assert(order() === 'in_progress,done', 'Status sort (planned first) failed: ' + order());
+        sortBy('updated');
+
         // 기존 작품 수정 (인터스텔라 상태를 다 봄으로 변경)
         cards().find(c => c.textContent.includes('인터스텔라')).click();
         await wait(() => !document.getElementById('work-modal').hidden, 'open edit modal');

@@ -37,6 +37,7 @@
   const genreLabel = key => (key && GENRES.find(item => item.key === key)?.label) || '';
   const typeLabel = key => TYPE_META.find(item => item.key === key)?.label || '기타';
   const typeIcon = key => TYPE_META.find(item => item.key === key)?.icon || '✨';
+  const STATUS_ORDER = { planned: 0, in_progress: 1, done: 2 };
   const statusLabel = key => STATUS_META.find(item => item.key === key)?.label || '볼 예정';
 
   const els = {
@@ -162,14 +163,19 @@
     });
 
     const sorted = [...list];
-    if (state.sort === 'rating') {
+    const byUpdated = (a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+    if (state.sort === 'status-done' || state.sort === 'status-planned') {
+      // 상태 안에서는 최근 수정순이다.
+      const direction = state.sort === 'status-done' ? -1 : 1;
+      sorted.sort((a, b) => direction * (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) || byUpdated(a, b));
+    } else if (state.sort === 'rating') {
       sorted.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || a.title.localeCompare(b.title, 'ko'));
     } else if (state.sort === 'title') {
       sorted.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
     } else if (state.sort === 'year') {
       sorted.sort((a, b) => (b.year ?? -1) - (a.year ?? -1) || a.title.localeCompare(b.title, 'ko'));
     } else {
-      sorted.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      sorted.sort(byUpdated);
     }
     return sorted;
   }
