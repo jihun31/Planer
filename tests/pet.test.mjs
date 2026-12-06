@@ -25,8 +25,8 @@ import { petSvgMarkup } from '../src/features/pet/petSvg.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PET_ASSETS_DIR = path.resolve(__dirname, '..', 'src', 'assets', 'pets');
 
-test('펫 목록은 보석을 제외한 7종이고 배치는 타이머 내부·좌우 분할·학습 요약 순서의 3종이다', () => {
-  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao']);
+test('펫 목록은 보석을 제외한 15종이고 배치는 타이머 내부·좌우 분할·학습 요약 순서의 3종이다', () => {
+  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2']);
   assert.equal(PET_IDS.includes('gem'), false);
   // 화면의 안 A·C 순서를 바꿔도 저장 값(id)의 뜻은 그대로다.
   assert.deepEqual(PET_LAYOUTS.map(item => [item.id, item.label]), [

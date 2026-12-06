@@ -16,6 +16,14 @@ export const PET_TYPES = Object.freeze([
   { id: 'plant', label: '식물', emoji: '🌱', accent: '#22a06b', names: ['씨앗', '새싹', '어린 잎', '꽃봉오리', '만개', '꽃 풍년'] },
   { id: 'fire', label: '모닥불', emoji: '🔥', accent: '#f97316', names: ['마른 장작', '불씨', '작은 불', '타오름', '캠프파이어', '큰 불꽃'] },
   { id: 'maomao', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', art: 'image', names: ['출근 전', '약방 출근', '약재 손질', '동충하초 발견', '독 맛보기', '연회 단장'] },
+  { id: 'frieren', label: '프리렌', emoji: '📖', accent: '#5b8fb9', art: 'image', names: ['늦잠', '마도서 수집', '미믹 소동', '투키스', '마력 해방', '푸른 꽃밭'] },
+  { id: 'esther', label: '에스더', emoji: '🥛', accent: '#c06c84', art: 'image', names: ['방전', '출근 완료', '떠보기', '초코우유 짠', '멘탈 붕괴', '화이팅~!'] },
+  { id: 'chidori', label: '물떼새', emoji: '🐦', accent: '#3d7ea6', art: 'image', names: ['객석의 사슴', '무대의 스이', '기타의 나부나', '부두의 소년', '춤추는 사슴', '모래의 바다'] },
+  { id: 'corgi', label: '웰시코기', emoji: '🐶', accent: '#d08a3c', art: 'image', names: ['카푸치노 낮잠', '카세트 재생', '밀짚모자 여정', '여름 바다', '종이비행기', '봄도둑'] },
+  { id: 'amy', label: '에이미', emoji: '✉️', accent: '#7a8fa6', art: 'image', names: ['식은 커피', '첫 편지', '떠나는 길', '사진 한 장', '달밤 자전거', '엘마에게'] },
+  { id: 'elma', label: '엘마', emoji: '🖋️', accent: '#4f7c8a', art: 'image', names: ['차창의 잠', '도착한 상자', '뒤따르는 길', '비와 카푸치노', '바다의 만년필', '노틸러스'] },
+  { id: 'gento', label: '환등', emoji: '🏮', accent: '#b5651d', art: 'image', names: ['배 위 낮잠', '보석 문 제비', '브레멘 행진', '바람의 꼭대기', '달밤의 도약', '꽃 모자와 환등'] },
+  { id: 'gento2', label: '환등 2', emoji: '🌕', accent: '#8a6fb0', art: 'image', names: ['노인과 바다', '좌우맹', '치노카테', '브레멘', '달에 짖다', '마타사부로'] },
 ]);
 
 export const PET_IDS = Object.freeze(PET_TYPES.map(item => item.id));
