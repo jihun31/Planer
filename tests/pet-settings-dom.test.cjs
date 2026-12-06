@@ -70,6 +70,10 @@ if (!process.versions.electron) {
           const readSaved = () => JSON.parse(localStorage.getItem('planer:pet-preferences:pet-test-user') || '{}');
 
           await wait(() => steps().length === 6, 'Stage buttons did not render');
+          assert(!document.querySelector('.pet-layout-grid'), 'Layout picker should be removed');
+          const groups = [...document.querySelectorAll('.pet-type-group h4')].map(h => h.textContent);
+          assert(JSON.stringify(groups) === JSON.stringify(['기본 SVG', '캐릭터', '요루시카']), 'Pet groups wrong: ' + groups);
+          assert([...document.querySelectorAll('.pet-type-card')].some(b => b.textContent.includes('이인칭')), 'Nininsho pet missing');
 
           // 1) 마오마오 선택 → 이미지 펫 안내 문구 표시
           const maomaoBtn = [...document.querySelectorAll('.pet-type-card')].find(b => b.textContent.includes('마오마오'));
@@ -87,11 +91,11 @@ if (!process.versions.electron) {
           assert(steps()[5].textContent.includes('동충하초 발견'), 'Stage 5 not filled: ' + steps()[5].textContent);
           assert(JSON.stringify(readSaved().stageArtByPet?.maomao) === '[0,1,2,3,3,3]', 'Saved maomao stageArt wrong: ' + JSON.stringify(readSaved()));
 
-          // 상태 카드: 실제 단계(5단계 · 100%, 목표 100% 달성!)는 유지하고 그림 이름만 '동충하초 발견'
-          const card = document.querySelector('.pet-status-card');
+          // 타이머 펫 표시: 실제 단계(5단계 · 100%, 목표 달성!)는 유지하고 그림 이름만 '동충하초 발견'
+          const card = document.querySelector('.pet-test-timer');
           assert(card.textContent.includes('5단계 · 100%'), 'Card stage/pct wrong: ' + card.textContent);
           assert(card.textContent.includes('동충하초 발견'), 'Card name wrong: ' + card.textContent);
-          assert(card.textContent.includes('목표 100% 달성!'), 'Card nextText wrong: ' + card.textContent);
+          assert(card.textContent.includes('목표 달성!'), 'Card nextText wrong: ' + card.textContent);
 
           // 공부 중 해제 → 마오마오는 시작 전 구간 그림('출근 전')으로 전환, 5단계·100%는 유지
           document.getElementById('toggle-studying').click();

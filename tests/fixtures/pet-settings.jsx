@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import PetSettingsDialog from '../../src/components/pet/PetSettingsDialog.jsx';
-import { PetStatusCard } from '../../src/components/pet/PetStatusCard.jsx';
+import { PetTimerGoal, PetTimerSlot } from '../../src/components/pet/PetStatusCard.jsx';
 import { petProgress, stageArtForPet } from '../../src/features/pet/petModel.mjs';
 import { usePetPreferences } from '../../src/features/pet/usePetPreferences.js';
 import '../../src/styles/index.js';
@@ -23,7 +23,11 @@ function Harness() {
         <input type="checkbox" id="toggle-studying" checked={studying} onChange={e => setStudying(e.target.checked)} />
         공부 중
       </label>
-      <PetStatusCard progress={progress} onOpenSettings={() => {}} />
+      <div className="pet-test-timer">
+        <PetTimerSlot progress={progress} />
+        <div className="pet-timer-stage">{progress.stage}단계 · {progress.pct}% · {progress.stageName}</div>
+        <PetTimerGoal progress={progress} />
+      </div>
       <PetSettingsDialog prefs={prefs} onUpdate={updatePrefs} onClose={() => {}} />
     </div>
   );

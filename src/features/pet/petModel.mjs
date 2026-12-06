@@ -1,41 +1,39 @@
 import { arrivalsByDate, plannerClock } from '../habits/arrivalCore.mjs';
 import { duration } from '../learning/learningStats.mjs';
 
-// 목록 순서가 설정 창에 보이는 순서다. id는 사용자의 저장 값이라 바꾸지 않는다(화면의 '안 A'는 id 'C', '안 C'는 id 'A').
-export const PET_LAYOUTS = Object.freeze([
-  { id: 'C', label: '안 A · 타이머 내부', desc: '상단은 그대로 두고 타이머 시간 왼쪽에 96px 그림과 오늘 목표 막대 표시' },
-  { id: 'B', label: '안 B · 상단 좌우 분할', desc: '상단 줄을 학습 요약과 펫 카드로 나란히 배치' },
-  { id: 'A', label: '안 C · 학습 요약 통합', desc: '상단 학습 요약 배너 왼쪽 끝에 44px 그림과 단계 표시' },
+// 설정 창의 펫 선택은 이 분류 순서로 나눠 보여 준다.
+export const PET_GROUPS = Object.freeze([
+  { id: 'svg', label: '기본 SVG' },
+  { id: 'character', label: '캐릭터' },
+  { id: 'yorushika', label: '요루시카' },
 ]);
 
 export const PET_TYPES = Object.freeze([
-  { id: 'cat', label: '고양이', emoji: '🐱', accent: '#f59e0b', names: ['낮잠 냥이', '기지개', '집중 냥이', '열공 냥이', '메달 냥이', '왕관 마스터'] },
-  { id: 'owl', label: '부엉이', emoji: '🦉', accent: '#6366f1', names: ['둥지 알', '아기 부화', '눈 뜬 부엉이', '학자 부엉이', '날개 펼침', '별빛 현자'] },
-  { id: 'shiba', label: '시바견', emoji: '🐕', accent: '#ea580c', names: ['휴식 시바', '귀 쫑긋', '집중 머리띠', '질주 시바', '금메달 시바', '전설 시바'] },
-  { id: 'dragon', label: '아기 용', emoji: '🐉', accent: '#10b981', names: ['용의 알', '아기 부화', '꼬마 날개', '첫 불꽃', '에메랄드 용', '황금 드래곤'] },
-  { id: 'plant', label: '식물', emoji: '🌱', accent: '#22a06b', names: ['씨앗', '새싹', '어린 잎', '꽃봉오리', '만개', '꽃 풍년'] },
-  { id: 'fire', label: '모닥불', emoji: '🔥', accent: '#f97316', names: ['마른 장작', '불씨', '작은 불', '타오름', '캠프파이어', '큰 불꽃'] },
-  { id: 'maomao', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', art: 'image', names: ['출근 전', '약방 출근', '약재 손질', '동충하초 발견', '독 맛보기', '연회 단장'] },
-  { id: 'frieren', label: '프리렌', emoji: '📖', accent: '#5b8fb9', art: 'image', names: ['늦잠', '마도서 수집', '미믹 소동', '투키스', '마력 해방', '푸른 꽃밭'] },
-  { id: 'esther', label: '에스더', emoji: '🥛', accent: '#c06c84', art: 'image', names: ['방전', '출근 완료', '떠보기', '초코우유 짠', '멘탈 붕괴', '화이팅~!'] },
-  { id: 'chidori', label: '물떼새', emoji: '🐦', accent: '#3d7ea6', art: 'image', names: ['객석의 사슴', '무대의 스이', '기타의 나부나', '부두의 소년', '춤추는 사슴', '모래의 바다'] },
-  { id: 'corgi', label: '웰시코기', emoji: '🐶', accent: '#d08a3c', art: 'image', names: ['카푸치노 낮잠', '카세트 재생', '밀짚모자 여정', '여름 바다', '종이비행기', '봄도둑'] },
-  { id: 'amy', label: '에이미', emoji: '✉️', accent: '#7a8fa6', art: 'image', names: ['식은 커피', '첫 편지', '떠나는 길', '사진 한 장', '달밤 자전거', '엘마에게'] },
-  { id: 'elma', label: '엘마', emoji: '🖋️', accent: '#4f7c8a', art: 'image', names: ['차창의 잠', '도착한 상자', '뒤따르는 길', '비와 카푸치노', '바다의 만년필', '노틸러스'] },
-  { id: 'gento', label: '환등', emoji: '🏮', accent: '#b5651d', art: 'image', names: ['배 위 낮잠', '보석 문 제비', '브레멘 행진', '바람의 꼭대기', '달밤의 도약', '꽃 모자와 환등'] },
-  { id: 'gento2', label: '환등 2', emoji: '🌕', accent: '#8a6fb0', art: 'image', names: ['노인과 바다', '좌우맹', '치노카테', '브레멘', '달에 짖다', '마타사부로'] },
-  { id: 'nininsho', label: '이인칭', emoji: '🐙', accent: '#b8434a', art: 'image', names: ['툇마루 낮잠', '손 든 아이', '열차의 소년', '춤추는 화성인', '날개 비행사', '노 젓는 소년'] },
+  { id: 'cat', group: 'svg', label: '고양이', emoji: '🐱', accent: '#f59e0b', names: ['낮잠 냥이', '기지개', '집중 냥이', '열공 냥이', '메달 냥이', '왕관 마스터'] },
+  { id: 'owl', group: 'svg', label: '부엉이', emoji: '🦉', accent: '#6366f1', names: ['둥지 알', '아기 부화', '눈 뜬 부엉이', '학자 부엉이', '날개 펼침', '별빛 현자'] },
+  { id: 'shiba', group: 'svg', label: '시바견', emoji: '🐕', accent: '#ea580c', names: ['휴식 시바', '귀 쫑긋', '집중 머리띠', '질주 시바', '금메달 시바', '전설 시바'] },
+  { id: 'dragon', group: 'svg', label: '아기 용', emoji: '🐉', accent: '#10b981', names: ['용의 알', '아기 부화', '꼬마 날개', '첫 불꽃', '에메랄드 용', '황금 드래곤'] },
+  { id: 'plant', group: 'svg', label: '식물', emoji: '🌱', accent: '#22a06b', names: ['씨앗', '새싹', '어린 잎', '꽃봉오리', '만개', '꽃 풍년'] },
+  { id: 'fire', group: 'svg', label: '모닥불', emoji: '🔥', accent: '#f97316', names: ['마른 장작', '불씨', '작은 불', '타오름', '캠프파이어', '큰 불꽃'] },
+  { id: 'maomao', group: 'character', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', art: 'image', names: ['출근 전', '약방 출근', '약재 손질', '동충하초 발견', '독 맛보기', '연회 단장'] },
+  { id: 'frieren', group: 'character', label: '프리렌', emoji: '📖', accent: '#5b8fb9', art: 'image', names: ['늦잠', '마도서 수집', '미믹 소동', '투키스', '마력 해방', '푸른 꽃밭'] },
+  { id: 'esther', group: 'character', label: '에스더', emoji: '🥛', accent: '#c06c84', art: 'image', names: ['방전', '출근 완료', '떠보기', '초코우유 짠', '멘탈 붕괴', '화이팅~!'] },
+  { id: 'chidori', group: 'yorushika', label: '물떼새', emoji: '🐦', accent: '#3d7ea6', art: 'image', names: ['객석의 사슴', '무대의 스이', '기타의 나부나', '부두의 소년', '춤추는 사슴', '모래의 바다'] },
+  { id: 'corgi', group: 'yorushika', label: '웰시코기', emoji: '🐶', accent: '#d08a3c', art: 'image', names: ['카푸치노 낮잠', '카세트 재생', '밀짚모자 여정', '여름 바다', '종이비행기', '봄도둑'] },
+  { id: 'amy', group: 'yorushika', label: '에이미', emoji: '✉️', accent: '#7a8fa6', art: 'image', names: ['식은 커피', '첫 편지', '떠나는 길', '사진 한 장', '달밤 자전거', '엘마에게'] },
+  { id: 'elma', group: 'yorushika', label: '엘마', emoji: '🖋️', accent: '#4f7c8a', art: 'image', names: ['차창의 잠', '도착한 상자', '뒤따르는 길', '비와 카푸치노', '바다의 만년필', '노틸러스'] },
+  { id: 'gento', group: 'yorushika', label: '환등', emoji: '🏮', accent: '#b5651d', art: 'image', names: ['배 위 낮잠', '보석 문 제비', '브레멘 행진', '바람의 꼭대기', '달밤의 도약', '꽃 모자와 환등'] },
+  { id: 'gento2', group: 'yorushika', label: '환등 2', emoji: '🌕', accent: '#8a6fb0', art: 'image', names: ['노인과 바다', '좌우맹', '치노카테', '브레멘', '달에 짖다', '마타사부로'] },
+  { id: 'nininsho', group: 'yorushika', label: '이인칭', emoji: '🐙', accent: '#b8434a', art: 'image', names: ['툇마루 낮잠', '손 든 아이', '열차의 소년', '춤추는 화성인', '날개 비행사', '노 젓는 소년'] },
 ]);
 
 export const PET_IDS = Object.freeze(PET_TYPES.map(item => item.id));
-export const LAYOUT_IDS = Object.freeze(PET_LAYOUTS.map(item => item.id));
 export const STAGE_THRESHOLDS = Object.freeze([0, 0, 25, 50, 75, 100]);
 export const STAGE_LABELS = Object.freeze(['시작 전', '일과 시작', '목표 25%', '목표 50%', '목표 75%', '목표 100%']);
 export const DEFAULT_STAGE_ART = Object.freeze([0, 1, 2, 3, 4, 5]);
 
 export const DEFAULT_PET_PREFERENCES = Object.freeze({
   pet: 'cat',
-  layout: 'B',
   enabled: true,
   stageArtByPet: Object.freeze({}),
 });
@@ -101,7 +99,6 @@ export function readPetPreferences(raw) {
   }
   return {
     pet: PET_IDS.includes(parsed.pet) ? parsed.pet : DEFAULT_PET_PREFERENCES.pet,
-    layout: LAYOUT_IDS.includes(parsed.layout) ? parsed.layout : DEFAULT_PET_PREFERENCES.layout,
     enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_PET_PREFERENCES.enabled,
     stageArtByPet: readStageArtByPet(parsed.stageArtByPet),
   };

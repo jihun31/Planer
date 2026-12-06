@@ -31,7 +31,6 @@ import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfVi
 import { usePetPreferences } from './features/pet/usePetPreferences';
 import { isDayStarted, petProgress, sharedPetFromProgress, stageArtForPet } from './features/pet/petModel.mjs';
 import { useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
-import { PetStatusCard } from './components/pet/PetStatusCard';
 
 // 오늘 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
 const lazyViews = {
@@ -279,28 +278,12 @@ function App() {
       groupPlans={groupPlans}
       priorityData={priorityData} habitsData={habitsData} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
-    planner: () => {
-      const petInA = currentPet && petPrefs.layout === 'A';
-      const petInB = currentPet && petPrefs.layout === 'B';
-      const petInC = currentPet && petPrefs.layout === 'C';
-      return <>
-        {petInB ? (
-          <div className={`planner-summary-row${showLearningSummary ? '' : ' is-pet-only'}`}>
-            {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
-            <PetStatusCard progress={currentPet} onOpenSettings={() => setPetDialogOpen(true)} />
-          </div>
-        ) : showLearningSummary ? (
-          <LearningSummary learning={learning} onOpen={() => activateView('learning')} petProgress={petInA ? currentPet : null} />
-        ) : petInA ? (
-          <div className="planner-summary-row is-pet-only">
-            <PetStatusCard progress={currentPet} onOpenSettings={() => setPetDialogOpen(true)} />
-          </div>
-        ) : null}
-        {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={currentView === 'planner'}
-          restTarget={restTarget?.uid === user.uid ? restTarget : null} switchTarget={switchTargetFor('planner')}
-          petProgress={petInC ? currentPet : null} />)}
-      </>;
-    },
+    planner: () => <>
+      {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
+      {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={currentView === 'planner'}
+        restTarget={restTarget?.uid === user.uid ? restTarget : null} switchTarget={switchTargetFor('planner')}
+        petProgress={currentPet} />)}
+    </>,
     control: () => afterBlockMigration(<PlannerTab key={`${user.uid}-control`} {...plannerProps} control
       active={currentView === 'control'} onRestReturn={resumeAfterRest} switchTarget={switchTargetFor('control')}
       flowRestTarget={flowRest?.uid === user.uid ? flowRest : null} />),

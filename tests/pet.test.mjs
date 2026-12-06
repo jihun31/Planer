@@ -7,7 +7,7 @@ import {
   DEFAULT_PET_PREFERENCES,
   DEFAULT_STAGE_ART,
   PET_IDS,
-  PET_LAYOUTS,
+  PET_GROUPS,
   PET_TYPES,
   isDayStarted,
   isDefaultStageArt,
@@ -25,12 +25,13 @@ import { petSvgMarkup } from '../src/features/pet/petSvg.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PET_ASSETS_DIR = path.resolve(__dirname, '..', 'src', 'assets', 'pets');
 
-test('펫 목록은 보석을 제외한 15종이고 배치는 타이머 내부·좌우 분할·학습 요약 순서의 3종이다', () => {
+test('펫 목록은 보석을 제외한 16종이고 기본 SVG·캐릭터·요루시카로 나뉜다', () => {
   assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho']);
   assert.equal(PET_IDS.includes('gem'), false);
-  // 화면의 안 A·C 순서를 바꿔도 저장 값(id)의 뜻은 그대로다.
-  assert.deepEqual(PET_LAYOUTS.map(item => [item.id, item.label]), [
-    ['C', '안 A · 타이머 내부'], ['B', '안 B · 상단 좌우 분할'], ['A', '안 C · 학습 요약 통합'],
+  assert.deepEqual(PET_GROUPS.map(group => [group.id, PET_TYPES.filter(item => item.group === group.id).map(item => item.id)]), [
+    ['svg', ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']],
+    ['character', ['maomao', 'frieren', 'esther']],
+    ['yorushika', ['chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho']],
   ]);
   assert.equal(PET_TYPES.every(item => item.names.length === 6), true);
 });
@@ -38,14 +39,14 @@ test('펫 목록은 보석을 제외한 15종이고 배치는 타이머 내부·
 test('readPetPreferences는 기본값과 잘못된 입력 폴백을 처리한다', () => {
   assert.deepEqual(readPetPreferences(null), DEFAULT_PET_PREFERENCES);
   assert.deepEqual(readPetPreferences('not-json'), DEFAULT_PET_PREFERENCES);
-  assert.deepEqual(readPetPreferences({ pet: 'gem', layout: 'Z', enabled: 'yes' }), DEFAULT_PET_PREFERENCES);
+  assert.deepEqual(readPetPreferences({ pet: 'gem', enabled: 'yes' }), DEFAULT_PET_PREFERENCES);
   assert.deepEqual(
-    readPetPreferences(JSON.stringify({ pet: 'owl', layout: 'C', enabled: false })),
-    { pet: 'owl', layout: 'C', enabled: false, stageArtByPet: {} },
+    readPetPreferences(JSON.stringify({ pet: 'owl', layout: 'B', enabled: false })),
+    { pet: 'owl', enabled: false, stageArtByPet: {} },
   );
   assert.deepEqual(
-    readPetPreferences({ pet: 'maomao', layout: 'C', enabled: true }),
-    { pet: 'maomao', layout: 'C', enabled: true, stageArtByPet: {} },
+    readPetPreferences({ pet: 'maomao', enabled: true }),
+    { pet: 'maomao', enabled: true, stageArtByPet: {} },
   );
 });
 
@@ -56,7 +57,6 @@ test('구간별 그림 설정은 펫별로 저장되고 잘못된 저장 값은 
 
   const saved = readPetPreferences({
     pet: 'maomao',
-    layout: 'B',
     enabled: true,
     stageArtByPet: {
       maomao: [0, 1, 2, 3, 3, 3],

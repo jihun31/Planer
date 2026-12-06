@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_STAGE_ART,
-  PET_LAYOUTS,
+  PET_GROUPS,
   PET_TYPES,
   STAGE_LABELS,
   isDefaultStageArt,
@@ -41,7 +41,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
       <div className="pet-dialog-heading">
         <div>
           <h2>🐾 펫 설정</h2>
-          <p className="pet-dialog-sub">시간 관리(기록) 화면에 표시할 펫과 배치를 고릅니다.</p>
+          <p className="pet-dialog-sub">시간 관리(기록) 화면에 표시할 펫을 고릅니다. 펫은 타이머 시간 왼쪽에 표시됩니다.</p>
         </div>
         <button type="button" className="help-dialog-close" aria-label="닫기" onClick={close}>×</button>
       </div>
@@ -56,42 +56,28 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
       </label>
 
       <section className="pet-dialog-section">
-        <h3>배치 선택</h3>
-        <div className="pet-layout-grid" role="radiogroup" aria-label="펫 배치 선택">
-          {PET_LAYOUTS.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              role="radio"
-              aria-checked={prefs.layout === item.id}
-              className={`pet-choice-card${prefs.layout === item.id ? ' is-selected' : ''}`}
-              onClick={() => onUpdate({ layout: item.id })}
-            >
-              <strong>{item.label}</strong>
-              <span>{item.desc}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="pet-dialog-section">
         <h3>펫 선택</h3>
-        <div className="pet-type-grid" role="radiogroup" aria-label="펫 종류 선택">
-          {PET_TYPES.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              role="radio"
-              aria-checked={prefs.pet === item.id}
-              className={`pet-type-card${prefs.pet === item.id ? ' is-selected' : ''}`}
-              style={{ '--pet-accent': item.accent }}
-              onClick={() => { onUpdate({ pet: item.id }); setEditingStage(null); }}
-            >
-              <PetArt pet={item.id} stage={4} size={46} />
-              <strong>{item.emoji} {item.label}</strong>
-            </button>
-          ))}
-        </div>
+        {PET_GROUPS.map(group => (
+          <div key={group.id} className="pet-type-group">
+            <h4>{group.label}</h4>
+            <div className="pet-type-grid" role="radiogroup" aria-label={`${group.label} 펫 선택`}>
+              {PET_TYPES.filter(item => item.group === group.id).map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={prefs.pet === item.id}
+                  className={`pet-type-card${prefs.pet === item.id ? ' is-selected' : ''}`}
+                  style={{ '--pet-accent': item.accent }}
+                  onClick={() => { onUpdate({ pet: item.id }); setEditingStage(null); }}
+                >
+                  <PetArt pet={item.id} stage={4} size={46} />
+                  <strong>{item.emoji} {item.label}</strong>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="pet-dialog-section">
