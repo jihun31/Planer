@@ -65,8 +65,6 @@ export default function DiscordLinkSection({ uid, discord, serverInfo }) {
     {discord.error && <p role="alert">연동 상태를 불러오지 못했습니다. Firebase 규칙이 게시되었는지 확인해 주세요.</p>}
     {discord.ready && linked && <>
       <p>✅ {serverInfo?.name ? <strong>{serverInfo.name}</strong> : '디스코드 서버'}와 연동되어 있습니다.</p>
-      <CheckInAlertSetting uid={uid} />
-      {help.shown('discord') && <p className="discord-link-note">Planner가 켜져 있을 때, 정한 시각까지 오늘 인증할 계획이 남아 있으면 Windows 알림을 한 번 보냅니다. 새벽 5시 전 시각은 그날 밤으로 칩니다.</p>}
       {help.shown('discord') && <p className="discord-link-note">해제하려면 디스코드에서 <code>/연동 동작:연동 해제</code>를 입력하세요.</p>}
     </>}
     {discord.ready && !linked && <>
@@ -81,6 +79,8 @@ export default function DiscordLinkSection({ uid, discord, serverInfo }) {
         {busy ? '만드는 중…' : pending ? '새 코드 받기' : '연동 코드 받기'}
       </button>
     </>}
+    <CheckInAlertSetting uid={uid} />
+    {help.shown('discord') && <p className="discord-link-note">Planner가 켜져 있을 때, 정한 시각까지 오늘 인증할 계획(돈까스·친구 그룹)이 남아 있으면 Windows 알림을 한 번 보냅니다. 새벽 5시 전 시각은 그날 밤으로 칩니다.</p>}
     {failure && <p role="alert">{failure}</p>}
   </section>;
 }

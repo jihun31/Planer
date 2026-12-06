@@ -1,5 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { DEFAULT_ALERT_TIME, alertDateDue, alertMessage, dueTodayPlans, parseAlertTime } from './checkInAlert.mjs';
+import {
+  DEFAULT_ALERT_TIME,
+  alertDateDue,
+  allGroupsLoaded,
+  combinedAlertMessage,
+  dueTodayGroupPlans,
+  dueTodayPlans,
+  parseAlertTime,
+} from './checkInAlert.mjs';
 
 const changeEvent = 'planer:checkin-alert';
 function subscribe(onChange) {
@@ -31,23 +39,33 @@ export function useCheckInAlertTime(uid) {
 // 이번 실행에서 알림을 확인한 계정. 앱을 다시 켜면 비어서, 그날 이미 보냈어도 인증이 남았으면 한 번 더 띄운다
 const checkedThisLaunch = new Set();
 
-/** 알림 시각이 지났는데 오늘 할 인증이 남았으면 Windows 알림을 띄운다 (앱이 켜져 있을 때만, 하루 한 번 + 앱을 켤 때마다 한 번) */
-export function useCheckInAlert(uid, discordId, tonkatsu, time) {
+/** 알림 시각이 지났는데 오늘 할 인증(돈까스·친구 그룹)이 남았으면 Windows 알림을 띄운다 (앱이 켜져 있을 때만, 하루 한 번 + 앱을 켤 때마다 한 번) */
+export function useCheckInAlert(uid, discordId, tonkatsu, time, { groups = [], groupsReady = true, groupDataById = {} } = {}) {
   const api = typeof window !== 'undefined' ? window.electronAPI : null;
   const { ready, me } = tonkatsu;
+  const hasTonkatsu = Boolean(discordId);
+  const hasGroups = groups.length > 0;
+  const groupPlansReady = groupsReady && allGroupsLoaded(groups, groupDataById);
   useEffect(() => {
-    if (!uid || !discordId || !time || !ready || !api?.showCheckInAlert) return undefined;
+    if (!uid || !time || !api?.showCheckInAlert) return undefined;
+    if (!groupsReady) return undefined;
+    if (!hasTonkatsu && !hasGroups) return undefined;
+    if (hasTonkatsu && !ready) return undefined;
+    if (hasGroups && !groupPlansReady) return undefined;
     const sentKey = `planer:checkin-alert-sent:${uid}`;
     const check = () => {
       const date = alertDateDue(time, checkedThisLaunch.has(uid) ? read(sentKey) : null);
       if (!date) return;
       try { window.localStorage.setItem(sentKey, date); } catch { return; } // 기록을 못 남기면 반복될 수 있어 보내지 않음
       checkedThisLaunch.add(uid);
-      const due = dueTodayPlans(me, date);
-      if (due.length) api.showCheckInAlert(alertMessage(due));
+      const tonkatsuDue = hasTonkatsu ? dueTodayPlans(me, date) : [];
+      const groupDue = hasGroups ? dueTodayGroupPlans(groups, groupDataById, uid, date) : [];
+      if (tonkatsuDue.length || groupDue.length) {
+        api.showCheckInAlert(combinedAlertMessage({ tonkatsuDue, groupDue }));
+      }
     };
     check();
     const timer = setInterval(check, 20 * 1000);
     return () => clearInterval(timer);
-  }, [uid, discordId, time, ready, me, api]);
+  }, [uid, hasTonkatsu, hasGroups, groupsReady, groupPlansReady, time, ready, me, groups, groupDataById, api]);
 }

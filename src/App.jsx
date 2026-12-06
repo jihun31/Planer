@@ -110,7 +110,6 @@ function App() {
   // 인증 PC 알림을 켜 두면 인증 탭을 열지 않아도 내 인증 상태를 받아 둔다.
   const [checkInAlertTime] = useCheckInAlertTime(user?.uid);
   const tonkatsu = useTonkatsu(discordId, Boolean(openedViews.checkin || checkInAlertTime));
-  useCheckInAlert(user?.uid, discordId, tonkatsu, checkInAlertTime);
   const friendGroups = useMyFriendGroups(user?.uid);
   // 시간 관리 화면의 요약은 최근 기록만, 학습 탭을 열면 전체 기록을 받는다.
   // 친구 그룹에 가입돼 있으면 실시간 공부 현황·학습 기록 자동 인증을 위해 최근 학습 기록을 유지한다.
@@ -133,6 +132,11 @@ function App() {
   const sharedPet = useMemo(() => sharedPetFromProgress(currentPet), [currentPet]);
   // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.
   const myGroupPlanData = useMyGroupPlanData(user?.uid, friendGroups.groups);
+  useCheckInAlert(user?.uid, discordId, tonkatsu, checkInAlertTime, {
+    groups: friendGroups.groups,
+    groupsReady: friendGroups.ready,
+    groupDataById: myGroupPlanData,
+  });
   useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, groupDataById: myGroupPlanData, learning, pet: sharedPet });
   // 하루 계획에 고정한 그룹 계획: 오늘 할 일 탭과 시간 관리 상단 줄이 같이 쓴다.
   const groupPlans = useMemo(() => ({ groups: friendGroups.groups, dataById: myGroupPlanData }), [friendGroups.groups, myGroupPlanData]);

@@ -354,12 +354,13 @@ const openCheckIn = () => {
 ipcMain.on('checkin:show-alert', (event, data) => {
   if (!fromMain(event) || typeof data?.title !== 'string' || typeof data?.body !== 'string'
     || data.title.length > 200 || data.body.length > 1000 || !Notification.isSupported()) return;
+  const target = data.target === 'groups' ? 'groups' : 'checkin';
   checkInNotification?.close();
   const options = { id: 'checkin-alert', groupId: 'checkin', title: data.title, body: data.body };
-  if (process.platform === 'win32') options.toastXml = require('./checkin-toast.cjs').checkInToastXml(data.title, data.body);
+  if (process.platform === 'win32') options.toastXml = require('./checkin-toast.cjs').checkInToastXml(data.title, data.body, target);
   checkInNotification = new Notification(options);
-  // Windows는 누르면 planer://checkin으로 앱을 다시 실행하고, 그 요청을 second-instance가 받는다
-  if (process.platform !== 'win32') checkInNotification.on('click', openCheckIn);
+  // Windows는 누르면 planer://checkin 또는 planer://friends로 앱을 다시 실행하고, 그 요청을 second-instance가 받는다
+  if (process.platform !== 'win32') checkInNotification.on('click', target === 'groups' ? openFriends : openCheckIn);
   checkInNotification.show();
 });
 // 친구 그룹 깨우기 알림. 보낸 사람마다 하나씩(같은 사람이 다시 깨우면 바꿔 끼움) 띄우고, 누르면 친구 그룹 탭을 연다.

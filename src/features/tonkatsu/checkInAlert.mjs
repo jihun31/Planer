@@ -1,6 +1,7 @@
 // 돈까스 인증 PC 알림 규칙. 시각은 하루 기준과 같은 한국 시간으로 센다.
 import { CATEGORY_KR, DAY_START_HOUR, addDays, baseDate, countInMonth, countInWeek, iterPlans, lastDayOfMonth,
   monthlyTarget, WEEKDAY_NAMES, weekBounds, weekday, weeklyTarget } from './tonkatsuCore.mjs';
+import { viewAsOfDate } from '../groups/groupSettlement.mjs';
 
 export const DEFAULT_ALERT_TIME = '00:30';
 const KST_OFFSET_MS = 9 * 3600e3;
@@ -61,4 +62,53 @@ export function alertMessage(due) {
     title: `돈까스 인증 ${due.length}개가 남았어요`,
     body: names.length > 4 ? `${shown}\n외 ${names.length - 4}개` : shown,
   };
+}
+
+/** 가입한 모든 친구 그룹의 plans·checkIns·offDays가 로드되었는지 */
+export function allGroupsLoaded(groups, dataById) {
+  if (!groups?.length) return true;
+  return groups.every((group) => {
+    const data = dataById?.[group.id];
+    return Boolean(data?.plans && data?.checkIns && data?.offDays);
+  });
+}
+
+/** 오늘 인증하지 않으면 벌금이 되는 친구 그룹 계획 목록: [category, plan, groupName] */
+export function dueTodayGroupPlans(groups, dataById, uid, date) {
+  if (!uid || !groups?.length) return [];
+  const due = [];
+  for (const group of groups) {
+    const data = dataById?.[group.id];
+    if (!data?.plans || !data?.checkIns || !data?.offDays) continue;
+    const view = viewAsOfDate(data, uid, date);
+    for (const [category, plan] of dueTodayPlans(view, date)) {
+      due.push([category, plan, group.name || '친구 그룹']);
+    }
+  }
+  return due;
+}
+
+/** 돈까스·친구 그룹 미인증 계획을 합친 PC 알림 내용과 클릭 시 열 탭('checkin' | 'groups') */
+export function combinedAlertMessage({ tonkatsuDue = [], groupDue = [] }) {
+  if (tonkatsuDue.length && !groupDue.length) {
+    return { ...alertMessage(tonkatsuDue), target: 'checkin' };
+  }
+  const uniqueGroups = new Set(groupDue.map(([, , groupName]) => groupName));
+  const showGroupName = uniqueGroups.size > 1 || tonkatsuDue.length > 0;
+  const formatGroup = ([category, plan, groupName]) =>
+    showGroupName ? `[${groupName} · ${CATEGORY_KR[category]}] ${plan.content}` : `[${CATEGORY_KR[category]}] ${plan.content}`;
+  const lines = [
+    ...tonkatsuDue.map(([category, plan]) => `[돈까스 · ${CATEGORY_KR[category]}] ${plan.content}`),
+    ...groupDue.map(formatGroup),
+  ];
+  const shown = lines.slice(0, 4).join('\n');
+  const body = lines.length > 4 ? `${shown}\n외 ${lines.length - 4}개` : shown;
+  const total = lines.length;
+  if (!tonkatsuDue.length) {
+    const title = uniqueGroups.size === 1
+      ? `${[...uniqueGroups][0]} 인증 ${total}개가 남았어요`
+      : `친구 그룹 인증 ${total}개가 남았어요`;
+    return { title, body, target: 'groups' };
+  }
+  return { title: `오늘 인증 ${total}개가 남았어요`, body, target: 'checkin' };
 }

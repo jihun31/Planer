@@ -19,6 +19,12 @@ test('계획 이름의 XML 특수 문자는 이스케이프한다', () => {
   assert.doesNotMatch(xml, /<책>/);
 });
 
+test('친구 그룹 인증 알림은 누르면 planer://friends로 연다', () => {
+  const xml = checkInToastXml('스터디 인증 1개가 남았어요', '[일일] 알고리즘', 'groups');
+  assert.match(xml, /<toast scenario="reminder" launch="planer:\/\/friends" activationType="protocol">/);
+  assert.match(xml, /<action content="인증하러 가기" arguments="planer:\/\/friends" activationType="protocol"\/>/);
+});
+
 test('알림이 넘긴 주소는 끝의 / 유무와 관계없이 인증 탭 열기로 본다', () => {
   // Windows는 알림의 planer://checkin을 planer://checkin/으로 바꿔 실행한다 (실제 알림 클릭으로 확인)
   for (const arg of ['planer://checkin', 'planer://checkin/', 'PLANER://CHECKIN/']) assert.equal(isCheckInUrl(arg), true, arg);
