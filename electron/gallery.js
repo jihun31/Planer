@@ -445,6 +445,7 @@ ${metaParts.join(' · ')}`;
     api,
     types: TYPE_META.filter(item => item.key !== 'all'),
     genres: GENRES,
+    statuses: STATUS_META.filter(item => item.key !== 'all'),
     showToast,
     onErrorChange: renderErrorBanner,
     onMoved: works => {
