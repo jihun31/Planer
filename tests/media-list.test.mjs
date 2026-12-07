@@ -2,18 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  MEDIA_LIMITS, addMediaItem, filterMedia, mediaFromForm, moveMediaItem, moveMediaItemTo, normalizeMediaUrl,
-  readMediaItems, removeMediaItem, updateMediaItem,
+  MEDIA_LIMITS, addMediaItem, archiveMedia, changeMediaItem, filterMedia, groupMedia, markMediaSeen, mediaFinished,
+  mediaFromForm, moveMediaItem, moveMediaItemTo, normalizeMediaUrl, progressLabel, readMediaItems, removeMediaItem,
+  restoreMedia, seenLabel, stepMediaProgress, undoMediaSeen, updateMediaItem,
 } from '../src/features/media/mediaList.mjs';
 
-const media = (id, length, focus, extra = {}) => ({ id, name: id, url: '', length, focus, memo: '', ...extra });
+const fresh = { lastSeen: '', prevSeen: '', done: 0, total: 0, unit: '', next: '', archived: false };
+const media = (id, kind, focus, extra = {}) => ({ id, name: id, url: '', kind, focus, memo: '', ...fresh, ...extra });
 const ids = items => items.map(item => item.id);
 const list = [
-  media('valley', 'long', 'focus'),
-  media('youtube', 'short', 'light'),
-  media('x', 'short', 'rest'),
-  media('book', 'medium', 'focus'),
-  media('netflix', 'long', 'rest'),
+  media('valley', 'once', 'focus'),
+  media('youtube', 'upload', 'light'),
+  media('x', 'daily', 'rest'),
+  media('book', 'once', 'focus'),
+  media('space', 'daily', 'light'),
 ];
 
 test('links open only as http(s); a bare address gets https:// and a blank link stays blank', () => {
@@ -28,17 +30,26 @@ test('links open only as http(s); a bare address gets https:// and a blank link 
   assert.equal(normalizeMediaUrl(`https://a.com/${'x'.repeat(MEDIA_LIMITS.url)}`), null);
 });
 
-test('the form needs a name, a usable link, a length and a focus; memo is optional', () => {
-  const ok = { name: '  Valley 강의 ', url: 'valley.example.com/course', length: 'long', focus: 'focus', memo: ' 3강부터 ' };
-  assert.deepEqual(mediaFromForm(ok).value,
-    { name: 'Valley 강의', url: 'https://valley.example.com/course', length: 'long', focus: 'focus', memo: '3강부터' });
-  assert.deepEqual(mediaFromForm({ ...ok, url: '', memo: undefined }).value,
-    { name: 'Valley 강의', url: '', length: 'long', focus: 'focus', memo: '' });
+test('the form needs a name, a usable link, a kind and a focus; progress and notes are optional', () => {
+  const ok = { name: '  Valley 강의 ', url: 'valley.example.com/course', kind: 'once', focus: 'focus', memo: ' 출퇴근길 ',
+    done: ' 12', total: '40 ', unit: ' 강 ', next: ' 13강 매매일지 ' };
+  assert.deepEqual(mediaFromForm(ok).value, { name: 'Valley 강의', url: 'https://valley.example.com/course', kind: 'once',
+    focus: 'focus', memo: '출퇴근길', done: 12, total: 40, unit: '강', next: '13강 매매일지' });
+  assert.deepEqual(mediaFromForm({ name: 'X', kind: 'daily', focus: 'rest' }).value,
+    { name: 'X', url: '', kind: 'daily', focus: 'rest', memo: '', done: 0, total: 0, unit: '', next: '' });
+  // 전체를 모르면 비워 둔다
+  assert.equal(mediaFromForm({ ...ok, total: '' }).value.total, 0);
   assert.ok(mediaFromForm({ ...ok, name: '  ' }).error);
   assert.ok(mediaFromForm({ ...ok, name: 'x'.repeat(MEDIA_LIMITS.name + 1) }).error);
   assert.ok(mediaFromForm({ ...ok, url: 'javascript:alert(1)' }).error);
-  assert.ok(mediaFromForm({ ...ok, length: 'huge' }).error);
+  assert.ok(mediaFromForm({ ...ok, kind: 'long' }).error);
   assert.ok(mediaFromForm({ ...ok, focus: undefined }).error);
+  assert.ok(mediaFromForm({ ...ok, done: '41' }).error, 'done cannot pass total');
+  assert.ok(mediaFromForm({ ...ok, done: '-1' }).error);
+  assert.ok(mediaFromForm({ ...ok, total: '1.5' }).error);
+  assert.ok(mediaFromForm({ ...ok, total: String(MEDIA_LIMITS.count + 1) }).error);
+  assert.ok(mediaFromForm({ ...ok, unit: 'x'.repeat(MEDIA_LIMITS.unit + 1) }).error);
+  assert.ok(mediaFromForm({ ...ok, next: 'x'.repeat(MEDIA_LIMITS.next + 1) }).error);
   assert.ok(mediaFromForm({ ...ok, memo: 'x'.repeat(MEDIA_LIMITS.memo + 1) }).error);
 });
 
@@ -46,61 +57,146 @@ test('stored items are read defensively: broken entries and duplicate ids are sk
   assert.deepEqual(readMediaItems(undefined), []);
   assert.deepEqual(readMediaItems('x'), []);
   const read = readMediaItems([
-    media('a', 'short', 'rest', { memo: 'm' }),
+    media('a', 'upload', 'rest', { memo: 'm', lastSeen: '2026-12-04', prevSeen: '2026-12-01' }),
     null,
     { id: 'no-name', name: ' ' },
     { name: 'no id' },
-    media('a', 'long', 'focus'),
-    { id: 'b', name: 'old', length: 'weird', url: 3 },
+    media('a', 'daily', 'focus'),
+    { id: 'b', name: 'odd', kind: 'weird', url: 3, lastSeen: '2026-13-40', done: -2, total: 'x', archived: 'yes', unit: 7 },
+    { id: 'c', name: 'over', kind: 'once', done: 50, total: 40 },
   ]);
   assert.deepEqual(read, [
-    { id: 'a', name: 'a', url: '', length: 'short', focus: 'rest', memo: 'm' },
-    { id: 'b', name: 'old', url: '', length: 'medium', focus: 'light', memo: '' },
+    media('a', 'upload', 'rest', { memo: 'm', lastSeen: '2026-12-04', prevSeen: '2026-12-01' }),
+    { id: 'b', name: 'odd', url: '', kind: 'once', focus: 'light', memo: '', ...fresh },
+    { id: 'c', name: 'over', url: '', kind: 'once', focus: 'light', memo: '', ...fresh, done: 40, total: 40 },
   ]);
 });
 
-test('add, edit and delete keep the user\'s order', () => {
-  const added = addMediaItem(list, 'music', { name: '음악', url: '', length: 'short', focus: 'rest', memo: '' });
-  assert.deepEqual(ids(added), ['valley', 'youtube', 'x', 'book', 'netflix', 'music']);
-  const edited = updateMediaItem(added, 'x', { name: 'X 계정', length: 'medium', id: 'ignored' });
-  assert.deepEqual(ids(edited), ids(added));
-  assert.deepEqual(edited[2], { ...media('x', 'medium', 'rest'), name: 'X 계정' });
-  assert.deepEqual(ids(removeMediaItem(edited, 'valley')), ['youtube', 'x', 'book', 'netflix', 'music']);
+test('media saved before kinds existed read as "once" and drop the old length without losing anything else', () => {
+  // 사용자가 실제로 등록해 둔 매체와 같은 모양(길이만 있고 종류가 없음)
+  const stored = [
+    { id: '1', name: 'Valley 글매실', url: 'https://valley.example.com/a', length: 'long', focus: 'focus', memo: '3강부터' },
+    { id: '2', name: '엉드루', url: 'https://www.youtube.com/@x', length: 'medium', focus: 'light', memo: '' },
+    { id: '3', name: 'X (돈스 등)', url: 'https://x.com/a', length: 'short', focus: 'rest', memo: '' },
+    { id: '4', name: 'Valley 스페이스', url: '', length: 'short', focus: 'light', memo: '' },
+    { id: '5', name: 'Valley 포트폴리오', url: '', length: 'long', focus: 'focus', memo: '' },
+    { id: '6', name: 'Valley 신가치투자', url: '', length: 'long', focus: 'focus', memo: '' },
+    { id: '7', name: 'SixSigma', url: 'https://www.youtube.com/@s', length: 'medium', focus: 'focus', memo: '' },
+  ];
+  const read = readMediaItems(stored);
+  assert.deepEqual(ids(read), ids(stored));
+  for (const [index, item] of read.entries()) {
+    const { length, ...kept } = stored[index];
+    assert.ok(length);
+    assert.deepEqual(item, { ...kept, kind: 'once', ...fresh });
+    assert.equal('length' in item, false);
+  }
+  // 다시 읽어도 그대로(저장 → 읽기가 안정적)
+  assert.deepEqual(readMediaItems(read), read);
 });
 
-test('filtering by time and state keeps the user\'s order so the first match is on top', () => {
+test('add, edit and delete keep the user\'s order; new media start unseen and not archived', () => {
+  const added = addMediaItem(list, 'music', { name: '음악', url: '', kind: 'upload', focus: 'rest', memo: '' });
+  assert.deepEqual(ids(added), ['valley', 'youtube', 'x', 'book', 'space', 'music']);
+  assert.deepEqual(added.at(-1), { id: 'music', name: '음악', url: '', kind: 'upload', focus: 'rest', memo: '',
+    lastSeen: '', prevSeen: '', archived: false });
+  const seen = changeMediaItem(list, 'x', markMediaSeen('2026-12-07'));
+  const edited = updateMediaItem(seen, 'x', { name: 'X 계정', kind: 'daily', id: 'ignored' });
+  assert.deepEqual(ids(edited), ids(list));
+  assert.deepEqual(edited[2], media('x', 'daily', 'rest', { name: 'X 계정', lastSeen: '2026-12-07' }), 'editing keeps the seen date');
+  assert.deepEqual(ids(removeMediaItem(edited, 'valley')), ['youtube', 'x', 'book', 'space']);
+});
+
+test('daily: seen today drops to the bottom, comes back the next local day, and can be undone', () => {
+  const today = '2026-12-07';
+  const before = groupMedia(list, today);
+  assert.deepEqual(before.map(group => [group.id, ids(group.items)]),
+    [['daily', ['x', 'space']], ['upload', ['youtube']], ['once', ['valley', 'book']]]);
+  const seen = changeMediaItem(list, 'x', markMediaSeen(today));
+  assert.deepEqual(groupMedia(seen, today).map(group => [group.id, ids(group.items)]),
+    [['daily', ['space']], ['upload', ['youtube']], ['once', ['valley', 'book']], ['seen', ['x']]]);
+  // 다음 날이 되면 다시 맨 위 묶음으로
+  assert.deepEqual(ids(groupMedia(seen, '2026-12-08')[0].items), ['x', 'space']);
+  // 연말·월말을 넘어도 날짜 비교만으로 돌아온다
+  const lateSeen = changeMediaItem(list, 'x', markMediaSeen('2026-12-31'));
+  assert.equal(groupMedia(lateSeen, '2026-12-31').at(-1).id, 'seen');
+  assert.deepEqual(ids(groupMedia(lateSeen, '2027-01-01')[0].items), ['x', 'space']);
+  // 두 번 눌러도 그 전에 본 날을 잃지 않고, 되돌리면 그 날로 돌아간다
+  const yesterday = changeMediaItem(list, 'x', markMediaSeen('2026-12-06'));
+  const twice = changeMediaItem(changeMediaItem(yesterday, 'x', markMediaSeen(today)), 'x', markMediaSeen(today));
+  assert.equal(twice[2].prevSeen, '2026-12-06');
+  const undone = changeMediaItem(twice, 'x', undoMediaSeen);
+  assert.equal(undone[2].lastSeen, '2026-12-06');
+  assert.deepEqual(ids(groupMedia(undone, today)[0].items), ['x', 'space']);
+});
+
+test('upload: seen records the day and shows how long ago, without reordering', () => {
+  const today = '2026-12-07';
+  assert.equal(seenLabel('', today), '아직 안 봄');
+  assert.equal(seenLabel(today, today), '오늘 봄');
+  assert.equal(seenLabel('2026-12-06', today), '어제 봄');
+  assert.equal(seenLabel('2026-12-04', today), '3일 전에 봄');
+  assert.equal(seenLabel('2026-11-30', today), '7일 전에 봄');
+  assert.equal(seenLabel('2026-03-07', '2026-03-09'), '2일 전에 봄', 'daylight saving days count as whole days');
+  assert.equal(seenLabel('2026-12-08', today), '오늘 봄', 'a date from a device ahead of time still reads as today');
+  const items = [media('a', 'upload', 'light'), media('b', 'upload', 'light')];
+  const seen = changeMediaItem(items, 'b', markMediaSeen(today));
+  assert.equal(seen[1].lastSeen, today);
+  assert.deepEqual(ids(groupMedia(seen, today)[0].items), ['a', 'b'], 'upload items keep the user order');
+});
+
+test('once: progress steps by one up to the total, can finish, archive and come back', () => {
+  const course = media('c', 'once', 'focus', { done: 38, total: 40, unit: '강' });
+  assert.equal(progressLabel(course), '38/40강');
+  assert.equal(progressLabel({ ...course, total: 0, done: 12 }), '12강', 'total can be unknown');
+  assert.equal(progressLabel({ ...course, total: 0, done: 0 }), '');
+  let items = [course];
+  items = changeMediaItem(items, 'c', stepMediaProgress(1));
+  items = changeMediaItem(items, 'c', stepMediaProgress(1));
+  items = changeMediaItem(items, 'c', stepMediaProgress(1));
+  assert.equal(items[0].done, 40, 'never passes the total');
+  assert.ok(mediaFinished(items[0]));
+  assert.ok(!mediaFinished({ ...course, total: 0, done: 999 }), 'unknown total is never finished by itself');
+  assert.equal(changeMediaItem([media('u', 'once', 'focus')], 'u', stepMediaProgress(1))[0].done, 1);
+  items = changeMediaItem(items, 'c', archiveMedia);
+  assert.deepEqual(groupMedia(items, '2026-12-07'), [], 'archived media leave the picker');
+  items = changeMediaItem(items, 'c', restoreMedia);
+  assert.deepEqual(ids(groupMedia(items, '2026-12-07')[0].items), ['c']);
+});
+
+test('filtering by kind and state keeps the user\'s order so the first match is on top', () => {
   assert.deepEqual(ids(filterMedia(list)), ids(list));
-  assert.deepEqual(ids(filterMedia(list, { length: 'short', focus: 'all' })), ['youtube', 'x']);
-  assert.deepEqual(ids(filterMedia(list, { length: 'all', focus: 'focus' })), ['valley', 'book']);
-  assert.deepEqual(ids(filterMedia(list, { length: 'long', focus: 'rest' })), ['netflix']);
-  assert.deepEqual(ids(filterMedia(list, { length: 'medium', focus: 'rest' })), []);
+  assert.deepEqual(ids(filterMedia(list, { kind: 'daily', focus: 'all' })), ['x', 'space']);
+  assert.deepEqual(ids(filterMedia(list, { kind: 'all', focus: 'focus' })), ['valley', 'book']);
+  assert.deepEqual(ids(filterMedia(list, { kind: 'once', focus: 'focus' })), ['valley', 'book']);
+  assert.deepEqual(ids(filterMedia(list, { kind: 'upload', focus: 'rest' })), []);
   // 순서를 바꾸면 맨 위 매체도 바뀐다
-  assert.equal(filterMedia(moveMediaItemTo(list, 'x', 'youtube'), { length: 'short' })[0].id, 'x');
+  assert.equal(filterMedia(moveMediaItemTo(list, 'space', 'x'), { kind: 'daily' })[0].id, 'space');
 });
 
 test('up/down swaps with the neighbour that is shown, leaving hidden items in place', () => {
-  assert.deepEqual(ids(moveMediaItem(list, 'youtube', -1)), ['youtube', 'valley', 'x', 'book', 'netflix']);
+  assert.deepEqual(ids(moveMediaItem(list, 'youtube', -1)), ['youtube', 'valley', 'x', 'book', 'space']);
   assert.deepEqual(ids(moveMediaItem(list, 'valley', -1)), ids(list));
-  assert.deepEqual(ids(moveMediaItem(list, 'netflix', 1)), ids(list));
+  assert.deepEqual(ids(moveMediaItem(list, 'space', 1)), ids(list));
   assert.deepEqual(ids(moveMediaItem(list, 'ghost', 1)), ids(list));
-  // 집중만 보일 때: 강의와 책만 자리를 바꾸고 나머지는 그대로
+  // 한 묶음(한 번)만 보일 때: 강의와 책만 자리를 바꾸고 나머지는 그대로
   const shown = ['valley', 'book'];
-  assert.deepEqual(ids(moveMediaItem(list, 'book', -1, shown)), ['book', 'youtube', 'x', 'valley', 'netflix']);
+  assert.deepEqual(ids(moveMediaItem(list, 'book', -1, shown)), ['book', 'youtube', 'x', 'valley', 'space']);
   assert.deepEqual(ids(moveMediaItem(list, 'book', 1, shown)), ids(list));
-  // 화면에서 본 목록에 지워진 항목이 남아 있어도 남은 항목끼리 옮긴다
-  assert.deepEqual(ids(moveMediaItem(list, 'book', -1, ['valley', 'gone', 'book'])), ['book', 'youtube', 'x', 'valley', 'netflix']);
+  assert.deepEqual(ids(moveMediaItem(list, 'book', -1, ['valley', 'gone', 'book'])), ['book', 'youtube', 'x', 'valley', 'space']);
 });
 
 test('dragging puts the item where it was dropped, before or after the target', () => {
-  assert.deepEqual(ids(moveMediaItemTo(list, 'valley', 'x')), ['youtube', 'x', 'valley', 'book', 'netflix']);
-  assert.deepEqual(ids(moveMediaItemTo(list, 'netflix', 'youtube')), ['valley', 'netflix', 'youtube', 'x', 'book']);
+  assert.deepEqual(ids(moveMediaItemTo(list, 'valley', 'x')), ['youtube', 'x', 'valley', 'book', 'space']);
+  assert.deepEqual(ids(moveMediaItemTo(list, 'space', 'youtube')), ['valley', 'space', 'youtube', 'x', 'book']);
   assert.deepEqual(ids(moveMediaItemTo(list, 'book', 'book')), ids(list));
   assert.deepEqual(ids(moveMediaItemTo(list, 'ghost', 'book')), ids(list));
 });
 
-test('the media tab opens links in a new window and lets the user drag by touch', () => {
+test('the media tab opens links in a new window, lets the user drag by touch and follows the local date', () => {
   const tab = fs.readFileSync('src/components/tabs/MediaTab.jsx', 'utf8');
   assert.match(tab, /target="_blank" rel="noopener noreferrer"/);
   assert.match(tab, /onPointerDown=/);
+  assert.match(tab, /calendarToday\(now\(\)\)/);
   assert.match(fs.readFileSync('src/styles/media.css', 'utf8'), /\.media-drag \{[^}]*touch-action: none/);
 });

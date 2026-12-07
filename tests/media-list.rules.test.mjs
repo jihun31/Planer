@@ -5,7 +5,12 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, Timestamp } from 'firebase/firestore';
 
 const ALICE = 'media-alice-uid', BOB = 'media-bob-uid';
-const item = (id = 'm1') => ({ id, name: '유튜브 채널', url: 'https://www.youtube.com/@x', length: 'short', focus: 'light', memo: '' });
+const item = (id = 'm1') => ({
+  id, name: '유튜브 채널', url: 'https://www.youtube.com/@x', kind: 'upload', focus: 'light', memo: '',
+  lastSeen: '2026-12-04', prevSeen: '', done: 0, total: 0, unit: '', next: '', archived: false,
+});
+// 종류가 생기기 전(길이만 있던) 항목
+const legacyItem = (id = 'old') => ({ id, name: 'Valley 강의', url: '', length: 'long', focus: 'focus', memo: '' });
 const list = (extra = {}) => ({ items: [item()], updatedAt: serverTimestamp(), ...extra });
 
 let env;
@@ -30,6 +35,19 @@ test('a user saves, reads, reorders and clears their own media list', async () =
   await assertSucceeds(setDoc(ref, list({ items: [item('m2'), item('m1')] })));
   await assertSucceeds(updateDoc(ref, { items: [], updatedAt: serverTimestamp() }));
   await assertSucceeds(deleteDoc(ref));
+});
+
+test('items with kinds, seen dates, progress and archive save alongside items from before kinds existed', async () => {
+  const ref = doc(db(ALICE), 'mediaLists', ALICE);
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'mediaLists', ALICE), { items: [legacyItem()], updatedAt: Timestamp.now() });
+  });
+  await assertSucceeds(getDoc(ref));
+  const daily = { ...item('d'), kind: 'daily', lastSeen: '2026-12-07', prevSeen: '2026-12-06' };
+  const once = { ...item('o'), kind: 'once', lastSeen: '', done: 12, total: 40, unit: '강', next: '13강 매매일지', archived: true };
+  await assertSucceeds(setDoc(ref, list({ items: [legacyItem(), daily, once] })));
+  await assertSucceeds(setDoc(ref, list({ items: [daily, once, { ...legacyItem(), kind: 'once', length: undefined }].map(entry =>
+    Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined))) })));
 });
 
 test('the list keeps its shape: a list of at most 100 items, a server timestamp, no other fields', async () => {
