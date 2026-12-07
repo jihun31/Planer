@@ -5,7 +5,6 @@ import { useAuth } from "./features/auth/useAuth";
 import { useGoals } from "./features/goals/useGoals";
 import { useTasks } from "./features/tasks/useTasks";
 import { useTodos } from "./features/todos/useTodos";
-import { usePriorityNotes } from "./features/priorities/usePriorityNotes";
 import { useLegacyBlockMigration } from './features/planner/useLegacyBlockMigration';
 import { loginWithGoogle, logout, cancelLogin, loginErrorMessage, finishRedirectLogin } from "./features/auth/authService";
 import { isWebApp, onOpenViewRequest, takeOpenViewFromUrl } from './lib/platform';
@@ -100,7 +99,6 @@ function App() {
   const goalsData   = useGoals(user?.uid);
   const tasksData   = useTasks(user?.uid);
   const todosData   = useTodos(user?.uid);
-  const priorityData = usePriorityNotes(user?.uid);
   const habitsData = useHabits(user?.uid);
   const blockMigration = useLegacyBlockMigration(user?.uid);
   const serverInfo = useServerInfo(!!discord.link);
@@ -237,7 +235,7 @@ function App() {
   const [loginError, setLoginError] = useState('');
   // 웹앱: 휴대폰은 Google 로그인 페이지로 옮겨 갔다 돌아온다. 실패했으면 돌아온 화면에 알린다.
   useEffect(() => { finishRedirectLogin().catch(error => setLoginError(loginErrorMessage(error))); }, []);
-  const dataError = goalsData.error || tasksData.error || todosData.error || priorityData.error;
+  const dataError = goalsData.error || tasksData.error || todosData.error;
   const handleLogin = async () => {
     if (loginBusy) return;
     setLoginBusy(true);
@@ -299,7 +297,7 @@ function App() {
   const panels = {
     today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData} goalsData={goalsData}
       groupPlans={groupPlans}
-      priorityData={priorityData} habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
+      habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
     media: () => <MediaTab key={user.uid} uid={user.uid} />,
     planner: () => <>

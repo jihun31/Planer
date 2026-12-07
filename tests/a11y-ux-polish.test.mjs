@@ -8,11 +8,10 @@ const stripImports = source =>
     .replace(/import[\s\S]*?from\s*["'][^"']+["'];?\s*/g, '')
     .replace(/export\s+(const|function)\s+/g, '$1 ');
 
-test('커스텀 모달 3곳은 dialog role, aria-modal, aria-label 및 Escape 닫기를 제공한다', () => {
+test('커스텀 모달 2곳은 dialog role, aria-modal, aria-label 및 Escape 닫기를 제공한다', () => {
   for (const [file, label] of [
     ['src/components/today/GoalsPanel.jsx', '목표 관리'],
     ['src/components/today/TasksPanel.jsx', '할 일 관리'],
-    ['src/components/today/PriorityBar.jsx', '우선순위'],
   ]) {
     const source = fs.readFileSync(file, 'utf8');
     assert.match(source, /role="dialog"/, `${file}: role="dialog" 누락`);

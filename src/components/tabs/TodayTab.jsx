@@ -2,14 +2,13 @@ import { useState } from "react";
 import { todayStr } from "../../features/habits/habitService";
 import { GoalPopup, DeadlineGoalsBlock } from "../today/GoalsPanel";
 import { TaskPopup, AllTasksBlock } from "../today/TasksPanel";
-import PriorityBar from "../today/PriorityBar";
 import TodayMain from "../today/TodayMain";
 import DayPlanBlock from '../today/DayPlanBlock';
 import TodayHabitsBlock from '../today/TodayHabitsBlock';
 import { toggleFriendDayPlan } from "../../features/groups/groupService";
 
 /* ── 탭 루트 ── */
-function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priorityData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
+function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
   const { tasks, addTask, toggleTask, deleteTask } = tasksData;
   const { todos, addTodo, deleteTodo } = todosData;
   const { goals = [], subGoals = [], addGoal, deleteGoal, updateGoalColor, updateGoalTitle, addSubGoal, deleteSubGoal, toggleSubGoal } = goalsData;
@@ -23,8 +22,6 @@ function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, priority
 
   return (
     <div className="today-page">
-      <PriorityBar data={priorityData} />
-
       <div className="today-layout">
         {/* 하루 계획: 날짜별 할 일과 계획표가 같은 날짜를 쓴다 */}
         <section className="today-plan-card" aria-label="하루 계획">

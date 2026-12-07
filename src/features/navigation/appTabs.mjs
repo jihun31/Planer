@@ -1,6 +1,7 @@
 // 앱 탭 정의를 한 곳에 모은다. 탭을 추가할 때는 여기에 한 줄을 넣고 App.jsx의 panels에 화면을 연결한다.
 // - 보기(view): 실제로 보이는 화면. 탭 안에 하위 화면(views)이 없으면 탭 id가 곧 보기 id다.
 // - hideable: 설정에서 숨길 수 있는 보기. 저장 키는 보기 id라서 바꾸면 기존 숨김 설정이 사라진다.
+// - hiddenByDefault: 설정에서 켜기 전까지는 숨긴다.
 // - requires: 'discord'면 디스코드 연동 계정에만 보인다.
 // - eager: 앱을 열 때 바로 그린다. 나머지는 처음 열 때 그린다.
 // 배열 순서가 기본 탭 순서다. 사용자는 설정에서 순서를 바꿀 수 있다(탭 id로 저장).
@@ -11,8 +12,8 @@ export const APP_TABS = [
     { id: 'control', label: '통제', hideable: true },
   ] },
   { id: 'habits', label: '🔁 습관', views: [
-    { id: 'habits', label: '습관', hideable: true },
-    { id: 'arrival', label: '아침 도착', hideable: true },
+    { id: 'habits', label: '습관', hideable: true, hiddenByDefault: true },
+    { id: 'arrival', label: '아침 도착', hideable: true, hiddenByDefault: true },
   ] },
   { id: 'memo', label: '📝 메모', views: [
     { id: 'notes', label: '메모', hideable: true },
@@ -20,7 +21,7 @@ export const APP_TABS = [
     { id: 'media', label: '매체', hideable: true },
     { id: 'calendar', label: '캘린더', hideable: true },
   ] },
-  { id: 'learning', label: '🌱 학습 기록', hideable: true },
+  { id: 'learning', label: '🌱 학습 기록', hideable: true, hiddenByDefault: true },
   { id: 'groups', label: '👥 친구 그룹', hideable: true },
   { id: 'checkin', label: '🔥 인증', requires: 'discord', hideable: true },
 ];
@@ -64,11 +65,13 @@ export const tabAvailable = (tab, context) => !tab.requires || Boolean(context?.
 
 export const tabViews = tab => (tab.views ?? [{ id: tab.id, label: tab.label }])
   .map(view => ({ ...view, tabId: tab.id, eager: view.eager ?? tab.eager ?? false,
-    hideable: view.hideable ?? (!tab.views && tab.hideable) ?? false, requires: view.requires ?? tab.requires }));
+    hideable: view.hideable ?? (!tab.views && tab.hideable) ?? false,
+    hiddenByDefault: view.hiddenByDefault ?? (!tab.views && tab.hiddenByDefault) ?? false, requires: view.requires ?? tab.requires }));
 
 export const allViews = (tabs = APP_TABS) => tabs.flatMap(tabViews);
 
 export const HIDEABLE_VIEW_IDS = allViews().filter(view => view.hideable).map(view => view.id);
+export const DEFAULT_HIDDEN_VIEW_IDS = allViews().filter(view => view.hiddenByDefault).map(view => view.id);
 
 const meetsRequirement = (view, context) => !view.requires || Boolean(context?.[view.requires]);
 

@@ -31,10 +31,13 @@ test('one registry defines the tabs; planner/control and notes/calendar each liv
 });
 
 test('only optional views are hidden, preserving navigation order and the default visible views', () => {
-  assert.deepEqual(readTabVisibility(null),allShown);
-  assert.deepEqual(readTabVisibility('invalid'),allShown);
+  // 습관(습관·아침 도착)과 학습 기록은 설정에서 켜기 전까지 숨긴다
+  const defaults = {...allShown,habits:false,arrival:false,learning:false};
+  assert.deepEqual(readTabVisibility(null),defaults);
+  assert.deepEqual(readTabVisibility('invalid'),defaults);
   const order = visibility => viewOrder(visibleTabs(visibility,{}));
-  assert.deepEqual(readTabVisibility('{"notes":false}'),{...allShown,notes:false});
+  assert.deepEqual(readTabVisibility('{"notes":false}'),{...defaults,notes:false});
+  assert.deepEqual(readTabVisibility('{"habits":true,"learning":true}'),{...defaults,habits:true,learning:true});
   // 오늘 할 일·시간 관리(기록)만 숨길 수 없다
   assert.deepEqual(viewOrder(visibleTabs({control:false,habits:false,arrival:false,notes:false,media:false,calendar:false,learning:false,groups:false,checkin:false},{discord:true})),
     ['today','planner']);
