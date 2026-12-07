@@ -8,7 +8,7 @@ import {
 } from '../../features/media/mediaList.mjs';
 
 // 메모 탭의 '매체' 화면(C안 · 동그라미 줄). 위쪽에서 배움·휴식 중 한쪽을 고른다.
-// 매일·올라올 때만은 인스타 스토리 같은 동그라미 줄(누르면 링크가 열리고 오늘 본 것으로 기록),
+// 매일·올라올 때만은 인스타 스토리 같은 동그라미 줄(구분선으로 나눔, 누르면 링크가 열리고 오늘 본 것으로 기록),
 // 한 번(긴 과정)은 진행 고리 격자로 보여 준다. 고치기·순서 바꾸기는 머리글의 '편집'에서.
 // 추가·수정 대화 상자는 같은 탭의 캘린더와 같은 모양(event-dialog, calendar-button)을 쓴다.
 
@@ -231,8 +231,10 @@ export function MediaPicker({ media, now = realNow }) {
   const archived = inMode.filter(item => item.archived);
   const preview = drag && drag.overId !== drag.id ? moveMediaItemTo(active, drag.id, drag.overId) : active;
   const groupsById = Object.fromEntries(groupMedia(preview, today).map(group => [group.id, group.items]));
-  // 동그라미 줄: 오늘 아직 안 본 매일 → 올라올 때만 → 오늘 본 매일(회색)
-  const stories = [...(groupsById.daily ?? []), ...(groupsById.upload ?? []), ...(groupsById.seen ?? [])];
+  // 동그라미 줄: 안 본 매일 → 오늘 본 매일(회색) | 구분선 | 올라올 때만. 한쪽이 비면 구분선은 없다
+  const dailyStories = [...(groupsById.daily ?? []), ...(groupsById.seen ?? [])];
+  const uploadStories = groupsById.upload ?? [];
+  const stories = [...dailyStories, ...uploadStories];
   const courses = groupsById.once ?? [];
   const groupOf = new Map(groupMedia(active, today).flatMap(group => group.items.map(item => [item.id, group])));
   const modeLabel = MEDIA_MODES.find(option => option.id === mode).label;
@@ -338,8 +340,10 @@ export function MediaPicker({ media, now = realNow }) {
         {stories.length > 0 && <section className="media-section" aria-label="매일 · 올라올 때만">
           <h2 className="media-section-title">매일 · 올라올 때만</h2>
           <ol className="media-stories">
-            {stories.map(item => <Story key={item.id} item={item} today={today} editing={editing} busy={rowBusy.has(item.id)}
-              onOpen={openStory(item)} onEdit={editItem(item)} mover={editing && mover(item, stories)} />)}
+            {[...dailyStories, ...(dailyStories.length && uploadStories.length ? ['divider'] : []), ...uploadStories].map(item =>
+              item === 'divider' ? <li key="divider" className="media-story-divider" aria-hidden="true" />
+                : <Story key={item.id} item={item} today={today} editing={editing} busy={rowBusy.has(item.id)}
+                  onOpen={openStory(item)} onEdit={editItem(item)} mover={editing && mover(item, stories)} />)}
           </ol>
           {undo && <div className="media-undo" role="status">
             <span>‘{undo.name}’ 오늘 본 것으로 표시했어요.</span>

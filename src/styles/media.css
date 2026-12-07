@@ -27,6 +27,8 @@
 
 /* 동그라미 줄: 폰에서 넘치면 가로로 넘겨 본다(줄 안에서만 넘어가고 화면은 밀리지 않음) */
 .media-stories { display: flex; gap: 14px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: thin; }
+/* 매일 | 올라올 때만: 동그라미 높이만큼의 세로 구분선. 가로로 넘길 때도 동그라미와 함께 움직인다 */
+.media-story-divider { flex: none; align-self: flex-start; width: 1px; height: 64px; margin: 2px 0 0; background: var(--border); }
 .media-story-item { flex: none; width: 70px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .media-story {
   display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0; border: 0; background: none;

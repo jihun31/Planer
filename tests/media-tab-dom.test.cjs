@@ -39,6 +39,8 @@ if(!process.versions.electron){
         const button=(text,root=document)=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim()===text);
         const stories=()=>[...document.querySelectorAll('.media-stories .media-story-name')].map(item=>item.textContent);
         const story=name=>[...document.querySelectorAll('.media-story')].find(item=>item.querySelector('.media-story-name').textContent===name);
+        // 줄 안의 순서(구분선은 '|')
+        const rowOrder=()=>[...document.querySelectorAll('.media-stories > li')].map(item=>item.classList.contains('media-story-divider')?'|':item.querySelector('.media-story-name').textContent);
         const statuses=()=>[...document.querySelectorAll('.media-stories .media-story-status')].map(item=>item.textContent);
         const statusOf=name=>story(name)?.querySelector('.media-story-status').textContent;
         const courses=()=>[...document.querySelectorAll('.media-course')].map(item=>[item.querySelector('.media-course-name').textContent,item.querySelector('.media-ring > span').textContent,item.querySelector('.media-course-progress').textContent]);
@@ -58,6 +60,9 @@ if(!process.versions.electron){
       // 처음: 동그라미 줄(안 본 매일 → 올라올 때만), 긴 과정 고리. 종류 없던 매체(Valley 글매실)는 긴 과정. 종류 거르기는 없다
       await step(`
         assert(JSON.stringify(stories())===JSON.stringify(['Valley 스페이스','X (돈스 등)','엉드루','SixSigma']),'Stories: '+JSON.stringify(stories()));
+        assert(JSON.stringify(rowOrder())===JSON.stringify(['Valley 스페이스','X (돈스 등)','|','엉드루','SixSigma']),'Divider between daily and upload: '+JSON.stringify(rowOrder()));
+        const divider=document.querySelector('.media-story-divider').getBoundingClientRect(),avatar=document.querySelector('.media-avatar').getBoundingClientRect();
+        assert(divider.width>=1&&divider.height>=avatar.height&&divider.top<=avatar.top&&divider.bottom>=avatar.bottom,'Divider spans the circles');
         assert(JSON.stringify(statuses())===JSON.stringify(['매일','매일','3일 전','링크 넣기']),'Statuses: '+JSON.stringify(statuses()));
         assert(story('Valley 스페이스').classList.contains('media-story-daily')&&story('엉드루').classList.contains('media-story-upload'),'Ring colour by kind');
         assert(story('Valley 스페이스').querySelector('.media-avatar').textContent==='V스'&&story('엉드루').querySelector('.media-avatar').textContent==='엉','Initials');
@@ -76,21 +81,22 @@ if(!process.versions.electron){
       // 매일: 동그라미를 누르면 열리고 오늘 봄(회색, 줄 끝으로), 되돌리기 막대, 다시 누르면 기록 안 함
       await step(`
         story('Valley 스페이스').click();
-        await wait(()=>stories().at(-1)==='Valley 스페이스'&&story('Valley 스페이스').classList.contains('media-story-seen'),'Seen daily goes gray to the end: '+JSON.stringify(stories()));
+        await wait(()=>stories()[1]==='Valley 스페이스'&&story('Valley 스페이스').classList.contains('media-story-seen'),'Seen daily goes gray to the end of the daily group: '+JSON.stringify(stories()));
+        assert(JSON.stringify(rowOrder())==='["X (돈스 등)","Valley 스페이스","|","엉드루","SixSigma"]','Seen daily stays left of the divider: '+JSON.stringify(rowOrder()));
         assert(lastWrite()==='["change","space"]','Seen write: '+lastWrite());
         assert(statusOf('Valley 스페이스')==='오늘 봄','Seen status');
         assert(document.querySelector('.media-undo')?.textContent.includes('Valley 스페이스'),'Undo bar');
         button('되돌리기',document.querySelector('.media-undo')).click();
         await wait(()=>stories()[0]==='Valley 스페이스'&&!story('Valley 스페이스').classList.contains('media-story-seen'),'Undo brings it back');
         story('Valley 스페이스').click();
-        await wait(()=>stories().at(-1)==='Valley 스페이스','seen again');
+        await wait(()=>stories()[1]==='Valley 스페이스'&&story('Valley 스페이스').classList.contains('media-story-seen'),'seen again');
         const count=writes.length;
         story('Valley 스페이스').click();
         await new Promise(resolve=>setTimeout(resolve,80));
         assert(writes.length===count,'Opening something already seen today saves nothing');
         story('엉드루').click();
         await wait(()=>statusOf('엉드루')==='오늘 봄'&&story('엉드루').classList.contains('media-story-seen'),'Upload seen today goes gray');
-        assert(JSON.stringify(stories())==='["X (돈스 등)","엉드루","SixSigma","Valley 스페이스"]','Upload keeps its place: '+JSON.stringify(stories()));
+        assert(JSON.stringify(stories())==='["X (돈스 등)","Valley 스페이스","엉드루","SixSigma"]','Upload keeps its place: '+JSON.stringify(stories()));
       `);
       await shot('after-phone-pick.png');
       await step(`
@@ -242,6 +248,7 @@ if(!process.versions.electron){
       await step(`
         mode('휴식').click();
         await wait(()=>JSON.stringify(stories())==='["잔잔한 음악 채널"]','Rest stories: '+JSON.stringify(stories()));
+        assert(!document.querySelector('.media-story-divider'),'No divider when one side is empty');
         assert(JSON.stringify(courses())==='[["넷플릭스 다큐","25%","2/8화"]]','Rest courses: '+JSON.stringify(courses()));
         assert(!document.querySelector('.media-archive'),'The learn archive is not shown in rest');
       `);
