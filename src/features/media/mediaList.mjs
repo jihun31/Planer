@@ -184,3 +184,32 @@ export function moveMediaItemTo(items, id, targetId) {
   list.splice(to, 0, moved);
   return list;
 }
+
+// ----- 동그라미·고리 화면 -----
+
+// 동그라미 안 글자: 이름의 첫 글자. 첫 낱말이 영문·숫자이고 뒤에 낱말이 더 있으면 둘째 낱말의 첫 글자를 붙인다
+// (예: 'Valley 스페이스' → 'V스', 'X (돈스 등)' → 'X돈', '엉드루' → '엉', 'SixSigma' → 'S').
+export function mediaInitials(name) {
+  const words = String(name ?? '').split(/\s+/).map(word => word.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  if (!words.length) return '?';
+  const first = [...words[0]][0].toUpperCase();
+  return /[A-Za-z0-9]/.test(first) && words[1] ? first + [...words[1]][0].toUpperCase() : first;
+}
+
+// 동그라미 색: 이름으로 정해지는 색(흰 글자가 잘 보이는 색만). 이름이 같으면 어느 기기에서나 같은 색.
+const AVATAR_COLORS = ['#4c6ef5', '#7048e8', '#ae3ec9', '#d6336c', '#e03131', '#e8590c', '#2b8a3e', '#0c8599', '#1971c2', '#495057'];
+export function mediaColor(name) {
+  let hash = 0;
+  for (const char of String(name ?? '')) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+// 진행 고리의 퍼센트(0~100). 전체를 모르면 null.
+export const progressPercent = item => item.total > 0 ? Math.min(100, Math.floor(item.done / item.total * 100)) : null;
+
+// 동그라미 아래 작은 글씨: 매일은 '매일'/'오늘 봄', 올라올 때만은 '3일 전'/'오늘 봄'/'아직 안 봄'.
+export function storyStatus(item, today) {
+  if (seenToday(item, today)) return '오늘 봄';
+  if (item.kind === 'daily') return '매일';
+  return seenLabel(item.lastSeen, today).replace(/에 봄$/, '').replace(/^어제 봄$/, '어제');
+}

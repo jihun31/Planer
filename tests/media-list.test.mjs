@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import {
   MEDIA_LIMITS, addMediaItem, archiveMedia, changeMediaItem, filterMedia, groupMedia, markMediaSeen, mediaFinished,
   mediaFromForm, moveMediaItem, moveMediaItemTo, normalizeMediaUrl, progressLabel, readMediaItems, removeMediaItem,
-  restoreMedia, seenLabel, stepMediaProgress, undoMediaSeen, updateMediaItem,
+  restoreMedia, seenLabel, stepMediaProgress, undoMediaSeen, updateMediaItem, mediaInitials, mediaColor, progressPercent,
+  storyStatus,
 } from '../src/features/media/mediaList.mjs';
 
 const fresh = { lastSeen: '', prevSeen: '', done: 0, total: 0, unit: '', next: '', archived: false };
@@ -166,6 +167,31 @@ test('once: progress steps by one up to the total, can finish, archive and come 
   assert.deepEqual(groupMedia(items, '2026-12-07'), [], 'archived media leave the picker');
   items = changeMediaItem(items, 'c', restoreMedia);
   assert.deepEqual(ids(groupMedia(items, '2026-12-07')[0].items), ['c']);
+});
+
+test('circles show initials and a colour made from the name, with a short seen status', () => {
+  assert.equal(mediaInitials('Valley 스페이스'), 'V스');
+  assert.equal(mediaInitials('X (돈스 등)'), 'X돈');
+  assert.equal(mediaInitials('엉드루'), '엉');
+  assert.equal(mediaInitials('SixSigma'), 'S');
+  assert.equal(mediaInitials('유튜브 시장 브리핑'), '유');
+  assert.equal(mediaInitials('  '), '?');
+  assert.equal(mediaColor('엉드루'), mediaColor('엉드루'), 'the same name always gets the same colour');
+  assert.match(mediaColor('SixSigma'), /^#[0-9a-f]{6}$/);
+  const today = '2026-12-07';
+  assert.equal(storyStatus(media('d', 'daily', 'learn'), today), '매일');
+  assert.equal(storyStatus(media('d', 'daily', 'learn', { lastSeen: today }), today), '오늘 봄');
+  assert.equal(storyStatus(media('u', 'upload', 'learn', { lastSeen: '2026-12-04' }), today), '3일 전');
+  assert.equal(storyStatus(media('u', 'upload', 'learn', { lastSeen: '2026-12-06' }), today), '어제');
+  assert.equal(storyStatus(media('u', 'upload', 'learn', { lastSeen: today }), today), '오늘 봄');
+  assert.equal(storyStatus(media('u', 'upload', 'learn'), today), '아직 안 봄');
+});
+
+test('the progress ring shows a percentage only when the total is known', () => {
+  assert.equal(progressPercent(media('c', 'once', 'learn', { done: 12, total: 40 })), 30);
+  assert.equal(progressPercent(media('c', 'once', 'learn', { done: 119, total: 120 })), 99, 'never shows 100% before the end');
+  assert.equal(progressPercent(media('c', 'once', 'learn', { done: 40, total: 40 })), 100);
+  assert.equal(progressPercent(media('c', 'once', 'learn', { done: 3, total: 0 })), null);
 });
 
 test('filtering by kind and learn/rest keeps the user\'s order so the first match is on top', () => {
