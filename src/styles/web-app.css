@@ -13,6 +13,8 @@ html.web-app { -webkit-text-size-adjust: 100%; }
 html.web-app body { padding-bottom: env(safe-area-inset-bottom); }
 /* 홈 화면 앱은 상태 표시줄 아래까지 그려지므로 그만큼 띄운다 */
 html.web-app .header { padding-top: env(safe-area-inset-top); }
+/* 휴대폰은 화면이 좁아 계획표 1분 칸이 너무 얇아지므로 가로로 넘겨 본다 */
+html.web-app .day-plan-timetable .ds-table { min-width: 720px; }
 
 @media (max-width: 720px) {
   html.web-app .header { height: auto; min-height: 56px; padding-left: 12px; padding-right: 12px; gap: 8px; flex-wrap: wrap; }

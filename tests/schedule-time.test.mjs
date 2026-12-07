@@ -173,7 +173,7 @@ test('opposite tab display modes are independent and old settings keep defaults'
 });
 test('versioned ranges keep previous days, handle repeated changes and overnight/24-hour ranges', () => {
   const history = [{effectiveDate:'2026-10-05',changedAt:1,startHour:10,endHour:1}, {effectiveDate:'2026-10-07',changedAt:2,startHour:7,endHour:22}, {effectiveDate:'2026-10-05',changedAt:3,startHour:9,endHour:2}];
-  assert.equal(rangeForDate(history,'2026-10-04').startHour,8);
+  assert.equal(rangeForDate(history,'2026-10-04').startHour,9);
   assert.equal(rangeForDate(history,'2026-10-06').startHour,9);
   assert.equal(rangeForDate(history,'2026-10-08').startHour,7);
   assert.deepEqual(visibleHours({startHour:10,endHour:1},[]),Array.from({length:15},(_,i)=>10+i));

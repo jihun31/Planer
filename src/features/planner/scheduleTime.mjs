@@ -1,5 +1,5 @@
 // Stored minute offsets always retain the original 08:00 origin.
-export const DEFAULT_RANGE = Object.freeze({ startHour: 8, endHour: 3 });
+export const DEFAULT_RANGE = Object.freeze({ startHour: 9, endHour: 3 });
 // The app's day starts at 05:00 local time; earlier hours belong to the previous date.
 // Every screen with a "today" (planner, learning, habits) uses this one rule.
 export const DAY_START_HOUR = 5;

@@ -698,7 +698,8 @@
 
 /* ===== 1분 격자 표 ===== */
 .ds-scroll {
-  max-height: 640px;
+  /* 기본 범위(09:00~03:00, 18줄)가 스크롤 없이 들어가는 높이 */
+  max-height: 680px;
   overflow-y: auto;
 }
 
