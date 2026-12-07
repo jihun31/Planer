@@ -1037,6 +1037,19 @@ service cloud.firestore {
       }
     }
 
+    // ===== 매체(채널) 목록 (docs/intent/2026-12-07_매체-목록-고르기.md) =====
+    // 계정마다 문서 하나. items는 사용자가 정한 순서의 매체 목록이다. PC 앱과 휴대폰 웹앱이 같이 쓴다.
+    // 항목 하나하나의 모양은 규칙으로 다 검사할 수 없어 앱(mediaList.mjs)이 읽을 때 걸러 낸다.
+    match /mediaLists/{uid} {
+      allow read, delete: if signedIn() && uid == request.auth.uid;
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['items', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['items', 'updatedAt'])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 100
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // Unmatched paths (including nested collections) remain denied.
   }
 }

@@ -1,0 +1,53 @@
+// 매체(채널) 목록(mediaLists) 보안 규칙 테스트
+import { test, before, after } from 'node:test';
+import fs from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, Timestamp } from 'firebase/firestore';
+
+const ALICE = 'media-alice-uid', BOB = 'media-bob-uid';
+const item = (id = 'm1') => ({ id, name: '유튜브 채널', url: 'https://www.youtube.com/@x', length: 'short', focus: 'light', memo: '' });
+const list = (extra = {}) => ({ items: [item()], updatedAt: serverTimestamp(), ...extra });
+
+let env;
+const db = uid => env.authenticatedContext(uid).firestore();
+const guest = () => env.unauthenticatedContext().firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-planer-security',
+    firestore: { host: '127.0.0.1', port: 8088, rules: fs.readFileSync('firestore.rules', 'utf8') },
+  });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'mediaLists', BOB), { items: [item('b1')], updatedAt: Timestamp.now() });
+  });
+});
+after(async () => { await env?.cleanup(); });
+
+test('a user saves, reads, reorders and clears their own media list', async () => {
+  const ref = doc(db(ALICE), 'mediaLists', ALICE);
+  await assertSucceeds(setDoc(ref, list()));
+  await assertSucceeds(getDoc(ref));
+  await assertSucceeds(setDoc(ref, list({ items: [item('m2'), item('m1')] })));
+  await assertSucceeds(updateDoc(ref, { items: [], updatedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(ref));
+});
+
+test('the list keeps its shape: a list of at most 100 items, a server timestamp, no other fields', async () => {
+  const ref = doc(db(ALICE), 'mediaLists', ALICE);
+  await assertSucceeds(setDoc(ref, list({ items: Array.from({ length: 100 }, (_, i) => item(`m${i}`)) })));
+  await assertFails(setDoc(ref, list({ items: Array.from({ length: 101 }, (_, i) => item(`m${i}`)) })));
+  await assertFails(setDoc(ref, list({ items: 'not a list' })));
+  await assertFails(setDoc(ref, list({ updatedAt: Timestamp.fromMillis(0) })));
+  await assertFails(setDoc(ref, list({ uid: ALICE })));
+  await assertFails(setDoc(ref, { items: [] }));
+  await assertFails(setDoc(ref, { updatedAt: serverTimestamp() }));
+});
+
+test('nobody reads or writes another user\'s media list', async () => {
+  await assertFails(getDoc(doc(db(ALICE), 'mediaLists', BOB)));
+  await assertFails(setDoc(doc(db(ALICE), 'mediaLists', BOB), list()));
+  await assertFails(updateDoc(doc(db(ALICE), 'mediaLists', BOB), { items: [], updatedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(db(ALICE), 'mediaLists', BOB)));
+  await assertFails(getDoc(doc(guest(), 'mediaLists', BOB)));
+  await assertFails(setDoc(doc(guest(), 'mediaLists', 'anyone'), list()));
+});

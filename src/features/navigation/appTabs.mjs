@@ -6,6 +6,8 @@
 // 배열 순서가 기본 탭 순서다. 사용자는 설정에서 순서를 바꿀 수 있다(탭 id로 저장).
 export const APP_TABS = [
   { id: 'today', label: '📋 오늘 할 일', eager: true },
+  // 남는 시간에 볼 매체를 고른다. 휴대폰에서 한 번에 닿게 오늘 할 일 바로 옆에 둔다.
+  { id: 'media', label: '📺 매체', hideable: true },
   { id: 'time', label: '🕐 시간 관리', views: [
     { id: 'planner', label: '기록' },
     { id: 'control', label: '통제', hideable: true },

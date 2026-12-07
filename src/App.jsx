@@ -37,6 +37,7 @@ import { useRunningStudyTimer, useRunningTimerStart } from './features/planner/r
 
 // 오늘 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
 const lazyViews = {
+  media: () => import('./components/tabs/MediaTab'),
   planner: () => import('./components/tabs/PlannerTab'),
   learning: () => import('./components/tabs/LearningTab'),
   habits: () => import('./components/tabs/HabitsTab'),
@@ -49,6 +50,7 @@ const lazyViews = {
   help: () => import('./components/HelpDialog'),
   petDialog: () => import('./components/pet/PetSettingsDialog'),
 };
+const MediaTab = lazy(lazyViews.media);
 const PlannerTab = lazy(lazyViews.planner);
 const LearningTab = lazy(lazyViews.learning);
 const HabitsTab = lazy(lazyViews.habits);
@@ -296,6 +298,7 @@ function App() {
       groupPlans={groupPlans}
       priorityData={priorityData} habitsData={habitsData} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
+    media: () => <MediaTab key={user.uid} uid={user.uid} />,
     planner: () => <>
       {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
       {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={currentView === 'planner'}
