@@ -35,6 +35,9 @@ import { usePetPreferences } from './features/pet/usePetPreferences';
 import { isDayStarted, petProgress, sharedPetFromProgress, stageArtForPet } from './features/pet/petModel.mjs';
 import { useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
 
+// 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
+const NO_HABITS = [];
+
 // 오늘 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
 const lazyViews = {
   media: () => import('./components/tabs/MediaTab'),
@@ -373,7 +376,7 @@ function App() {
           데이터를 불러오지 못했습니다. 인터넷 연결과 계정 접근 권한을 확인해 주세요.
         </p>}
         {currentTabId === 'time' && <TaskReminder key={user.uid} tasks={tasksData.tasks} onToggle={tasksData.toggleTask}
-          habits={habitsData.habits} onSetHabitLog={habitsData.setLog}
+          habits={tabVisibility.habits ? habitsData.habits : NO_HABITS} onSetHabitLog={habitsData.setLog}
           uid={user.uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan} />}
         {availableViews(tabContext).map(view => <div key={view.id} hidden={currentView !== view.id}>
           {(view.eager || openedViews[view.id]) && <ErrorBoundary scope={view.label || '화면'} resetKey={`${user.uid}-${view.id}`}>

@@ -128,6 +128,8 @@
   box-shadow: none;
 }
 .day-plan-block.day-plan-embedded .day-plan-heading { margin-bottom: 14px; }
+/* 접혀 있을 때는 제목 줄만 남는다 */
+.day-plan-block.day-plan-embedded .day-plan-heading:last-child { margin-bottom: 0; }
 
 /* 맨 위 1순위 줄 */
 .priority-bar {

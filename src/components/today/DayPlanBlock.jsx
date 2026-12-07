@@ -17,6 +17,8 @@ const defaults=date=>({title:'',activityId:null,activityColor:null,scope:'date',
 
 export function DayPlanBlock({date,onDateChange,data,embedded=false,activities=[],allActivities=activities,range,settingsReady=true,settingsError=null,activitiesReady=true,activitiesError=null}) {
   const [form,setForm]=useState(()=>defaults(date)),[editing,setEditing]=useState(null);
+  // 오늘 할 일 탭에서는 평소 접어 두고, 제목을 누르면 펼친다.
+  const [open,setOpen]=useState(!embedded);
   const [selection,setSelection]=useState(null);
   const [busy,setBusy]=useState(false),[failure,setFailure]=useState('');
   const lock=useRef(false),currentDate=useRef(date),scopeId=useId();
@@ -77,7 +79,11 @@ export function DayPlanBlock({date,onDateChange,data,embedded=false,activities=[
   }
   return <section className={`day-plan-block${embedded?' day-plan-embedded':''}`} aria-labelledby={`${scopeId}-heading`}>
     <div className="day-plan-heading">
-      <div><h2 id={`${scopeId}-heading`}>계획표</h2><p>시작 칸과 끝 칸을 선택하고 활동을 등록하세요. 채워진 칸을 누르면 수정할 수 있습니다.</p></div>
+      <div>{embedded
+        ? <h2 id={`${scopeId}-heading`}><button type="button" className="day-plan-toggle" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>
+          <span aria-hidden="true">{open?'▾':'▸'}</span> 계획표</button></h2>
+        : <h2 id={`${scopeId}-heading`}>계획표</h2>}
+        {open&&<p>시작 칸과 끝 칸을 선택하고 활동을 등록하세요. 채워진 칸을 누르면 수정할 수 있습니다.</p>}</div>
       {!embedded&&<div className="day-plan-date"><input type="date" aria-label="계획 날짜" value={date} min="1000-01-01" max="9999-12-31" disabled={busy}
         onChange={event=>{if(isCalendarDate(event.target.value))onDateChange(event.target.value);}} /><span>{daysLabel([weekdayFor(date)])}요일</span>
         <div className="day-plan-date-nav">
@@ -86,6 +92,7 @@ export function DayPlanBlock({date,onDateChange,data,embedded=false,activities=[
         </div>
       </div>}
     </div>
+    {open&&<>
     {data.error && <div className="day-plan-error" role="alert">계획을 불러오지 못했습니다. 연결 상태와 계정 접근 권한을 확인해 주세요.
       <button type="button" onClick={data.retry}>다시 연결</button></div>}
     {(!settingsReady||!activitiesReady)&&<p className="day-plan-empty" role="status">시간 관리 설정을 불러오는 중…</p>}
@@ -141,6 +148,7 @@ export function DayPlanBlock({date,onDateChange,data,embedded=false,activities=[
         </div>
       </div>)}
     </details>
+    </>}
   </section>;
 }
 export default function ConnectedDayPlanBlock({uid,date,onDateChange,embedded=false,scheduleHistory=[],settingsReady=true,settingsError=null}) {
