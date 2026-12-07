@@ -8,14 +8,14 @@ import {
 } from '../src/features/media/mediaList.mjs';
 
 const fresh = { lastSeen: '', prevSeen: '', done: 0, total: 0, unit: '', next: '', archived: false };
-const media = (id, kind, focus, extra = {}) => ({ id, name: id, url: '', kind, focus, memo: '', ...fresh, ...extra });
+const media = (id, kind, mode, extra = {}) => ({ id, name: id, url: '', kind, mode, memo: '', ...fresh, ...extra });
 const ids = items => items.map(item => item.id);
 const list = [
-  media('valley', 'once', 'focus'),
-  media('youtube', 'upload', 'light'),
+  media('valley', 'once', 'learn'),
+  media('youtube', 'upload', 'learn'),
   media('x', 'daily', 'rest'),
-  media('book', 'once', 'focus'),
-  media('space', 'daily', 'light'),
+  media('book', 'once', 'learn'),
+  media('space', 'daily', 'learn'),
 ];
 
 test('links open only as http(s); a bare address gets https:// and a blank link stays blank', () => {
@@ -30,20 +30,20 @@ test('links open only as http(s); a bare address gets https:// and a blank link 
   assert.equal(normalizeMediaUrl(`https://a.com/${'x'.repeat(MEDIA_LIMITS.url)}`), null);
 });
 
-test('the form needs a name, a usable link, a kind and a focus; progress and notes are optional', () => {
-  const ok = { name: '  Valley 강의 ', url: 'valley.example.com/course', kind: 'once', focus: 'focus', memo: ' 출퇴근길 ',
+test('the form needs a name, a usable link, a kind and learn or rest; progress and notes are optional', () => {
+  const ok = { name: '  Valley 강의 ', url: 'valley.example.com/course', kind: 'once', mode: 'learn', memo: ' 출퇴근길 ',
     done: ' 12', total: '40 ', unit: ' 강 ', next: ' 13강 매매일지 ' };
   assert.deepEqual(mediaFromForm(ok).value, { name: 'Valley 강의', url: 'https://valley.example.com/course', kind: 'once',
-    focus: 'focus', memo: '출퇴근길', done: 12, total: 40, unit: '강', next: '13강 매매일지' });
-  assert.deepEqual(mediaFromForm({ name: 'X', kind: 'daily', focus: 'rest' }).value,
-    { name: 'X', url: '', kind: 'daily', focus: 'rest', memo: '', done: 0, total: 0, unit: '', next: '' });
+    mode: 'learn', memo: '출퇴근길', done: 12, total: 40, unit: '강', next: '13강 매매일지' });
+  assert.deepEqual(mediaFromForm({ name: 'X', kind: 'daily', mode: 'rest' }).value,
+    { name: 'X', url: '', kind: 'daily', mode: 'rest', memo: '', done: 0, total: 0, unit: '', next: '' });
   // 전체를 모르면 비워 둔다
   assert.equal(mediaFromForm({ ...ok, total: '' }).value.total, 0);
   assert.ok(mediaFromForm({ ...ok, name: '  ' }).error);
   assert.ok(mediaFromForm({ ...ok, name: 'x'.repeat(MEDIA_LIMITS.name + 1) }).error);
   assert.ok(mediaFromForm({ ...ok, url: 'javascript:alert(1)' }).error);
   assert.ok(mediaFromForm({ ...ok, kind: 'long' }).error);
-  assert.ok(mediaFromForm({ ...ok, focus: undefined }).error);
+  assert.ok(mediaFromForm({ ...ok, mode: 'focus' }).error);
   assert.ok(mediaFromForm({ ...ok, done: '41' }).error, 'done cannot pass total');
   assert.ok(mediaFromForm({ ...ok, done: '-1' }).error);
   assert.ok(mediaFromForm({ ...ok, total: '1.5' }).error);
@@ -61,18 +61,22 @@ test('stored items are read defensively: broken entries and duplicate ids are sk
     null,
     { id: 'no-name', name: ' ' },
     { name: 'no id' },
-    media('a', 'daily', 'focus'),
+    media('a', 'daily', 'learn'),
     { id: 'b', name: 'odd', kind: 'weird', url: 3, lastSeen: '2026-13-40', done: -2, total: 'x', archived: 'yes', unit: 7 },
     { id: 'c', name: 'over', kind: 'once', done: 50, total: 40 },
+    { id: 'd', name: 'rest', kind: 'once', mode: 'weird', focus: 'rest' },
+    { id: 'e', name: 'new wins', kind: 'once', mode: 'learn', focus: 'rest' },
   ]);
   assert.deepEqual(read, [
     media('a', 'upload', 'rest', { memo: 'm', lastSeen: '2026-12-04', prevSeen: '2026-12-01' }),
-    { id: 'b', name: 'odd', url: '', kind: 'once', focus: 'light', memo: '', ...fresh },
-    { id: 'c', name: 'over', url: '', kind: 'once', focus: 'light', memo: '', ...fresh, done: 40, total: 40 },
+    { id: 'b', name: 'odd', url: '', kind: 'once', mode: 'learn', memo: '', ...fresh },
+    { id: 'c', name: 'over', url: '', kind: 'once', mode: 'learn', memo: '', ...fresh, done: 40, total: 40 },
+    { id: 'd', name: 'rest', url: '', kind: 'once', mode: 'rest', memo: '', ...fresh },
+    { id: 'e', name: 'new wins', url: '', kind: 'once', mode: 'learn', memo: '', ...fresh },
   ]);
 });
 
-test('media saved before kinds existed read as "once" and drop the old length without losing anything else', () => {
+test('media saved before kinds existed read as "once", focus/light as learn and rest as rest, dropping the old fields', () => {
   // 사용자가 실제로 등록해 둔 매체와 같은 모양(길이만 있고 종류가 없음)
   const stored = [
     { id: '1', name: 'Valley 글매실', url: 'https://valley.example.com/a', length: 'long', focus: 'focus', memo: '3강부터' },
@@ -86,19 +90,19 @@ test('media saved before kinds existed read as "once" and drop the old length wi
   const read = readMediaItems(stored);
   assert.deepEqual(ids(read), ids(stored));
   for (const [index, item] of read.entries()) {
-    const { length, ...kept } = stored[index];
-    assert.ok(length);
-    assert.deepEqual(item, { ...kept, kind: 'once', ...fresh });
-    assert.equal('length' in item, false);
+    const { length, focus, ...kept } = stored[index];
+    assert.ok(length && focus);
+    assert.deepEqual(item, { ...kept, kind: 'once', mode: focus === 'rest' ? 'rest' : 'learn', ...fresh });
+    assert.equal('length' in item || 'focus' in item, false);
   }
   // 다시 읽어도 그대로(저장 → 읽기가 안정적)
   assert.deepEqual(readMediaItems(read), read);
 });
 
 test('add, edit and delete keep the user\'s order; new media start unseen and not archived', () => {
-  const added = addMediaItem(list, 'music', { name: '음악', url: '', kind: 'upload', focus: 'rest', memo: '' });
+  const added = addMediaItem(list, 'music', { name: '음악', url: '', kind: 'upload', mode: 'rest', memo: '' });
   assert.deepEqual(ids(added), ['valley', 'youtube', 'x', 'book', 'space', 'music']);
-  assert.deepEqual(added.at(-1), { id: 'music', name: '음악', url: '', kind: 'upload', focus: 'rest', memo: '',
+  assert.deepEqual(added.at(-1), { id: 'music', name: '음악', url: '', kind: 'upload', mode: 'rest', memo: '',
     lastSeen: '', prevSeen: '', archived: false });
   const seen = changeMediaItem(list, 'x', markMediaSeen('2026-12-07'));
   const edited = updateMediaItem(seen, 'x', { name: 'X 계정', kind: 'daily', id: 'ignored' });
@@ -139,14 +143,14 @@ test('upload: seen records the day and shows how long ago, without reordering', 
   assert.equal(seenLabel('2026-11-30', today), '7일 전에 봄');
   assert.equal(seenLabel('2026-03-07', '2026-03-09'), '2일 전에 봄', 'daylight saving days count as whole days');
   assert.equal(seenLabel('2026-12-08', today), '오늘 봄', 'a date from a device ahead of time still reads as today');
-  const items = [media('a', 'upload', 'light'), media('b', 'upload', 'light')];
+  const items = [media('a', 'upload', 'learn'), media('b', 'upload', 'learn')];
   const seen = changeMediaItem(items, 'b', markMediaSeen(today));
   assert.equal(seen[1].lastSeen, today);
   assert.deepEqual(ids(groupMedia(seen, today)[0].items), ['a', 'b'], 'upload items keep the user order');
 });
 
 test('once: progress steps by one up to the total, can finish, archive and come back', () => {
-  const course = media('c', 'once', 'focus', { done: 38, total: 40, unit: '강' });
+  const course = media('c', 'once', 'learn', { done: 38, total: 40, unit: '강' });
   assert.equal(progressLabel(course), '38/40강');
   assert.equal(progressLabel({ ...course, total: 0, done: 12 }), '12강', 'total can be unknown');
   assert.equal(progressLabel({ ...course, total: 0, done: 0 }), '');
@@ -157,19 +161,21 @@ test('once: progress steps by one up to the total, can finish, archive and come 
   assert.equal(items[0].done, 40, 'never passes the total');
   assert.ok(mediaFinished(items[0]));
   assert.ok(!mediaFinished({ ...course, total: 0, done: 999 }), 'unknown total is never finished by itself');
-  assert.equal(changeMediaItem([media('u', 'once', 'focus')], 'u', stepMediaProgress(1))[0].done, 1);
+  assert.equal(changeMediaItem([media('u', 'once', 'learn')], 'u', stepMediaProgress(1))[0].done, 1);
   items = changeMediaItem(items, 'c', archiveMedia);
   assert.deepEqual(groupMedia(items, '2026-12-07'), [], 'archived media leave the picker');
   items = changeMediaItem(items, 'c', restoreMedia);
   assert.deepEqual(ids(groupMedia(items, '2026-12-07')[0].items), ['c']);
 });
 
-test('filtering by kind and state keeps the user\'s order so the first match is on top', () => {
+test('filtering by kind and learn/rest keeps the user\'s order so the first match is on top', () => {
   assert.deepEqual(ids(filterMedia(list)), ids(list));
-  assert.deepEqual(ids(filterMedia(list, { kind: 'daily', focus: 'all' })), ['x', 'space']);
-  assert.deepEqual(ids(filterMedia(list, { kind: 'all', focus: 'focus' })), ['valley', 'book']);
-  assert.deepEqual(ids(filterMedia(list, { kind: 'once', focus: 'focus' })), ['valley', 'book']);
-  assert.deepEqual(ids(filterMedia(list, { kind: 'upload', focus: 'rest' })), []);
+  assert.deepEqual(ids(filterMedia(list, { kind: 'daily' })), ['x', 'space']);
+  // 배움·휴식은 섞이지 않는다
+  assert.deepEqual(ids(filterMedia(list, { mode: 'learn' })), ['valley', 'youtube', 'book', 'space']);
+  assert.deepEqual(ids(filterMedia(list, { mode: 'rest' })), ['x']);
+  assert.deepEqual(ids(filterMedia(list, { kind: 'once', mode: 'learn' })), ['valley', 'book']);
+  assert.deepEqual(ids(filterMedia(list, { kind: 'upload', mode: 'rest' })), []);
   // 순서를 바꾸면 맨 위 매체도 바뀐다
   assert.equal(filterMedia(moveMediaItemTo(list, 'space', 'x'), { kind: 'daily' })[0].id, 'space');
 });

@@ -17,10 +17,12 @@ if(params.has('phone'))document.documentElement.classList.add('web-app');
 function Preview(){
   const [items,setItems]=useState(()=>params.has('empty')?[]:readMediaItems([
     {id:'space',name:'Valley 스페이스',url:'https://valley.example.com/space',kind:'daily',focus:'light'},
-    {id:'x',name:'X (돈스 등)',url:'https://x.com/dons',kind:'daily',focus:'rest'},
+    {id:'x',name:'X (돈스 등)',url:'https://x.com/dons',kind:'daily',mode:'learn'},
     {id:'yt',name:'엉드루',url:'https://www.youtube.com/@udr',kind:'upload',focus:'light',lastSeen:'2026-12-04'},
     {id:'valley',name:'Valley 글매실',url:'https://valley.example.com/course',length:'long',focus:'focus',done:12,total:40,unit:'강',next:'13강 매매일지'},
-    {id:'book',name:'읽는 중인 책',url:'',kind:'once',focus:'focus',done:119,total:120,unit:'쪽'},
+    {id:'book',name:'읽는 중인 책',url:'',kind:'once',mode:'learn',done:119,total:120,unit:'쪽'},
+    {id:'music',name:'잔잔한 음악 채널',url:'https://music.example.com/calm',kind:'daily',mode:'rest'},
+    {id:'nf',name:'넷플릭스 다큐',url:'',kind:'once',focus:'rest',done:2,total:8,unit:'화'},
     {id:'old',name:'Valley 신가치투자',url:'',kind:'once',focus:'focus',done:30,total:30,unit:'강',archived:true},
   ]));
   const media={items,loading:false,error:null,

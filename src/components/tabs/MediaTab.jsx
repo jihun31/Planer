@@ -2,17 +2,26 @@ import { useEffect, useRef, useState } from 'react';
 import { useMediaList } from '../../features/media/useMediaList';
 import { calendarToday } from '../../features/calendar/calendarDates.mjs';
 import {
-  MEDIA_FOCUSES, MEDIA_KINDS, MEDIA_LIMITS, archiveMedia, filterMedia, focusLabel, groupMedia, markMediaSeen,
+  MEDIA_KINDS, MEDIA_LIMITS, MEDIA_MODES, archiveMedia, filterMedia, groupMedia, markMediaSeen,
   mediaFinished, mediaFromForm, moveMediaItem, moveMediaItemTo, progressLabel, restoreMedia, seenLabel, seenToday,
   stepMediaProgress, undoMediaSeen,
 } from '../../features/media/mediaList.mjs';
 
-// 메모 탭의 '매체' 화면. 종류(매일·올라올 때만·한 번)별로 묶어 오늘 챙길 것을 위에 두고, 맨 위 매체의 링크로 바로 간다.
+// 메모 탭의 '매체' 화면. 위쪽에서 배움·휴식 중 한쪽을 고르고, 종류(매일·올라올 때만·한 번)별로 묶어
+// 오늘 챙길 것을 위에 둔다. 매체 이름을 누르면 링크가 열린다(매일은 열면서 오늘 봄으로).
 // 같은 탭의 캘린더와 같은 머리글·대화 상자 모양(event-dialog, calendar-button)을 쓴다.
 
 const ALL = 'all';
-const emptyForm = { name: '', url: '', kind: 'upload', focus: 'light', memo: '', done: '', total: '', unit: '', next: '' };
+const emptyForm = { name: '', url: '', kind: 'upload', mode: 'learn', memo: '', done: '', total: '', unit: '', next: '' };
 const NETWORK = '인터넷 연결을 확인해 주세요.';
+
+// 마지막으로 고른 배움·휴식은 이 기기에만 기억한다(저장소를 못 쓰면 배움부터).
+const MODE_KEY = 'planer.media.mode';
+const savedMode = () => {
+  try { return MEDIA_MODES.some(option => option.id === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'learn'; }
+  catch { return 'learn'; }
+};
+const rememberMode = mode => { try { localStorage.setItem(MODE_KEY, mode); } catch { /* 저장소를 못 쓰는 창 */ } };
 
 function Segment({ label, options, value, onChange, withAll = false }) {
   const choices = withAll ? [{ id: ALL, label: '전체' }, ...options] : options;
@@ -82,7 +91,7 @@ function MediaDialog({ item, defaults, onSave, onArchive, onDelete, onClose }) {
                 : '강의·책처럼 한 번 끝까지 봐요. 어디까지 봤는지 적어 둬요.'}
           </p>
         </div>
-        <Segment label="집중도" options={MEDIA_FOCUSES} value={form.focus} onChange={set('focus')} />
+        <Segment label="구분" options={MEDIA_MODES} value={form.mode} onChange={set('mode')} />
         {once && <>
           <div className="media-progress-field">
             <span className="media-segment-label">진행</span>
@@ -158,7 +167,8 @@ function MediaStatus({ item, today }) {
 export function MediaPicker({ media, now = realNow }) {
   const today = useToday(now);
   const [kind, setKind] = useState(ALL);
-  const [focus, setFocus] = useState(ALL);
+  const [mode, setModeState] = useState(savedMode);
+  const setMode = value => { setModeState(value); rememberMode(value); };
   const [ordering, setOrdering] = useState(false);
   const [dialog, setDialog] = useState(null); // null | { item } (item 없으면 추가)
   const [busy, setBusy] = useState(false);
@@ -172,13 +182,16 @@ export function MediaPicker({ media, now = realNow }) {
   const [pending, setPending] = useState(null);
 
   const items = pending?.base === media.items ? pending.items : media.items;
-  const active = items.filter(item => !item.archived);
-  const archived = items.filter(item => item.archived);
-  const filtered = filterMedia(active, { kind, focus });
+  // 배움·휴식은 섞지 않는다. 보관한 것(다 본 것)도 고른 쪽만.
+  const inMode = filterMedia(items, { mode });
+  const active = inMode.filter(item => !item.archived);
+  const archived = inMode.filter(item => item.archived);
+  const filtered = filterMedia(active, { kind });
   const preview = drag && drag.overId !== drag.id ? moveMediaItemTo(filtered, drag.id, drag.overId) : filtered;
   const groups = groupMedia(preview, today);
   const groupOf = new Map(groupMedia(filtered, today).flatMap(group => group.items.map(item => [item.id, group])));
-  const filtering = kind !== ALL || focus !== ALL;
+  const filtering = kind !== ALL;
+  const modeLabel = MEDIA_MODES.find(option => option.id === mode).label;
   // 맨 위 강조는 아직 볼 것에만. 오늘 이미 본 매일만 남았으면 강조하지 않는다.
   const topId = !ordering && groups[0]?.id !== 'seen' ? groups[0]?.items[0]?.id : null;
 
@@ -225,9 +238,10 @@ export function MediaPicker({ media, now = realNow }) {
 
   const closeDialog = () => setDialog(null);
   const editItem = item => () => setDialog({ item });
-  const summary = media.loading ? '불러오는 중…' : media.error ? '목록을 불러오지 못함'
-    : filtering ? `${active.length}개 중 ${filtered.length}개가 맞아요` : `매체 ${active.length}개`;
-  const resetFilters = () => { setKind(ALL); setFocus(ALL); };
+  // 매일은 이름을 눌러 열면 바로 오늘 봄(열기는 막지 않는다).
+  const openItem = item => () => {
+    if (item.kind === 'daily' && !seenToday(item, today)) changeItem(item.id, markMediaSeen(today));
+  };
 
   const quickAction = item => {
     const label = item.name;
@@ -239,11 +253,14 @@ export function MediaPicker({ media, now = realNow }) {
         : <button type="button" className="media-quick" disabled={disabled} aria-label={`${label} 진행 +1`}
           onClick={() => changeItem(item.id, stepMediaProgress(1))}>+1</button>;
     }
-    return seenToday(item, today)
-      ? <button type="button" className="media-quick media-quick-undo" disabled={disabled} aria-label={`${label} 본 것 되돌리기`}
-        onClick={() => changeItem(item.id, undoMediaSeen)}>되돌리기</button>
+    if (seenToday(item, today)) {
+      return <button type="button" className="media-quick media-quick-undo" disabled={disabled} aria-label={`${label} 본 것 되돌리기`}
+        onClick={() => changeItem(item.id, undoMediaSeen)}>되돌리기</button>;
+    }
+    // 매일은 이름을 눌러 열 때만 오늘 봄이 된다(따로 누르는 버튼은 두지 않는다).
+    return item.kind === 'daily' ? null
       : <button type="button" className="media-quick" disabled={disabled} aria-label={`${label} 봄`}
-        onClick={() => changeItem(item.id, markMediaSeen(today))}>{item.kind === 'daily' ? '오늘 봄' : '봄'}</button>;
+        onClick={() => changeItem(item.id, markMediaSeen(today))}>봄</button>;
   };
 
   const row = (item, group, index) => {
@@ -258,13 +275,14 @@ export function MediaPicker({ media, now = realNow }) {
       <div className="media-row-main">
         {top && <span className="media-top-badge">지금은 이것</span>}
         {item.url && !ordering
-          ? <a className="media-row-name" href={item.url} target="_blank" rel="noopener noreferrer">{item.name}</a>
+          ? <a className="media-row-name media-row-link" href={item.url} target="_blank" rel="noopener noreferrer"
+            title={item.kind === 'daily' ? '열면서 오늘 봄으로' : '링크 열기'} onClick={openItem(item)}>
+            {item.name}</a>
           : <span className="media-row-name">{item.name}</span>}
-        <span className="media-row-meta">
+        {(item.kind !== 'once' || progressLabel(item) || item.memo) && <span className="media-row-meta">
           <MediaStatus item={item} today={today} />
-          <span className="media-tag">{focusLabel(item.focus)}</span>
           {item.memo && <span className="media-memo">{item.memo}</span>}
-        </span>
+        </span>}
         {item.kind === 'once' && item.total > 0 && <span className="media-progress-bar" role="progressbar"
           aria-label={`${item.name} 진행`} aria-valuemin={0} aria-valuemax={item.total} aria-valuenow={item.done}>
           <span style={{ width: `${Math.round(item.done / item.total * 100)}%` }} />
@@ -278,10 +296,7 @@ export function MediaPicker({ media, now = realNow }) {
           onClick={() => move(item.id, 1)}>↓</button>
       </div> : <div className="media-row-actions">
         {quickAction(item)}
-        {item.url
-          ? <a className={`media-open ${top ? 'media-open-top' : ''}`} href={item.url} target="_blank" rel="noopener noreferrer"
-            aria-label={`${item.name} 열기`}>열기 ↗</a>
-          : <button type="button" className="media-link-btn" onClick={editItem(item)}>링크 넣기</button>}
+        {!item.url && <button type="button" className="media-link-btn" onClick={editItem(item)}>링크 넣기</button>}
         <button type="button" className="media-icon-btn" aria-label={`${item.name} 수정`} title="수정" onClick={editItem(item)}>✎</button>
       </div>}
     </li>;
@@ -289,11 +304,7 @@ export function MediaPicker({ media, now = realNow }) {
 
   return <section className="media-tab" aria-label="매체">
     <header className="media-toolbar">
-      <div>
-        <p className="calendar-eyebrow">남는 시간에</p>
-        <h1 className="media-title">지금 볼 매체</h1>
-        <p className="calendar-muted" role="status">{summary}</p>
-      </div>
+      <h1 className="media-title">지금 볼 매체</h1>
       <div className="media-toolbar-actions">
         {ordering
           ? <button type="button" className="calendar-button calendar-primary" onClick={() => { setOrdering(false); setDrag(null); }}>완료</button>
@@ -305,9 +316,13 @@ export function MediaPicker({ media, now = realNow }) {
       </div>
     </header>
 
+    <div className="media-mode" role="group" aria-label="배움·휴식">
+      {MEDIA_MODES.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
+        disabled={ordering && busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
+    </div>
+
     {(active.length > 0 || filtering) && <div className="media-filters">
       <Segment label="종류" options={MEDIA_KINDS} value={kind} onChange={setKind} withAll />
-      <Segment label="상태" options={MEDIA_FOCUSES} value={focus} onChange={setFocus} withAll />
     </div>}
 
     {media.error && <p className="calendar-error" role="alert">매체 목록을 불러오지 못했습니다. {NETWORK}</p>}
@@ -315,14 +330,16 @@ export function MediaPicker({ media, now = realNow }) {
     {ordering && <p className="calendar-muted">⠿를 끌거나 ↑↓를 누르면 바로 저장돼요. 같은 묶음 안에서만 자리를 바꿔요.</p>}
 
     {media.loading ? null
-      : items.length === 0 ? <div className="media-empty">
-        <p>자주 보는 강의·유튜브 채널·X 계정·책을 담아 두면, 남는 시간에 여기서 바로 골라 열 수 있어요.</p>
-        <button type="button" className="calendar-button calendar-primary" onClick={() => setDialog({ item: null })}>첫 매체 추가</button>
+      : inMode.length === 0 ? <div className="media-empty">
+        <p>{mode === 'learn'
+          ? '강의·공부 채널·책처럼 배우려고 보는 것을 담아 두면, 남는 시간에 여기서 바로 골라 열 수 있어요.'
+          : '넷플릭스·음악·편하게 보는 채널처럼 쉬려고 보는 것을 담아 두면, 여기서 바로 골라 열 수 있어요.'}</p>
+        <button type="button" className="calendar-button calendar-primary" onClick={() => setDialog({ item: null })}>{modeLabel} 매체 추가</button>
       </div>
       : groups.length === 0 ? <div className="media-empty">
         {filtering
           ? <><p>이 조건에 맞는 매체가 없어요.</p>
-            <button type="button" className="calendar-button" onClick={resetFilters}>조건 풀기</button></>
+            <button type="button" className="calendar-button" onClick={() => setKind(ALL)}>조건 풀기</button></>
           : <p>지금 볼 매체를 모두 다 봤어요. 아래 다 본 것에서 되살릴 수 있어요.</p>}
       </div>
       : <div className={`media-list ${drag ? 'media-dragging' : ''}`} aria-label={ordering ? '매체 순서' : '매체 목록'}>
@@ -350,7 +367,7 @@ export function MediaPicker({ media, now = realNow }) {
     </details>}
 
     {dialog && <MediaDialog item={dialog.item} onClose={closeDialog}
-      defaults={{ ...(kind !== ALL && { kind }), ...(focus !== ALL && { focus }) }}
+      defaults={{ ...(kind !== ALL && { kind }), mode }}
       onSave={async value => { await (dialog.item ? media.update(dialog.item.id, value) : media.add(value)); closeDialog(); }}
       onArchive={async () => { await media.change(dialog.item.id, dialog.item.archived ? restoreMedia : archiveMedia); closeDialog(); }}
       onDelete={async () => { await media.remove(dialog.item.id); closeDialog(); }} />}

@@ -1039,8 +1039,9 @@ service cloud.firestore {
 
     // ===== 매체(채널) 목록 (docs/intent/2026-12-07_매체-목록-고르기.md, 2026-12-07_매체-종류-매일-올라올때-한번.md) =====
     // 계정마다 문서 하나. items는 사용자가 정한 순서의 매체 목록이다. PC 앱과 휴대폰 웹앱이 같이 쓴다.
-    // 항목 필드: id·name·url·kind(daily|upload|once)·focus·memo·lastSeen·prevSeen(YYYY-MM-DD)·done·total·unit·next·archived.
-    // 종류(kind)가 없고 길이(length)가 있는 예전 항목도 그대로 받는다(앱이 '한 번'으로 읽고 다음 저장 때 length를 뺀다).
+    // 항목 필드: id·name·url·kind(daily|upload|once)·mode(learn|rest)·memo·lastSeen·prevSeen(YYYY-MM-DD)·done·total·unit·next·archived.
+    // kind·mode가 없고 length·focus가 있는 예전 항목도 그대로 받는다(앱이 '한 번', 집중·가볍게 → 배움, 휴식 → 휴식으로 읽고
+    // 다음 저장 때 length·focus를 뺀다).
     // 항목 하나하나의 모양은 규칙으로 다 검사할 수 없어 앱(mediaList.mjs)이 읽을 때 걸러 낸다.
     match /mediaLists/{uid} {
       allow read, delete: if signedIn() && uid == request.auth.uid;

@@ -8,17 +8,16 @@ export const MEDIA_KINDS = [
   { id: 'upload', label: '올라올 때만' },
   { id: 'once', label: '한 번' },
 ];
-export const MEDIA_FOCUSES = [
-  { id: 'focus', label: '집중' },
-  { id: 'light', label: '가볍게' },
+// 배움·휴식은 서로 다른 목록이다. 화면 위쪽에서 한쪽만 골라 본다.
+export const MEDIA_MODES = [
+  { id: 'learn', label: '배움' },
   { id: 'rest', label: '휴식' },
 ];
 export const MEDIA_LIMITS = { items: 100, name: 60, url: 2000, memo: 200, next: 100, unit: 6, count: 9999 };
 
 const kindIds = MEDIA_KINDS.map(option => option.id);
-const focusIds = MEDIA_FOCUSES.map(option => option.id);
+const modeIds = MEDIA_MODES.map(option => option.id);
 export const kindLabel = id => MEDIA_KINDS.find(option => option.id === id)?.label ?? '';
-export const focusLabel = id => MEDIA_FOCUSES.find(option => option.id === id)?.label ?? '';
 
 // 링크는 http·https만 연다. 'youtube.com/@x'처럼 앞부분을 빼고 적으면 https://를 붙인다. 못 쓰는 주소면 null.
 export function normalizeMediaUrl(value) {
@@ -50,7 +49,7 @@ export function mediaFromForm(form) {
   const url = normalizeMediaUrl(form?.url);
   if (url === null) return { error: '링크는 https://로 시작하는 주소로 적어 주세요.' };
   if (!kindIds.includes(form?.kind)) return { error: '종류를 골라 주세요.' };
-  if (!focusIds.includes(form?.focus)) return { error: '집중도를 골라 주세요.' };
+  if (!modeIds.includes(form?.mode)) return { error: '배움인지 휴식인지 골라 주세요.' };
   const done = readCount(form?.done), total = readCount(form?.total);
   if (done === null || total === null) return { error: `진행은 0부터 ${MEDIA_LIMITS.count}까지 숫자로 적어 주세요.` };
   if (total > 0 && done > total) return { error: '본 만큼이 전체보다 많아요.' };
@@ -60,15 +59,18 @@ export function mediaFromForm(form) {
   if (next.length > MEDIA_LIMITS.next) return { error: `다음에 볼 곳은 ${MEDIA_LIMITS.next}자까지 적을 수 있어요.` };
   const memo = String(form?.memo ?? '').trim();
   if (memo.length > MEDIA_LIMITS.memo) return { error: `메모는 ${MEDIA_LIMITS.memo}자까지 적을 수 있어요.` };
-  return { value: { name, url, kind: form.kind, focus: form.focus, memo, done, total, unit, next } };
+  return { value: { name, url, kind: form.kind, mode: form.mode, memo, done, total, unit, next } };
 }
 
 const countOf = value => Number.isInteger(value) && value >= 0 && value <= MEDIA_LIMITS.count ? value : 0;
 const dateOf = value => isCalendarDate(value) ? value : '';
 const textOf = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : '';
 
+// 배움·휴식. 예전의 집중도(focus)는 집중·가볍게 → 배움, 휴식 → 휴식으로 읽는다(다음 저장 때 focus는 빠진다).
+const readMode = item => modeIds.includes(item.mode) ? item.mode : item.focus === 'rest' ? 'rest' : 'learn';
+
 // 저장된 목록을 읽는다. 모양이 깨진 항목·중복 id는 건너뛴다.
-// 종류가 없는 예전 매체는 '한 번'으로 읽고, 예전의 길이(length)는 버린다(다음 저장 때 문서에서도 빠진다).
+// 종류가 없는 예전 매체는 '한 번'으로 읽고, 예전의 길이(length)·집중도(focus)는 버린다(다음 저장 때 문서에서도 빠진다).
 export function readMediaItems(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
@@ -83,7 +85,7 @@ export function readMediaItems(raw) {
       name: item.name,
       url: typeof item.url === 'string' ? item.url : '',
       kind: kindIds.includes(item.kind) ? item.kind : 'once',
-      focus: focusIds.includes(item.focus) ? item.focus : 'light',
+      mode: readMode(item),
       memo: typeof item.memo === 'string' ? item.memo : '',
       lastSeen: dateOf(item.lastSeen),
       prevSeen: dateOf(item.prevSeen),
@@ -141,9 +143,9 @@ export function progressLabel(item) {
   return item.done > 0 ? `${item.done}${item.unit}` : '';
 }
 
-// 'all'이면 그 조건으로는 거르지 않는다. 순서는 그대로다.
-export const filterMedia = (items, { kind = 'all', focus = 'all' } = {}) =>
-  items.filter(item => (kind === 'all' || item.kind === kind) && (focus === 'all' || item.focus === focus));
+// mode(배움·휴식)는 늘 한쪽만, kind는 'all'이면 거르지 않는다. 순서는 그대로다.
+export const filterMedia = (items, { kind = 'all', mode = 'all' } = {}) =>
+  items.filter(item => (kind === 'all' || item.kind === kind) && (mode === 'all' || item.mode === mode));
 
 // 고르는 화면의 묶음 순서. 오늘 이미 본 매일은 흐리게 맨 아래.
 export const MEDIA_GROUPS = [

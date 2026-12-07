@@ -1,13 +1,25 @@
 /* ===== 메모 탭 › 매체 (components/tabs/MediaTab.jsx) =====
    머리글·버튼·대화 상자는 같은 탭의 캘린더(calendar.css의 calendar-*, event-dialog)를 그대로 쓴다. */
 .media-tab { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-.media-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.media-title { font-size: 1.45rem; letter-spacing: -.04em; margin: 2px 0 4px; }
+.media-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.media-title { font-size: 1.45rem; letter-spacing: -.04em; margin: 0; }
 .media-toolbar-actions { display: flex; align-items: center; gap: 8px; }
 .media-tab button:disabled, .media-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .media-tab button:focus-visible, .media-tab a:focus-visible, .media-dialog button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
-/* 종류·상태: 붙어 있는 버튼 묶음 */
+/* 배움·휴식: 서로 다른 목록이라 크게 전환한다 */
+.media-mode {
+  display: flex; width: min(100%, 320px); padding: 3px; gap: 3px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+}
+.media-mode button {
+  flex: 1; padding: 8px 12px; border: 0; border-radius: 999px; background: none;
+  color: var(--text-muted); font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer;
+}
+.media-mode button:hover:not([aria-pressed="true"]) { background: var(--primary-light); color: var(--primary); }
+.media-mode button[aria-pressed="true"] { background: var(--primary); color: #fff; }
+
+/* 종류: 붙어 있는 버튼 묶음 */
 .media-filters { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .media-segment-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .media-segment-label { flex-shrink: 0; width: 3em; font-size: .82rem; font-weight: 600; color: var(--text-muted); }
@@ -39,11 +51,13 @@
 .media-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .media-top-badge { font-size: .72rem; font-weight: 700; color: var(--primary-dark); }
 .media-row-name { font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
-a.media-row-name:hover { color: var(--primary); text-decoration: underline; }
+/* 이름이 곧 열기: 작은 ↗로만 표시하고, 가리키면 밑줄 */
+a.media-row-name { align-self: flex-start; cursor: pointer; }
+a.media-row-name:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+a.media-row-name::after { content: "↗"; margin-left: 4px; color: var(--primary); font-size: .8em; font-weight: 700; }
+.media-row-seen a.media-row-name::after { color: var(--text-muted); }
 .media-row-top .media-row-name { font-size: 1.08rem; }
 .media-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.media-tag { padding: 1px 8px; border-radius: 999px; background: var(--bg); color: var(--text-muted); font-size: .74rem; font-weight: 600; }
-.media-row-top .media-tag { background: var(--surface); }
 .media-seen { font-size: .78rem; color: var(--text-muted); }
 .media-seen-today { color: #047857; font-weight: 600; }
 .media-progress-text { font-size: .8rem; font-weight: 700; color: var(--primary-dark); }
@@ -52,16 +66,8 @@ a.media-row-name:hover { color: var(--primary); text-decoration: underline; }
 .media-next { font-size: .8rem; color: var(--text); overflow-wrap: anywhere; }
 /* 오늘 이미 본 매일·다 본 것: 흐리게 */
 .media-row-seen .media-row-main { opacity: .55; }
-.media-row-seen .media-open { color: var(--text-muted); }
 .media-memo { font-size: .8rem; color: var(--text-muted); overflow-wrap: anywhere; }
 .media-row-actions { display: flex; align-items: center; flex-shrink: 0; gap: 4px; }
-.media-open {
-  padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--surface); color: var(--primary); font-size: .85rem; font-weight: 600; text-decoration: none; white-space: nowrap;
-}
-.media-open:hover { border-color: var(--primary); background: var(--primary-light); }
-.media-open.media-open-top { padding: 9px 16px; border-color: var(--primary); background: var(--primary); color: #fff; }
-.media-open.media-open-top:hover { background: var(--primary-dark); }
 .media-quick {
   min-width: 44px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--text); font: inherit; font-size: .82rem; font-weight: 600; white-space: nowrap; cursor: pointer;
@@ -107,7 +113,6 @@ a.media-row-name:hover { color: var(--primary); text-decoration: underline; }
 .media-dialog .media-segment button { padding: 8px 14px; }
 
 @media (max-width: 520px) {
-  .media-toolbar { align-items: flex-start; }
   .media-title { font-size: 1.25rem; }
   .media-filters { flex-direction: column; gap: 8px; }
   .media-segment { flex: 1; }
@@ -115,8 +120,6 @@ a.media-row-name:hover { color: var(--primary); text-decoration: underline; }
   .media-filters .media-segment button { font-size: .8rem; }
   .media-quick { padding: 7px 8px; }
   .media-row { padding: 12px; }
-  .media-row-top { flex-wrap: wrap; }
-  /* 휴대폰: 맨 위 매체의 열기는 아래 줄에 넓게 */
-  .media-row-top .media-row-actions { flex-basis: 100%; }
-  .media-row-top .media-open-top { flex: 1; padding: 11px; text-align: center; font-size: .95rem; }
+  .media-mode { width: 100%; }
+  .media-mode button { padding: 10px 12px; font-size: .95rem; }
 }
