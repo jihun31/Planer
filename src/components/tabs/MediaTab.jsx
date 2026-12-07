@@ -23,10 +23,10 @@ const savedMode = () => {
 };
 const rememberMode = mode => { try { localStorage.setItem(MODE_KEY, mode); } catch { /* 저장소를 못 쓰는 창 */ } };
 
-function Segment({ label, options, value, onChange, withAll = false }) {
+function Segment({ label, options, value, onChange, withAll = false, showLabel = true }) {
   const choices = withAll ? [{ id: ALL, label: '전체' }, ...options] : options;
   return <div className="media-segment-field">
-    <span className="media-segment-label">{label}</span>
+    {showLabel && <span className="media-segment-label">{label}</span>}
     <div className="media-segment" role="group" aria-label={label}>
       {choices.map(option => <button key={option.id} type="button" aria-pressed={value === option.id}
         onClick={() => onChange(option.id)}>{option.label}</button>)}
@@ -192,8 +192,6 @@ export function MediaPicker({ media, now = realNow }) {
   const groupOf = new Map(groupMedia(filtered, today).flatMap(group => group.items.map(item => [item.id, group])));
   const filtering = kind !== ALL;
   const modeLabel = MEDIA_MODES.find(option => option.id === mode).label;
-  // 맨 위 강조는 아직 볼 것에만. 오늘 이미 본 매일만 남았으면 강조하지 않는다.
-  const topId = !ordering && groups[0]?.id !== 'seen' ? groups[0]?.items[0]?.id : null;
 
   const saveOrder = async reorder => {
     if (busy) return;
@@ -264,16 +262,13 @@ export function MediaPicker({ media, now = realNow }) {
   };
 
   const row = (item, group, index) => {
-    const top = item.id === topId;
     const seen = group.id === 'seen';
     return <li key={item.id} data-media-id={item.id}
-      className={`media-row ${top ? 'media-row-top' : ''} ${seen ? 'media-row-seen' : ''} ${drag?.id === item.id ? 'media-row-drag' : ''}`}
-      aria-label={top ? `지금은 이것: ${item.name}` : undefined}>
+      className={`media-row ${seen ? 'media-row-seen' : ''} ${drag?.id === item.id ? 'media-row-drag' : ''}`}>
       {ordering && <button type="button" className="media-drag" aria-label={`${item.name} 끌어서 순서 바꾸기`} title="끌어서 순서 바꾸기"
         disabled={busy} onPointerDown={startDrag(item.id)} onPointerMove={dragMove} onPointerUp={endDrag}
         onPointerCancel={() => setDrag(null)}>⠿</button>}
       <div className="media-row-main">
-        {top && <span className="media-top-badge">지금은 이것</span>}
         {item.url && !ordering
           ? <a className="media-row-name media-row-link" href={item.url} target="_blank" rel="noopener noreferrer"
             title={item.kind === 'daily' ? '열면서 오늘 봄으로' : '링크 열기'} onClick={openItem(item)}>
@@ -316,14 +311,16 @@ export function MediaPicker({ media, now = realNow }) {
       </div>
     </header>
 
-    <div className="media-mode" role="group" aria-label="배움·휴식">
-      {MEDIA_MODES.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
-        disabled={ordering && busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
+    {/* 배움·휴식 전환(왼쪽)과 종류 거르기(오른쪽)를 한 줄에. 폭이 모자라면 종류 거르기가 다음 줄로 내려간다 */}
+    <div className="media-controls">
+      <div className="media-mode" role="group" aria-label="배움·휴식">
+        {MEDIA_MODES.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
+          disabled={ordering && busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
+      </div>
+      {(active.length > 0 || filtering) && <div className="media-filters">
+        <Segment label="종류" options={MEDIA_KINDS} value={kind} onChange={setKind} withAll showLabel={false} />
+      </div>}
     </div>
-
-    {(active.length > 0 || filtering) && <div className="media-filters">
-      <Segment label="종류" options={MEDIA_KINDS} value={kind} onChange={setKind} withAll />
-    </div>}
 
     {media.error && <p className="calendar-error" role="alert">매체 목록을 불러오지 못했습니다. {NETWORK}</p>}
     {failure && <p className="calendar-error" role="alert">{failure}</p>}

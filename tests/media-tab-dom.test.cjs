@@ -39,7 +39,9 @@ if(!process.versions.electron){
         const wait=async(predicate,message)=>{const start=Date.now();while(!predicate()){if(Date.now()-start>5000)throw Error(message);await new Promise(resolve=>setTimeout(resolve,20));}};
         const button=(text,root=document)=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim()===text);
         const chip=(group,text)=>button(text,document.querySelector('.media-filters [aria-label="'+group+'"]'));
-        const topName=()=>document.querySelector('.media-row-top .media-row-name')?.textContent;
+        const topName=()=>document.querySelector('.media-list .media-row-name')?.textContent;
+        const oneLine=()=>{const a=document.querySelector('.media-mode').getBoundingClientRect(),b=document.querySelector('.media-filters').getBoundingClientRect();return Math.abs(a.top+a.height/2-(b.top+b.height/2))<2&&a.right<=b.left;};
+        const fits=()=>document.documentElement.scrollWidth<=window.innerWidth&&[...document.querySelectorAll('.media-controls *')].every(el=>el.getBoundingClientRect().right<=window.innerWidth);
         const names=()=>[...document.querySelectorAll('.media-list .media-row-name')].map(item=>item.textContent);
         const dialog=()=>document.querySelector('dialog.media-dialog[open]');
         const input=name=>dialog().querySelector('input[name="'+name+'"]');
@@ -57,9 +59,10 @@ if(!process.versions.electron){
       await step(`
         assert(JSON.stringify(groups())===JSON.stringify([['매일',['Valley 스페이스','X (돈스 등)']],['올라올 때만',['엉드루']],['한 번(긴 과정)',['Valley 글매실','읽는 중인 책']]]),'Groups: '+JSON.stringify(groups()));
         assert(topName()==='Valley 스페이스','Top should be the first daily: '+topName());
-        const open=document.querySelector('.media-row-top a.media-row-name');
+        const open=document.querySelector('.media-list a.media-row-name');
         assert(open.href==='https://valley.example.com/space'&&open.target==='_blank'&&open.rel.includes('noopener'),'Top name must open its link in a new window');
-        assert(document.querySelectorAll('.media-row-top').length===1,'Only the top media is emphasized');
+        assert(!document.body.textContent.includes('지금은 이것')&&!document.querySelector('.media-row-top'),'No top badge or top highlight');
+        assert(oneLine()&&fits(),'Learn/rest and kind filter sit on one line at phone width');
         assert(!document.querySelector('.media-open')&&![...document.querySelectorAll('a,button')].some(el=>el.textContent.includes('열기')),'No separate open button');
         assert(mode('배움').getAttribute('aria-pressed')==='true'&&mode('휴식').getAttribute('aria-pressed')==='false','Learn is shown first');
         assert(!names().includes('넷플릭스 다큐')&&!names().includes('잔잔한 음악 채널'),'Rest media stay out of the learn list: '+JSON.stringify(names()));
@@ -74,7 +77,7 @@ if(!process.versions.electron){
       // 매일: 따로 누르는 오늘 봄 버튼은 없고, 이름을 눌러 열면 오늘 봄 → 흐리게 맨 아래, 되돌리기, 다음 날 다시 위로
       await step(`
         assert(!label('Valley 스페이스 봄')&&!label('X (돈스 등) 봄'),'Daily media have no separate seen button');
-        document.querySelector('.media-row-top a.media-row-name').click();
+        document.querySelector('.media-list a.media-row-name').click();
         await wait(()=>topName()==='X (돈스 등)','Opening a daily should mark it seen: '+topName());
         assert(lastWrite()==='["change","space"]','Seen write: '+lastWrite());
         assert(JSON.stringify(groups().at(-1))==='["오늘 이미 본 매일",["Valley 스페이스"]]','Seen daily at the bottom: '+JSON.stringify(groups()));
@@ -97,6 +100,15 @@ if(!process.versions.electron){
       `);
       await step(`window.scrollTo(0,0);`);
       await shot('after-phone-pick.png');
+      win.setSize(320,700);
+      await step(`
+        await new Promise(resolve=>setTimeout(resolve,200));
+        assert(window.innerWidth<=330,'narrow width: '+window.innerWidth);
+        assert(fits(),'Narrow phone: controls must not overflow or scroll sideways: '+document.documentElement.scrollWidth);
+      `);
+      await shot('after-phone-narrow.png');
+      win.setSize(390,844);
+      await step(`await new Promise(resolve=>setTimeout(resolve,200));assert(oneLine(),'one line again');`);
       await step(`window.scrollTo(0,document.documentElement.scrollHeight);`);
       await shot('after-phone-seen.png');
       await step(`
@@ -213,7 +225,6 @@ if(!process.versions.electron){
       await step(`
         button('순서 변경').click();
         await wait(()=>document.querySelector('.media-drag'),'Ordering mode did not open');
-        assert(!document.querySelector('.media-row-top'),'Ordering mode shows a plain list');
         assert(!document.querySelector('.media-archive'),'Archive is hidden while ordering');
         assert(JSON.stringify(groups())===JSON.stringify([['매일',['Valley 스페이스']],['올라올 때만',['X (돈스 등)','엉드루']],['한 번(긴 과정)',['읽는 중인 책']]]),'Ordering groups: '+JSON.stringify(groups()));
         assert(label('X (돈스 등) 위로').disabled&&label('엉드루 아래로').disabled,'Moves stop at group edges');
@@ -270,7 +281,7 @@ if(!process.versions.electron){
       win.setSize(1200,800);
       await load('');
       await shot('after-pc-pick.png');
-      console.log(JSON.stringify({groups:true,learnRest:true,remembered:true,openByName:true,daily:true,undo:true,nextDay:true,upload:true,progress:true,archive:true,filter:true,addLink:true,add:true,edit:true,delete:true,reorder:true,touchDrag:true,failure:true,empty:true}));app.exit(0);
+      console.log(JSON.stringify({groups:true,oneLine:true,narrow:true,learnRest:true,remembered:true,openByName:true,daily:true,undo:true,nextDay:true,upload:true,progress:true,archive:true,filter:true,addLink:true,add:true,edit:true,delete:true,reorder:true,touchDrag:true,failure:true,empty:true}));app.exit(0);
     }catch(error){console.error(error?.stack||String(error));app.exit(1);}
   });
 }
