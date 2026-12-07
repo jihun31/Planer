@@ -270,7 +270,10 @@ if(!process.versions.electron){
 
       win.setSize(1200,800);
       await load('');
-      await step(`assert(getComputedStyle(document.querySelector('.media-courses')).gridTemplateColumns.split(' ').length>3,'More columns on a PC');`);
+      await step(`
+        await wait(()=>window.innerWidth>=1000,'PC width: '+window.innerWidth);
+        await wait(()=>getComputedStyle(document.querySelector('.media-courses')).gridTemplateColumns.split(' ').length>3,'More columns on a PC: '+getComputedStyle(document.querySelector('.media-courses')).gridTemplateColumns);
+      `);
       await shot('after-pc-pick.png');
       console.log(JSON.stringify({stories:true,courses:true,openMarksSeen:true,undo:true,nextDay:true,upload:true,progress:true,archive:true,addLink:true,add:true,edit:true,undoInDialog:true,delete:true,reorder:true,touchDrag:true,failure:true,narrow:true,learnRest:true,remembered:true,empty:true,pcGrid:true}));app.exit(0);
     }catch(error){console.error(error?.stack||String(error));app.exit(1);}
