@@ -6,4 +6,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateTimerPet: pet => ipcRenderer.send('check:pet', pet),
   closeTimerPopup: () => ipcRenderer.send('check:close'),
   onTimerStopped: () => () => {},
+  openRestPopup: data => ipcRenderer.invoke('check:rest', data),
+  closeRestPopup: () => {},
 });

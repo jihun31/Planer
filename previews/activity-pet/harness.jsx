@@ -1,5 +1,5 @@
 // 활동별 펫 확인 화면: 실제 PlannerTab(기록·통제)·TimerBlock·펫 설정 창을 App.jsx와 같은 펫 연결로 띄운다.
-// 기록·통제 데이터는 tests/fixtures/timer-switch-data.jsx로 바꿔 끼운다(로그인·Firestore 없이).
+// 기록·통제 데이터는 data.jsx로 바꿔 끼운다(로그인·Firestore 없이).
 import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import PlannerTab from '../../src/components/tabs/PlannerTab.jsx';
@@ -15,15 +15,20 @@ import '../../src/styles/index.js';
 const uid = 'pet-user';
 const history = [{ effectiveDate: '1000-01-01', startHour: 8, endHour: 3 }];
 const activityGroups = [
-  { id: 'study', label: '기록', activities: [{ id: 'lecture', name: '강의', color: '#ef4444' }] },
-  { id: 'control', label: '통제', activities: [{ id: 'youtube', name: '유튜브', color: '#dc2626' }, { id: 'move', name: '이동', color: '#2563eb' }] },
+  { id: 'study', label: '기록', activities: [{ id: 'lecture', name: '강의', color: '#ef4444' }, { id: 'reading', name: '독서', color: '#14b8a6' },
+    { id: 'english', name: '영어', color: '#ec4899' }] },
+  { id: 'control', label: '통제', activities: [{ id: 'youtube', name: '유튜브', color: '#dc2626' }, { id: 'move', name: '이동', color: '#2563eb' },
+    { id: 'rest', name: '휴식', color: '#2563eb' }] },
 ];
-// 오늘 기록 150분 / 목표 240분 → 3단계(50%)
-const TODAY = 150, GOAL = 240;
+// 오늘 기록 190분 / 목표 240분 → 4단계(75%)
+const TODAY = 190, GOAL = 240;
 
 function Harness() {
   const [prefs, updatePrefs] = usePetPreferences(uid);
   const [dialog, setDialog] = useState(false);
+  // App.jsx처럼 기록 타이머 정지 후 휴식(Flowtime)을 통제 화면 휴식 타이머로 바로 시작한다.
+  const [flowRest, setFlowRest] = useState(null);
+  globalThis.startRest = () => setFlowRest({ minutes: 10 });
   const runningActivityId = useRunningActivityId(uid);
   const studying = Boolean(useRunningStudyTimer(uid));
   // App.jsx와 같은 계산
@@ -45,7 +50,7 @@ function Harness() {
       <span>깨우기: <code id="nudge">petType={nudge.petType} petStage={nudge.petStage}</code></span>
     </div>
     <section id="study"><PlannerTab {...props} petProgress={current} /></section>
-    <section id="control" style={{ marginTop: 24 }}><PlannerTab {...props} control /></section>
+    <section id="control" style={{ marginTop: 24 }}><PlannerTab {...props} control flowRestTarget={flowRest} /></section>
     {dialog && <PetSettingsDialog prefs={prefs} onUpdate={updatePrefs} onClose={() => setDialog(false)} activityGroups={activityGroups} />}
   </main>;
 }
