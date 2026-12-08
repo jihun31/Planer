@@ -176,6 +176,48 @@
   border-color: var(--pet-accent, var(--primary));
   background: var(--primary-light, #eef2ff);
 }
+.pet-activity-group + .pet-activity-group {
+  margin-top: 12px;
+}
+.pet-activity-group h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.pet-activity-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+.pet-activity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.pet-activity-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.pet-activity-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.pet-activity-row select {
+  flex: none;
+  width: 122px;
+}
+@media (max-width: 560px) {
+  .pet-activity-list { grid-template-columns: minmax(0, 1fr); }
+}
 .pet-section-head {
   display: flex;
   align-items: center;

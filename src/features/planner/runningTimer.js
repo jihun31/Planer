@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 // 실행 중인 타이머의 시작 시각 및 학습 활동 정보(메모리에만).
 // - 아침 도착·펫 화면: useRunningTimerStart(uid)로 첫 활동 시작 시각을 읽는다.
 // - 친구 그룹 실시간 공부 현황: useRunningStudyTimer(uid)로 학습 타이머(!control)만 읽는다.
+// - 활동별 펫: useRunningActivityId(uid)로 켜 둔 타이머(기록·통제)의 활동 id를 읽는다.
 const running = new Map(); // owner → { uid, startTs, kind, activityId, activityName, activityColor, learningIncluded }
 const listeners = new Set();
 let cachedStudyUid = null;
@@ -60,6 +61,15 @@ function activeStudyTimer(uid) {
   return cachedStudySnapshot;
 }
 
+// 켜 둔 타이머 중 가장 먼저 시작한 것의 활동 id(직접 입력이거나 타이머가 없으면 null). 문자열이라 따로 캐시하지 않는다.
+function runningActivityId(uid) {
+  let picked = null;
+  for (const entry of running.values()) {
+    if (entry.uid === uid && (!picked || entry.startTs < picked.startTs)) picked = entry;
+  }
+  return picked?.activityId ?? null;
+}
+
 const subscribe = (listener) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -84,3 +94,4 @@ export function useTimerElapsedMinutes(startTs) {
 
 export const useRunningTimerStart = (uid) => useSyncExternalStore(subscribe, () => earliestStart(uid), () => null);
 export const useRunningStudyTimer = (uid) => useSyncExternalStore(subscribe, () => activeStudyTimer(uid), () => null);
+export const useRunningActivityId = (uid) => useSyncExternalStore(subscribe, () => runningActivityId(uid), () => null);

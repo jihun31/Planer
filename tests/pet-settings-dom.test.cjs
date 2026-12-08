@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-// 펫 설정 창 DOM 테스트: 구간별 그림 선택, 여기서 멈추기, 펫별 분리 저장, 기본값 복원, 이미지 펫 공부 중/아님 표시.
+// 펫 설정 창 DOM 테스트: 구간별 그림 선택, 여기서 멈추기, 펫별 분리 저장, 기본값 복원, 이미지 펫 공부 중/아님 표시, 활동별 펫.
 if (!process.versions.electron) {
   (async () => {
     const { createServer } = await import('vite');
@@ -134,7 +134,38 @@ if (!process.versions.electron) {
           assert(picker && picker.getBoundingClientRect().height > 60, 'Picker did not render with visible height');
           assert(options().every(o => o.getBoundingClientRect().width > 40 && o.getBoundingClientRect().height > 40), 'Art option boxes too small');
 
-          return { ok: true, maomaoStopAt3: true, idleFallback: true, perPetSave: true, resetToDefault: true, layoutOk: true };
+          // 4) 활동별 펫: 기록·통제 활동마다 고르고, 그 활동 타이머가 돌 때만 보인다. 기본 펫을 고르면 항목이 지워진다.
+          const activityHeads = [...document.querySelectorAll('.pet-activity-group h4')].map(h => h.textContent);
+          assert(JSON.stringify(activityHeads) === JSON.stringify(['기록', '통제']), 'Activity groups wrong: ' + activityHeads);
+          const activitySelect = name => document.querySelector('select[aria-label="' + name + ' 펫"]');
+          const choose = (select, value) => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
+          assert(activitySelect('독서') && activitySelect('운동'), 'Activity pet selects missing');
+          assert(activitySelect('독서').value === '' && activitySelect('독서').options[0].textContent === '기본 펫', 'Default option wrong');
+          const shown = () => document.getElementById('shown-pet').textContent;
+          const running = document.getElementById('running-activity');
+          assert(shown() === 'maomao', 'Default pet should show before any activity pet: ' + shown());
+          choose(activitySelect('독서'), 'frieren');
+          choose(activitySelect('운동'), 'shiba');
+          await tick();
+          assert(JSON.stringify(readSaved().petByActivity) === JSON.stringify({ reading: 'frieren', gym: 'shiba' }), 'Activity pets not saved: ' + JSON.stringify(readSaved()));
+          assert(activitySelect('독서').value === 'frieren', 'Reading select not updated');
+          assert(shown() === 'maomao', 'Timer off should keep default pet');
+          choose(running, 'reading');
+          await tick();
+          assert(shown() === 'frieren', 'Reading timer should show reading pet: ' + shown());
+          assert(card.textContent.includes('5단계 · 100%'), 'Activity pet should keep the same stage: ' + card.textContent);
+          choose(running, 'math');
+          await tick();
+          assert(shown() === 'maomao', 'Activity without pet should show default pet');
+          choose(running, '');
+          await tick();
+          assert(shown() === 'maomao', 'Stopping should return to default pet');
+          choose(activitySelect('독서'), '');
+          await tick();
+          assert(JSON.stringify(readSaved().petByActivity) === JSON.stringify({ gym: 'shiba' }), 'Default choice should remove entry');
+          assert(dialog.scrollWidth <= dialog.clientWidth + 1, 'Dialog overflows with activity list');
+
+          return { ok: true, maomaoStopAt3: true, idleFallback: true, perPetSave: true, resetToDefault: true, layoutOk: true, activityPets: true };
         } catch (error) {
           return { ok: false, error: error.stack || error.message };
         }

@@ -31,9 +31,9 @@ import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
 import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
 import { usePetPreferences } from './features/pet/usePetPreferences';
-import { isDayStarted, liveTodayMinutes, petProgress, sharedPetFromProgress, stageArtForPet } from './features/pet/petModel.mjs';
+import { isDayStarted, liveTodayMinutes, sharedPetFromProgress, visiblePetProgress } from './features/pet/petModel.mjs';
 import { activitySelectionForDate, countsAsLearning } from './features/learning/learningStats.mjs';
-import { useRunningStudyTimer, useRunningTimerStart, useTimerElapsedMinutes } from './features/planner/runningTimer';
+import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart, useTimerElapsedMinutes } from './features/planner/runningTimer';
 
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
 const NO_HABITS = [];
@@ -51,7 +51,7 @@ const lazyViews = {
   checkin: () => import('./components/tabs/CheckInTab'),
   settings: () => import('./components/ScheduleSettings'),
   help: () => import('./components/HelpDialog'),
-  petDialog: () => import('./components/pet/PetSettingsDialog'),
+  petDialog: () => import('./components/pet/PetSettingsWindow'),
 };
 const MediaTab = lazy(lazyViews.media);
 const PlannerTab = lazy(lazyViews.planner);
@@ -64,7 +64,7 @@ const FriendGroupsTab = lazy(lazyViews.groups);
 const CheckInTab = lazy(lazyViews.checkin);
 const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
-const PetSettingsDialog = lazy(lazyViews.petDialog);
+const PetSettingsWindow = lazy(lazyViews.petDialog);
 
 function preloadLazyViews() {
   const load = () => Object.values(lazyViews).forEach(loader => loader().catch(() => {}));
@@ -109,6 +109,7 @@ function App() {
   const [petPrefs, updatePetPrefs] = usePetPreferences(user?.uid);
   const runningTimerStart = useRunningTimerStart(user?.uid);
   const runningStudyTimer = useRunningStudyTimer(user?.uid);
+  const runningActivityId = useRunningActivityId(user?.uid);
   const studying = Boolean(runningStudyTimer);
   const [scheduleHistory, settingsReady, settingsError] = useCollection(user?.uid, subscribeScheduleSettings);
   // 한 번 연 화면은 숨겨도 계속 붙여 둔다(타이머 등 상태 유지).
@@ -132,33 +133,32 @@ function App() {
   // 공부 타이머를 켜 둔 동안 지난 분만큼 펫 단계가 실시간으로 오른다(시간 관리 타이머·친구 그룹 공유 펫).
   const studyElapsedMinutes = useTimerElapsedMinutes(runningStudyTimer?.startTs);
   const studyTimerCounts = Boolean(runningStudyTimer) && countsTimer(runningStudyTimer);
-  const currentPet = useMemo(() => {
-    if (!user || !petPrefs.enabled) return null;
-    const started = isDayStarted(learning.blocks, runningTimerStart, learning.stats.today);
-    return petProgress({
-      pet: petPrefs.pet,
+  // 켜 둔 타이머의 활동에 펫을 정해 뒀으면 기본 펫 대신 그 펫이 보인다(단계는 같은 하루 목표 달성률).
+  // idlePet은 타이머가 꺼졌을 때 보일 기본 펫(앱을 닫을 때 친구에게 보낼 그림).
+  const { current: currentPet, idle: idlePet } = useMemo(() => {
+    if (!user) return { current: null, idle: null };
+    return visiblePetProgress(petPrefs, runningActivityId, {
       todayMinutes: liveTodayMinutes({ todayMinutes: learning.stats.todayMinutes, elapsedMinutes: studyElapsedMinutes, counts: studyTimerCounts }),
       goalMinutes: learning.stats.goal?.minutes ?? 0,
-      started,
+      started: isDayStarted(learning.blocks, runningTimerStart, learning.stats.today),
       studying,
-      stageArt: stageArtForPet(petPrefs, petPrefs.pet),
     });
-  }, [user, petPrefs, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart, studying,
-    studyElapsedMinutes, studyTimerCounts]);
+  }, [user, petPrefs, runningActivityId, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart,
+    studying, studyElapsedMinutes, studyTimerCounts]);
   // 타이머 팝업 펫: 저장된 기록 분에서 시작해 팝업이 경과 시간만큼 단계를 올린다(경과 분을 두 번 더하지 않게 저장된 값만 넘긴다).
+  // 펫 종류는 타이머가 고른 활동으로 정한다(useTimerPet).
   const petEnabled = Boolean(currentPet);
   const timerPet = useMemo(() => {
     if (!petEnabled) return null;
     return {
-      pet: petPrefs.pet,
+      prefs: petPrefs,
       todayMinutes: learning.stats.todayMinutes,
       goalMinutes: learning.stats.goal?.minutes ?? 0,
-      stageArt: stageArtForPet(petPrefs, petPrefs.pet),
       counts: countsTimer,
     };
   }, [petEnabled, petPrefs, learning.stats.todayMinutes, learning.stats.goal, countsTimer]);
   // 친구 그룹에는 펫 종류와 지금 보이는 그림 번호를 공유한다(펫을 껐으면 null).
-  const sharedPet = useMemo(() => sharedPetFromProgress(currentPet), [currentPet]);
+  const sharedPet = useMemo(() => sharedPetFromProgress(currentPet, idlePet), [currentPet, idlePet]);
   // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.
   const myGroupPlanData = useMyGroupPlanData(user?.uid, friendGroups.groups);
   useCheckInAlert(user?.uid, discordId, tonkatsu, checkInAlertTime, {
@@ -370,7 +370,8 @@ function App() {
             ready={settingsReady} error={settingsError} onClose={() => setSettingsUser(null)} discord={discord} serverInfo={serverInfo}
             push={isWebApp ? push : null} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
-          {petDialogOpen && <PetSettingsDialog prefs={petPrefs} onUpdate={updatePetPrefs} onClose={() => setPetDialogOpen(false)} />}
+          {petDialogOpen && <PetSettingsWindow uid={user.uid} showControl={controlVisible} prefs={petPrefs} onUpdate={updatePetPrefs}
+            onClose={() => setPetDialogOpen(false)} />}
         </Suspense>
       </ErrorBoundary>
       <nav className="tab-nav">

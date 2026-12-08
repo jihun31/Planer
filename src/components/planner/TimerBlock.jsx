@@ -55,8 +55,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const [desktopError, setDesktopError] = useState('');
   const isCustom = actId === CUSTOM_ID;
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
-  // 팝업(항상 위 창·떠 있는 카드)의 펫 그림. 생활 타이머는 0단계 그림으로 고정한다.
-  const buildPopupPet = useTimerPet(timerPet, control);
+  // 팝업(항상 위 창·떠 있는 카드)의 펫 그림. 고른 활동에 정해 둔 펫(없으면 기본 펫)이고, 생활 타이머는 0단계 그림으로 고정한다.
+  const buildPopupPet = useTimerPet(timerPet, control, actId);
   const sentPopupPet = useRef('none');
   const rest = restTimer.useTimer({
     uid, enabled: control, popupPosition, popupCompact: compactEnabled, returnActivities, onSaveTimer, onReturn: onRestReturn,

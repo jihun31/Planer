@@ -9,11 +9,13 @@ import {
   petTypeById,
   stageArtForPet,
   stopStageArtAt,
+  withActivityPet,
   withStageArt,
 } from '../../features/pet/petModel.mjs';
 import PetArt from './PetArt';
 
-export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
+// activityGroups: [{ id, label, activities: [{ id, name, color }] }] — 활동마다 타이머가 도는 동안 보일 펫을 고른다.
+export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGroups = [] }) {
   const dialogRef = useRef(null);
   const [editingStage, setEditingStage] = useState(null);
   const selectedType = petTypeById(prefs.pet);
@@ -29,6 +31,10 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
   const updateStageArt = nextArr => onUpdate({
     stageArtByPet: { ...prefs.stageArtByPet, [selectedType.id]: nextArr },
   });
+  const updateActivityPet = (activityId, petId) => onUpdate({
+    petByActivity: withActivityPet(prefs.petByActivity, activityId, petId),
+  });
+  const shownGroups = activityGroups.filter(group => group.activities?.length);
 
   return (
     <dialog
@@ -56,7 +62,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
       </label>
 
       <section className="pet-dialog-section">
-        <h3>펫 선택</h3>
+        <h3>기본 펫</h3>
         {PET_GROUPS.map(group => (
           <div key={group.id} className="pet-type-group">
             <h4>{group.label}</h4>
@@ -149,6 +155,39 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose }) {
             </div>
           </div>
         )}
+      </section>
+
+      <section className="pet-dialog-section pet-activity-section">
+        <h3>활동별 펫</h3>
+        <p className="pet-dialog-note">그 활동 타이머가 도는 동안 기본 펫 대신 보입니다. 단계는 같습니다.</p>
+        {shownGroups.length === 0 ? <p className="pet-dialog-note">활동이 없습니다.</p> : shownGroups.map(group => (
+          <div key={group.id} className="pet-activity-group">
+            <h4>{group.label}</h4>
+            <div className="pet-activity-list">
+              {group.activities.map(activity => (
+                <label key={activity.id} className="pet-activity-row">
+                  <span className="pet-activity-dot" style={{ background: activity.color || 'var(--primary)' }} />
+                  <span className="pet-activity-name" title={activity.name}>{activity.name}</span>
+                  <select
+                    className="form-select-sm"
+                    aria-label={`${activity.name} 펫`}
+                    value={prefs.petByActivity?.[activity.id] ?? ''}
+                    onChange={event => updateActivityPet(activity.id, event.target.value)}
+                  >
+                    <option value="">기본 펫</option>
+                    {PET_GROUPS.map(petGroup => (
+                      <optgroup key={petGroup.id} label={petGroup.label}>
+                        {PET_TYPES.filter(item => item.group === petGroup.id).map(item => (
+                          <option key={item.id} value={item.id}>{item.emoji} {item.label}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
     </dialog>
   );

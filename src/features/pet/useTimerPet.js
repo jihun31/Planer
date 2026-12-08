@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { normalizeStageArt, petTimerArtWidth, petTimerSchedule } from './petModel.mjs';
+import { petTimerArtWidth, petTimerSchedule, stageArtForPet, visiblePetId } from './petModel.mjs';
 import { petTrimmedArt } from './petPng';
 
 /**
  * 타이머 팝업(Electron 항상 위 창·앱 안 떠 있는 카드)에 넣을 펫 그림.
- * timerPet: App이 넘기는 { pet, todayMinutes, goalMinutes, stageArt, counts(metadata) } 또는 펫이 꺼졌으면 null.
+ * timerPet: App이 넘기는 { prefs, todayMinutes, goalMinutes, counts(metadata) } 또는 펫이 꺼졌으면 null.
+ * activityId: 타이머에서 고른(켜 둔) 활동. 그 활동에 정해 둔 펫, 없으면 기본 펫(visiblePetId)을 쓴다.
  * 그림은 미리 잘라 두고, build(startTs, metadata)가 { arts, schedule }을 바로 만든다(그림이 준비 전이면 null).
+ * metadata의 활동 펫이 준비한 펫과 다르면(활동을 고르자마자 시작) null을 돌려주고, 그림이 준비되면 다시 보낸다.
  * arts[n]은 n번 그림({ src, ratio, width }), schedule은 petTimerSchedule 결과에서 { at, art }만 남긴 것.
  */
-export function useTimerPet(timerPet, control) {
-  const pet = timerPet?.pet ?? null;
-  const artKey = timerPet ? normalizeStageArt(timerPet.stageArt).join(',') : '';
+export function useTimerPet(timerPet, control, activityId = null) {
+  const prefs = timerPet?.prefs ?? null;
+  const pet = prefs ? visiblePetId(prefs, activityId) : null;
+  const artKey = pet ? stageArtForPet(prefs, pet).join(',') : '';
   const needed = useMemo(() => (control ? [Number(artKey.split(',')[0])] : [...new Set(artKey.split(',').map(Number))]),
     [artKey, control]);
   const loadKey = pet ? `${pet}|${needed.join(',')}` : '';
@@ -38,6 +41,7 @@ export function useTimerPet(timerPet, control) {
 
   return useCallback((startTs, metadata) => {
     if (!arts || !Number.isFinite(startTs)) return null;
+    if (metadata && visiblePetId(prefs, metadata.activityId) !== pet) return null;
     const schedule = petTimerSchedule({
       todayMinutes, goalMinutes, startTs,
       stageArt: artKey.split(',').map(Number),
@@ -46,7 +50,7 @@ export function useTimerPet(timerPet, control) {
     }).map(({ at, art }) => ({ at, art }));
     if (schedule.some(entry => !arts[entry.art])) return null;
     return { arts, schedule };
-  }, [arts, artKey, control, todayMinutes, goalMinutes, counts]);
+  }, [arts, artKey, control, todayMinutes, goalMinutes, counts, prefs, pet]);
 }
 
 /** 같은 그림·일정이면 같은 문자열: 바뀔 때만 Electron 창에 다시 보낸다. */

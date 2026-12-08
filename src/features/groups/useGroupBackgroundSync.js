@@ -23,6 +23,8 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
   const todayBaseMinutes = Math.max(0, Math.min(1440, Math.floor(learning?.stats?.todayMinutes || 0)));
   const petType = pet?.type || null;
   const petStage = petType ? pet.stage ?? 0 : null;
+  // 타이머가 꺼졌을 때 보일 펫(활동 펫이 보이는 중이어도 기본 펫).
+  const petIdleType = petType ? (pet.idleType || petType) : null;
   const petIdleStage = petType ? (pet.idleStage ?? petStage) : null;
 
   // 1) 실시간 공부 현황(presence) 동기화
@@ -71,16 +73,16 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
     };
   }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes, recentKey, petType, petStage]);
 
-  // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도 (이미지 펫은 공부하지 않을 때 그림으로 내보냄)
+  // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도 (기본 펫, 이미지 펫은 공부하지 않을 때 그림으로 내보냄)
   const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, recentMinutes: null, idlePet: null, studying: false });
   useEffect(() => {
     cleanupRef.current = {
       uid, groupIdsKey, today, todayBaseMinutes,
       recentMinutes: recentKey ? recentKey.split(',').map(Number) : null,
-      idlePet: petType ? { type: petType, stage: petIdleStage } : null,
+      idlePet: petIdleType ? { type: petIdleType, stage: petIdleStage } : null,
       studying: Boolean(runningStudyTimer),
     };
-  }, [uid, groupIdsKey, today, todayBaseMinutes, recentKey, petType, petIdleStage, runningStudyTimer]);
+  }, [uid, groupIdsKey, today, todayBaseMinutes, recentKey, petIdleType, petIdleStage, runningStudyTimer]);
   useEffect(() => {
     if (!uid || !groupIdsKey) return undefined;
     const onUnload = () => {
