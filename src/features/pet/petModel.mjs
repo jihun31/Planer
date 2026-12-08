@@ -37,6 +37,8 @@ export const DEFAULT_PET_PREFERENCES = Object.freeze({
   pet: 'cat',
   enabled: true,
   stageArtByPet: Object.freeze({}),
+  // 활동 id → 펫 id. 그 활동 타이머가 도는 동안 기본 펫(pet) 대신 보인다.
+  petByActivity: Object.freeze({}),
 });
 
 export function petTypeById(id) {
@@ -70,6 +72,31 @@ function readStageArtByPet(raw) {
   return result;
 }
 
+function readPetByActivity(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result = {};
+  for (const [activityId, petId] of Object.entries(raw)) {
+    if (activityId && PET_IDS.includes(petId)) result[activityId] = petId;
+  }
+  return result;
+}
+
+/** 지금 보일 펫: 켜 둔 타이머의 활동에 펫을 정해 뒀으면 그 펫, 아니면(타이머 꺼짐·직접 입력·미지정) 기본 펫. */
+export function visiblePetId(prefs, activityId = null) {
+  const own = activityId ? prefs?.petByActivity?.[activityId] : null;
+  if (PET_IDS.includes(own)) return own;
+  return PET_IDS.includes(prefs?.pet) ? prefs.pet : DEFAULT_PET_PREFERENCES.pet;
+}
+
+/** 활동 펫 바꾸기: petId가 없거나(기본 펫) 모르는 펫이면 그 활동 항목을 지운다. */
+export function withActivityPet(petByActivity, activityId, petId) {
+  const next = readPetByActivity(petByActivity);
+  if (!activityId) return next;
+  if (PET_IDS.includes(petId)) next[activityId] = petId;
+  else delete next[activityId];
+  return next;
+}
+
 export function stageArtForPet(prefs, petId) {
   return normalizeStageArt(prefs?.stageArtByPet?.[petId]);
 }
@@ -96,12 +123,13 @@ export function readPetPreferences(raw) {
     try { parsed = JSON.parse(raw); } catch { parsed = null; }
   }
   if (!parsed || typeof parsed !== 'object') {
-    return { ...DEFAULT_PET_PREFERENCES, stageArtByPet: {} };
+    return { ...DEFAULT_PET_PREFERENCES, stageArtByPet: {}, petByActivity: {} };
   }
   return {
     pet: PET_IDS.includes(parsed.pet) ? parsed.pet : DEFAULT_PET_PREFERENCES.pet,
     enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_PET_PREFERENCES.enabled,
     stageArtByPet: readStageArtByPet(parsed.stageArtByPet),
+    petByActivity: readPetByActivity(parsed.petByActivity),
   };
 }
 
@@ -183,6 +211,20 @@ export function petProgress({
 }
 
 /**
+ * 지금 보일 펫의 진행: 켜 둔 타이머의 활동 펫(없으면 기본 펫)을 같은 하루 목표 달성률로 계산한다.
+ * idle은 타이머가 꺼졌을 때 보일 기본 펫(친구에게 앱을 닫을 때 보낼 그림). 펫을 껐으면 둘 다 null.
+ * inputs: petProgress의 todayMinutes·goalMinutes·started·studying.
+ */
+export function visiblePetProgress(prefs, activityId, inputs = {}) {
+  if (!prefs?.enabled) return { current: null, idle: null };
+  const pet = visiblePetId(prefs, activityId);
+  const current = petProgress({ ...inputs, pet, stageArt: stageArtForPet(prefs, pet) });
+  const idle = pet === prefs.pet ? current
+    : petProgress({ ...inputs, studying: false, pet: prefs.pet, stageArt: stageArtForPet(prefs, prefs.pet) });
+  return { current, idle };
+}
+
+/**
  * 타이머 팝업 펫 그림 일정: 타이머를 켠 시각부터 바뀔 그림 번호를 시각 순서로 돌려준다.
  * - 생활 타이머(fixedStage=0): 그 단계 그림 하나로 고정한다.
  * - 공부 타이머: 오늘 기록(todayMinutes)에 경과 시간이 더해져 25/50/75/100% 구간을 넘는 시각마다 다음 단계 그림.
@@ -237,8 +279,12 @@ export function liveTodayMinutes({ todayMinutes = 0, elapsedMinutes = 0, counts 
   return base + extra;
 }
 
-/** 친구 그룹 presence·깨우기에 공유할 펫 값(표시 중인 그림 번호). 펫이 꺼졌으면 null. */
-export function sharedPetFromProgress(progress) {
+/**
+ * 친구 그룹 presence·깨우기에 공유할 펫 값(표시 중인 그림 번호). 펫이 꺼졌으면 null.
+ * idleType·idleStage는 타이머가 꺼졌을 때(앱을 닫을 때) 보일 펫: 활동 펫이 보이는 중이면 기본 펫의 진행(idleProgress)을 넘긴다.
+ */
+export function sharedPetFromProgress(progress, idleProgress = progress) {
   if (!progress) return null;
-  return { type: progress.pet, stage: progress.artStage, idleStage: progress.idleArtStage };
+  const idle = idleProgress || progress;
+  return { type: progress.pet, stage: progress.artStage, idleType: idle.pet, idleStage: idle.idleArtStage };
 }

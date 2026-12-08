@@ -18,6 +18,9 @@ import {
   sharedPetFromProgress,
   stageArtForPet,
   stopStageArtAt,
+  visiblePetId,
+  visiblePetProgress,
+  withActivityPet,
   withStageArt,
 } from '../src/features/pet/petModel.mjs';
 import { petSvgMarkup } from '../src/features/pet/petSvg.mjs';
@@ -42,11 +45,11 @@ test('readPetPreferences는 기본값과 잘못된 입력 폴백을 처리한다
   assert.deepEqual(readPetPreferences({ pet: 'gem', enabled: 'yes' }), DEFAULT_PET_PREFERENCES);
   assert.deepEqual(
     readPetPreferences(JSON.stringify({ pet: 'owl', layout: 'B', enabled: false })),
-    { pet: 'owl', enabled: false, stageArtByPet: {} },
+    { pet: 'owl', enabled: false, stageArtByPet: {}, petByActivity: {} },
   );
   assert.deepEqual(
     readPetPreferences({ pet: 'maomao', enabled: true }),
-    { pet: 'maomao', enabled: true, stageArtByPet: {} },
+    { pet: 'maomao', enabled: true, stageArtByPet: {}, petByActivity: {} },
   );
 });
 
@@ -226,7 +229,7 @@ test('sharedPetFromProgress는 실제 단계가 아니라 표시 중인 그림 �
     studying: true,
     stageArt: stoppedAt3,
   });
-  assert.deepEqual(sharedPetFromProgress(studying), { type: 'maomao', stage: 3, idleStage: 0 });
+  assert.deepEqual(sharedPetFromProgress(studying), { type: 'maomao', stage: 3, idleType: 'maomao', idleStage: 0 });
 
   const idle = petProgress({
     pet: 'maomao',
@@ -236,9 +239,73 @@ test('sharedPetFromProgress는 실제 단계가 아니라 표시 중인 그림 �
     studying: false,
     stageArt: stoppedAt3,
   });
-  assert.deepEqual(sharedPetFromProgress(idle), { type: 'maomao', stage: 0, idleStage: 0 });
+  assert.deepEqual(sharedPetFromProgress(idle), { type: 'maomao', stage: 0, idleType: 'maomao', idleStage: 0 });
 
   assert.equal(sharedPetFromProgress(null), null);
+});
+
+test('활동별 펫은 알 수 없는 펫·잘못된 값을 버리고 읽는다', () => {
+  const saved = readPetPreferences(JSON.stringify({
+    pet: 'owl',
+    petByActivity: { reading: 'frieren', gym: 'shiba', bad: 'gem', blank: '', num: 3, '': 'cat' },
+  }));
+  assert.deepEqual(saved.petByActivity, { reading: 'frieren', gym: 'shiba' });
+  assert.deepEqual(readPetPreferences({ pet: 'cat', petByActivity: ['cat'] }).petByActivity, {});
+  assert.deepEqual(readPetPreferences({ pet: 'cat', petByActivity: 'broken' }).petByActivity, {});
+  // 저장 후 다시 읽어도 같다
+  assert.deepEqual(readPetPreferences(JSON.stringify(saved)), saved);
+});
+
+test('visiblePetId는 켜 둔 타이머의 활동 펫, 없으면 기본 펫을 고른다', () => {
+  const prefs = readPetPreferences({ pet: 'owl', petByActivity: { reading: 'frieren', run: 'shiba' } });
+  assert.equal(visiblePetId(prefs, 'reading'), 'frieren');
+  assert.equal(visiblePetId(prefs, 'run'), 'shiba');
+  assert.equal(visiblePetId(prefs, 'unset'), 'owl'); // 펫을 정하지 않은 활동
+  assert.equal(visiblePetId(prefs, null), 'owl'); // 타이머 꺼짐·직접 입력
+  assert.equal(visiblePetId(prefs), 'owl');
+  // 아무것도 설정하지 않은 사용자는 지금처럼 기본 펫
+  assert.equal(visiblePetId(readPetPreferences(null), 'reading'), DEFAULT_PET_PREFERENCES.pet);
+  // 정규화되지 않은 값이 들어와도 알 수 없는 펫은 쓰지 않는다
+  assert.equal(visiblePetId({ pet: 'owl', petByActivity: { reading: 'gem' } }, 'reading'), 'owl');
+  assert.equal(visiblePetId(null, 'reading'), DEFAULT_PET_PREFERENCES.pet);
+});
+
+test('withActivityPet은 활동 펫을 바꾸고, 기본 펫을 고르면 항목을 지운다', () => {
+  const start = { reading: 'frieren' };
+  assert.deepEqual(withActivityPet(start, 'gym', 'shiba'), { reading: 'frieren', gym: 'shiba' });
+  assert.deepEqual(withActivityPet(start, 'reading', 'maomao'), { reading: 'maomao' });
+  assert.deepEqual(withActivityPet(start, 'reading', ''), {});
+  assert.deepEqual(withActivityPet(start, 'reading', 'gem'), {});
+  assert.deepEqual(withActivityPet(start, '', 'cat'), { reading: 'frieren' });
+  assert.deepEqual(start, { reading: 'frieren' }); // 원본은 그대로
+});
+
+test('visiblePetProgress: 활동 펫이 보여도 단계는 같은 하루 목표 달성률이고, 그림 설정은 그 펫 것을 쓴다', () => {
+  const prefs = readPetPreferences({
+    pet: 'cat',
+    petByActivity: { reading: 'maomao' },
+    stageArtByPet: { maomao: [0, 1, 2, 3, 3, 3] },
+  });
+  const inputs = { todayMinutes: 240, goalMinutes: 240, started: true, studying: true };
+  const { current, idle } = visiblePetProgress(prefs, 'reading', inputs);
+  const base = petProgress({ ...inputs, pet: 'cat' });
+  assert.equal(current.pet, 'maomao');
+  assert.equal(current.stage, base.stage);
+  assert.equal(current.pct, base.pct);
+  assert.equal(current.artStage, 3);
+  // 앱을 닫을 때 친구에게는 기본 펫의 쉬는 그림을 보낸다
+  assert.equal(idle.pet, 'cat');
+  assert.deepEqual(sharedPetFromProgress(current, idle), { type: 'maomao', stage: 3, idleType: 'cat', idleStage: 5 });
+
+  // 타이머가 꺼졌거나 펫을 정하지 않은 활동이면 기본 펫 하나만(지금과 같다)
+  for (const activityId of [null, 'math']) {
+    const off = visiblePetProgress(prefs, activityId, inputs);
+    assert.equal(off.current.pet, 'cat');
+    assert.equal(off.idle, off.current);
+    assert.deepEqual(off.current, base);
+  }
+  // 펫을 껐으면 아무것도 보이지 않는다
+  assert.deepEqual(visiblePetProgress({ ...prefs, enabled: false }, 'reading', inputs), { current: null, idle: null });
 });
 
 test('petSvgMarkup은 SVG 펫 6종 × 6단계 SVG를 생성하고 0단계에만 z Z가 있으며, 이미지 펫에는 예외를 던진다', () => {
