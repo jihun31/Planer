@@ -1,6 +1,6 @@
 // 활동별 펫 확인: node previews/activity-pet/run.cjs
 // 실제 PlannerTab·TimerBlock·휴식 타이머·펫 설정 창을 목 데이터(data.jsx)로 띄워, 배지 설정 창(①②③), 활동 타이머를 켜고 끌 때의
-// 메인 화면·팝업, 휴식 타이머 팝업(일반·최소화), 웹 떠 있는 카드를 previews/activity-pet/*.png로 남긴다.
+// 메인 화면·팝업, 휴식 타이머 팝업(일반·최소화), 설정 창 배지·카드 그림과 숨기기, 웹 떠 있는 카드를 previews/activity-pet/*.png로 남긴다.
 // Electron 팝업은 electron/timer-popup.html을 그대로 띄우고, 그림은 메인 프로세스처럼 일정에서 지금 그림을 고른다.
 const fs = require('node:fs'), path = require('node:path');
 const here = __dirname, root = path.resolve(here, '..', '..');
@@ -149,6 +149,37 @@ if (!process.versions.electron) {
       await win.loadURL(process.env.CHECK_URL);
       await run(win, `await wait(()=>chip('#study','독서'),'no chips'); await sleep(500); globalThis.startRest(); await sleep(600);`);
       await showPopup('09-rest-popup-compact.png', { wantPet: false });
+
+      // 펫 설정 창 그림·숨기기: 독서(1단계에서 멈춤)·휴식(0단계 그림) 배지, 5단계 카드, 통제 0단계 설정, 숨기기
+      await run(win, `localStorage.removeItem('${restKey}'); localStorage.setItem('${compactKey}','false');
+        localStorage.setItem('${prefsKey}', JSON.stringify({ pet: 'maomao', enabled: true,
+          petByActivity: { reading: 'frieren', rest: 'corgi' },
+          stageArtByActivity: { reading: { frieren: [0, 1, 1, 1, 1, 1] }, rest: { corgi: [4, 1, 2, 3, 4, 5] } } }));`);
+      await win.loadURL(process.env.CHECK_URL);
+      const badgeArt = await run(win, `await wait(()=>chip('#study','독서'),'no chips'); await sleep(300);
+        document.getElementById('open-pet').click(); await wait(()=>badge('기본 펫'),'no dialog'); await sleep(600);
+        const alt=name=>badge(name).querySelector('img')?.alt||'';
+        if (!alt('독서').includes('마도서 수집')) throw Error('reading badge not stage 1: '+alt('독서'));
+        if (!alt('휴식').includes('종이비행기')) throw Error('rest badge not stage 0 art: '+alt('휴식'));
+        return { reading: alt('독서'), rest: alt('휴식'), base: alt('기본 펫') };`);
+      console.log('badge art', JSON.stringify(badgeArt));
+      await shot(win, '13-settings-badge-art.png');
+      await run(win, `scrollDialogTo(document.querySelector('.pet-pick-title')); await sleep(300);`);
+      await shot(win, '14-settings-stage5-cards.png');
+      await run(win, `badge('휴식').click(); await sleep(200); steps()[0].click(); await wait(()=>options().length===6,'no picker');
+        if (steps().length!==1) throw Error('control should show stage 0 only');
+        scrollDialogTo(document.querySelector('.pet-section-head')); await sleep(300);`);
+      await shot(win, '15-settings-control-stage0.png');
+      await run(win, `badge('기본 펫').click(); await sleep(100);
+        [...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='숨기기').click(); await sleep(100);
+        for (const name of ['고양이','부엉이','시바견','아기 용','식물','모닥불']) { card(name).click(); await sleep(80); }
+        dialog().scrollTop=0; await sleep(100); scrollDialogTo(document.querySelector('.pet-pick-title')); await sleep(300);`);
+      await shot(win, '16-settings-hide-edit.png');
+      await run(win, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='완료').click(); await sleep(200);
+        if (card('고양이')) throw Error('hidden pets still shown');
+        dialog().scrollTop=0; await sleep(100); scrollDialogTo(document.querySelector('.pet-pick-title')); await sleep(300);`);
+      await shot(win, '17-settings-after-hide.png');
+      await run(win, `dialog().close(); await sleep(100);`);
 
       // 휴대폰 웹앱(Electron 없음): 앱 안 떠 있는 카드
       const web = new BrowserWindow(opts);
