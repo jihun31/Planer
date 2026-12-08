@@ -7,7 +7,7 @@
   },
   "overrides": [
     {
-      "files": ["tests/fixtures/**"],
+      "files": ["tests/fixtures/**", "previews/**"],
       "rules": {
         "react/only-export-components": "off"
       }
