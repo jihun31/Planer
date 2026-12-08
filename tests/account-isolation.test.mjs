@@ -95,11 +95,11 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   let permissionRequestHandler = null, permissionCheckHandler = null;
   class FakeWindow {
     constructor({ width, height }) {
-      this.events = new Map(); this.dead = false; this.sent = [];
+      this.events = new Map(); this.loadEvents = new Map(); this.dead = false; this.sent = [];
       this.size = [width, height];
       this.webContents = {
         mainFrame: { url: '' },
-        on() {}, once() {}, setWindowOpenHandler() {},
+        on() {}, once: (name, cb) => this.loadEvents.set(name, cb), setWindowOpenHandler() {}, isLoading: () => false,
         send: (name, data) => this.sent.push({ name, data }),
       };
       windows.push(this);
@@ -168,7 +168,7 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
       };
       throw Error('Unexpected require ' + name);
     },
-    URL, AbortSignal, encodeURIComponent, process: { platform: 'win32' },
+    URL, AbortSignal, encodeURIComponent, setTimeout, clearTimeout, process: { platform: 'win32' },
     fetch:async (url,options) => {titleRequests.push({url,options});return {ok:true,json:async () => ({title:'공개 영상 제목',author_name:'영상 채널'})};},
   };
   vm.runInNewContext(fs.readFileSync('electron/main.js','utf8'), context);
@@ -267,6 +267,33 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   assert.equal((await invokes.get('timer:start')(eventFor(main),{...data,compact:true})).ok,true);
   assert.deepEqual(windows.at(-1).getSize(), [136, 66]);
   assert.deepEqual(windows.at(-1).position, [1000 - 136 - 16, 800 - 66 - 16]);
+  handlers.get('timer:close')(eventFor(main));
+  // 펫 그림 팝업: 창 폭 = 118 + 그림 폭, 화면 가장자리 쪽 끝은 일반 팝업과 같은 자리. 단계가 바뀌는 시각에 폭과 그림을 바꾼다.
+  const petArt = width => ({ src: 'data:image/png;base64,iVBORw0KGgo=', ratio: width / 84, width });
+  const petNow = Date.now();
+  const pet = { arts: [petArt(70), petArt(90), null, null, null, null], schedule: [{ at: petNow + 40, art: 1 }, { at: petNow - 1000, art: 0 }] };
+  assert.equal((await invokes.get('timer:start')(eventFor(main), { ...data, pet })).ok, true);
+  const petWindow = windows.at(-1);
+  assert.deepEqual(petWindow.getSize(), [188, 128]);
+  assert.deepEqual(petWindow.position, [1000 - 188 - 28, 656]);
+  petWindow.loadEvents.get('did-finish-load')();
+  assert.equal(petWindow.sent.at(-1).data.pet.width, 70);
+  assert.equal(petWindow.sent.at(-1).data.position, undefined);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.deepEqual(petWindow.getSize(), [208, 128]);
+  assert.deepEqual(petWindow.position, [1000 - 208 - 28, 656]);
+  assert.equal(petWindow.sent.at(-1).name, 'timer:data');
+  assert.equal(petWindow.sent.at(-1).data.pet.width, 90);
+  // 펫 정보는 메인 창만 바꿀 수 있고, 형식이 틀리면 펫 없는 팝업으로 돌아간다.
+  handlers.get('timer:pet')(eventFor(petWindow), null);
+  assert.deepEqual(petWindow.getSize(), [208, 128]);
+  handlers.get('timer:pet')(eventFor(main), { ...pet, arts: [{ src: 'https://example.com/a.png', ratio: 1, width: 84 }, null, null, null, null, null] });
+  assert.deepEqual(petWindow.getSize(), [176, 128]);
+  assert.equal(petWindow.sent.at(-1).data.pet, null);
+  handlers.get('timer:close')(eventFor(main));
+  // 최소화 팝업에는 펫이 없다.
+  assert.equal((await invokes.get('timer:start')(eventFor(main), { ...data, compact: true, pet })).ok, true);
+  assert.deepEqual(windows.at(-1).getSize(), [136, 66]);
   handlers.get('timer:close')(eventFor(main));
   // Moving a running timer to the popup keeps the main window up.
   main.minimized = false;

@@ -12,11 +12,13 @@ import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
 import { publishRunningTimer } from '../../features/planner/runningTimer';
 import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
+import { petArtAt } from '../../features/pet/petModel.mjs';
+import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
 
 let activeTimerOwner = null;
 
 function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivityRef, control = false,
-  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, petProgress = null }) {
+  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null }) {
   const [popupEnabled] = useTimerPopupPreference(uid);
   const [compactEnabled] = useTimerCompactPreference(uid);
   const [popupPosition] = useTimerPopupPosition(uid);
@@ -53,6 +55,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const [desktopError, setDesktopError] = useState('');
   const isCustom = actId === CUSTOM_ID;
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+  // 팝업(항상 위 창·떠 있는 카드)의 펫 그림. 생활 타이머는 0단계 그림으로 고정한다.
+  const buildPopupPet = useTimerPet(timerPet, control);
+  const sentPopupPet = useRef('none');
   const rest = restTimer.useTimer({
     uid, enabled: control, popupPosition, popupCompact: compactEnabled, returnActivities, onSaveTimer, onReturn: onRestReturn,
     lock: () => { activeTimerOwner = timerOwner.current; },
@@ -128,7 +133,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
 
     if (popupEnabled && isElectron) {
       const actName = selectedIsCustom ? customName : (selectedActivity?.name ?? '');
-      const data = { actName, color: selectedColor, startTs: ts, startLabel: clockLabel(ts), position: popupPosition, compact: compactEnabled };
+      const pet = buildPopupPet(ts, sessionRef.current.metadata);
+      sentPopupPet.current = timerPetSignature(pet);
+      const data = { actName, color: selectedColor, startTs: ts, startLabel: clockLabel(ts), position: popupPosition, compact: compactEnabled, pet };
       const api = window.electronAPI;
       if (typeof api.startTimerPopup === 'function') {
         Promise.resolve().then(() => api.startTimerPopup(data)).then(result => {
@@ -205,7 +212,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     const activeStartTs = startTs;
     setDesktopError('');
     try {
-      const result = await window.electronAPI.openTimerPopup({ actName, color: timerColor, startTs: activeStartTs, startLabel, position: popupPosition, compact: compactEnabled });
+      const pet = buildPopupPet(activeStartTs, sessionRef.current?.metadata);
+      sentPopupPet.current = timerPetSignature(pet);
+      const result = await window.electronAPI.openTimerPopup({ actName, color: timerColor, startTs: activeStartTs, startLabel, position: popupPosition, compact: compactEnabled, pet });
       if (!result?.ok) {
         setDesktopError('별도 타이머 창을 열지 못했습니다. 앱을 다시 시작해 주세요.');
         return;
@@ -303,6 +312,15 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const startLabel = running && startTs !== null ? clockLabel(startTs) : null;
   const runningName = (isCustom ? customName.trim() : curAct?.name) || '타이머';
   const pet = control ? null : petProgress;
+  const popupPet = running && startTs !== null ? buildPopupPet(startTs, sessionRef.current?.metadata) : null;
+  const popupPetSignature = timerPetSignature(popupPet);
+  // 펫 설정·목표가 바뀌면(또는 그림 준비가 늦게 끝나면) 열려 있는 항상 위 창에 새 그림·일정만 보낸다.
+  useEffect(() => {
+    if (!electronPopupOpen || sentPopupPet.current === popupPetSignature) return;
+    sentPopupPet.current = popupPetSignature;
+    window.electronAPI?.updateTimerPet?.(popupPet);
+  }, [electronPopupOpen, popupPetSignature, popupPet]);
+  const floatArt = !compactEnabled && popupPet ? popupPet.arts[petArtAt(popupPet.schedule, startTs + elapsed * 1000).art] : null;
   restTimer.useReturnTimer(restTarget, activities, activityId => {
     setActId(activityId);
     setCustomLearning(false);
@@ -393,19 +411,30 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         onContinue={continueStart} onRetry={() => checkGap(startRequest.current)} onCancel={cancelStart} />}
 
       {running && sessionPopupEnabled && !electronPopupOpen && createPortal(
-        <div className={`float-timer${popupPosition === 'left' ? ' float-timer-left' : ''}${compactEnabled ? ' float-timer-compact' : ''}`} style={{ '--ft-color': timerColor }}>
+        <div className={`float-timer${popupPosition === 'left' ? ' float-timer-left' : ''}${compactEnabled ? ' float-timer-compact' : ''}${floatArt ? ' float-timer-pet' : ''}`} style={{ '--ft-color': timerColor }}>
           <div className="ft-header">
             <span className="ft-dot" style={{ background: timerColor }} />
             <span className="ft-name">{isCustom ? customName : (curAct?.name ?? '')}</span>
             {compactEnabled && <span className="ft-time" style={{ color: timerColor }}>{fmtElapsed(elapsed)}</span>}
             {isElectron && <button type="button" className="ft-pin" onClick={handlePopup} title="항상 위에 고정" aria-label="항상 위에 고정">📌</button>}
           </div>
-          {!compactEnabled && <div className="ft-time" style={{ color: timerColor }}>{fmtElapsed(elapsed)}</div>}
-          {!compactEnabled && startLabel && <div className="ft-start" style={{ color: timerColor }}>{startLabel} 시작</div>}
-          <button className="ft-stop" style={{ borderColor: timerColor, color: timerColor }}
-            disabled={saving} onClick={handleStop}>
-            {saving ? '저장 중...' : compactEnabled ? '■ 정지' : '■ 정지 & 기록'}
-          </button>
+          {floatArt ? <div className="ft-pet-row">
+            <span className="ft-pet" style={{ width: floatArt.width }}><img src={floatArt.src} alt="" draggable={false} /></span>
+            <div className="ft-pet-col">
+              <div className="ft-time" style={{ color: timerColor }}>{fmtElapsed(elapsed)}</div>
+              <button className="ft-stop" style={{ borderColor: timerColor, color: timerColor }}
+                disabled={saving} onClick={handleStop}>
+                {saving ? '저장 중...' : '■ 정지'}
+              </button>
+            </div>
+          </div> : <>
+            {!compactEnabled && <div className="ft-time" style={{ color: timerColor }}>{fmtElapsed(elapsed)}</div>}
+            {!compactEnabled && startLabel && <div className="ft-start" style={{ color: timerColor }}>{startLabel} 시작</div>}
+            <button className="ft-stop" style={{ borderColor: timerColor, color: timerColor }}
+              disabled={saving} onClick={handleStop}>
+              {saving ? '저장 중...' : '■ 정지'}
+            </button>
+          </>}
         </div>,
         document.body
       )}

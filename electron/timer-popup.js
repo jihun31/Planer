@@ -47,16 +47,27 @@ function startTick() {
 window.electronAPI.onTimerData((data) => {
   restSession = data.mode === 'rest' ? data : null;
   const isCompact = data.compact === true;
+  // 펫 그림은 기록 타이머의 일반(최소화 아님) 팝업에만. 그림이 바뀌는 시각은 메인 프로세스가 정해 다시 보낸다.
+  const pet = !restSession && !isCompact && data.pet && typeof data.pet.src === 'string' ? data.pet : null;
   document.body.dataset.mode = restSession ? 'rest' : 'elapsed';
   document.body.dataset.compact = isCompact ? 'true' : 'false';
+  document.body.dataset.pet = pet ? 'true' : 'false';
   const header = document.getElementById('header');
   const timeEl = document.getElementById('time');
   const closeBtn = document.getElementById('close-btn');
   const startLabelEl = document.getElementById('start-label');
+  const stopBtn = document.getElementById('stop-btn');
   if (isCompact) header.insertBefore(timeEl, closeBtn);
-  else document.body.insertBefore(timeEl, startLabelEl);
+  else if (pet) document.getElementById('pet-col').append(timeEl, stopBtn);
+  else startLabelEl.before(timeEl);
+  if (!pet) startLabelEl.after(stopBtn);
+  const petImg = document.getElementById('pet-img');
+  if (pet) {
+    document.getElementById('pet-box').style.width = pet.width + 'px';
+    if (petImg.getAttribute('src') !== pet.src) petImg.src = pet.src;
+  } else petImg.removeAttribute('src');
   closeBtn.title = restSession ? '숨기기' : '닫기';
-  document.getElementById('stop-btn').textContent = restSession ? '휴식 마치기' : (isCompact ? '■ 정지' : '■ 정지 & 기록');
+  stopBtn.textContent = restSession ? '휴식 마치기' : '■ 정지';
   document.getElementById('name').textContent = data.actName;
   startLabelEl.textContent = data.startLabel ? data.startLabel + ' 시작' : '';
   applyColor(data.color);

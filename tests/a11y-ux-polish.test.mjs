@@ -69,7 +69,7 @@ test('timerPreferences 훅들은 useBooleanPreference로 통합되었으며 기�
   const source = fs.readFileSync('src/features/planner/timerPreferences.js', 'utf8');
   const storage = new Map();
   let dispatched = 0;
-  const context = vm.createContext({
+  const context = vm.createContext({useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     Event: class FakeEvent { constructor(type) { this.type = type; } },
     window: {

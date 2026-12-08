@@ -32,6 +32,7 @@ import { useTabOrder } from './features/navigation/useTabOrder';
 import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
 import { usePetPreferences } from './features/pet/usePetPreferences';
 import { isDayStarted, petProgress, sharedPetFromProgress, stageArtForPet } from './features/pet/petModel.mjs';
+import { activitySelectionForDate, countsAsLearning } from './features/learning/learningStats.mjs';
 import { useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
 
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
@@ -134,6 +135,19 @@ function App() {
       stageArt: stageArtForPet(petPrefs, petPrefs.pet),
     });
   }, [user, petPrefs, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart, studying]);
+  // 타이머 팝업 펫: 공부 타이머는 켜 둔 동안 학습 시간에 들어가는 활동이면 경과 시간만큼 단계가 오른다.
+  const timerPet = useMemo(() => {
+    if (!currentPet) return null;
+    const selection = activitySelectionForDate(learning.history, learning.stats.today);
+    const activityMap = Object.fromEntries(learning.activities.map(activity => [activity.id, activity]));
+    return {
+      pet: currentPet.pet,
+      todayMinutes: currentPet.todayMinutes,
+      goalMinutes: currentPet.goalMinutes,
+      stageArt: stageArtForPet(petPrefs, petPrefs.pet),
+      counts: metadata => countsAsLearning(learning.history, selection, activityMap, metadata),
+    };
+  }, [currentPet, petPrefs, learning.history, learning.activities, learning.stats.today]);
   // 친구 그룹에는 펫 종류와 지금 보이는 그림 번호를 공유한다(펫을 껐으면 null).
   const sharedPet = useMemo(() => sharedPetFromProgress(currentPet), [currentPet]);
   // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.
@@ -290,7 +304,7 @@ function App() {
 
   const showLearningSummary = Boolean(tabOfView(tabs, 'learning'));
   const plannerProps = { uid: user.uid, scheduleHistory, settingsReady, settingsError, controlAvailable: controlVisible, onTimerSwitch: switchTimer, onTimerPrompt: showTimerPrompt,
-    onFlowRest: startFlowRest };
+    onFlowRest: startFlowRest, timerPet };
   const afterBlockMigration = content => blockMigration.ready ? content
     : <BlockMigrationNotice error={blockMigration.error} retry={blockMigration.retry} />;
   // 보기 id(appTabs.mjs)마다 그릴 화면

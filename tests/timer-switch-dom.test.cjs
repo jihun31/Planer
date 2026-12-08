@@ -198,7 +198,8 @@ if(!process.versions.electron){
         assert(!floatBox().querySelector('.ft-start'),'Compact float timer showed start label');
         localStorage.setItem('planer:timer-compact:switch-user','false');window.dispatchEvent(new Event('planer:timer-preferences'));
         await wait(()=>!floatBox().classList.contains('float-timer-compact'),'Turning compact off did not expand float timer');
-        assert(floatBox().querySelector('.ft-stop').textContent==='■ 정지 & 기록','Expanded float timer did not restore stop button');
+        assert(floatBox().querySelector('.ft-stop').textContent==='■ 정지','Expanded float timer changed stop button text');
+        assert(floatBox().querySelector('.ft-start'),'Expanded float timer did not restore start label');
         localStorage.setItem('planer:timer-compact:switch-user','true');window.dispatchEvent(new Event('planer:timer-preferences'));
         await wait(()=>floatBox().classList.contains('float-timer-compact'),'Turning compact back on did not shrink float timer');
         restNow+=51*60000;
@@ -307,7 +308,7 @@ if(!process.versions.electron){
         stopText:document.querySelector('#stop-btn').textContent,
         startText:document.querySelector('#start-label').textContent,
       }),80))`);
-      if(normalState.compact!=='false'||normalState.inHeader||normalState.stopText!=='■ 정지 & 기록'||normalState.startText!=='13:00 시작')
+      if(normalState.compact!=='false'||normalState.inHeader||normalState.stopText!=='■ 정지'||normalState.startText!=='13:00 시작')
         throw Error('Normal popup layout mismatch: '+JSON.stringify(normalState));
       console.log(JSON.stringify({...result,unlimitedPopup:true,popupCompact:true}));app.exit(0);
     }catch(error){console.error(error?.stack||String(error));app.exit(1);}

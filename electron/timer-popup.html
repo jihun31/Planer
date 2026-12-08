@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:;">
   <title>⏱ 타이머</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -98,6 +98,43 @@
       50%       { opacity: 0.3; transform: scale(0.6); }
     }
     body[data-mode="rest"] .start-label { display: none; }
+    /* 기록 타이머의 정지 버튼은 글자 폭만큼만 차지하고 가운데에 둔다. */
+    body[data-mode="elapsed"]:not([data-compact="true"]) .stop-btn {
+      width: auto;
+      align-self: center;
+      padding: 4px 14px;
+      line-height: 1.2;
+    }
+
+    /* 펫 그림 팝업: 여백을 잘라 낸 그림을 왼쪽 안쪽 여백에 붙이고, 오른쪽 칸에 경과 시간과 정지 버튼.
+       창 폭은 메인 프로세스가 그림 폭에 맞춘다(main.js TIMER_PET_CHROME_WIDTH). */
+    .pet-row { display: none; }
+    body[data-pet="true"] .pet-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+    }
+    body[data-pet="true"] .start-label { display: none; }
+    .pet-box { flex: none; height: 84px; line-height: 0; }
+    .pet-box img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: left bottom;
+      -webkit-user-drag: none;
+    }
+    .pet-col {
+      width: 86px;
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    body[data-pet="true"] .time { font-size: 1.35rem; }
 
     /* 최소화(B안: 136 x 66): On-air 점 유지, 시간을 상단 줄로 옮기고 하단 여백을 줄인다. */
     body[data-compact="true"] {
@@ -130,7 +167,11 @@
   </div>
   <div class="time" id="time">00:00</div>
   <div class="start-label" id="start-label"></div>
-  <button class="stop-btn" id="stop-btn">■ 정지 & 기록</button>
+  <button class="stop-btn" id="stop-btn">■ 정지</button>
+  <div class="pet-row" id="pet-row">
+    <div class="pet-box" id="pet-box"><img id="pet-img" alt=""></div>
+    <div class="pet-col" id="pet-col"></div>
+  </div>
 
   <script src="./timer-popup.js"></script>
 </body>

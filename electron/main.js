@@ -13,6 +13,9 @@ let stopGalleryWatch = () => {};
 let timerStopPending = false;
 let timerMode = 'elapsed';
 let timerState = null;
+// 타이머 팝업 펫: { arts: 그림 번호별 { src, ratio, width } | null, schedule: [{ at, art }] }. 펫이 없으면 null.
+let timerPet = null;
+let timerPetTimeout = null;
 let clearRestReminder = () => {};
 let stopAutoUpdate = () => {};
 
@@ -192,20 +195,64 @@ function createMainWindow() {
   });
 }
 
-function placeTimerWindow(win, isRest, isCompact, position) {
+// 펫 그림 팝업의 폭 = 테두리 4 + 좌우 안쪽 여백 20 + 그림 폭 + 간격 8 + 시간 칸 86 (높이는 일반 팝업과 같은 128).
+const TIMER_PET_CHROME_WIDTH = 4 + 20 + 8 + 86;
+const TIMER_PET_IMAGE = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+
+function readTimerPet(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.arts) || raw.arts.length !== 6
+    || !Array.isArray(raw.schedule) || raw.schedule.length < 1 || raw.schedule.length > 6) return null;
+  const arts = raw.arts.map(art => (art && typeof art.src === 'string' && art.src.length <= 2_000_000
+    && TIMER_PET_IMAGE.test(art.src) && Number.isFinite(art.ratio) && art.ratio > 0 && art.ratio <= 10
+    && Number.isInteger(art.width) && art.width >= 1 && art.width <= 116 ? { src: art.src, ratio: art.ratio, width: art.width } : null));
+  const schedule = raw.schedule.map(entry => ({ at: entry?.at, art: entry?.art }));
+  if (schedule.some(({ at, art }) => !Number.isSafeInteger(at) || !Number.isInteger(art) || art < 0 || art > 5 || !arts[art])) return null;
+  schedule.sort((a, b) => a.at - b.at);
+  return { arts, schedule };
+}
+
+// 지금 보여 줄 그림: 일정에서 시각이 지난 마지막 항목(아직 시작 전이면 첫 항목).
+function currentTimerPetArt(now = Date.now()) {
+  if (!timerPet) return null;
+  let entry = timerPet.schedule[0];
+  for (const next of timerPet.schedule) if (next.at <= now) entry = next;
+  return timerPet.arts[entry.art];
+}
+
+function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0) {
   // 메인 창이 있는 모니터에 띄운다. 최소화된 창은 getBounds가 화면 밖 좌표라 복원 시 크기를 쓴다.
   const mainAlive = mainWindow && !mainWindow.isDestroyed();
   const display = mainAlive ? screen.getDisplayMatching(mainWindow.getNormalBounds()) : screen.getPrimaryDisplay();
   const { x, y, width, height } = display.workArea;
-  const popupWidth = isCompact ? 136 : 176;
+  const popupWidth = isCompact ? 136 : petWidth ? TIMER_PET_CHROME_WIDTH + petWidth : 176;
   const popupHeight = isCompact ? 66 : (isRest ? 112 : 128);
   // Keep the center fixed by trimming both sides of each popup equally.
+  // 펫 그림 팝업은 그림 폭에 따라 창 폭이 바뀌므로 화면 가장자리 쪽 끝을 일반 팝업과 같은 자리에 고정한다.
   const previousWidth = isRest ? 184 : 200;
-  const sideMargin = isCompact ? 16 : 16 + (previousWidth - popupWidth) / 2;
+  const sideMargin = isCompact ? 16 : 16 + (previousWidth - 176) / 2;
   win.setResizable(true);
   win.setSize(popupWidth, popupHeight);
   win.setResizable(false);
   win.setPosition(position === 'left' ? x + sideMargin : x + width - popupWidth - sideMargin, y + height - popupHeight - 16);
+}
+
+// 펫 그림이 있으면 창 크기를 그림에 맞추고, 다음 단계로 바뀌는 시각에 다시 맞추도록 예약한다.
+function showTimerState(win, focus) {
+  clearTimeout(timerPetTimeout);
+  timerPetTimeout = null;
+  const { mode, compact, position } = timerState;
+  const isRest = mode === 'rest';
+  const art = isRest || compact ? null : currentTimerPetArt();
+  placeTimerWindow(win, isRest, compact, position, art?.width ?? 0);
+  if (focus) win.focus();
+  const { position: _position, ...data } = timerState;
+  win.webContents.send('timer:data', { ...data, pet: art ? { src: art.src, width: art.width } : null });
+  if (!art) return;
+  const next = timerPet.schedule.find(entry => entry.at > Date.now());
+  if (!next) return;
+  timerPetTimeout = setTimeout(() => {
+    if (timerWindow === win && !win.isDestroyed() && timerMode !== 'rest') showTimerState(win, false);
+  }, Math.min(next.at - Date.now() + 50, 2 ** 31 - 1));
 }
 
 function createTimerWindow(data) {
@@ -223,14 +270,13 @@ function createTimerWindow(data) {
     ...(isRest ? { mode: 'rest', endTs: data.endTs, key: data.startTs + ':' + data.endTs } : {}),
     actName: data.actName, startTs: data.startTs, color: data.color,
     startLabel: typeof data.startLabel === 'string' ? data.startLabel.slice(0, 30) : '',
-    compact: isCompact,
+    compact: isCompact, position,
   };
   timerState = safeData;
+  timerPet = isRest ? null : readTimerPet(data.pet);
   if (timerWindow && !timerWindow.isDestroyed()) {
-    placeTimerWindow(timerWindow, isRest, isCompact, position);
-    if (!isRest) timerWindow.focus();
-    else if (data.reveal && !timerWindow.webContents.isLoading()) timerWindow.show();
-    timerWindow.webContents.send('timer:data', safeData);
+    if (isRest && data.reveal && !timerWindow.webContents.isLoading()) timerWindow.show();
+    showTimerState(timerWindow, !isRest);
     return true;
   }
   const win = new BrowserWindow({
@@ -245,7 +291,7 @@ function createTimerWindow(data) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.once('did-finish-load', () => {
-    if (!win.isDestroyed()) win.webContents.send('timer:data', timerState);
+    if (!win.isDestroyed()) showTimerState(win, false);
   });
   if (isRest) win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
   win.loadURL(timerUrl);
@@ -256,8 +302,13 @@ function createTimerWindow(data) {
     }
     timerStopPending = false;
   });
-  win.on('closed', () => { if (timerWindow === win) timerWindow = null; });
-  placeTimerWindow(win, isRest, isCompact, position);
+  win.on('closed', () => {
+    if (timerWindow !== win) return;
+    timerWindow = null;
+    timerPet = null;
+    clearTimeout(timerPetTimeout);
+  });
+  placeTimerWindow(win, isRest, isCompact, position, isRest || isCompact ? 0 : currentTimerPetArt()?.width ?? 0);
   return true;
 }
 
@@ -313,6 +364,11 @@ ipcMain.on('timer:close', event => {
   if (!fromMain(event)) return;
   timerStopPending = false;
   if (timerWindow && !timerWindow.isDestroyed()) timerWindow.close();
+});
+ipcMain.on('timer:pet', (event, pet) => {
+  if (!fromMain(event) || timerMode === 'rest' || !timerState || !timerWindow || timerWindow.isDestroyed()) return;
+  timerPet = readTimerPet(pet);
+  if (!timerWindow.webContents.isLoading()) showTimerState(timerWindow, false);
 });
 ipcMain.handle('rest:open-popup', (event, data) => {
   if (!fromMain(event)) return { ok: false };

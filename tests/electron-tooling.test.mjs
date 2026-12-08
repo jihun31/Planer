@@ -132,7 +132,7 @@ test('timer-popup uses dedicated minimal preload, strict CSP, and external scrip
   const popupHtml = fs.readFileSync(path.join(root, 'electron/timer-popup.html'), 'utf8');
   assert.match(
     popupHtml,
-    /<meta\s+http-equiv="Content-Security-Policy"\s+content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';"/,
+    /<meta\s+http-equiv="Content-Security-Policy"\s+content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:;"/,
   );
   assert.match(popupHtml, /<script\s+src="\.\/timer-popup\.js"><\/script>/);
   assert.doesNotMatch(popupHtml, /<script(?:\s[^>]*)?>[\s\S]*?\S[\s\S]*?<\/script>/);

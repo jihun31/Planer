@@ -182,6 +182,51 @@ export function petProgress({
   };
 }
 
+/**
+ * 타이머 팝업 펫 그림 일정: 타이머를 켠 시각부터 바뀔 그림 번호를 시각 순서로 돌려준다.
+ * - 생활 타이머(fixedStage=0): 그 단계 그림 하나로 고정한다.
+ * - 공부 타이머: 오늘 기록(todayMinutes)에 경과 시간이 더해져 25/50/75/100% 구간을 넘는 시각마다 다음 단계 그림.
+ *   켜 둔 타이머는 일과를 시작한 것으로 보므로 1단계부터다. 학습 기록에 들어가지 않는 활동(live=false)은 지금 단계에 머문다.
+ * 팝업·떠 있는 카드는 petArtAt으로 지금 그림을 고르기만 한다.
+ */
+export function petTimerSchedule({
+  todayMinutes = 0,
+  goalMinutes = 0,
+  stageArt = null,
+  startTs = 0,
+  fixedStage = null,
+  live = true,
+} = {}) {
+  const artMap = normalizeStageArt(stageArt);
+  if (Number.isInteger(fixedStage) && fixedStage >= 0 && fixedStage <= 5) {
+    return [{ at: startTs, stage: fixedStage, art: artMap[fixedStage] }];
+  }
+  const now = petProgress({ todayMinutes, goalMinutes, started: true });
+  const schedule = [{ at: startTs, stage: now.stage, art: artMap[now.stage] }];
+  if (!live || !now.hasGoal) return schedule;
+  for (let stage = now.stage + 1; stage <= 5; stage++) {
+    const need = Math.ceil((now.goalMinutes * STAGE_THRESHOLDS[stage]) / 100) - now.todayMinutes;
+    schedule.push({ at: startTs + Math.max(0, need) * 60000, stage, art: artMap[stage] });
+  }
+  return schedule;
+}
+
+// 타이머 팝업의 그림 박스: 높이는 고정, 폭은 여백을 잘라 낸 그림 비율대로(너무 넓은 그림만 줄인다).
+export const PET_TIMER_ART_HEIGHT = 84;
+export const PET_TIMER_ART_MAX_WIDTH = 116;
+export function petTimerArtWidth(ratio) {
+  const safe = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+  return Math.max(1, Math.min(PET_TIMER_ART_MAX_WIDTH, Math.round(PET_TIMER_ART_HEIGHT * safe)));
+}
+
+/** 일정에서 지금(nowTs) 보여 줄 항목. 아직 시작 전이면 첫 항목. */
+export function petArtAt(schedule, nowTs) {
+  if (!Array.isArray(schedule) || schedule.length === 0) return null;
+  let current = schedule[0];
+  for (const entry of schedule) if (entry.at <= nowTs) current = entry;
+  return current;
+}
+
 /** 친구 그룹 presence·깨우기에 공유할 펫 값(표시 중인 그림 번호). 펫이 꺼졌으면 null. */
 export function sharedPetFromProgress(progress) {
   if (!progress) return null;

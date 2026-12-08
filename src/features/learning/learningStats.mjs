@@ -60,6 +60,11 @@ export function activityIncluded(history, selection, activity, activityId) {
     .sort((a,b) => goalChangedAt(a)-goalChangedAt(b))[0];
   return decision ? decision.includedActivityIds.includes(activityId) : true;
 }
+// 기록(또는 켜 둔 타이머)이 학습 시간에 들어가는지: 활동은 그날의 학습 활동 선택, 직접 입력은 learningIncluded로 정한다.
+export function countsAsLearning(history, selection, activityMap, { activityId, learningIncluded } = {}) {
+  if (activityId) return activityIncluded(history, selection, activityMap[activityId], activityId);
+  return learningIncluded === true || (learningIncluded !== false && !selection);
+}
 export function newActivityIds(selection, activities) {
   const savedAt = selection && goalChangedAt(selection);
   return savedAt ? activities.filter(activity => {
@@ -110,9 +115,7 @@ export function learningStats(blocks, history, now = new Date(), activities = []
       (activityIntervals[block.activityId] ??= []).push([start,end]);
     if (!selections.has(block.date)) selections.set(block.date,activitySelectionForDate(history,block.date));
     const selection = selections.get(block.date);
-    if (block.activityId) {
-      if (!activityIncluded(history,selection,activityMap[block.activityId],block.activityId)) continue;
-    } else if (block.learningIncluded === false || (selection && block.learningIncluded !== true)) continue;
+    if (!countsAsLearning(history,selection,activityMap,block)) continue;
     if (end > start) {
       (intervals[block.date] ??= []).push([start,end]);
       const week = weekStart(block.date);

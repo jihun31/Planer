@@ -61,7 +61,7 @@ function timerHarness(enabled,prepare,control = false) {
   const slots = [], writes = [];
   let cursor = 0, now = ts(22,12);
   class Clock extends Date {static now(){return now;}}
-  const context = vm.createContext({Date:Clock,clockLabel,timerSegments,controlColor,COLORS:['#6366f1'],CUSTOM_ID:'__custom__',activeTimerOwner:null,
+  const context = vm.createContext({useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,Date:Clock,clockLabel,timerSegments,controlColor,COLORS:['#6366f1'],CUSTOM_ID:'__custom__',activeTimerOwner:null,
     useTimerPopupPreference:()=>[false],useTimerCompactPreference:()=>[true],useTimerPopupPosition:()=>['right'],useTimerSwitchPreference:()=>[false],useStudyGapPreference:()=>[enabled],prepareStudyGap:prepare,
     useFlowRestPreference:()=>[false],flowRestMinutes:()=>null,
     restTimer:{useTimer:()=>({busy:false,active:false}),useReturnTimer(){},isRestName:()=>false},

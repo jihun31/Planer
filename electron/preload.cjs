@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openTimerPopup: (data) => ipcRenderer.invoke('timer:start', data, { minimize: false }),
   startTimerPopup: (data) => ipcRenderer.invoke('timer:start', data),
   closeTimerPopup: () => ipcRenderer.send('timer:close'),
+  // 열려 있는 타이머 팝업에 펫 그림·단계 일정만 다시 보낸다(펫 설정이 바뀌었을 때).
+  updateTimerPet: (pet) => ipcRenderer.send('timer:pet', pet),
   stopTimerFromPopup: () => ipcRenderer.send('timer:stop-from-popup'),
   openRestPopup: data => ipcRenderer.invoke('rest:open-popup', data),
   closeRestPopup: restore => ipcRenderer.send('rest:close-popup', restore),
