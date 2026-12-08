@@ -42,6 +42,8 @@ export const DEFAULT_PET_PREFERENCES = Object.freeze({
   // 활동 id → { 펫 id → 구간 그림 }. 활동이 펫을 바꿨다가 돌아와도 그 펫의 그림을 기억한다.
   // 없으면 그 펫의 stageArtByPet(없으면 기본 0~5)을 따른다.
   stageArtByActivity: Object.freeze({}),
+  // 설정 창 목록에서 숨긴 펫 id. 지정(pet·petByActivity)과 타이머 표시에는 영향이 없다.
+  hiddenPets: Object.freeze([]),
 });
 
 export function petTypeById(id) {
@@ -85,6 +87,19 @@ function readPetByActivity(raw) {
     if (activityId && PET_IDS.includes(petId)) result[activityId] = petId;
   }
   return result;
+}
+
+function readHiddenPets(raw) {
+  if (!Array.isArray(raw)) return [];
+  return PET_IDS.filter(id => raw.includes(id));
+}
+
+/** 펫 숨기기/보이기 바꾸기: 숨김 목록을 펫 목록 순서로 돌려준다. */
+export function withHiddenPet(hiddenPets, petId, hidden) {
+  const next = new Set(readHiddenPets(hiddenPets));
+  if (hidden) next.add(petId);
+  else next.delete(petId);
+  return readHiddenPets([...next]);
 }
 
 /** 지금 보일 펫: 켜 둔 타이머의 활동에 펫을 정해 뒀으면 그 펫, 아니면(타이머 꺼짐·직접 입력·미지정) 기본 펫. */
@@ -167,7 +182,7 @@ export function readPetPreferences(raw) {
     try { parsed = JSON.parse(raw); } catch { parsed = null; }
   }
   if (!parsed || typeof parsed !== 'object') {
-    return { ...DEFAULT_PET_PREFERENCES, stageArtByPet: {}, petByActivity: {}, stageArtByActivity: {} };
+    return { ...DEFAULT_PET_PREFERENCES, stageArtByPet: {}, petByActivity: {}, stageArtByActivity: {}, hiddenPets: [] };
   }
   return {
     pet: PET_IDS.includes(parsed.pet) ? parsed.pet : DEFAULT_PET_PREFERENCES.pet,
@@ -175,6 +190,7 @@ export function readPetPreferences(raw) {
     stageArtByPet: readStageArtByPet(parsed.stageArtByPet),
     petByActivity: readPetByActivity(parsed.petByActivity),
     stageArtByActivity: readStageArtByActivity(parsed.stageArtByActivity),
+    hiddenPets: readHiddenPets(parsed.hiddenPets),
   };
 }
 
@@ -297,6 +313,16 @@ export function petTimerSchedule({
     schedule.push({ at: startTs + Math.max(0, need) * 60000, stage, art: artMap[stage] });
   }
   return schedule;
+}
+
+/**
+ * 설정 창 배지 옆 작은 그림 번호: 타이머와 같은 일정(petTimerSchedule)으로 고른다.
+ * 통제 활동(control)은 생활 타이머처럼 0단계 구간 그림, 기본 펫·기록 활동은 5단계(목표 100%) 구간 그림
+ * (「여기서 멈추기」를 했으면 멈춘 단계 그림).
+ */
+export function badgeArtStage(prefs, petId, activityId = null, control = false) {
+  const stageArt = stageArtFor(prefs, petId, activityId);
+  return petTimerSchedule({ stageArt, fixedStage: control ? 0 : 5 })[0].art;
 }
 
 // 타이머 팝업의 그림 박스: 높이는 고정, 폭은 여백을 잘라 낸 그림 비율대로(너무 넓은 그림만 줄인다).

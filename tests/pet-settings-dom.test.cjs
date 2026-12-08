@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-// 펫 설정 창 DOM 테스트: 구간별 그림 선택, 여기서 멈추기, 펫별 분리 저장, 기본값 복원, 이미지 펫 공부 중/아님 표시, 활동별 펫(배지·활동 구간 그림).
+// 펫 설정 창 DOM 테스트: 구간별 그림 선택, 여기서 멈추기, 펫별 분리 저장, 기본값 복원, 이미지 펫 공부 중/아님 표시, 활동별 펫(배지·활동 구간 그림), 배지 그림, 통제 0단계 설정, 펫 숨기기.
 if (!process.versions.electron) {
   (async () => {
     const { createServer } = await import('vite');
@@ -207,7 +207,86 @@ if (!process.versions.electron) {
           assert(!petCard('기본 펫 따르기') && title().includes('마오마오'), 'Default badge should show default pet');
           assert(dialog.scrollWidth <= dialog.clientWidth + 1, 'Dialog overflows with badges');
 
-          return { ok: true, maomaoStopAt3: true, idleFallback: true, perPetSave: true, resetToDefault: true, layoutOk: true, activityPets: true };
+          // 5) 펫 카드: 이미지 펫은 5단계 그림, SVG 펫은 SVG 그대로
+          const cardImg = name => petCard(name)?.querySelector('img')?.alt || '';
+          assert(cardImg('마오마오').includes('연회 단장'), 'Image pet card should show stage 5 art: ' + cardImg('마오마오'));
+          assert(petCard('고양이').querySelector('svg') && !petCard('고양이').querySelector('img'), 'SVG pet card should stay SVG');
+
+          // 6) 배지 그림: 기록 배지는 5단계 구간 그림(멈추기 반영), 통제 배지는 0단계 구간 그림, 기본 펫도 5단계 구간 그림
+          const badgeImg = name => badge(name)?.querySelector('img')?.alt || '';
+          assert(badgeImg('기본 펫').includes('동충하초 발견'), 'Default badge should show stopped stage-5 art: ' + badgeImg('기본 펫'));
+          assert(badgeImg('운동').includes('카푸치노 낮잠'), 'Control badge should show stage 0 art: ' + badgeImg('운동'));
+          badge('독서').click();
+          await tick();
+          petCard('프리렌').click();
+          await tick();
+          assert(badgeImg('독서').includes('푸른 꽃밭'), 'Reading badge should show stage 5 art: ' + badgeImg('독서'));
+          steps()[1].click();
+          await wait(() => options().length === 6, 'Reading picker did not open');
+          btnByText('여기서 멈추기').click();
+          await tick();
+          assert(badgeImg('독서').includes('마도서 수집'), 'Reading badge should show stopped stage 1 art: ' + badgeImg('독서'));
+
+          // 7) 통제 배지: 구간 설정은 0단계 하나, 「여기서 멈추기」 없음, 고르면 배지 그림도 바뀐다
+          badge('운동').click();
+          await tick();
+          assert(steps().length === 1 && steps()[0].textContent.includes('0단계'), 'Control target should show only stage 0: ' + steps().length);
+          steps()[0].click();
+          await wait(() => options().length === 6, 'Control picker did not open');
+          assert(!btnByText('여기서 멈추기'), 'Stop button should be hidden for control target');
+          options()[4].click();
+          await tick();
+          assert(JSON.stringify(readSaved().stageArtByActivity?.gym) === JSON.stringify({ corgi: [4, 1, 2, 3, 4, 5] }), 'Control stage 0 art not saved: ' + JSON.stringify(readSaved()));
+          assert(badgeImg('운동').includes('종이비행기'), 'Control badge should follow stage 0 art: ' + badgeImg('운동'));
+          badge('독서').click();
+          await tick();
+          assert(steps().length === 6, 'Study target should show 6 stages');
+
+          // 8) 숨기기 편집 모드: 카드를 누르면 숨김만 바뀌고 펫 지정은 그대로, 완료하면 숨긴 펫·빈 그룹이 사라진다
+          badge('기본 펫').click();
+          await tick();
+          assert(!btnByText('완료'), 'Edit mode should start off');
+          assert(!document.querySelector('.pet-type-card .pet-hidden-tag'), 'No hide controls on normal cards');
+          btnByText('숨기기').click();
+          await tick();
+          assert(btnByText('완료'), 'Hide toggle should switch to 완료');
+          const svgNames = ['고양이', '부엉이', '시바견', '아기 용', '식물', '모닥불'];
+          for (const name of svgNames) { petCard(name).click(); await tick(); }
+          assert(JSON.stringify(readSaved().hiddenPets) === JSON.stringify(['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']), 'Hidden pets not saved: ' + JSON.stringify(readSaved().hiddenPets));
+          assert(svgNames.every(name => petCard(name)?.classList.contains('is-hidden')), 'Hidden pets should stay dimmed in edit mode');
+          petCard('마오마오').click();
+          await tick();
+          petCard('마오마오').click();
+          await tick();
+          assert(readSaved().pet === 'maomao' && !readSaved().hiddenPets.includes('maomao'), 'Edit mode must not pick pets');
+          // 기본 펫을 숨겨도 지정은 유지
+          petCard('마오마오').click();
+          await tick();
+          btnByText('완료').click();
+          await tick();
+          const groupsAfter = [...document.querySelectorAll('.pet-type-group h4')].map(h => h.textContent);
+          assert(JSON.stringify(groupsAfter) === JSON.stringify(['캐릭터', '요루시카']), 'Empty SVG group should hide: ' + groupsAfter);
+          assert(!petCard('고양이') && !petCard('마오마오'), 'Hidden pets should leave the grid');
+          assert(readSaved().pet === 'maomao' && shown() === 'maomao', 'Hidden default pet must stay assigned');
+          assert(badgeImg('기본 펫').includes('동충하초 발견'), 'Hidden default pet still shows on badge');
+          badge('독서').click();
+          await tick();
+          assert(petCard('기본 펫 따르기') && document.querySelectorAll('.pet-type-group')[0].contains(petCard('기본 펫 따르기')), 'Follow card should move to first shown group');
+          // 다시 꺼내기
+          btnByText('숨기기').click();
+          await tick();
+          assert(!petCard('기본 펫 따르기'), 'Follow card hidden in edit mode');
+          petCard('고양이').click();
+          await tick();
+          petCard('마오마오').click();
+          await tick();
+          btnByText('완료').click();
+          await tick();
+          assert(petCard('고양이') && petCard('마오마오') && !petCard('부엉이'), 'Unhidden pets should return');
+          assert(JSON.stringify(readSaved().hiddenPets) === JSON.stringify(['owl', 'shiba', 'dragon', 'plant', 'fire']), 'Unhide not saved');
+          assert(dialog.scrollWidth <= dialog.clientWidth + 1, 'Dialog overflows after hiding');
+
+          return { ok: true, maomaoStopAt3: true, idleFallback: true, perPetSave: true, resetToDefault: true, layoutOk: true, activityPets: true, badgeArt: true, controlStage0: true, hiding: true };
         } catch (error) {
           return { ok: false, error: error.stack || error.message };
         }

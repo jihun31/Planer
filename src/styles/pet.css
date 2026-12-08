@@ -176,6 +176,27 @@
   border-color: var(--pet-accent, var(--primary));
   background: var(--primary-light, #eef2ff);
 }
+.pet-type-card.is-hidden {
+  opacity: .45;
+  border-style: dashed;
+}
+.pet-hidden-tag {
+  margin-top: -4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.pet-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.pet-hide-toggle.is-active,
+.pet-hide-toggle.is-active:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
 .pet-pick-note {
   margin: 0 0 10px;
   font-size: 12px;
