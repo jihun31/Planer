@@ -58,8 +58,12 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   // 팝업(항상 위 창·떠 있는 카드)의 펫 그림. 고른 활동에 정해 둔 펫(없으면 기본 펫)이고, 생활 타이머는 0단계 그림으로 고정한다.
   const buildPopupPet = useTimerPet(timerPet, control, actId);
   const sentPopupPet = useRef('none');
+  // 휴식 타이머 팝업 펫: 생활 타이머처럼 0단계 그림. 휴식 활동이 목록에 있으면 그 활동의 펫·그림, 없으면 기본 펫.
+  const restActivityId = control ? restTimer.findRest(activities)?.id ?? null : null;
+  const buildRestPopupPet = useTimerPet(control ? timerPet : null, true, restActivityId);
   const rest = restTimer.useTimer({
     uid, enabled: control, popupPosition, popupCompact: compactEnabled, returnActivities, onSaveTimer, onReturn: onRestReturn,
+    buildPet: startTs => buildRestPopupPet(startTs, { activityId: restActivityId }), floatEnabled: popupEnabled,
     lock: () => { activeTimerOwner = timerOwner.current; },
     unlock: () => { if (activeTimerOwner === timerOwner.current) activeTimerOwner = null; },
   });

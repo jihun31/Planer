@@ -225,7 +225,8 @@ function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0) {
   const display = mainAlive ? screen.getDisplayMatching(mainWindow.getNormalBounds()) : screen.getPrimaryDisplay();
   const { x, y, width, height } = display.workArea;
   const popupWidth = isCompact ? 136 : petWidth ? TIMER_PET_CHROME_WIDTH + petWidth : 176;
-  const popupHeight = isCompact ? 66 : (isRest ? 112 : 128);
+  // 휴식 팝업도 펫 그림이 있으면 기록 타이머와 같은 높이(그림 84px)를 쓴다.
+  const popupHeight = isCompact ? 66 : (isRest && !petWidth ? 112 : 128);
   // Keep the center fixed by trimming both sides of each popup equally.
   // 펫 그림 팝업은 그림 폭에 따라 창 폭이 바뀌므로 화면 가장자리 쪽 끝을 일반 팝업과 같은 자리에 고정한다.
   const previousWidth = isRest ? 184 : 200;
@@ -242,7 +243,8 @@ function showTimerState(win, focus) {
   timerPetTimeout = null;
   const { mode, compact, position } = timerState;
   const isRest = mode === 'rest';
-  const art = isRest || compact ? null : currentTimerPetArt();
+  // 펫 그림은 최소화가 아닐 때만(휴식 팝업도 같다).
+  const art = compact ? null : currentTimerPetArt();
   placeTimerWindow(win, isRest, compact, position, art?.width ?? 0);
   if (focus) win.focus();
   const { position: _position, ...data } = timerState;
@@ -273,7 +275,7 @@ function createTimerWindow(data) {
     compact: isCompact, position,
   };
   timerState = safeData;
-  timerPet = isRest ? null : readTimerPet(data.pet);
+  timerPet = readTimerPet(data.pet);
   if (timerWindow && !timerWindow.isDestroyed()) {
     if (isRest && data.reveal && !timerWindow.webContents.isLoading()) timerWindow.show();
     showTimerState(timerWindow, !isRest);
@@ -308,7 +310,7 @@ function createTimerWindow(data) {
     timerPet = null;
     clearTimeout(timerPetTimeout);
   });
-  placeTimerWindow(win, isRest, isCompact, position, isRest || isCompact ? 0 : currentTimerPetArt()?.width ?? 0);
+  placeTimerWindow(win, isRest, isCompact, position, isCompact ? 0 : currentTimerPetArt()?.width ?? 0);
   return true;
 }
 

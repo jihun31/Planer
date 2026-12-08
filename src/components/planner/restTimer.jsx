@@ -5,9 +5,10 @@ import {
   color, findRest, hasEnded, isDuration, isMinutes, isRestName,
   keyFor, minute, optionId, read, restName, sessionKey,
 } from './restTimerCore.mjs';
-import { RestDialog, RestReview, RestSetup, Shortcut } from './RestTimerViews';
+import { RestDialog, RestFloat, RestReview, RestSetup, Shortcut } from './RestTimerViews';
 import '../../styles/rest-timer.css';
 import { isWebApp } from '../../lib/platform';
+import { timerPetSignature } from '../../features/pet/useTimerPet';
 
 const clockTime = ts => new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
@@ -20,7 +21,10 @@ function useReturnTimer(target, activities, start) {
   }, [target, activities, start]);
 }
 
-function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlock, returnActivities = [], onSaveTimer, onReturn }) {
+// buildPet(startTs): 팝업에 넣을 펫 그림({ arts, schedule }, 0단계 그림 고정) 또는 null(펫 끔·그림 준비 전).
+// floatEnabled: Electron이 아닐 때 앱 안 떠 있는 카드를 띄울지(타이머 팝업 설정).
+function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlock, returnActivities = [], onSaveTimer, onReturn,
+  buildPet = null, floatEnabled = false }) {
   const [store, setStore] = useState(() => enabled ? read(uid) : null);
   const [editing, setEditing] = useState(false);
   const [observedTime, setObservedTime] = useState(Date.now);
@@ -37,6 +41,11 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   const availableActivities = returnActivities.filter(item => !item.archived);
   const reminderKey = session ? sessionKey(session) : null;
   const reminderEndTs = session?.endTs ?? null;
+  // 휴식 팝업 펫: 생활 타이머처럼 시작 전 구간 그림. 그림이 준비되거나 펫 설정이 바뀌면 열린 팝업에 다시 보낸다.
+  const popupPet = session && !reviewing && !popupCompact && buildPet ? buildPet(session.startTs) : null;
+  const popupPetRef = useRef(popupPet);
+  popupPetRef.current = popupPet;
+  const popupPetSignature = timerPetSignature(popupPet);
 
   const showPopup = useCallback(async (reveal = true) => {
     const active = current.current.session;
@@ -49,7 +58,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     try {
       result = await window.electronAPI?.openRestPopup?.({
         actName: active.name, color, startTs: active.startTs, endTs: active.endTs,
-        position: popupPosition, compact: popupCompact, reveal,
+        position: popupPosition, compact: popupCompact, reveal, pet: popupPetRef.current,
       });
     } catch { /* The timer card can reopen the window. */ }
     if (current.current.session === active) setPopupError(result?.ok ? '' : '휴식 타이머를 열지 못했어요. 다시 시도해 주세요.');
@@ -111,7 +120,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
 
   useEffect(() => {
     if (session && !reviewing) void showPopup(false);
-  }, [session, reviewing, showPopup]);
+  }, [session, reviewing, showPopup, popupPetSignature]);
 
   const hasSession = Boolean(session);
   useEffect(() => {
@@ -218,8 +227,10 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
       🛌 {session.name} 중{session.endTs !== null ? ` · ${clockTime(session.endTs)}에 끝나요` : ''}
       <button type="button" className="btn-signout" onClick={endEarly}>지금 끝내기</button>
     </p> : null;
+  const float = session && !reviewing && floatEnabled && !window.electronAPI
+    ? <RestFloat session={session} position={popupPosition} compact={popupCompact} pet={popupPet} onEnd={endEarly} /> : null;
 
-  return { open, startNow, busy: Boolean(editing || session), active: Boolean(session), panel };
+  return { open, startNow, busy: Boolean(editing || session), active: Boolean(session), panel: <>{panel}{float}</> };
 }
 
 export const restTimer = { optionId, restName, findRest, isRestName, read, useReturnTimer, Shortcut, useTimer };

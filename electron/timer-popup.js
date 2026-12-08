@@ -47,8 +47,8 @@ function startTick() {
 window.electronAPI.onTimerData((data) => {
   restSession = data.mode === 'rest' ? data : null;
   const isCompact = data.compact === true;
-  // 펫 그림은 기록 타이머의 일반(최소화 아님) 팝업에만. 그림이 바뀌는 시각은 메인 프로세스가 정해 다시 보낸다.
-  const pet = !restSession && !isCompact && data.pet && typeof data.pet.src === 'string' ? data.pet : null;
+  // 펫 그림은 최소화가 아닌 팝업에만(기록·통제·휴식 모두). 그림이 바뀌는 시각은 메인 프로세스가 정해 다시 보낸다.
+  const pet = !isCompact && data.pet && typeof data.pet.src === 'string' ? data.pet : null;
   document.body.dataset.mode = restSession ? 'rest' : 'elapsed';
   document.body.dataset.compact = isCompact ? 'true' : 'false';
   document.body.dataset.pet = pet ? 'true' : 'false';

@@ -1061,6 +1061,13 @@
   line-height: 1.2;
 }
 
+/* 휴식 카드: 「휴식 마치기」가 한 줄에 들어가게 Electron 휴식 팝업처럼 칸 폭을 채운다. */
+.float-timer-rest:not(.float-timer-compact) .ft-stop {
+  width: 100%;
+  padding: 5px 0;
+  white-space: nowrap;
+}
+
 /* 펫 그림 팝업: 여백을 잘라 낸 그림을 왼쪽 안쪽 여백에 붙이고, 오른쪽 칸에 경과 시간과 정지 버튼 */
 .float-timer-pet { min-width: 0; }
 .ft-pet-row {
