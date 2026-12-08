@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-// 펫 설정 창 DOM 테스트: 구간별 그림 선택, 여기서 멈추기, 펫별 분리 저장, 기본값 복원, 이미지 펫 공부 중/아님 표시, 활동별 펫.
+// 펫 설정 창 DOM 테스트: 구간별 그림 선택, 여기서 멈추기, 펫별 분리 저장, 기본값 복원, 이미지 펫 공부 중/아님 표시, 활동별 펫(배지·활동 구간 그림).
 if (!process.versions.electron) {
   (async () => {
     const { createServer } = await import('vite');
@@ -134,36 +134,78 @@ if (!process.versions.electron) {
           assert(picker && picker.getBoundingClientRect().height > 60, 'Picker did not render with visible height');
           assert(options().every(o => o.getBoundingClientRect().width > 40 && o.getBoundingClientRect().height > 40), 'Art option boxes too small');
 
-          // 4) 활동별 펫: 기록·통제 활동마다 고르고, 그 활동 타이머가 돌 때만 보인다. 기본 펫을 고르면 항목이 지워진다.
-          const activityHeads = [...document.querySelectorAll('.pet-activity-group h4')].map(h => h.textContent);
-          assert(JSON.stringify(activityHeads) === JSON.stringify(['기록', '통제']), 'Activity groups wrong: ' + activityHeads);
-          const activitySelect = name => document.querySelector('select[aria-label="' + name + ' 펫"]');
-          const choose = (select, value) => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
-          assert(activitySelect('독서') && activitySelect('운동'), 'Activity pet selects missing');
-          assert(activitySelect('독서').value === '' && activitySelect('독서').options[0].textContent === '기본 펫', 'Default option wrong');
+          // 4) 활동별 펫(배지): 배지를 고르고 펫 카드를 누르면 그 활동에 지정, 「기본 펫 따르기」로 해제.
+          //    구간 그림은 활동·펫 단위로 따로 저장되고 「기본값으로」는 그 활동 값을 지운다.
+          const groupHeads = [...document.querySelectorAll('.pet-target-group h4')].map(h => h.textContent);
+          assert(JSON.stringify(groupHeads) === JSON.stringify(['기록', '통제']), 'Activity groups wrong: ' + groupHeads);
+          const badge = name => [...document.querySelectorAll('.pet-target-badge')].find(b => b.textContent.includes(name));
+          const petCard = name => [...document.querySelectorAll('.pet-type-card')].find(b => b.textContent.includes(name));
+          const title = () => document.querySelector('.pet-section-head h3').textContent;
           const shown = () => document.getElementById('shown-pet').textContent;
           const running = document.getElementById('running-activity');
+          const choose = (select, value) => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
+          assert(badge('기본 펫').getAttribute('aria-pressed') === 'true', 'Default badge should start selected');
+          assert(!petCard('기본 펫 따르기'), 'Follow card should be hidden for default badge');
           assert(shown() === 'maomao', 'Default pet should show before any activity pet: ' + shown());
-          choose(activitySelect('독서'), 'frieren');
-          choose(activitySelect('운동'), 'shiba');
+
+          badge('독서').click();
           await tick();
-          assert(JSON.stringify(readSaved().petByActivity) === JSON.stringify({ reading: 'frieren', gym: 'shiba' }), 'Activity pets not saved: ' + JSON.stringify(readSaved()));
-          assert(activitySelect('독서').value === 'frieren', 'Reading select not updated');
-          assert(shown() === 'maomao', 'Timer off should keep default pet');
+          assert(badge('독서').getAttribute('aria-pressed') === 'true', 'Reading badge not selected');
+          assert(document.querySelector('.pet-pick-title').textContent === '독서에 보일 펫', 'Pick title wrong');
+          assert(petCard('기본 펫 따르기')?.getAttribute('aria-checked') === 'true', 'Follow card should be checked');
+          assert(title().includes('마오마오'), 'Following activity should show default pet art: ' + title());
+          petCard('프리렌').click();
+          await tick();
+          assert(readSaved().pet === 'maomao', 'Default pet must not change: ' + JSON.stringify(readSaved()));
+          assert(JSON.stringify(readSaved().petByActivity) === JSON.stringify({ reading: 'frieren' }), 'Activity pet not saved: ' + JSON.stringify(readSaved()));
+          assert(title().includes('프리렌'), 'Stage art title should follow activity pet: ' + title());
+          assert(badge('독서').querySelector('.pet-art'), 'Assigned badge should show small art');
+          assert(btnByText('기본값으로').disabled, 'Reset should be disabled without activity art');
+
+          // 활동 구간 그림: 4단계를 3번 그림(투키스)으로
+          steps()[4].click();
+          await wait(() => options().length === 6, 'Activity art picker did not open');
+          options()[3].click();
+          await tick();
+          assert(JSON.stringify(readSaved().stageArtByActivity) === JSON.stringify({ reading: { frieren: [0, 1, 2, 3, 3, 5] } }), 'Activity art not saved: ' + JSON.stringify(readSaved()));
+          assert(!readSaved().stageArtByPet?.frieren, 'Activity art must not change pet art');
+          assert(!btnByText('기본값으로').disabled, 'Reset should be enabled with activity art');
+
+          // 통제 활동도 지정
+          badge('운동').click();
+          await tick();
+          petCard('웰시코기').click();
+          await tick();
+          assert(JSON.stringify(readSaved().petByActivity) === JSON.stringify({ reading: 'frieren', gym: 'corgi' }), 'Control activity pet not saved');
+
+          // 타이머: 독서 → 프리렌(활동 그림), 수학(미지정) → 기본 펫, 꺼짐 → 기본 펫
+          const timerCard = document.querySelector('.pet-test-timer');
+          if (!document.getElementById('toggle-studying').checked) document.getElementById('toggle-studying').click();
           choose(running, 'reading');
           await tick();
           assert(shown() === 'frieren', 'Reading timer should show reading pet: ' + shown());
-          assert(card.textContent.includes('5단계 · 100%'), 'Activity pet should keep the same stage: ' + card.textContent);
+          assert(timerCard.textContent.includes('5단계 · 100%') && timerCard.textContent.includes('푸른 꽃밭'), 'Activity art wrong: ' + timerCard.textContent);
           choose(running, 'math');
           await tick();
           assert(shown() === 'maomao', 'Activity without pet should show default pet');
           choose(running, '');
           await tick();
           assert(shown() === 'maomao', 'Stopping should return to default pet');
-          choose(activitySelect('독서'), '');
+
+          // 독서 → 기본값으로(활동 그림 지움) → 기본 펫 따르기(지정 해제)
+          badge('독서').click();
           await tick();
-          assert(JSON.stringify(readSaved().petByActivity) === JSON.stringify({ gym: 'shiba' }), 'Default choice should remove entry');
-          assert(dialog.scrollWidth <= dialog.clientWidth + 1, 'Dialog overflows with activity list');
+          btnByText('기본값으로').click();
+          await tick();
+          assert(!readSaved().stageArtByActivity?.reading, 'Reset should remove activity art: ' + JSON.stringify(readSaved()));
+          petCard('기본 펫 따르기').click();
+          await tick();
+          assert(JSON.stringify(readSaved().petByActivity) === JSON.stringify({ gym: 'corgi' }), 'Follow should remove entry');
+          assert(!badge('독서').querySelector('.pet-art'), 'Unassigned badge should not show art');
+          badge('기본 펫').click();
+          await tick();
+          assert(!petCard('기본 펫 따르기') && title().includes('마오마오'), 'Default badge should show default pet');
+          assert(dialog.scrollWidth <= dialog.clientWidth + 1, 'Dialog overflows with badges');
 
           return { ok: true, maomaoStopAt3: true, idleFallback: true, perPetSave: true, resetToDefault: true, layoutOk: true, activityPets: true };
         } catch (error) {

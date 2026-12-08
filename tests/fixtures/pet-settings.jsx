@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import PetSettingsDialog from '../../src/components/pet/PetSettingsDialog.jsx';
 import { PetTimerGoal, PetTimerSlot } from '../../src/components/pet/PetStatusCard.jsx';
-import { petProgress, stageArtForPet, visiblePetId } from '../../src/features/pet/petModel.mjs';
+import { visiblePetProgress } from '../../src/features/pet/petModel.mjs';
 import { usePetPreferences } from '../../src/features/pet/usePetPreferences.js';
 import '../../src/styles/index.js';
 
@@ -16,15 +16,13 @@ function Harness() {
   const [studying, setStudying] = useState(true);
   // 켜 둔 타이머의 활동(없으면 null). 활동 펫이 있으면 기본 펫 대신 보인다.
   const [runningActivity, setRunningActivity] = useState(null);
-  const shownPet = visiblePetId(prefs, runningActivity);
-  const progress = petProgress({
-    pet: shownPet,
+  // App.jsx와 같은 계산: 활동 펫과 그 활동의 구간 그림
+  const progress = visiblePetProgress({ ...prefs, enabled: true }, runningActivity, {
     todayMinutes: 240,
     goalMinutes: 240,
     started: true,
     studying,
-    stageArt: stageArtForPet(prefs, shownPet),
-  });
+  }).current;
   return (
     <div style={{ padding: 16 }}>
       <label>

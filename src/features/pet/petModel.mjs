@@ -39,6 +39,9 @@ export const DEFAULT_PET_PREFERENCES = Object.freeze({
   stageArtByPet: Object.freeze({}),
   // 활동 id → 펫 id. 그 활동 타이머가 도는 동안 기본 펫(pet) 대신 보인다.
   petByActivity: Object.freeze({}),
+  // 활동 id → { 펫 id → 구간 그림 }. 활동이 펫을 바꿨다가 돌아와도 그 펫의 그림을 기억한다.
+  // 없으면 그 펫의 stageArtByPet(없으면 기본 0~5)을 따른다.
+  stageArtByActivity: Object.freeze({}),
 });
 
 export function petTypeById(id) {
@@ -54,12 +57,15 @@ export function isDefaultStageArt(stageArt) {
   return Array.isArray(stageArt) && stageArt.length === 6 && stageArt.every((art, stage) => art === stage);
 }
 
-export function normalizeStageArt(raw) {
-  if (Array.isArray(raw) && raw.length === 6 && raw.every(n => Number.isInteger(n) && n >= 0 && n <= 5)) {
-    return [...raw];
-  }
-  return [...DEFAULT_STAGE_ART];
+function isStageArt(raw) {
+  return Array.isArray(raw) && raw.length === 6 && raw.every(n => Number.isInteger(n) && n >= 0 && n <= 5);
 }
+
+export function normalizeStageArt(raw) {
+  return isStageArt(raw) ? [...raw] : [...DEFAULT_STAGE_ART];
+}
+
+const isPlainObject = raw => Boolean(raw) && typeof raw === 'object' && !Array.isArray(raw);
 
 function readStageArtByPet(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -73,7 +79,7 @@ function readStageArtByPet(raw) {
 }
 
 function readPetByActivity(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  if (!isPlainObject(raw)) return {};
   const result = {};
   for (const [activityId, petId] of Object.entries(raw)) {
     if (activityId && PET_IDS.includes(petId)) result[activityId] = petId;
@@ -101,6 +107,44 @@ export function stageArtForPet(prefs, petId) {
   return normalizeStageArt(prefs?.stageArtByPet?.[petId]);
 }
 
+function readStageArtByActivity(raw) {
+  if (!isPlainObject(raw)) return {};
+  const result = {};
+  for (const [activityId, byPet] of Object.entries(raw)) {
+    if (!activityId || !isPlainObject(byPet)) continue;
+    const pets = {};
+    for (const [petId, value] of Object.entries(byPet)) {
+      if (PET_IDS.includes(petId) && isStageArt(value)) pets[petId] = [...value];
+    }
+    if (Object.keys(pets).length) result[activityId] = pets;
+  }
+  return result;
+}
+
+/** 활동에 이 펫의 구간 그림을 따로 정해 뒀는지 */
+export function hasActivityStageArt(prefs, activityId, petId) {
+  return Boolean(activityId) && isStageArt(prefs?.stageArtByActivity?.[activityId]?.[petId]);
+}
+
+/** 보일 구간 그림: 활동에 그 펫 그림을 따로 정해 뒀으면 그것, 아니면 그 펫의 그림(stageArtByPet, 없으면 기본 0~5). */
+export function stageArtFor(prefs, petId, activityId = null) {
+  return hasActivityStageArt(prefs, activityId, petId)
+    ? [...prefs.stageArtByActivity[activityId][petId]]
+    : stageArtForPet(prefs, petId);
+}
+
+/** 활동의 구간 그림 바꾸기: stageArt가 null이면(기본값으로) 그 활동·펫 항목을 지운다. */
+export function withActivityStageArt(stageArtByActivity, activityId, petId, stageArt) {
+  const next = readStageArtByActivity(stageArtByActivity);
+  if (!activityId || !PET_IDS.includes(petId)) return next;
+  const pets = { ...next[activityId] };
+  if (isStageArt(stageArt)) pets[petId] = [...stageArt];
+  else delete pets[petId];
+  if (Object.keys(pets).length) next[activityId] = pets;
+  else delete next[activityId];
+  return next;
+}
+
 export function withStageArt(stageArt, stage, art) {
   const next = normalizeStageArt(stageArt);
   if (Number.isInteger(stage) && stage >= 0 && stage <= 5 && Number.isInteger(art) && art >= 0 && art <= 5) {
@@ -123,13 +167,14 @@ export function readPetPreferences(raw) {
     try { parsed = JSON.parse(raw); } catch { parsed = null; }
   }
   if (!parsed || typeof parsed !== 'object') {
-    return { ...DEFAULT_PET_PREFERENCES, stageArtByPet: {}, petByActivity: {} };
+    return { ...DEFAULT_PET_PREFERENCES, stageArtByPet: {}, petByActivity: {}, stageArtByActivity: {} };
   }
   return {
     pet: PET_IDS.includes(parsed.pet) ? parsed.pet : DEFAULT_PET_PREFERENCES.pet,
     enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_PET_PREFERENCES.enabled,
     stageArtByPet: readStageArtByPet(parsed.stageArtByPet),
     petByActivity: readPetByActivity(parsed.petByActivity),
+    stageArtByActivity: readStageArtByActivity(parsed.stageArtByActivity),
   };
 }
 
@@ -211,15 +256,16 @@ export function petProgress({
 }
 
 /**
- * 지금 보일 펫의 진행: 켜 둔 타이머의 활동 펫(없으면 기본 펫)을 같은 하루 목표 달성률로 계산한다.
+ * 지금 보일 펫의 진행: 켜 둔 타이머의 활동 펫(없으면 기본 펫)과 그 활동의 구간 그림을 같은 하루 목표 달성률로 계산한다.
  * idle은 타이머가 꺼졌을 때 보일 기본 펫(친구에게 앱을 닫을 때 보낼 그림). 펫을 껐으면 둘 다 null.
  * inputs: petProgress의 todayMinutes·goalMinutes·started·studying.
  */
 export function visiblePetProgress(prefs, activityId, inputs = {}) {
   if (!prefs?.enabled) return { current: null, idle: null };
   const pet = visiblePetId(prefs, activityId);
-  const current = petProgress({ ...inputs, pet, stageArt: stageArtForPet(prefs, pet) });
-  const idle = pet === prefs.pet ? current
+  const current = petProgress({ ...inputs, pet, stageArt: stageArtFor(prefs, pet, activityId) });
+  const same = pet === prefs.pet && !hasActivityStageArt(prefs, activityId, pet);
+  const idle = same ? current
     : petProgress({ ...inputs, studying: false, pet: prefs.pet, stageArt: stageArtForPet(prefs, prefs.pet) });
   return { current, idle };
 }

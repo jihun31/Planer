@@ -4,23 +4,32 @@ import {
   PET_GROUPS,
   PET_TYPES,
   STAGE_LABELS,
+  hasActivityStageArt,
   isDefaultStageArt,
   isImagePet,
   petTypeById,
+  stageArtFor,
   stageArtForPet,
   stopStageArtAt,
   withActivityPet,
+  withActivityStageArt,
   withStageArt,
 } from '../../features/pet/petModel.mjs';
 import PetArt from './PetArt';
 
-// activityGroups: [{ id, label, activities: [{ id, name, color }] }] — 활동마다 타이머가 도는 동안 보일 펫을 고른다.
+// 맨 위 배지 줄에서 대상(기본 펫 또는 활동)을 고르고, 아래 펫 카드와 구간별 그림 설정을 그 대상에 저장한다.
+// activityGroups: [{ id, label, activities: [{ id, name, color }] }] — 기록·통제 활동(보관한 활동 제외).
 export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGroups = [] }) {
   const dialogRef = useRef(null);
   const [editingStage, setEditingStage] = useState(null);
-  const selectedType = petTypeById(prefs.pet);
-  const stageArt = stageArtForPet(prefs, selectedType.id);
-  const isDefault = isDefaultStageArt(stageArt);
+  // 선택한 대상: null이면 기본 펫, 아니면 활동 id. 삭제된 활동이면 기본 펫으로 본다.
+  const [targetId, setTargetId] = useState(null);
+  const shownGroups = activityGroups.filter(group => group.activities?.length);
+  const target = targetId ? shownGroups.flatMap(group => group.activities).find(activity => activity.id === targetId) ?? null : null;
+  const ownPet = target ? prefs.petByActivity?.[target.id] ?? null : prefs.pet;
+  const selectedType = petTypeById(ownPet ?? prefs.pet);
+  const stageArt = target ? stageArtFor(prefs, selectedType.id, target.id) : stageArtForPet(prefs, selectedType.id);
+  const isDefault = target ? !hasActivityStageArt(prefs, target.id, selectedType.id) : isDefaultStageArt(stageArt);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -28,13 +37,15 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
   }, []);
 
   const close = () => dialogRef.current?.close();
-  const updateStageArt = nextArr => onUpdate({
-    stageArtByPet: { ...prefs.stageArtByPet, [selectedType.id]: nextArr },
-  });
-  const updateActivityPet = (activityId, petId) => onUpdate({
-    petByActivity: withActivityPet(prefs.petByActivity, activityId, petId),
-  });
-  const shownGroups = activityGroups.filter(group => group.activities?.length);
+  const selectTarget = id => { setTargetId(id); setEditingStage(null); };
+  const updateStageArt = nextArr => onUpdate(target
+    ? { stageArtByActivity: withActivityStageArt(prefs.stageArtByActivity, target.id, selectedType.id, nextArr) }
+    : { stageArtByPet: { ...prefs.stageArtByPet, [selectedType.id]: nextArr } });
+  const resetStageArt = () => updateStageArt(target ? null : DEFAULT_STAGE_ART);
+  const pickPet = petId => {
+    onUpdate(target ? { petByActivity: withActivityPet(prefs.petByActivity, target.id, petId) } : { pet: petId });
+    setEditingStage(null);
+  };
 
   return (
     <dialog
@@ -62,20 +73,60 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
       </label>
 
       <section className="pet-dialog-section">
-        <h3>기본 펫</h3>
-        {PET_GROUPS.map(group => (
+        <h3>펫 고르기</h3>
+        <p className="pet-pick-note">배지를 누른 뒤 아래에서 펫을 누르면 그 배지에 지정됩니다. 활동 펫은 그 활동 타이머가 도는 동안 보입니다.</p>
+        <div className="pet-target-badges">
+          <button type="button" className={`pet-target-badge is-default${target ? '' : ' is-selected'}`} aria-pressed={!target}
+            onClick={() => selectTarget(null)}>
+            🐾 기본 펫 <PetArt pet={prefs.pet} stage={4} size={20} />
+          </button>
+        </div>
+        {shownGroups.map(group => (
+          <div key={group.id} className="pet-target-group">
+            <h4>{group.label}</h4>
+            <div className="pet-target-badges">
+              {group.activities.map(activity => {
+                const petId = prefs.petByActivity?.[activity.id];
+                const selected = target?.id === activity.id;
+                return (
+                  <button key={activity.id} type="button" className={`pet-target-badge${selected ? ' is-selected' : ''}`}
+                    aria-pressed={selected} title={activity.name} onClick={() => selectTarget(activity.id)}>
+                    <span className="pet-target-dot" style={{ background: activity.color || 'var(--primary)' }} />
+                    <span className="pet-target-name">{activity.name}</span>
+                    {petId && <PetArt pet={petId} stage={4} size={20} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        <h4 className="pet-pick-title">{target ? `${target.name}에 보일 펫` : '기본 펫'}</h4>
+        {PET_GROUPS.map((group, index) => (
           <div key={group.id} className="pet-type-group">
             <h4>{group.label}</h4>
             <div className="pet-type-grid" role="radiogroup" aria-label={`${group.label} 펫 선택`}>
+              {target && index === 0 && (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!ownPet}
+                  className={`pet-type-card is-follow${ownPet ? '' : ' is-selected'}`}
+                  onClick={() => pickPet('')}
+                >
+                  <span className="pet-follow-icon" aria-hidden="true">↩︎</span>
+                  <strong>기본 펫 따르기</strong>
+                </button>
+              )}
               {PET_TYPES.filter(item => item.group === group.id).map(item => (
                 <button
                   key={item.id}
                   type="button"
                   role="radio"
-                  aria-checked={prefs.pet === item.id}
-                  className={`pet-type-card${prefs.pet === item.id ? ' is-selected' : ''}`}
+                  aria-checked={ownPet === item.id}
+                  className={`pet-type-card${ownPet === item.id ? ' is-selected' : ''}`}
                   style={{ '--pet-accent': item.accent }}
-                  onClick={() => { onUpdate({ pet: item.id }); setEditingStage(null); }}
+                  onClick={() => pickPet(item.id)}
                 >
                   <PetArt pet={item.id} stage={4} size={46} />
                   <strong>{item.emoji} {item.label}</strong>
@@ -93,7 +144,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
             type="button"
             className="pet-inline-btn"
             disabled={isDefault}
-            onClick={() => updateStageArt(DEFAULT_STAGE_ART)}
+            onClick={resetStageArt}
           >
             기본값으로
           </button>
@@ -101,6 +152,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
         <p className="pet-dialog-note">
           구간을 눌러 보여줄 그림을 바꿀 수 있습니다. 하루 일과를 시작하면 1단계, 2~5단계는 오늘 학습 목표의 %로 구분됩니다.
           {isImagePet(selectedType) && ' 학습 타이머가 돌지 않을 때는 시작 전 구간 그림이 표시됩니다.'}
+          {target && ` ${target.name}에만 적용됩니다.`}
         </p>
         <div className="pet-preview-grid" style={{ '--pet-accent': selectedType.accent }}>
           {stageArt.map((art, stage) => {
@@ -155,39 +207,6 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
             </div>
           </div>
         )}
-      </section>
-
-      <section className="pet-dialog-section pet-activity-section">
-        <h3>활동별 펫</h3>
-        <p className="pet-dialog-note">그 활동 타이머가 도는 동안 기본 펫 대신 보입니다. 단계는 같습니다.</p>
-        {shownGroups.length === 0 ? <p className="pet-dialog-note">활동이 없습니다.</p> : shownGroups.map(group => (
-          <div key={group.id} className="pet-activity-group">
-            <h4>{group.label}</h4>
-            <div className="pet-activity-list">
-              {group.activities.map(activity => (
-                <label key={activity.id} className="pet-activity-row">
-                  <span className="pet-activity-dot" style={{ background: activity.color || 'var(--primary)' }} />
-                  <span className="pet-activity-name" title={activity.name}>{activity.name}</span>
-                  <select
-                    className="form-select-sm"
-                    aria-label={`${activity.name} 펫`}
-                    value={prefs.petByActivity?.[activity.id] ?? ''}
-                    onChange={event => updateActivityPet(activity.id, event.target.value)}
-                  >
-                    <option value="">기본 펫</option>
-                    {PET_GROUPS.map(petGroup => (
-                      <optgroup key={petGroup.id} label={petGroup.label}>
-                        {PET_TYPES.filter(item => item.group === petGroup.id).map(item => (
-                          <option key={item.id} value={item.id}>{item.emoji} {item.label}</option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </div>
-          </div>
-        ))}
       </section>
     </dialog>
   );
