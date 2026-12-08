@@ -227,6 +227,16 @@ export function petArtAt(schedule, nowTs) {
   return current;
 }
 
+/**
+ * 펫 단계에 쓸 오늘 학습 분: 저장된 기록(todayMinutes)에 켜 둔 공부 타이머가 지난 분을 더한다.
+ * 학습 기록에 들어가지 않는 활동(counts=false)이면 더하지 않는다. 팝업 일정(petTimerSchedule)과 같은 순간에 단계가 오른다.
+ */
+export function liveTodayMinutes({ todayMinutes = 0, elapsedMinutes = 0, counts = true } = {}) {
+  const base = Number.isFinite(todayMinutes) ? Math.max(0, todayMinutes) : 0;
+  const extra = counts && Number.isFinite(elapsedMinutes) ? Math.max(0, Math.floor(elapsedMinutes)) : 0;
+  return base + extra;
+}
+
 /** 친구 그룹 presence·깨우기에 공유할 펫 값(표시 중인 그림 번호). 펫이 꺼졌으면 null. */
 export function sharedPetFromProgress(progress) {
   if (!progress) return null;

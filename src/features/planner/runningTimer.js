@@ -1,9 +1,9 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 // 실행 중인 타이머의 시작 시각 및 학습 활동 정보(메모리에만).
 // - 아침 도착·펫 화면: useRunningTimerStart(uid)로 첫 활동 시작 시각을 읽는다.
 // - 친구 그룹 실시간 공부 현황: useRunningStudyTimer(uid)로 학습 타이머(!control)만 읽는다.
-const running = new Map(); // owner → { uid, startTs, kind, activityId, activityName, activityColor }
+const running = new Map(); // owner → { uid, startTs, kind, activityId, activityName, activityColor, learningIncluded }
 const listeners = new Set();
 let cachedStudyUid = null;
 let cachedStudySnapshot = null;
@@ -22,6 +22,8 @@ export function publishRunningTimer(uid, startTs, meta = null) {
     activityId: meta?.activityId ?? null,
     activityName: meta?.activityName || '',
     activityColor: meta?.activityColor || '',
+    // 직접 입력 활동의 "학습 기록에 포함" 선택(펫이 켜 둔 타이머 시간을 셀지 정할 때 쓴다).
+    learningIncluded: meta?.learningIncluded,
   });
   notify();
   return () => {
@@ -52,6 +54,7 @@ function activeStudyTimer(uid) {
         activityId: picked.activityId,
         activityName: picked.activityName,
         activityColor: picked.activityColor,
+        learningIncluded: picked.learningIncluded,
       })
     : null;
   return cachedStudySnapshot;
@@ -61,6 +64,23 @@ const subscribe = (listener) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
+
+// 켜 둔 타이머가 지난 분(내림). 1분이 바뀔 때만 다시 그린다. 타이머가 없으면 0.
+export function useTimerElapsedMinutes(startTs) {
+  const [state, setState] = useState({ startTs: null, minutes: 0 });
+  useEffect(() => {
+    if (!Number.isFinite(startTs)) return undefined;
+    const refresh = () => {
+      const minutes = Math.max(0, Math.floor((Date.now() - startTs) / 60000));
+      setState(prev => (prev.startTs === startTs && prev.minutes === minutes ? prev : { startTs, minutes }));
+    };
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    window.addEventListener('focus', refresh);
+    return () => { clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [startTs]);
+  return Number.isFinite(startTs) && state.startTs === startTs ? state.minutes : 0;
+}
 
 export const useRunningTimerStart = (uid) => useSyncExternalStore(subscribe, () => earliestStart(uid), () => null);
 export const useRunningStudyTimer = (uid) => useSyncExternalStore(subscribe, () => activeStudyTimer(uid), () => null);

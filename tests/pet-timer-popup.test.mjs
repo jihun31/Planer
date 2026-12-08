@@ -77,3 +77,17 @@ test('켜 둔 타이머가 학습 시간에 들어가는지는 기록과 같은 
   assert.equal(countsAsLearning([], selection, {}, { learningIncluded: true }), true);
   assert.equal(countsAsLearning([], selection, {}, { activityId: 'a' }), true);
 });
+
+test('시간 관리 타이머·친구 그룹 펫은 저장된 기록에 켜 둔 공부 타이머가 지난 분을 더해 단계를 정한다', async () => {
+  const { liveTodayMinutes, petProgress } = await import('../src/features/pet/petModel.mjs');
+  assert.equal(liveTodayMinutes({ todayMinutes: 10, elapsedMinutes: 14.9 }), 24);
+  assert.equal(liveTodayMinutes({ todayMinutes: 10, elapsedMinutes: 15 }), 25);
+  // 학습 기록에 들어가지 않는 활동은 더하지 않는다.
+  assert.equal(liveTodayMinutes({ todayMinutes: 10, elapsedMinutes: 60, counts: false }), 10);
+  // 팝업 일정과 같은 순간(15분 뒤)에 2단계가 된다.
+  const schedule = petTimerSchedule({ todayMinutes: 10, goalMinutes: 100, startTs: START });
+  for (const minute of [14, 15, 39, 40, 65, 90]) {
+    const live = petProgress({ todayMinutes: liveTodayMinutes({ todayMinutes: 10, elapsedMinutes: minute }), goalMinutes: 100, started: true });
+    assert.equal(live.stage, petArtAt(schedule, at(minute)).stage, `minute ${minute}`);
+  }
+});

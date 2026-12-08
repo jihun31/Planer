@@ -31,9 +31,9 @@ import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
 import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
 import { usePetPreferences } from './features/pet/usePetPreferences';
-import { isDayStarted, petProgress, sharedPetFromProgress, stageArtForPet } from './features/pet/petModel.mjs';
+import { isDayStarted, liveTodayMinutes, petProgress, sharedPetFromProgress, stageArtForPet } from './features/pet/petModel.mjs';
 import { activitySelectionForDate, countsAsLearning } from './features/learning/learningStats.mjs';
-import { useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
+import { useRunningStudyTimer, useRunningTimerStart, useTimerElapsedMinutes } from './features/planner/runningTimer';
 
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
 const NO_HABITS = [];
@@ -123,31 +123,40 @@ function App() {
   const needsLearning = Boolean(openedViews.planner || openedViews.learning || openedViews.groups || friendGroups.groups.length > 0);
   const learning = useLearning(needsLearning ? user?.uid : null,
     { full: Boolean(openedViews.learning) });
+  // 켜 둔 타이머의 기록이 오늘 학습 시간에 들어가는지: 저장된 기록과 같은 기준(학습 활동 선택·직접 입력 포함 여부).
+  const countsTimer = useMemo(() => {
+    const selection = activitySelectionForDate(learning.history, learning.stats.today);
+    const activityMap = Object.fromEntries(learning.activities.map(activity => [activity.id, activity]));
+    return metadata => countsAsLearning(learning.history, selection, activityMap, metadata);
+  }, [learning.history, learning.activities, learning.stats.today]);
+  // 공부 타이머를 켜 둔 동안 지난 분만큼 펫 단계가 실시간으로 오른다(시간 관리 타이머·친구 그룹 공유 펫).
+  const studyElapsedMinutes = useTimerElapsedMinutes(runningStudyTimer?.startTs);
+  const studyTimerCounts = Boolean(runningStudyTimer) && countsTimer(runningStudyTimer);
   const currentPet = useMemo(() => {
     if (!user || !petPrefs.enabled) return null;
     const started = isDayStarted(learning.blocks, runningTimerStart, learning.stats.today);
     return petProgress({
       pet: petPrefs.pet,
-      todayMinutes: learning.stats.todayMinutes,
+      todayMinutes: liveTodayMinutes({ todayMinutes: learning.stats.todayMinutes, elapsedMinutes: studyElapsedMinutes, counts: studyTimerCounts }),
       goalMinutes: learning.stats.goal?.minutes ?? 0,
       started,
       studying,
       stageArt: stageArtForPet(petPrefs, petPrefs.pet),
     });
-  }, [user, petPrefs, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart, studying]);
-  // 타이머 팝업 펫: 공부 타이머는 켜 둔 동안 학습 시간에 들어가는 활동이면 경과 시간만큼 단계가 오른다.
+  }, [user, petPrefs, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart, studying,
+    studyElapsedMinutes, studyTimerCounts]);
+  // 타이머 팝업 펫: 저장된 기록 분에서 시작해 팝업이 경과 시간만큼 단계를 올린다(경과 분을 두 번 더하지 않게 저장된 값만 넘긴다).
+  const petEnabled = Boolean(currentPet);
   const timerPet = useMemo(() => {
-    if (!currentPet) return null;
-    const selection = activitySelectionForDate(learning.history, learning.stats.today);
-    const activityMap = Object.fromEntries(learning.activities.map(activity => [activity.id, activity]));
+    if (!petEnabled) return null;
     return {
-      pet: currentPet.pet,
-      todayMinutes: currentPet.todayMinutes,
-      goalMinutes: currentPet.goalMinutes,
+      pet: petPrefs.pet,
+      todayMinutes: learning.stats.todayMinutes,
+      goalMinutes: learning.stats.goal?.minutes ?? 0,
       stageArt: stageArtForPet(petPrefs, petPrefs.pet),
-      counts: metadata => countsAsLearning(learning.history, selection, activityMap, metadata),
+      counts: countsTimer,
     };
-  }, [currentPet, petPrefs, learning.history, learning.activities, learning.stats.today]);
+  }, [petEnabled, petPrefs, learning.stats.todayMinutes, learning.stats.goal, countsTimer]);
   // 친구 그룹에는 펫 종류와 지금 보이는 그림 번호를 공유한다(펫을 껐으면 null).
   const sharedPet = useMemo(() => sharedPetFromProgress(currentPet), [currentPet]);
   // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.

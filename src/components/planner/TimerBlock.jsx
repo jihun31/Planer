@@ -74,6 +74,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       activityId: meta?.activityId ?? null,
       activityName,
       activityColor,
+      learningIncluded: meta?.learningIncluded,
     });
   }, [uid, running, startTs, control]);
   const defaultRest = restAvailable && !restTimer.findRest(activities);
