@@ -104,6 +104,7 @@
 .fg-headline { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
 .fg-headline strong { font-size: 1.25rem; }
 .fg-headline b.is-live { color: #15803d; font-size: 0.84rem; }
+.fg-dev-badge { font-size: 0.72rem; font-weight: 700; color: #7c3aed; background: #f3e8ff; border-radius: 999px; padding: 2px 8px; }
 .fg-stack { display: flex; height: 26px; gap: 2px; border-radius: 7px; overflow: hidden; background: #f1f5f9; }
 .fg-stack i {
   display: flex; align-items: center; padding: 0 8px; color: #fff; font-style: normal; font-size: 0.74rem; font-weight: 700;

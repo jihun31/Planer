@@ -46,13 +46,25 @@ if(!process.versions.electron){
         toggles()[5].click();await tick();
         assert(text().includes(notes[5])&&text().includes(notes[6]),'Calendar ? did not show range descriptions');
 
+        // 설정 창 제목을 7번 연달아 누르면 숨은 개발자 모드가 켜지고, 다시 7번 누르면 꺼진다(이 기기 저장).
+        const tapVersion=async n=>{for(let i=0;i<n;i++){dialog().querySelector('.settings-dialog-heading h2').click();await new Promise(r=>setTimeout(r,20));}};
+        localStorage.removeItem('planer:dev-mode');
+        await tapVersion(6);
+        assert(localStorage.getItem('planer:dev-mode')===null&&!text().includes('개발자 모드'),'Dev mode turned on before 7 taps');
+        await tapVersion(1);
+        await wait(()=>text().includes('개발자 모드 켜짐'),'Dev mode on notice missing');
+        assert(localStorage.getItem('planer:dev-mode')==='true','Dev mode not saved');
+        await tapVersion(7);
+        await wait(()=>text().includes('개발자 모드 꺼짐'),'Dev mode off notice missing');
+        assert(localStorage.getItem('planer:dev-mode')===null,'Dev mode not cleared');
+
         // 문구 수정 중에는 설명을 고칠 수 있게 모두 펼치고 ? 버튼은 감춘다.
         await wait(()=>!dialog().querySelector('.copy-edit-button').disabled,'Copy edit unavailable');
         dialog().querySelector('.copy-edit-button').click();await tick();
         assert(toggles().length===0,'? buttons remain while editing copy');
         const editors=[...dialog().querySelectorAll('.editable-copy-field')].map(field=>field.textContent).join(' ');
         assert(notes.every(note=>editors.includes(note)),'A description is not editable while editing copy');
-        return {hiddenByDefault:true,toggleShowsOne:true,checkboxUnchanged:true,editShowsAll:true};
+        return {hiddenByDefault:true,toggleShowsOne:true,checkboxUnchanged:true,editShowsAll:true,devModeSevenTaps:true};
       }catch(error){return {failure:String(error&&error.stack||error)};}})()`);
       if(result.failure)throw Error(result.failure);
       console.log(JSON.stringify(result));app.exit(0);

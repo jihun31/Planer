@@ -50,6 +50,10 @@ test('보낸 사람 상태: 오늘 보낸 것만 보이고, 같은 친구는 5�
   assert.equal(sentNudgeStatus({ ...sent, sentAt: ts(now - NUDGE_COOLDOWN_MS - 1) }, '2026-11-30', now).waitMs, 0);
   // 어제 보낸 깨우기는 상태를 보이지 않는다
   assert.equal(sentNudgeStatus({ ...sent, sentDate: '2026-11-29' }, '2026-11-30', now).shown, false);
+  // 숨은 개발자 모드: 대기 없이 바로 다시 보낼 수 있고, 보낸 상태는 그대로 보인다
+  const dev = sentNudgeStatus(sent, '2026-11-30', now, { cooldown: false });
+  assert.deepEqual(dev, { shown: true, waitMs: 0, seen: false, sentMs: now - 60e3 });
+  assert.equal(sentNudgeStatus({ sentDate: '2026-11-30', sentAt: null, seenAt: null }, '2026-11-30', now, { cooldown: false }).waitMs, 0);
 });
 
 test('받는 쪽: 나에게 온 오늘의 미확인 깨우기만, 보낸 순서대로', () => {

@@ -305,6 +305,15 @@ if (!process.versions.electron) {
           assert(!aliceCard.textContent.includes('3단계') && !aliceCard.querySelector('.fg-steps, .fg-segs'), 'Pet stage text/dots should be gone');
           assert(aliceCard.classList.contains('is-live'), 'Studying card not highlighted');
           assert(!aliceCard.querySelector('.fg-wake'), 'Studying friend should have no wake button');
+          // 숨은 개발자 모드(이 기기 저장)를 켜면 공부 중인 친구도 깨울 수 있고 배지가 보인다. 끄면 원래대로.
+          const setDevMode = (on) => {
+            if (on) localStorage.setItem('planer:dev-mode', 'true'); else localStorage.removeItem('planer:dev-mode');
+            window.dispatchEvent(new Event('planer:dev-mode'));
+          };
+          setDevMode(true);
+          await wait(() => cardOf('앨리스2').querySelector('.fg-wake')?.textContent === '⏰ 깨우기' && body().includes('🛠 개발자 모드'), 'Dev mode should allow waking a studying friend');
+          setDevMode(false);
+          await wait(() => !cardOf('앨리스2').querySelector('.fg-wake') && !body().includes('🛠 개발자 모드'), 'Dev mode off should hide the studying wake button');
           // 계획별 인증 표시 2개(✅✅)와 '오늘 인증 끝' 배지, 'n/m' 숫자는 없음
           const marks = [...aliceCard.querySelectorAll('.fg-marks > span')].map((s) => s.textContent);
           assert(marks.length === 2 && marks.every((m) => m === '✅'), 'Per-plan marks wrong: ' + marks.join(','));
@@ -543,6 +552,12 @@ if (!process.versions.electron) {
           await wait(() => !compose() && cardOf('밥').querySelector('.fg-nudge-status')?.textContent.includes('아직 안 봤어요'), 'Sent status not shown');
           assert(/^⏰ \\d\\d:\\d\\d 깨움/.test(cardOf('밥').querySelector('.fg-nudge-status').textContent), 'Sent time missing');
           assert(wakeBtn().disabled && /^⏰ [45]:\\d\\d$/.test(wakeBtn().textContent), 'Cooldown not shown: ' + wakeBtn().textContent);
+          // 개발자 모드에서는 대기 없이 바로 다시 보낼 수 있다. 끄면 대기가 다시 보인다.
+          setDevMode(true);
+          await wait(() => !wakeBtn().disabled && wakeBtn().textContent === '⏰ 깨우기', 'Dev mode should skip the cooldown');
+          assert(cardOf('밥').querySelector('.fg-nudge-status')?.textContent.includes('아직 안 봤어요'), 'Sent status should stay in dev mode');
+          setDevMode(false);
+          await wait(() => wakeBtn().disabled, 'Cooldown should come back when dev mode is off');
           // 지난 날짜에 앨리스에게 온 미확인 깨우기는 띄우지 않는다
           window.__fgTest.putNudge({
             id: 'bob-uid_alice-uid', fromUid: 'bob-uid', toUid: 'alice-uid', fromName: '밥', message: '', petType: null, petStage: null,

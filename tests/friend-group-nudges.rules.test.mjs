@@ -84,16 +84,14 @@ test('깨우기 보내기: 그룹 멤버만, 자기 자신·남 사칭·잘못�
   await assertSucceeds(carolToBob({ petType: 'maomao', petStage: 3 }));
 });
 
-test('같은 친구에게 5분 안에 다시 보낼 수 없고, 다른 친구에게는 바로 보낼 수 있다', async () => {
-  await seedNudge(BOB, CAROL, 1);
-  await assertFails(send(BOB, CAROL));
-  await seedNudge(BOB, CAROL, 4.9);
-  await assertFails(send(BOB, CAROL));
+test('5분 대기는 앱에서만 막는다: 규칙은 같은 친구에게 바로 다시 보내도 허용한다(숨은 개발자 모드)', async () => {
+  await seedNudge(BOB, CAROL, 0.1);
+  await assertSucceeds(send(BOB, CAROL));
   await seed((s) => deleteDoc(nudgeRef(s, BOB, ALICE)));
-  await assertSucceeds(send(BOB, ALICE)); // 다른 친구에게는 바로 보낼 수 있다
+  await assertSucceeds(send(BOB, ALICE)); // 다른 친구에게도 바로 보낼 수 있다
 
-  await seedNudge(BOB, CAROL, 5.1, { seenAt: Timestamp.now() });
-  await assertSucceeds(send(BOB, CAROL, { message: '또 깨움' })); // 5분 지남 → 새로 덮어쓰고 seenAt 다시 null
+  await seedNudge(BOB, CAROL, 0.1, { seenAt: Timestamp.now() });
+  await assertSucceeds(send(BOB, CAROL, { message: '또 깨움' })); // 새로 덮어쓰고 seenAt 다시 null
   const snap = await getDoc(nudgeRef(db(BOB), BOB, CAROL));
   assert.equal(snap.data().seenAt, null);
   assert.equal(snap.data().message, '또 깨움');

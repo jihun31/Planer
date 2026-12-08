@@ -14,6 +14,7 @@ import { markOrder } from '../../features/groups/fineChart.mjs';
 import { NUDGE_MESSAGE_MAX, formatNudgeWait, nudgeText, sentNudgeStatus } from '../../features/groups/nudgeModel.mjs';
 import { sendFriendNudge, subscribeFriendNudges } from '../../features/groups/groupService';
 import { planItemsOf, planLine } from '../../features/groups/planLabels.mjs';
+import { useDevMode } from '../../features/devMode/devMode';
 import PetArt from '../pet/PetArt';
 
 const DONE_MARKS = new Set(['✅', '☑️', '🏆']);
@@ -347,6 +348,7 @@ export default function GroupFriendsBoard({ detail, myUid, groupId = null, myNam
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [composeUid, setComposeUid] = useState(null);
   const sentByUid = useSentNudges(groupId, myUid);
+  const devMode = useDevMode();
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
@@ -411,6 +413,7 @@ export default function GroupFriendsBoard({ detail, myUid, groupId = null, myNam
           {studyingCount > 0
             ? <b className="is-live">● {studyingCount}명 공부 중</b>
             : <span className="fg-muted">지금 공부 중인 친구 없음</span>}
+          {devMode && <span className="fg-dev-badge" title="깨우기 대기 없음 · 공부 중인 친구도 깨우기">🛠 개발자 모드</span>}
         </div>
         <div
           className="fg-stack"
@@ -440,9 +443,10 @@ export default function GroupFriendsBoard({ detail, myUid, groupId = null, myNam
             maxDay={maxDay}
             wake={entry.uid === myUid || !groupId ? null : {
               // 공부 중인 친구와 나에게는 버튼이 없다. 이미 보낸 상태는 그대로 보여 준다.
-              canWake: !entry.presence.studying && Boolean(myName),
+              // 숨은 개발자 모드에서는 공부 중인 친구도 깨울 수 있고 5분 대기가 없다.
+              canWake: (devMode || !entry.presence.studying) && Boolean(myName),
               myName,
-              status: sentNudgeStatus(sentByUid[entry.uid], today, nowMs),
+              status: sentNudgeStatus(sentByUid[entry.uid], today, nowMs, { cooldown: !devMode }),
               open: composeUid === entry.uid,
               onOpenChange: (open) => setComposeUid(open ? entry.uid : null),
               onSend: (message) => sendFriendNudge(groupId, {

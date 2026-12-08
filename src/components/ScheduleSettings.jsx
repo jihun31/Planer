@@ -13,9 +13,11 @@ import ArrivalTargetSetting from './habits/ArrivalTargetSetting';
 import { useSettingHelp } from './SettingHelp';
 import { PushSettingsSection } from './push/PushSettings';
 import { isWebApp } from '../lib/platform';
+import { useDevModeTaps } from '../features/devMode/devMode';
 export default function ScheduleSettings({ uid, history, ready, error, onClose, discord, serverInfo, push }) {
   const copy = useEditableCopy('settings');
   const help = useSettingHelp(copy.editing);
+  const devTaps = useDevModeTaps();
   const labelWithHelp = (labelKey, noteKey) => <span className="setting-help-label">{copy.field(labelKey)}{help.button(noteKey, copy.value(labelKey))}</span>;
   const close = () => {if (!saving && copy.canClose()) onClose();};
   const [timerPopupEnabled, setTimerPopupEnabled] = useTimerPopupPreference(uid);
@@ -70,7 +72,9 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
   const options = Array.from({length:24}, (_,h) => <option key={h} value={h}>{String(h).padStart(2,'0')}:00</option>);
   const displayOptions = <><option value="all">{copy.value('displayAll')}</option><option value="faded">{copy.value('displayFaded')}</option><option value="hidden">{copy.value('displayHidden')}</option><option value="blind">{copy.value('displayBlind')}</option></>;
   return <dialog ref={dialog} className="schedule-settings" onCancel={e => {e.preventDefault();close();}}>
-    <div className="settings-dialog-heading"><h2>{copy.field('title')}</h2><div inert={saving ? true : undefined}>{copy.actions}</div></div>
+    {/* 제목을 1초 간격 안으로 7번 누르면 숨은 개발자 모드를 켜고 끈다(문구 수정 중에는 제외) */}
+    <div className="settings-dialog-heading"><h2 onClick={copy.editing ? undefined : devTaps.tap}>{copy.field('title')}</h2><div inert={saving ? true : undefined}>{copy.actions}</div></div>
+    {devTaps.notice && <p role="status" className="dev-mode-notice">{devTaps.notice}</p>}
     {copy.status}
     {push && <PushSettingsSection uid={uid} discordId={discord?.link?.discordId || null} push={push} />}
     {discord && <DiscordLinkSection uid={uid} discord={discord} serverInfo={serverInfo} />}

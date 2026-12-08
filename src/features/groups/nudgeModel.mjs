@@ -45,11 +45,13 @@ const millisOf = (ts) => {
 
 /**
  * 보낸 사람 화면의 상태. 오늘(새벽 5시 기준) 보낸 깨우기만 보여 준다.
- * 같은 상대에게는 마지막으로 보낸 뒤 5분이 지나야 다시 보낼 수 있다(규칙도 같은 조건으로 막는다).
+ * 같은 상대에게는 마지막으로 보낸 뒤 5분이 지나야 다시 보낼 수 있다. 앱 화면에서만 막는다(규칙은 막지 않는다).
+ * cooldown=false(숨은 개발자 모드)면 대기 없이 바로 다시 보낼 수 있다.
  */
-export function sentNudgeStatus(nudge, today, nowMs) {
+export function sentNudgeStatus(nudge, today, nowMs, { cooldown = true } = {}) {
   const sentMs = millisOf(nudge?.sentAt);
-  const waitMs = sentMs == null ? (nudge ? NUDGE_COOLDOWN_MS : 0) : Math.max(0, sentMs + NUDGE_COOLDOWN_MS - nowMs);
+  const waitMs = !cooldown ? 0
+    : sentMs == null ? (nudge ? NUDGE_COOLDOWN_MS : 0) : Math.max(0, sentMs + NUDGE_COOLDOWN_MS - nowMs);
   if (!nudge || nudge.sentDate !== today) return { shown: false, waitMs, seen: false, sentMs };
   return { shown: true, waitMs, seen: nudge.seenAt != null, sentMs };
 }
