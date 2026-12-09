@@ -72,3 +72,22 @@ test('본인만 읽고 쓰며 곡·날짜·시리즈의 필드와 값 범위를 
   await assertFails(updateDoc(day, { liked: 1 }));
   await assertFails(updateDoc(day, { seriesName: '변경' }));
 });
+
+test('오늘과 지난 아침 음악을 날짜 최신순으로 구독한다', { timeout: 10000 }, async () => {
+  const listenerUid = 'music-day-listener-owner';
+  const db = env.authenticatedContext(listenerUid).firestore();
+  const store = createMusicStore(db);
+  await store.importSeries(listenerUid, file);
+  await store.openDay(listenerUid, '2026-12-09');
+  await store.openDay(listenerUid, '2026-12-10');
+
+  let stop;
+  try {
+    const days = await new Promise((resolve, reject) => {
+      stop = store.watchDays(listenerUid, resolve, reject);
+    });
+    assert.deepEqual(days.map(day => day.id), ['2026-12-10', '2026-12-09']);
+  } finally {
+    stop?.();
+  }
+});

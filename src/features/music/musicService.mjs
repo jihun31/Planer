@@ -1,4 +1,4 @@
-import { collection, doc, onSnapshot, orderBy, documentId, query, runTransaction, updateDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 import { nextMorningTrack } from './musicModel.mjs';
 
 export function createMusicStore(db) {
@@ -9,8 +9,9 @@ export function createMusicStore(db) {
   return {
     watchActive: (uid, cb, fail) => onSnapshot(gallery(uid), snap => cb(snap.data()?.activeSeries ?? ''), fail),
     watchSeries: (uid, cb, fail) => onSnapshot(collection(gallery(uid), 'series'), snap => cb(rows(snap)), fail),
-    watchDays: (uid, cb, fail) => onSnapshot(query(collection(gallery(uid), 'days'), orderBy(documentId(), 'desc')),
-      snap => cb(rows(snap)), fail),
+    // Firestore 기본 조회는 문서 ID 오름차순이다. 역순은 화면에 전달하기 전에 적용한다.
+    watchDays: (uid, cb, fail) => onSnapshot(collection(gallery(uid), 'days'),
+      snap => cb(rows(snap).reverse()), fail),
 
     // 한 파일의 순서와 곡을 함께 교체한다. 이미 본 곡·선택한 시리즈는 다시 불러와도 유지한다.
     importSeries: (uid, file, newest = true) => runTransaction(db, async tx => {
