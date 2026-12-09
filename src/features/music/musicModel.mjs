@@ -27,11 +27,18 @@ export function readMusicSeries({ filename, data, digest }) {
 }
 
 // 오늘 카드가 이미 있으면 시리즈가 바뀌거나 순서가 바뀌어도 그대로 둔다.
-export function nextMorningTrack(hasDay, series) {
+export function nextMorningTrack(hasDay, series, reviews = []) {
   if (hasDay || !series) return null;
-  const seen = new Set(series.seen);
-  const index = series.order.findIndex(id => !seen.has(id));
+  const rated = new Set(reviews.filter(review => review.rating != null).map(review => review.id));
+  const index = series.order.findIndex(id => !rated.has(id));
   return index < 0 ? null : { id: series.order[index], number: index + 1 };
+}
+
+export const reviewNoteLimit = 200;
+
+export function legacyTrackMatches(series, card, track) {
+  return series.name === card.seriesName && series.seen.includes(track.id)
+    && ['title', 'artist', 'album'].every(field => track[field] === card.track[field]);
 }
 
 export function musicUrl(track) {

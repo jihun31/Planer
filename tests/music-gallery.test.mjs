@@ -5,15 +5,32 @@ import os from 'node:os';
 import path from 'node:path';
 import { readMusicFiles } from '../electron/music-files.cjs';
 import { nextMorningTrack, readMusicSeries, musicUrl } from '../src/features/music/musicModel.mjs';
+import { musicStoryParts } from '../src/features/music/musicTheory.mjs';
 import { plannerDate } from '../src/features/planner/scheduleTime.mjs';
 
-test('이미 열었던 날을 보존하고 순서가 바뀌어도 본 곡을 건너뛴다', () => {
+test('새벽 5시에 날짜가 바뀌고 별점 없이 먼저 본 곡과 한 줄 평만 남긴 곡은 아침 카드 후보에 남는다', () => {
   const series = { order: ['b', 'a', 'c'], seen: ['a', 'b'] };
-  assert.deepEqual(nextMorningTrack(false, series), { id: 'c', number: 3 });
-  assert.equal(nextMorningTrack(true, series), null);
-  assert.equal(nextMorningTrack(false, { ...series, seen: ['a', 'b', 'c'] }), null);
+  const reviews = [{ id: 'b', rating: 1 }, { id: 'a', note: '반주가 차분해요.' }];
+  assert.deepEqual(nextMorningTrack(false, series, reviews), { id: 'a', number: 2 });
+  assert.equal(nextMorningTrack(true, series, reviews), null);
+  assert.equal(nextMorningTrack(false, series, [...reviews, { id: 'a', rating: 5 }, { id: 'c', rating: 3 }]), null);
   assert.equal(plannerDate(new Date(2026, 11, 9, 4, 59)), '2026-12-08');
   assert.equal(plannerDate(new Date(2026, 11, 9, 5)), '2026-12-09');
+});
+
+test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있고 도미넌트 예시에서 시→도, 파→미가 들린다', () => {
+  const story = 'ABC 뒤에 E9에서 A7로, 다시 Dmaj7로 이어져요. 도미넌트의 연쇄. Dm7 → G7, Em7 → A7, C가 나와요. '
+    + '도미넌트와 바탕음, 긴장과 해소, 재즈 스탠더드, 샘플링된 뱀프, 애시드 재즈의 그루브와 즉흥연주.';
+  const parts = musicStoryParts(story);
+  assert.equal(parts.map(part => part.text).join(''), story);
+  const lessons = parts.filter(part => part.lesson);
+  assert.deepEqual(lessons.map(part => part.text), ['E9', 'A7', 'Dmaj7', '도미넌트', 'Dm7', 'G7', 'Em7', 'A7', 'C',
+    '도미넌트', '바탕음', '긴장과 해소', '재즈 스탠더드', '샘플링', '뱀프', '애시드 재즈', '그루브', '즉흥연주']);
+  assert.ok(lessons.every(part => part.lesson.events.length > 1));
+  assert.equal(lessons[0].lesson.example, '미 · 솔♯ · 시 · 레 · 파♯');
+  const dominant = lessons.find(part => part.text === '도미넌트').lesson;
+  assert.equal(dominant.example, 'G7 → C');
+  assert.deepEqual(dominant.events.map(event => event.notes), [[43, 53, 59, 62], [48, 52, 60, 64]]);
 });
 
 test('폴더의 예시 JSON과 BOM을 읽으며 중복 ID·잘못된 내용은 파일명과 함께 알린다', async t => {

@@ -1,31 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { db } from '../../firebase/config';
 import { desktopApi } from '../../lib/platform';
 import { useLiveData } from '../../lib/useCollection';
 import { plannerDate } from '../planner/scheduleTime.mjs';
-import { musicUrl, nextMorningTrack, readMusicSeries } from './musicModel.mjs';
+import { createMusicPlayer } from './musicAudio.mjs';
+import { nextMorningTrack, readMusicSeries } from './musicModel.mjs';
 import { createMusicStore } from './musicService.mjs';
+import SongCard from './SongCard';
 
 const liveStore = createMusicStore(db);
 const now = () => new Date();
 const networkError = '음악을 동기화하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
-
-function SongCard({ card, onLike, saving }) {
-  return <article className="music-card">
-    <div className="music-cover" aria-hidden="true"><span>♪</span></div>
-    <div className="music-copy">
-      <span className="music-series">{card.seriesName} · {card.number}번째 곡</span>
-      <h3>{card.track.title}</h3>
-      <p className="music-artist">{card.track.artist} · {card.track.album}</p>
-      <p className="music-story">{card.track.story}</p>
-      <div className="music-actions">
-        <a className="media-add" href={musicUrl(card.track)} target="_blank" rel="noopener noreferrer">YouTube Music에서 듣기</a>
-        <button type="button" className="media-quick" aria-pressed={card.liked} disabled={saving}
-          onClick={() => onLike(card)}><span aria-hidden="true">{card.liked ? '♥' : '♡'}</span> 좋았어요</button>
-      </div>
-    </div>
-  </article>;
-}
 
 // 단독 진입점. uid가 바뀌면 이전 계정의 선택·오류·구독도 함께 닫는다.
 export default function MusicGallery(props) {
@@ -48,15 +33,26 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
   const [openingError, setOpeningError] = useState('');
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [player] = useState(createMusicPlayer);
   const selected = series.data.find(s => s.id === active.data);
+  const selectedId = selected?.id;
+  const watchTracks = useMemo(() => (owner, cb, fail) => store.watchTracks(owner, selectedId, cb, fail), [store, selectedId]);
+  const watchReviews = useMemo(() => (owner, cb, fail) => store.watchReviews(owner, selectedId, cb, fail), [store, selectedId]);
+  const tracks = useLiveData(selectedId ? uid : '', selectedId, watchTracks, retry);
+  const reviews = useLiveData(selectedId ? uid : '', selectedId, watchReviews, retry);
   const today = days.data.find(d => d.id === date);
   const past = days.data.filter(d => d.id < date);
-  const nextId = nextMorningTrack(!!today, selected)?.id;
-  const syncError = active.error || series.error || days.error;
-  const loading = active.loading || series.loading || days.loading;
+  const nextId = nextMorningTrack(!!today, selected, reviews.data)?.id;
+  const syncError = active.error || series.error || days.error || reviews.error;
+  const loading = active.loading || series.loading || days.loading || reviews.loading;
 
   useEffect(() => {
-    const refresh = () => { setDate(plannerDate(clock())); setVisible(!document.hidden); };
+    const refresh = () => {
+      setDate(plannerDate(clock()));
+      setVisible(!document.hidden);
+      if (document.hidden) player.stop();
+    };
     const reconnect = () => setRetry(n => n + 1);
     const timer = window.setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
@@ -67,8 +63,9 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', reconnect);
       document.removeEventListener('visibilitychange', refresh);
+      player.stop();
     };
-  }, [clock]);
+  }, [clock, player]);
 
   useEffect(() => {
     if (!api?.readMusicFiles || !uid) return;
@@ -114,12 +111,16 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
     catch { setActionError(message); }
     finally { setSaving(false); }
   };
-  const like = card => action(() => store.like(uid, card.id, !card.liked));
-  const cardFor = card => <SongCard card={card} saving={saving} onLike={like} />;
+  const cardFor = card => <SongCard key={card.id} card={card} uid={uid} store={store} player={player} />;
+  const tracksById = new Map(tracks.data.map(track => [track.id, track]));
+  const reviewsById = new Map(reviews.data.map(review => [review.id, review]));
   return <section className="music-gallery" aria-label="음악 갤러리">
     <div className="music-tools">
       {series.data.length > 1 && <label>시리즈 <select value={selected?.id ?? ''} disabled={saving}
-        onChange={event => action(() => store.selectSeries(uid, event.target.value))}>
+        onChange={event => {
+          setPreview(null);
+          action(() => store.selectSeries(uid, event.target.value));
+        }}>
         {series.data.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></label>}
       {api?.readMusicFiles && <div className="music-actions">
@@ -130,10 +131,11 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
           onClick={() => setRequest(n => n + 1)}>다시 불러오기</button>
       </div>}
     </div>
-    {selected && today && selected.name !== today.seriesName && <p className="media-hint">다음 아침에는 ‘{selected.name}’ 시리즈가 열려요.</p>}
+    {selected && today && (today.seriesId ? today.seriesId !== selectedId : selected.name !== today.seriesName)
+      && <p className="media-hint">다음 아침에는 ‘{selected.name}’ 시리즈가 열려요.</p>}
     {fileMessage && <p className="media-hint" role="status">{fileMessage}</p>}
     {fileError && <p className="calendar-error" role="alert">{fileError}</p>}
-    {(syncError || actionError || openingError) && <div className="calendar-error" role="alert">
+    {(syncError || tracks.error || actionError || openingError) && <div className="calendar-error" role="alert">
       {actionError || openingError || networkError} <button type="button" className="media-edit"
         onClick={() => { setActionError(''); setRetry(n => n + 1); }}>다시 시도</button>
     </div>}
@@ -142,11 +144,31 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
       {today ? cardFor(today) : <div className="media-empty" role="status">
         {syncError || openingError ? '오늘의 카드를 열지 못했어요.'
           : loading || importing || nextId ? '오늘의 음악을 불러오는 중이에요.'
-          : selected ? '이 시리즈의 모든 곡을 만났어요.'
+          : selected ? '이 시리즈의 모든 곡에 별점을 남겼어요.'
           : api?.readMusicFiles ? '데이터 폴더에 시리즈 JSON 파일을 넣고 다시 불러오세요.'
           : 'PC의 음악 갤러리에서 시리즈를 불러오면 여기에 표시돼요.'}
       </div>}
     </section>
+    {selected && <section aria-label="시리즈 곡 둘러보기">
+      <h2 className="media-section-title">시리즈 곡 둘러보기</h2>
+      {tracks.loading && <p className="media-hint" role="status">시리즈 곡을 불러오는 중이에요.</p>}
+      <ol className="media-list music-preview">{selected.order.map((id, index) => {
+        const track = tracksById.get(id);
+        if (!track) return null;
+        const isOpen = preview?.seriesId === selectedId && preview.trackId === id;
+        const rating = reviewsById.get(id)?.rating;
+        return <li key={id}>
+          <button className="music-history-row" type="button" aria-expanded={isOpen}
+            onClick={() => setPreview(isOpen ? null : { seriesId: selectedId, trackId: id })}>
+            <span className="music-mini" aria-hidden="true">{index + 1}</span>
+            <span><strong>{track.title}</strong><small>{track.artist}</small></span>
+            <span className="music-list-rating">{rating && <>★ {rating}점</>}</span>
+            <span aria-hidden="true">{isOpen ? '⌄' : '›'}</span>
+          </button>
+          {isOpen && cardFor({ id, seriesId: selectedId, trackId: id, seriesName: selected.name, number: index + 1, track })}
+        </li>;
+      })}</ol>
+    </section>}
     <section aria-label="지난 아침 음악">
       <h2 className="media-section-title">지난 아침 음악</h2>
       {past.length ? <ol className="media-list music-history">{past.map(card => <li key={card.id}>

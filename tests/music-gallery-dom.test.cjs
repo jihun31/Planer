@@ -50,7 +50,7 @@ if (!process.versions.electron) {
       let external;
       win.webContents.setWindowOpenHandler(({ url }) => { external = url; return { action: 'deny' }; });
       await win.loadURL(process.env.MUSIC_TEST_URL + (phone ? '?music&phone' : '?music'));
-      const run = code => win.webContents.executeJavaScript(code);
+      const run = code => win.webContents.executeJavaScript(code, true);
       await run(`(async () => {
         window.waitFor = async predicate => {
           const start = Date.now();
@@ -74,18 +74,48 @@ if (!process.versions.electron) {
       }
       await run("document.querySelector('.music-actions a').click()");
       assert.equal(external, 'https://music.youtube.com/search?q=Miles+Davis+Blue+in+Green');
-      await run("document.querySelector('.music-actions [aria-pressed]').click(); waitFor(() => document.querySelector('.music-actions [aria-pressed=true]'))");
+      await run(`(async () => {
+        const row = [...document.querySelectorAll('.music-preview-row, .music-preview .music-history-row')]
+          .find(row => row.textContent.includes('브레멘'));
+        const before = JSON.stringify(musicFixtureStats.days());
+        row.click();
+        const preview = () => document.querySelector('.music-preview .music-card');
+        await waitFor(() => preview()?.querySelector('h3')?.textContent === '브레멘');
+        if (JSON.stringify(musicFixtureStats.days()) !== before || musicFixtureStats.reviews().find(r => r.id === 'bremen').rating)
+          throw Error('곡을 펼칠 때 카드나 별점이 바뀌었어요.');
+        button('도미넌트').click();
+        await waitFor(() => preview().querySelector('.music-lesson')?.textContent.includes('G7 → C'));
+        button('예시 듣기').click();
+        await waitFor(() => button('재생 멈추기'));
+        await waitFor(() => button('예시 듣기'));
+        if (preview().querySelector('.music-lesson [role=alert]')) throw Error('소리 예시 재생 실패');
+        button('E9').click();
+        await waitFor(() => preview().querySelector('.music-lesson')?.textContent.includes('솔♯'));
+        const stars = () => preview().querySelector('[aria-label="3점"]');
+        await waitFor(() => !stars().disabled);
+        stars().click();
+        await waitFor(() => stars().getAttribute('aria-pressed') === 'true' && !stars().disabled);
+        const note = preview().querySelector('input');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(note, '긴장이 풀리는 순간이 좋아요.');
+        note.dispatchEvent(new Event('input', { bubbles: true }));
+        preview().querySelector('button[type=submit]').click();
+        await waitFor(() => musicFixtureStats.reviews().find(r => r.id === 'bremen').note === '긴장이 풀리는 순간이 좋아요.');
+        if (!row.textContent.includes('3점') || JSON.stringify(musicFixtureStats.days()) !== before)
+          throw Error('미리 평가해도 오늘과 지난 카드를 그대로 두어야 해요.');
+      })()`);
+      assert.equal(await run('document.documentElement.scrollWidth <= innerWidth'), true);
       if (process.env.PLANER_MUSIC_SHOT) {
         win.showInactive();
         await new Promise(resolve => setTimeout(resolve, 300));
         fs.writeFileSync(path.join(process.env.PLANER_MUSIC_SHOT, phone ? 'music-phone.png' : 'music-pc.png'),
           (await win.webContents.capturePage()).toPNG());
       }
-      await run("document.querySelector('.music-history-row').click(); waitFor(() => document.querySelector('.music-history h3')?.textContent === 'Peace Piece')");
+      await run("document.querySelector('.music-history .music-history-row').click(); waitFor(() => document.querySelector('.music-history h3')?.textContent === 'Peace Piece' && document.querySelector('.music-history [aria-label=\"4점\"]').getAttribute('aria-pressed') === 'true')");
+      assert.equal(await run("document.querySelector('.music-history').textContent.includes('이전에 ‘좋았어요’를 남겼어요.')"), true);
       await run("button('휴식').click(); waitFor(() => !document.querySelector('.music-gallery'))");
       win.destroy();
     }
-    console.log('음악 갤러리 PC·폰 화면, 폴더 읽기, 반응, 지난 카드와 외부 링크 통과');
+    console.log('음악 갤러리 PC·폰 화면, 폴더 읽기, 미리 듣기·별점·한 줄 평, 이론 소리, 지난 카드와 외부 링크 통과');
     app.exit(0);
   }).catch(error => { console.error(error); app.exit(1); });
 }

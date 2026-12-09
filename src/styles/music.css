@@ -18,11 +18,33 @@
 .music-artist { margin: 0; }
 .music-story { line-height: 1.65; font-size: .92rem; white-space: pre-line; margin: 14px 0; }
 .music-actions a { text-decoration: none; }
-.music-actions [aria-pressed=true] { color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
-.music-history li + li { border-top: 1px solid var(--border); }
+.music-history li + li, .music-preview li + li { border-top: 1px solid var(--border); }
 .music-history-row { padding: 11px 14px; width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto auto;
   align-items: center; gap: 12px; text-align: left; font: inherit; background: var(--surface); color: var(--text); border: 0; cursor: pointer; }
 .music-history-row:hover { background: var(--bg); }
 .music-history-row strong, .music-history-row small { display: block; overflow-wrap: anywhere; }
 .music-mini { width: 34px; height: 34px; }
-.music-history .music-card { margin: 0 12px 12px; box-shadow: none; }
+.music-history .music-card, .music-preview .music-card { margin: 0 12px 12px; box-shadow: none; }
+.music-list-rating { color: var(--primary); font-size: .82rem; white-space: nowrap; }
+.music-review { display: grid; gap: 8px; margin-top: 16px; }
+.music-review p { margin: 0; }
+.music-rating { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; color: var(--text-muted); font-size: .82rem; }
+.music-rating > span { margin-right: 6px; }
+.music-rating button { display: grid; place-items: center; min-width: 40px; min-height: 42px; padding: 0;
+  color: var(--text-muted); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm);
+  font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.music-rating button[data-filled=true] { color: var(--primary); }
+.music-rating button[aria-pressed=true] { border-color: var(--primary); }
+.music-rating button:disabled { cursor: default; opacity: .65; }
+.music-note { display: flex; align-items: end; gap: 8px; }
+.music-note label { display: grid; gap: 4px; flex: 1; min-width: 0; color: var(--text-muted); font-size: .82rem; }
+.music-note input { width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; color: var(--text);
+  font: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.music-note button { min-height: 36px; }
+.music-term { padding: 0 1px; color: var(--primary); background: transparent; border: 0; border-radius: 3px;
+  font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: .16em; cursor: pointer; }
+.music-term[aria-expanded=true] { background: var(--primary-light); }
+.music-lesson { margin: 0 0 14px; padding: 10px 12px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: .86rem; }
+.music-lesson p { margin: 4px 0 8px; line-height: 1.55; }
+.music-lesson .music-actions > span { color: var(--text-muted); }

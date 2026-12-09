@@ -1063,6 +1063,12 @@ service cloud.firestore {
           && isText(t.story, 1, 1600) && t.videoId is string
           && (t.videoId == '' || t.videoId.matches('^[A-Za-z0-9_-]{11}$'));
       }
+      function evaluation(d) {
+        let rating = d.get('rating', 1);
+        let note = d.get('note', '');
+        return rating is int && rating >= 1 && rating <= 5
+          && note is string && note.size() <= 200 && note.matches('^[^\\r\\n]*$');
+      }
       allow read: if owner();
       allow create, update: if owner() && request.resource.data.keys().hasOnly(['activeSeries', 'selected'])
         && musicId(request.resource.data.activeSeries) && request.resource.data.selected is bool
@@ -1087,15 +1093,47 @@ service cloud.firestore {
           allow read, delete: if owner();
           allow create, update: if owner() && musicId(trackId) && track(request.resource.data);
         }
+        match /reviews/{trackId} {
+          allow read: if owner();
+          allow create, update: if owner() && musicId(trackId)
+            && existsAfter(/databases/$(database)/documents/musicGalleries/$(uid)/series/$(id))
+            && request.resource.data.keys().hasOnly(['rating', 'note'])
+            && request.resource.data.keys().hasAny(['rating', 'note']) && evaluation(request.resource.data);
+        }
       }
       match /days/{date} {
+        function hasIdentity(d) { return d.keys().hasAny(['seriesId', 'trackId']); }
+        function validIdentity(d) { return musicId(d.seriesId) && musicId(d.trackId); }
+        function linkedTrack(d) {
+          return getAfter(/databases/$(database)/documents/musicGalleries/$(uid)/series/$(d.seriesId)/tracks/$(d.trackId)).data;
+        }
+        function linkedSeries(d) {
+          return getAfter(/databases/$(database)/documents/musicGalleries/$(uid)/series/$(d.seriesId)).data;
+        }
+        function validNewCard(d) {
+          let series = linkedSeries(d);
+          return series.name == d.seriesName && series.order[d.number - 1] == d.trackId && linkedTrack(d) == d.track;
+        }
+        function validLegacyLink(d) {
+          let series = linkedSeries(d);
+          let song = linkedTrack(d);
+          return series.name == d.seriesName && d.trackId in series.seen
+            && song.title == d.track.title && song.artist == d.track.artist && song.album == d.track.album;
+        }
         allow read: if owner();
         allow create: if owner() && isDate(date)
-          && request.resource.data.keys().hasOnly(['seriesName', 'number', 'track', 'liked'])
+          && request.resource.data.keys().hasOnly(['seriesId', 'trackId', 'seriesName', 'number', 'track', 'liked'])
           && isText(request.resource.data.seriesName, 1, 100)
           && request.resource.data.number is int && request.resource.data.number >= 1 && request.resource.data.number <= 100
-          && track(request.resource.data.track) && request.resource.data.liked == false;
-        allow update: if owner() && changes().hasOnly(['liked']) && request.resource.data.liked is bool;
+          && track(request.resource.data.track) && request.resource.data.liked == false
+          && (!hasIdentity(request.resource.data) || (validIdentity(request.resource.data) && validNewCard(request.resource.data)));
+        allow update: if owner() && (
+          (changes().hasOnly(['liked']) && request.resource.data.liked is bool)
+          || (!hasIdentity(resource.data) && (
+            (changes().hasOnly(['rating', 'note']) && evaluation(request.resource.data))
+            || (!resource.data.keys().hasAny(['rating', 'note']) && changes().hasOnly(['seriesId', 'trackId'])
+              && validIdentity(request.resource.data) && validLegacyLink(request.resource.data))
+          )));
       }
     }
 
