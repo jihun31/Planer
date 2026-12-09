@@ -61,6 +61,18 @@ const { createGalleryStore, registerGalleryIpc } = require('./gallery-store.cjs'
 const galleryStore = createGalleryStore(() => process.env.PLANER_GALLERY_DIR || path.join(app.getPath('userData'), 'gallery'));
 registerGalleryIpc({ ipcMain, shell, fromGallery, store: galleryStore });
 
+const musicDir = () => path.join(app.getPath('userData'), 'music');
+ipcMain.handle('music:read', async event => {
+  if (!fromMain(event)) return { error: '음악 폴더를 열 권한이 없어요.' };
+  try { return { files: await require('./music-files.cjs').readMusicFiles(musicDir()) }; }
+  catch (error) { return { error: error.code ? '음악 폴더의 파일을 읽을 수 없어요.' : error.message }; }
+});
+ipcMain.handle('music:open-folder', async event => {
+  if (!fromMain(event)) return false;
+  await fs.promises.mkdir(musicDir(), { recursive: true });
+  return !(await shell.openPath(musicDir()));
+});
+
 function openGalleryWindow() {
   if (galleryWindow && !galleryWindow.isDestroyed()) {
     if (galleryWindow.isMinimized()) galleryWindow.restore();

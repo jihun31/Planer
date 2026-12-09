@@ -1054,6 +1054,51 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
+    match /musicGalleries/{uid} {
+      function owner() { return signedIn() && request.auth.uid == uid; }
+      function musicId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{1,48}$'); }
+      function track(t) {
+        return t is map && t.keys().hasOnly(['title', 'artist', 'album', 'story', 'videoId'])
+          && isText(t.title, 1, 200) && isText(t.artist, 1, 200) && isText(t.album, 1, 200)
+          && isText(t.story, 1, 1600) && t.videoId is string
+          && (t.videoId == '' || t.videoId.matches('^[A-Za-z0-9_-]{11}$'));
+      }
+      allow read: if owner();
+      allow create, update: if owner() && request.resource.data.keys().hasOnly(['activeSeries', 'selected'])
+        && musicId(request.resource.data.activeSeries) && request.resource.data.selected is bool
+        && existsAfter(/databases/$(database)/documents/musicGalleries/$(uid)/series/$(request.resource.data.activeSeries));
+      match /series/{id} {
+        function validSeries(s) {
+          return s.keys().hasOnly(['name', 'order', 'seen', 'digest'])
+            && isText(s.name, 1, 100) && s.order is list && s.order.size() >= 1 && s.order.size() <= 100
+            && s.order.size() == s.order.toSet().size()
+            && s.order.join(',').matches('^[A-Za-z0-9_-]{1,48}(,[A-Za-z0-9_-]{1,48})*$')
+            && s.seen is list && s.digest is string && s.digest.matches('^[a-f0-9]{64}$');
+        }
+        allow read: if owner();
+        allow create: if owner() && musicId(id) && validSeries(request.resource.data) && request.resource.data.seen == [];
+        allow update: if owner() && validSeries(request.resource.data)
+          && (request.resource.data.seen == resource.data.seen
+            || (changes().hasOnly(['seen']) && request.resource.data.seen.size() == resource.data.seen.size() + 1
+              && request.resource.data.seen == resource.data.seen.concat([request.resource.data.seen[resource.data.seen.size()]])
+              && request.resource.data.seen[resource.data.seen.size()] in resource.data.order
+              && !(request.resource.data.seen[resource.data.seen.size()] in resource.data.seen)));
+        match /tracks/{trackId} {
+          allow read, delete: if owner();
+          allow create, update: if owner() && musicId(trackId) && track(request.resource.data);
+        }
+      }
+      match /days/{date} {
+        allow read: if owner();
+        allow create: if owner() && isDate(date)
+          && request.resource.data.keys().hasOnly(['seriesName', 'number', 'track', 'liked'])
+          && isText(request.resource.data.seriesName, 1, 100)
+          && request.resource.data.number is int && request.resource.data.number >= 1 && request.resource.data.number <= 100
+          && track(request.resource.data.track) && request.resource.data.liked == false;
+        allow update: if owner() && changes().hasOnly(['liked']) && request.resource.data.liked is bool;
+      }
+    }
+
     // Unmatched paths (including nested collections) remain denied.
   }
 }

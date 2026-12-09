@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {MediaPicker} from '../../src/components/tabs/MediaTab.jsx';
 import {changeMediaItem,readMediaItems} from '../../src/features/media/mediaList.mjs';
 import '../../src/styles/index.js';
+import { MusicFixture } from './music-gallery.jsx';
 
 // Firestore 대신 메모리에 담는다. 쓰기는 writes에 남고, failWrites면 실패한다.
 globalThis.writes=[];globalThis.failWrites=false;
@@ -42,7 +43,7 @@ function Preview(){
       {['📋 오늘 할 일','🕐 시간 관리','📝 메모','👥 친구 그룹'].map(label=><button key={label} className={`tab-btn ${label.includes('메모')?'tab-active':''}`}>{label}</button>)}
       <div className="subtab-nav" role="group">{['메모','매체','캘린더'].map(label=><button key={label} type="button" className={`subtab-btn ${label==='매체'?'subtab-active':''}`}>{label}</button>)}</div>
     </nav>
-    <main className="main"><MediaPicker media={media} now={now}/></main>
+    <main className="main"><MediaPicker media={media} now={now} music={params.has('music') && <MusicFixture />}/></main>
   </div>;
 }
 createRoot(document.getElementById('root')).render(<Preview/>);

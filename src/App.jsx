@@ -322,7 +322,7 @@ function App() {
       groupPlans={groupPlans}
       habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
-    media: () => <MediaTab key={user.uid} uid={user.uid} />,
+    media: () => <MediaTab key={user.uid} uid={user.uid} visible={currentView === 'media'} />,
     planner: () => <>
       {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
       {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={currentView === 'planner'}

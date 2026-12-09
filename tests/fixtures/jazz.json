@@ -1,0 +1,19 @@
+{
+  "series": "재즈 탐구",
+  "tracks": [
+    {
+      "id": "peace-piece",
+      "title": "Peace Piece",
+      "artist": "Bill Evans",
+      "album": "Everybody Digs Bill Evans",
+      "story": "왼손의 두 화음이 돌아오는 자리를 찾아보세요. 그 위에서 오른손의 멜로디는 어디까지 멀어질까요?"
+    },
+    {
+      "id": "blue-in-green",
+      "title": "Blue in Green",
+      "artist": "Miles Davis",
+      "album": "Kind of Blue",
+      "story": "피아노가 한 발 물러선 순간에 귀를 기울여 보세요. 트럼펫의 짧은 한 음이 여백의 분위기를 바꿔요."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMediaList } from '../../features/media/useMediaList';
+import MusicGallery from '../../features/music/MusicGallery';
 import { calendarToday } from '../../features/calendar/calendarDates.mjs';
 import {
   MEDIA_KINDS, MEDIA_LIMITS, MEDIA_MODES, archiveMedia, filterMedia, groupMedia, markMediaSeen, mediaColor,
@@ -17,8 +18,9 @@ const NETWORK = '인터넷 연결을 확인해 주세요.';
 
 // 마지막으로 고른 배움·휴식은 이 기기에만 기억한다(저장소를 못 쓰면 배움부터).
 const MODE_KEY = 'planer.media.mode';
+const views = [...MEDIA_MODES, { id: 'music', label: '음악' }];
 const savedMode = () => {
-  try { return MEDIA_MODES.some(option => option.id === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'learn'; }
+  try { return views.some(option => option.id === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'learn'; }
   catch { return 'learn'; }
 };
 const rememberMode = mode => { try { localStorage.setItem(MODE_KEY, mode); } catch { /* 저장소를 못 쓰는 창 */ } };
@@ -149,8 +151,8 @@ function useToday(now) {
 
 const realNow = () => new Date();
 
-export default function MediaTab({ uid }) {
-  return <MediaPicker media={useMediaList(uid)} />;
+export default function MediaTab({ uid, visible = true }) {
+  return <MediaPicker media={useMediaList(uid)} music={visible && <MusicGallery uid={uid} />} />;
 }
 
 // 동그라미(매일·올라올 때만): 누르면 링크가 열리고 오늘 본 것으로 기록된다. 편집 중에는 누르면 수정 창.
@@ -201,7 +203,7 @@ function Course({ item, editing, busy, onEdit, onStep, onFinish, mover }) {
 
 // media: useMediaList의 결과 { items, loading, error, add, update, change, remove, reorder }
 // now: 지금 시각(테스트에서 날짜를 바꿔 보려고 받는다)
-export function MediaPicker({ media, now = realNow }) {
+export function MediaPicker({ media, music, now = realNow }) {
   const today = useToday(now);
   const [mode, setModeState] = useState(savedMode);
   const setMode = value => { setModeState(value); rememberMode(value); };
@@ -237,7 +239,7 @@ export function MediaPicker({ media, now = realNow }) {
   const stories = [...dailyStories, ...uploadStories];
   const courses = groupsById.once ?? [];
   const groupOf = new Map(groupMedia(active, today).flatMap(group => group.items.map(item => [item.id, group])));
-  const modeLabel = MEDIA_MODES.find(option => option.id === mode).label;
+  const modeLabel = views.find(option => option.id === mode).label;
 
   const saveOrder = async reorder => {
     if (busy) return;
@@ -308,12 +310,16 @@ export function MediaPicker({ media, now = realNow }) {
     </span>;
   };
 
+  const modeButtons = <div className="media-mode" role="group" aria-label="매체 화면 선택">
+    {views.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
+      disabled={busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
+  </div>;
+  if (mode === 'music') return <section className="media-tab" aria-label="매체">
+    <header className="media-toolbar">{modeButtons}</header>{music}
+  </section>;
   return <section className={`media-tab ${drag ? 'media-dragging' : ''}`} aria-label="매체">
     <header className="media-toolbar">
-      <div className="media-mode" role="group" aria-label="배움·휴식">
-        {MEDIA_MODES.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
-          disabled={busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
-      </div>
+      {modeButtons}
       <div className="media-toolbar-actions">
         {editing
           ? <button type="button" className="media-add" onClick={() => { setEditing(false); setDrag(null); }}>완료</button>

@@ -1,0 +1,27 @@
+.music-gallery { display: grid; gap: 16px; width: 100%; max-width: 760px; margin-inline: auto; min-width: 0; }
+.music-tools, .music-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.music-tools { justify-content: space-between; color: var(--text-muted); font-size: .82rem; }
+.music-tools:empty { display: none; }
+.music-tools > .music-actions { margin-left: auto; }
+.music-tools select { max-width: 100%; padding: 4px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.music-card { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; padding: clamp(16px, 3vw, 26px);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.music-cover, .music-mini { display: grid; place-items: center; border-radius: var(--radius-sm); color: #f4e9ce; background: #415d60; }
+.music-cover { width: clamp(66px, 14vw, 112px); aspect-ratio: 1; background: linear-gradient(145deg, #264947, #718b85); }
+.music-cover span { display: grid; place-items: center; width: 76%; aspect-ratio: 1; border-radius: 50%; font-size: 1.5rem;
+  background: repeating-radial-gradient(circle, #243437 0 3px, #334749 4px 5px); }
+.music-copy { min-width: 0; flex: 1 1 230px; overflow-wrap: anywhere; }
+.music-series { font-size: .8rem; font-weight: 600; color: var(--primary); }
+.music-card h3 { color: var(--text); margin: 6px 0 2px; font-size: 1.45rem; }
+.music-artist, .music-history small, .music-history time { color: var(--text-muted); font-size: .82rem; }
+.music-artist { margin: 0; }
+.music-story { line-height: 1.65; font-size: .92rem; white-space: pre-line; margin: 14px 0; }
+.music-actions a { text-decoration: none; }
+.music-actions [aria-pressed=true] { color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
+.music-history li + li { border-top: 1px solid var(--border); }
+.music-history-row { padding: 11px 14px; width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto auto;
+  align-items: center; gap: 12px; text-align: left; font: inherit; background: var(--surface); color: var(--text); border: 0; cursor: pointer; }
+.music-history-row:hover { background: var(--bg); }
+.music-history-row strong, .music-history-row small { display: block; overflow-wrap: anywhere; }
+.music-mini { width: 34px; height: 34px; }
+.music-history .music-card { margin: 0 12px 12px; box-shadow: none; }

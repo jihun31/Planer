@@ -46,6 +46,9 @@ PC 앱과 같은 `src/` 코드로 휴대폰 웹앱을 만든다. 주소는 <http
 
 | 경로 | 필드 | 규칙 |
 |---|---|---|
+| `musicGalleries/{uid}` | `activeSeries`(시리즈의 파일 이름에서 확장자를 뺀 값), `selected`(직접 골랐는지) | 본인만 읽고 선택을 저장한다. |
+| `musicGalleries/{uid}/series/{id}` 및 하위 `tracks/{trackId}` | 시리즈의 `name`, `order`(곡 ID 순서), `seen`(본 곡 ID), `digest`(파일 지문). 곡의 `title`, `artist`, `album`, `story`, `videoId` | 본인만 접근한다. PC가 JSON을 불러와 저장하고 PC와 폰에서 본 곡을 함께 기록한다. |
+| `musicGalleries/{uid}/days/{YYYY-MM-DD}` | `seriesName`, `number`, `track`(그날의 곡 내용), `liked` | 본인만 읽고 하루 한 장을 만든다. 만든 뒤에는 반응만 바꿀 수 있다. [음악 갤러리 사용법](music-gallery.md) |
 | `pushUsers/{uid}` | `alertHour`(0~23 정수), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제 |
 | `pushUsers/{uid}/pushTokens/{토큰 SHA-256 16진수 64자}` | `token`(1~4096자), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제 |
 | `mediaLists/{uid}` | `items`(매체 목록, 100개까지, 사용자가 정한 순서. 항목마다 `kind`(daily·upload·once, 없으면 once)·`mode`(learn·rest, 없으면 예전 `focus`가 rest면 rest, 아니면 learn)·`lastSeen`·`prevSeen`(현지 날짜)·`done`·`total`·`unit`·`next`·`archived`), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제. 메모 탭의 매체 화면(동그라미 줄·진행 고리)이 PC 앱·웹앱에서 같은 모양으로 같이 쓴다 (`src/features/media/`) |
