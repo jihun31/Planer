@@ -5,7 +5,6 @@ import {
 } from "firebase/firestore";
 import { db } from "../../firebase/config";
 import { subscribeDateGroups } from "./blockSubscriptions.mjs";
-import { isStudyBlock } from './blockKind.mjs';
 
 const byOrder = (a, b) => {
   if (a.order != null && b.order != null) return a.order - b.order;
@@ -64,9 +63,6 @@ export const subscribeAllBlocks = (uid, dates, cb, onError) =>
     (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
     onFailure,
   ), cb, onError);
-
-export const subscribeBlocks = (uid, dates, cb, onError) =>
-  subscribeAllBlocks(uid, dates, blocks => cb(blocks.filter(isStudyBlock)), onError);
 
 export const addBlock = (uid, data) =>
   addDoc(collection(db, "scheduleBlocks"), { ...data, uid, kind: 'study', createdAt: serverTimestamp() });

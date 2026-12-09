@@ -56,7 +56,7 @@ test('empty date selection opens no listener; failed group cancels peers', () =>
 
 test('actual service queries always include UID and bounded dates, never a global history query', async () => {
   const queries = [];
-  const { subscribeBlocks: subscribe } = await importService('src/features/planner/plannerService.js', {
+  const { subscribeAllBlocks: subscribe } = await importService('src/features/planner/plannerService.js', {
     db: {},
     collection: (_db, name) => name,
     where: (field, op, value) => ({ field, op, value }),
