@@ -3,23 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { importService } from './helpers/fake-modules.mjs';
 
-const strip = source => source.replace(/import[\s\S]*?from\s*["'][^"']+["'];/g, '').replace(/export (const|function) /g, '$1 ');
 test('all cascading deletion queries include authenticated owner', async () => {
   for (const [file, method, id] of [
     ['goals/goalService.js', 'deleteGoal', 'goal'],
     ['habits/habitService.js', 'deleteHabit', 'habit'],
   ]) {
     const queries = [];
-    const context = vm.createContext({
+    const service = await importService('src/features/' + file, {
       db: {}, collection: (_db, name) => name, doc: (_db, name, key) => ({ name, key }),
       where: (field, op, value) => ({ field, op, value }),
       query: (name, ...filters) => ({ name, filters }),
       getDocs: async q => { queries.push(q); return { forEach() {} }; },
       writeBatch: () => ({ delete() {}, commit: async () => {} }),
     });
-    vm.runInContext(strip(fs.readFileSync('src/features/' + file, 'utf8')) + '\nglobalThis.remove = ' + method, context);
-    await context.remove('alice', id);
+    await service[method]('alice', id);
     assert.equal(queries.length, 1);
     assert.ok(queries[0].filters.some(f => f.field === 'uid' && f.op === '==' && f.value === 'alice'));
   }
@@ -27,14 +26,13 @@ test('all cascading deletion queries include authenticated owner', async () => {
 test('collection hook clears previous account immediately and ignores late callbacks', async () => {
   let state, dependencies, cleanup, cursor = false;
   const same = (a,b) => a && a.every((v,i) => v === b[i]);
-  const context = vm.createContext({
-    queueMicrotask,
+  const { useCollection } = await importService('src/lib/useCollection.js', {
     useState: () => [state, value => { state = value; }],
     useEffect: (fn, deps) => {
       if (!cursor || !same(dependencies, deps)) { cleanup?.(); cleanup = fn(); dependencies = deps; cursor = true; }
     },
   });
-  vm.runInContext(strip(fs.readFileSync('src/lib/useCollection.js','utf8')) + '\nglobalThis.hook = useCollection;', context);
+  const context = { hook: useCollection };
   const watchers = [];
   const subscribe = (uid, cb, error) => {
     const w = { uid, cb, error, stopped: false }; watchers.push(w);

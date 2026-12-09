@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import { rangeForDate, visibleHours, blockMinutes, timerSegments, plannerDate, clockLabel, validRange, shiftPlannerDate } from '../src/features/planner/scheduleTime.mjs';
 import { oppositeDisplayFromHistory, validDisplayMode } from '../src/features/planner/oppositeDisplay.mjs';
 import { summarizeBlocks } from '../src/features/planner/activityHistory.mjs';
@@ -288,12 +289,10 @@ test('direct-entry timer stores the learning choice with its saved segments', as
   assert.equal(saved.metadata.customName,'독서');
 });
 test('timer multi-day writes commit atomically with stable IDs on retry', async () => {
-  const source=fs.readFileSync('src/features/planner/plannerService.js','utf8').replace(/import[\s\S]*?from\s*["'][^"']+["'];/g,'').replace(/export const /g,'const ');
   const batches=[];
-  const context=vm.createContext({db:{},doc:(_db,col,id)=>({col,id}),serverTimestamp:()=>0,writeBatch:()=>{const writes=[];return {set:(ref,data)=>writes.push({ref,data}),commit:async()=>batches.push(writes)};}});
-  vm.runInContext(source+'\nglobalThis.save=saveTimer;',context);
+  const {saveTimer:save}=await importService('src/features/planner/plannerService.js',{db:{},doc:(_db,col,id)=>({col,id}),serverTimestamp:()=>0,writeBatch:()=>{const writes=[];return {set:(ref,data)=>writes.push({ref,data}),commit:async()=>batches.push(writes)};}});
   const data={startTs:ts(5,4,50),segments:timerSegments(ts(5,4,50),ts(5,5,10)),metadata:{activityId:'a'}};
-  await context.save('alice',data);await context.save('alice',data);
+  await save('alice',data);await save('alice',data);
   assert.equal(batches.length,2);assert.equal(batches[0].length,2);
   assert.deepEqual(batches[0],batches[1]);assert.equal(batches[0][0].data.uid,'alice');
 });

@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import { monthDates, selectedDateOutsideMonth, subscribeDateGroups } from '../src/features/planner/blockSubscriptions.mjs';
-import { colorizeControlBlocks } from '../src/features/planner/controlColors.mjs';
-import { excludeStudyTime } from '../src/features/planner/controlTime.mjs';
-import { isControlBlock, isStudyBlock } from '../src/features/planner/blockKind.mjs';
 
 test('month boundaries, leap years, and 31st day', () => {
   assert.equal(monthDates(2024, 1).length, 29);
@@ -58,19 +54,16 @@ test('empty date selection opens no listener; failed group cancels peers', () =>
   assert.equal(errors.length, 1);
 });
 
-test('actual service queries always include UID and bounded dates, never a global history query', () => {
+test('actual service queries always include UID and bounded dates, never a global history query', async () => {
   const queries = [];
-  const source = fs.readFileSync(new URL('../src/features/planner/plannerService.js', import.meta.url), 'utf8')
-    .replace(/import[\s\S]*?from\s*["'][^"']+["'];/g, '').replace(/export const /g, 'const ');
-  const context = vm.createContext({
-    db: {}, subscribeDateGroups,
+  const { subscribeBlocks: subscribe } = await importService('src/features/planner/plannerService.js', {
+    db: {},
     collection: (_db, name) => name,
     where: (field, op, value) => ({ field, op, value }),
     query: (collection, ...filters) => ({ collection, filters }),
     onSnapshot: q => { queries.push(q); return () => {}; },
   });
-  vm.runInContext(source + '\nglobalThis.subscribe = subscribeBlocks;', context);
-  context.subscribe('alice', monthDates(2026, 9), () => {}, assert.fail);
+  subscribe('alice', monthDates(2026, 9), () => {}, assert.fail);
   assert.equal(queries.length, 2);
   for (const q of queries) {
     assert.equal(q.collection, 'scheduleBlocks');
@@ -85,7 +78,7 @@ test('actual service queries always include UID and bounded dates, never a globa
 
 // Small hook harness: execute the real hook and simulate effect lifecycle,
 // including StrictMode cleanup before queued subscription setup.
-function harness() {
+async function harness() {
   const slots = [], pending = [], watchers = [], writes = [];
   let cursor = 0;
   const same = (a, b) => a && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
@@ -95,9 +88,7 @@ function harness() {
     return () => { w.stopped = true; };
   };
   const noop = () => {};
-  const context = vm.createContext({
-    queueMicrotask, monthDates, selectedDateOutsideMonth, colorizeControlBlocks, excludeStudyTime,
-    isControlBlock, isStudyBlock,
+  const { usePlanner: renderPlanner } = await importService('src/features/planner/usePlanner.js', {
     subscribeActivities: (uid, cb, err) => subscribe(uid, 'activities', cb, err),
     subscribeAllBlocks: subscribe,
     subscribeControlActivities: (uid, cb, err) => subscribe(uid, 'control-activities', cb, err),
@@ -126,15 +117,10 @@ function harness() {
       }
     },
   });
-  // usePlanner reads through the shared planner-records hook and live-data hook.
-  const source = ['../src/lib/useCollection.js', '../src/features/planner/usePlannerRecords.js', '../src/features/planner/usePlanner.js']
-    .map(file => fs.readFileSync(new URL(file, import.meta.url), 'utf8')
-      .replace(/import[\s\S]*?from\s*["'][^"']+["'];/g, '').replace(/export (const|function) /g, '$1 '))
-    .join('\n');
-  vm.runInContext(source + '\nglobalThis.hook = usePlanner;', context);
+  // usePlanner reads through the shared planner-records hook and live-data hook (both real).
   return {
     watchers, writes,
-    render(...args) { cursor = 0; const result = context.hook(...args); pending.splice(0).forEach(fn => fn()); return result; },
+    render(...args) { cursor = 0; const result = renderPlanner(...args); pending.splice(0).forEach(fn => fn()); return result; },
     strictReplay() { for (const s of slots) if (s.fn) { s.cleanup?.(); s.cleanup = s.fn(); } },
     close() { slots.forEach(s => s.cleanup?.()); },
   };
@@ -142,7 +128,7 @@ function harness() {
 const flush = () => new Promise(resolve => queueMicrotask(resolve));
 
 test('StrictMode, repeated renders and same-month date changes do not duplicate subscriptions', async () => {
-  const h = harness();
+  const h = await harness();
   h.render('alice', 2026, 8, '2026-09-01');
   h.strictReplay();
   await flush();
@@ -156,7 +142,7 @@ test('StrictMode, repeated renders and same-month date changes do not duplicate 
 });
 
 test('selected day in another month is retained without re-querying current month; stale user data is hidden', async () => {
-  const h = harness();
+  const h = await harness();
   h.render('alice', 2026, 8, '2026-09-30');
   await flush();
   h.watchers[0].cb([]);
@@ -185,7 +171,7 @@ test('selected day in another month is retained without re-querying current mont
 });
 
 test('subscription error is exposed and explicit retry reconnects; logout unsubscribes', async () => {
-  const h = harness();
+  const h = await harness();
   h.render('alice', 2026, 8, '2026-09-30');
   await flush();
   h.watchers[0].cb([]);
@@ -205,7 +191,7 @@ test('subscription error is exposed and explicit retry reconnects; logout unsubs
 
 
 test('archived activities disappear from choices but remain available for historical labels and timer saves', async () => {
-  const h = harness();
+  const h = await harness();
   h.render('alice', 2026, 9, '2026-10-01'); await flush();
   h.watchers[0].cb([{ id: 'old', name: 'Journal', color: '#112233', archived: true }, { id: 'active', name: 'Work' }]);
   h.watchers[1].cb([]);
@@ -222,7 +208,7 @@ test('archived activities disappear from choices but remain available for histor
 });
 
 test('time management reads control blocks but keeps study blocks primary', async () => {
-  const h = harness();
+  const h = await harness();
   h.render('alice', 2026, 9, '2026-10-01'); await flush();
   h.watchers[0].cb([]);
   h.watchers[1].cb([

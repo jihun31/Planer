@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import {
   calendarToday, monthGrid, shiftCalendarMonth, isCalendarDate, eventInput,
 } from '../src/features/calendar/calendarDates.mjs';
-import { subscribeDateGroups } from '../src/features/planner/blockSubscriptions.mjs';
 
 test('calendar dates change at midnight and reject invalid or overflowing dates', () => {
   assert.equal(calendarToday(new Date(2026, 9, 22, 2)), '2026-10-22');
@@ -36,11 +34,11 @@ test('event input accepts a single date, trims content and rejects invalid or ex
   }
 });
 
-function serviceHarness({ rejectCommit = false } = {}) {
+async function serviceHarness({ rejectCommit = false } = {}) {
   const commits = [], writes = [], queries = [], watchers = [];
   let serial = 0;
-  const context = vm.createContext({
-    db: {}, eventInput, subscribeDateGroups,
+  const service = await importService('src/features/calendar/calendarService.js', {
+    db: {},
     collection: (_db, name) => name,
     doc: (db, name, id) => id ? { name, id } : { name: db, id: `generated-${++serial}` },
     serverTimestamp: () => 'server-time',
@@ -66,16 +64,13 @@ function serviceHarness({ rejectCommit = false } = {}) {
       return () => { watcher.stopped = true; };
     },
   });
-  const source = fs.readFileSync('src/features/calendar/calendarService.js', 'utf8')
-    .replace(/import[\s\S]*?from\s*['"][^'"]+['"];?/g, '').replace(/export /g, '');
-  vm.runInContext(source + '\nglobalThis.service = {addCalendarEvent, updateCalendarEvent, deleteCalendarEvent, subscribeCalendarEvents};', context);
-  return { service: context.service, commits, writes, queries, watchers };
+  return { service, commits, writes, queries, watchers };
 }
 
 const input = { title: '병원 방문', date: '2026-10-22', note: '', color: '#6366f1' };
 
 test('task opt-in creates one todo with the event date as its deadline in a single atomic commit', async () => {
-  const { service, commits, writes } = serviceHarness();
+  const { service, commits, writes } = await serviceHarness();
   await service.addCalendarEvent('alice', input, true);
   assert.equal(commits.length, 1);
   assert.equal(writes.length, 2);
@@ -93,7 +88,7 @@ test('task opt-in creates one todo with the event date as its deadline in a sing
 });
 
 test('without opt-in only an event is created; invalid input and logged-out saves do not write', async () => {
-  const { service, commits, writes } = serviceHarness();
+  const { service, commits, writes } = await serviceHarness();
   await service.addCalendarEvent('alice', input);
   assert.equal(writes.length, 1);
   assert.equal(writes[0].data.taskId, null);
@@ -103,13 +98,13 @@ test('without opt-in only an event is created; invalid input and logged-out save
 });
 
 test('a failed combined commit rejects the save without leaving a partial event', async () => {
-  const { service, writes } = serviceHarness({ rejectCommit: true });
+  const { service, writes } = await serviceHarness({ rejectCommit: true });
   await assert.rejects(service.addCalendarEvent('alice', input, true));
   assert.equal(writes.length, 0);
 });
 
 test('editing and deleting a calendar event never alters or recreates its task', async () => {
-  const { service, writes } = serviceHarness();
+  const { service, writes } = await serviceHarness();
   await service.updateCalendarEvent('event', { ...input, title: '새 제목', date: '2026-11-01' });
   await service.deleteCalendarEvent('event');
   assert.equal(writes.length, 2);
@@ -118,8 +113,8 @@ test('editing and deleting a calendar event never alters or recreates its task',
   assert.equal(writes[0].data.title, '새 제목');
 });
 
-test('visible date queries are owner-scoped, within query limits, merged after loading, and cleaned up', () => {
-  const { service, queries, watchers } = serviceHarness();
+test('visible date queries are owner-scoped, within query limits, merged after loading, and cleaned up', async () => {
+  const { service, queries, watchers } = await serviceHarness();
   const deliveries = [];
   const stop = service.subscribeCalendarEvents('alice', monthGrid('2026-08'), rows => deliveries.push(rows), assert.fail);
   assert.equal(queries.length, 2);

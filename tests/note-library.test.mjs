@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { visibleNotes, sortedNoteFolders, folderTree, folderMove, folderDescendantIds, foldersWithMove } from '../src/features/notes/noteLibrary.mjs';
 import { createNotepadStore } from '../src/features/notes/notepadStore.mjs';
+import { importWithFakes } from './helpers/fake-modules.mjs';
 
-const strip = source => source.replace(/import[\s\S]*?from\s*['"][^'"]+['"];?/g,'').replace(/export\s+(?=(?:async )?(?:const|function))/g,'');
-function serviceFixture() {
+async function serviceFixture() {
   const documents = new Map(), updates = [], writes = [], deletions = [], reads = [], queries = [];
   const db = {};
   const transaction = {
@@ -15,31 +15,32 @@ function serviceFixture() {
     update:(ref,data) => updates.push({path:ref.path,data}),
     delete:ref => {deletions.push(ref.path);documents.delete(ref.path);},
   };
-  const context = vm.createContext({db,MAX_NOTE_LENGTH:50000,
-    collection:(_db,...parts) => ({path:parts.join('/')}),
-    doc:(base,...parts) => ({path:base === db ? parts.join('/') : `${base.path}/${parts[0] || 'new-id'}`,id:parts.at(-1) || 'new-id'}),
-    serverTimestamp:() => 'timestamp',
-    runTransaction:(_db,fn) => fn(transaction),
-    query:(ref,...filters) => ({...ref,filters}),where:(field,op,value) => ({field,op,value}),
-    getDocs:async ref => {queries.push(ref);return {docs:[...documents].filter(([path,data]) => path.startsWith(ref.path + '/') && (!ref.filters || ref.filters.every(f => data[f.field] === f.value)))
-      .map(([path,data]) => ({id:path.split('/').at(-1),data:()=>data}))};},
-    getCountFromServer:async ref => {queries.push(ref);return {data:()=>({count:[...documents].filter(([path,data])=>
-      path.startsWith(ref.path + '/') && ref.filters.every(f=>data[f.field] === f.value)).length})};},
-    getNoteLibrarySnapshot:async uid => [...documents].filter(([path]) => path.startsWith(`notepads/${uid}/notes/`))
-      .map(([path,data]) => ({...data,id:path.split('/').at(-1)})),
-    writeBatch:() => ({update:(ref,data) => updates.push({path:ref.path,data}),delete:ref => deletions.push(ref.path),commit:async () => {}}),
-    setDoc:async (ref,data) => writes.push({path:ref.path,data}),
-    updateDoc:async (ref,data) => updates.push({path:ref.path,data}),
-  });
-  vm.runInContext(strip(fs.readFileSync('src/features/notes/noteLibraryService.js','utf8')) +
-    '\nglobalThis.library = {initializeNoteLibrary,deleteNoteFolder,createNote,reorderNoteFolders,moveNoteFolder,saveNoteFolder,deleteNote,purgeArchivedNotes,prepareNoteLibrary,getNoteCounts};',context);
-  vm.runInContext(strip(fs.readFileSync('src/features/notes/notepadService.js','utf8')) +
-    '\nglobalThis.saveBody = saveNotepad;',context);
-  return {documents,updates,writes,deletions,reads,queries,library:context.library,saveBody:context.saveBody};
+  const fakes = {
+    'firebase/firestore':{
+      collection:(_db,...parts) => ({path:parts.join('/')}),
+      doc:(base,...parts) => ({path:base === db ? parts.join('/') : `${base.path}/${parts[0] || 'new-id'}`,id:parts.at(-1) || 'new-id'}),
+      serverTimestamp:() => 'timestamp',
+      runTransaction:(_db,fn) => fn(transaction),
+      query:(ref,...filters) => ({...ref,filters}),where:(field,op,value) => ({field,op,value}),
+      getDocs:async ref => {queries.push(ref);return {docs:[...documents].filter(([path,data]) => path.startsWith(ref.path + '/') && (!ref.filters || ref.filters.every(f => data[f.field] === f.value)))
+        .map(([path,data]) => ({id:path.split('/').at(-1),data:()=>data}))};},
+      getCountFromServer:async ref => {queries.push(ref);return {data:()=>({count:[...documents].filter(([path,data])=>
+        path.startsWith(ref.path + '/') && ref.filters.every(f=>data[f.field] === f.value)).length})};},
+      writeBatch:() => ({update:(ref,data) => updates.push({path:ref.path,data}),delete:ref => deletions.push(ref.path),commit:async () => {}}),
+      setDoc:async (ref,data) => writes.push({path:ref.path,data}),
+      updateDoc:async (ref,data) => updates.push({path:ref.path,data}),
+    },
+    '/firebase/config':{db},
+    '/noteSubscriptions':{getNoteLibrarySnapshot:async uid => [...documents].filter(([path]) => path.startsWith(`notepads/${uid}/notes/`))
+      .map(([path,data]) => ({...data,id:path.split('/').at(-1)})),},
+  };
+  const library = await importWithFakes('src/features/notes/noteLibraryService.js', fakes);
+  const {saveNotepad} = await importWithFakes('src/features/notes/notepadService.js', fakes);
+  return {documents,updates,writes,deletions,reads,queries,library,saveBody:saveNotepad};
 }
 
 test('paginated startup reuses legacy metadata and checks archived records beyond the current page', async()=>{
-  const f=serviceFixture();
+  const f=await serviceFixture();
   f.documents.set('notepads/alice/notes/legacy',{text:'',archived:false});
   f.documents.set('notepads/alice/notes/a',{text:'원문',archived:false});
   f.documents.set('notepads/bob/notes/other',{text:'다른 계정',archived:true});
@@ -56,7 +57,7 @@ test('paginated startup reuses legacy metadata and checks archived records beyon
 });
 
 test('folder deletion removes notes beyond loaded pages and counts remain global without downloading bodies', async()=>{
-  const f=serviceFixture();
+  const f=await serviceFixture();
   for(let index=0;index<45;index++) f.documents.set(`notepads/alice/notes/${index}`,{folderId:'study',archived:false,text:'원문'});
   f.documents.set('notepads/alice/notes/other',{folderId:null,archived:false});
   f.documents.set('notepads/alice/notes/trash',{folderId:'study',archived:true});
@@ -105,7 +106,7 @@ test('all notes include folderless and orphaned notes while archived records sta
 });
 
 test('permanent deletion removes only the selected note; archived cleanup excludes other owners and active notes', async () => {
-  const f = serviceFixture();
+  const f = await serviceFixture();
   f.documents.set('notepads/alice/notes/a',{archived:false,text:'지울 메모'});
   f.documents.set('notepads/alice/notes/trash',{archived:true,text:'과거 휴지통'});
   f.documents.set('notepads/alice/notes/keep',{archived:false,text:'유지'});
@@ -119,7 +120,7 @@ test('permanent deletion removes only the selected note; archived cleanup exclud
 });
 
 test('deleting the legacy note erases its body and prevents stale drafts or saves from recreating it', async () => {
-  const f = serviceFixture();
+  const f = await serviceFixture();
   f.documents.set('notepads/alice',{uid:'alice',text:'이전 원문',revision:4});
   f.documents.set('notepads/alice/notes/legacy',{archived:true});
   await f.library.deleteNote('alice','legacy');
@@ -178,7 +179,7 @@ test('a corrupted parent cycle still shows every folder exactly once', () => {
 });
 
 test('folder reordering persists only owner folder metadata and rejects duplicate or malformed ids', async () => {
-  const f = serviceFixture();
+  const f = await serviceFixture();
   await f.library.reorderNoteFolders('alice',['b','a']);
   assert.deepEqual(f.updates.map(item => [item.path,item.data.sortOrder]),[['notepads/alice/folders/b',0],['notepads/alice/folders/a',1]]);
   for (const item of f.updates) assert.deepEqual(Object.keys(item.data).sort(),['sortOrder','updatedAt']);
@@ -195,7 +196,7 @@ test('folder reordering persists only owner folder metadata and rejects duplicat
 });
 
 test('legacy migration adds only one library entry and preserves both old cloud text and metadata', async () => {
-  const f = serviceFixture();
+  const f = await serviceFixture();
   f.documents.set('notepads/alice',{uid:'alice',text:'기존 원문',revision:3});
   await f.library.initializeNoteLibrary('alice',true);
   assert.equal(f.writes.length,1);
@@ -206,14 +207,14 @@ test('legacy migration adds only one library entry and preserves both old cloud 
   await f.library.initializeNoteLibrary('alice',true);
   assert.equal(f.writes.length,1);
   assert.equal(f.documents.get('notepads/alice/notes/legacy').title,'바꾼 제목');
-  const fresh = serviceFixture(); await fresh.library.initializeNoteLibrary('bob',false);
+  const fresh = await serviceFixture(); await fresh.library.initializeNoteLibrary('bob',false);
   assert.equal(fresh.writes.length,0);
   await fresh.library.initializeNoteLibrary('bob',true);
   assert.equal(fresh.writes[0].path,'notepads/bob/notes/legacy');
 });
 
 test('deleting a folder removes its subfolders and their notes, and marks the legacy note deleted', async () => {
-  const f = serviceFixture();
+  const f = await serviceFixture();
   f.documents.set('notepads/alice',{uid:'alice',text:'이전 원문',revision:2});
   f.documents.set('notepads/alice/notes/legacy',{folderId:'child',archived:false});
   f.documents.set('notepads/alice/notes/a',{folderId:'study',text:'원문',archived:false});
@@ -230,7 +231,7 @@ test('deleting a folder removes its subfolders and their notes, and marks the le
 });
 
 test('body saves preserve title and folder metadata, and keep legacy writes on the original path', async () => {
-  const f = serviceFixture();
+  const f = await serviceFixture();
   f.documents.set('notepads/alice/notes/a',{text:'원문',revision:2,title:'제목',folderId:'study'});
   await f.saveBody('alice','새 원문',2,'a');
   assert.equal(f.updates[0].path,'notepads/alice/notes/a');

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import { excludeStudyTime, overlapsStudy } from '../src/features/planner/controlTime.mjs';
 import { summarizeBlocks } from '../src/features/planner/activityHistory.mjs';
 import { isControlBlock, isStudyBlock } from '../src/features/planner/blockKind.mjs';
@@ -14,16 +13,13 @@ test('one block collection classifies old study records and new control records'
 });
 
 test('legacy control migration copies and removes records in bounded atomic batches', async () => {
-  const source = fs.readFileSync('src/features/planner/controlService.js', 'utf8');
-  const body = source.slice(source.indexOf('export async function migrateLegacyControlBlocks'),
-    source.indexOf('\nexport const addControlActivity')).replace('export ', '');
   const oldDocs = Array.from({ length: 201 }, (_, i) => ({
     id: `old-${i}`, ref: { collection: 'controlBlocks', id: `old-${i}` },
     data: () => ({ uid: 'alice', date: '2026-10-12', startMin: i, endMin: i + 1, createdAt: 123 }),
   }));
   const committed = [];
   const queries = [];
-  const context = vm.createContext({
+  const { migrateLegacyControlBlocks: migrate } = await importService('src/features/planner/controlService.js', {
     db: {},
     collection: (_db, name) => name,
     where: (...parts) => parts,
@@ -39,8 +35,7 @@ test('legacy control migration copies and removes records in bounded atomic batc
       };
     },
   });
-  vm.runInContext(body + '\nglobalThis.migrate = migrateLegacyControlBlocks;', context);
-  await context.migrate('alice');
+  await migrate('alice');
   assert.equal(queries[0][0], 'controlBlocks');
   assert.equal(queries[0][1][2], 'alice');
   assert.deepEqual(committed.map(batch => batch.length), [400, 2]);
@@ -53,10 +48,8 @@ test('legacy control migration copies and removes records in bounded atomic batc
 });
 
 test('new control blocks and timer segments use the shared collection', async () => {
-  const source = fs.readFileSync('src/features/planner/controlService.js', 'utf8');
-  const body = source.slice(source.indexOf('export const addControlBlock')).replaceAll('export const ', 'const ');
   const added = [], timerWrites = [];
-  const context = vm.createContext({
+  const { addControlBlock: add, saveControlTimer: save } = await importService('src/features/planner/controlService.js', {
     db: {},
     collection: (_db, name) => name,
     doc: (_db, name, id) => ({ name, id }),
@@ -68,9 +61,8 @@ test('new control blocks and timer segments use the shared collection', async ()
       commit: async () => {},
     }),
   });
-  vm.runInContext(body + '\nglobalThis.add = addControlBlock; globalThis.save = saveControlTimer;', context);
-  await context.add('alice', { date: '2026-10-12', startMin: 0, endMin: 10 });
-  await context.save('alice', {
+  await add('alice', { date: '2026-10-12', startMin: 0, endMin: 10 });
+  await save('alice', {
     startTs: 99, segments: [{ date: '2026-10-12', startMin: 10, endMin: 20 }], metadata: {},
   });
   assert.equal(added[0].name, 'scheduleBlocks');

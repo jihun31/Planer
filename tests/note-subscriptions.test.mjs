@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import { createNoteSnapshotHub } from '../src/features/notes/noteSnapshotHub.mjs';
 import { createNotepadStore, noteDraftKey } from '../src/features/notes/notepadStore.mjs';
 
@@ -206,33 +205,30 @@ test('shared snapshots preserve local drafts, saved revisions, conflicts and rem
   } finally {stopStore();stopList();}
 });
 
-test('the real query keeps the default view bounded and uses a safe folder-only fallback for a missing index', ()=>{
+test('the real query keeps the default view bounded and uses a safe folder-only fallback for a missing index', async()=>{
   const watches=[],states=[],errors=[],db={};
-  const context=vm.createContext({db,createNoteSnapshotHub,
+  const api=await importService('src/features/notes/noteSubscriptions.js',{db,
     collection:(_db,...parts)=>({path:parts.join('/')}),doc:(_db,...parts)=>({path:parts.join('/')}),
     query:(ref,...constraints)=>({...ref,constraints}),where:(field,op,value)=>({kind:'where',field,op,value}),
     orderBy:(field,direction)=>({kind:'order',field,direction}),limit:value=>({kind:'limit',value}),startAfter:cursor=>({kind:'cursor',cursor}),
     onSnapshot:(q,options,next,error)=>{const watch={q,options,next,error,stopped:false};watches.push(watch);return()=>{watch.stopped=true;};},
   });
-  const source=fs.readFileSync('src/features/notes/noteSubscriptions.js','utf8')
-    .replace(/import[\s\S]*?from\s*['"][^'"]+['"];?/g,'').replace(/export const /g,'const ');
-  vm.runInContext(source+'\nglobalThis.api={subscribeNoteList,setNoteLibraryView,loadMoreNotes};',context);
-  const stop=context.api.subscribeNoteList('alice',state=>states.push(state),error=>errors.push(error));
+  const stop=api.subscribeNoteList('alice',state=>states.push(state),error=>errors.push(error));
   assert.equal(watches[0].q.path,'notepads/alice/notes');
   assert.ok(watches[0].q.constraints.some(item=>item.kind==='limit'&&item.value===20));
   assert.ok(!watches[0].q.constraints.some(item=>item.kind==='where'),'The default query must not depend on an extra composite index');
   const f=fixture();watches[0].next(f.snapshot(rows(0,20)));
-  context.api.setNoteLibraryView('alice','study',false);
+  api.setNoteLibraryView('alice','study',false);
   assert.equal(watches[0].stopped,true);
   watches[1].error({code:'failed-precondition'});
   assert.equal(watches[2].q.constraints.length,1);
   assert.equal(watches[2].q.constraints[0].field,'folderId');assert.equal(watches[2].q.constraints[0].value,'study');
   watches[2].next(f.snapshot(rows(0,45).reverse()));
   assert.equal(states.at(-1).notes.length,20);assert.equal(states.at(-1).notes[0].id,'n0');
-  context.api.loadMoreNotes('alice');watches[3].error({code:'failed-precondition'});
+  api.loadMoreNotes('alice');watches[3].error({code:'failed-precondition'});
   watches[4].next(f.snapshot(rows(0,45)));
   assert.equal(states.at(-1).notes.length,40);assert.equal(states.at(-1).notes[20].id,'n20');
-  context.api.setNoteLibraryView('alice','all',false);
+  api.setNoteLibraryView('alice','all',false);
   assert.equal(watches[2].stopped,true);assert.equal(watches[4].stopped,true);
   watches[5].error({code:'permission-denied'});
   assert.equal(watches.length,6,'Permission errors must never broaden a query');

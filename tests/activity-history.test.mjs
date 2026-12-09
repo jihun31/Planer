@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import { blockActivity, summarizeBlocks } from '../src/features/planner/activityHistory.mjs';
 
 test('archiving only updates activity metadata and never reads/deletes history', async () => {
   const calls = [];
-  const source = fs.readFileSync('src/features/planner/plannerService.js','utf8')
-    .replace(/import[\s\S]*?from\s*["'][^"']+["'];/g, '').replace(/export const /g, 'const ');
-  const context = vm.createContext({
+  const { deleteActivity: archive } = await importService('src/features/planner/plannerService.js', {
     db: {}, doc: (_db, name, id) => ({ name, id }),
     serverTimestamp: () => 'server-time',
     updateDoc: async (ref, data) => calls.push({ ref, data }),
@@ -16,14 +13,13 @@ test('archiving only updates activity metadata and never reads/deletes history',
     deleteDoc: () => assert.fail('Must not delete historical records'),
     writeBatch: () => assert.fail('Must not cascade delete'),
   });
-  vm.runInContext(source + '\nglobalThis.archive = deleteActivity;', context);
-  await context.archive('alice', 'journal');
+  await archive('alice', 'journal');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].ref.name, 'plannerActivities');
   assert.equal(calls[0].ref.id, 'journal');
   assert.equal(calls[0].data.archived, true);
   assert.equal(calls[0].data.archivedAt, 'server-time');
-  assert.throws(() => context.archive(null, 'journal'));
+  assert.throws(() => archive(null, 'journal'));
 });
 
 test('changing an activity color recolors its own past records in batches, not control or custom ones', async () => {
@@ -34,17 +30,14 @@ test('changing an activity color recolors its own past records in batches, not c
     record('control', { kind: 'control', activityColor: '#6366f1' }), record('custom', { customName: '직접', activityColor: '#6366f1' }),
     ...Array.from({ length: 401 }, (_, index) => record('bulk' + index, { activityColor: '#6366f1' })),
   ];
-  const source = fs.readFileSync('src/features/planner/plannerService.js','utf8')
-    .replace(/import[\s\S]*?from\s*["'][^"']+["'];/g, '').replace(/export const /g, 'const ');
-  const context = vm.createContext({
+  const { updateActivityColor: recolor } = await importService('src/features/planner/plannerService.js', {
     db: {}, doc: (_db, name, id) => ({ name, id }), collection: (_db, name) => name,
     where: (field, op, value) => ({ field, op, value }), query: (name, ...filters) => ({ name, filters }),
     updateDoc: async (ref, data) => updates.push({ ref, data }),
     getDocs: async request => { queries.push(request); return { docs }; },
     writeBatch: () => { const batch = { items: [], update: (ref, data) => batch.items.push([ref.id, data]), commit: async () => batches.push(batch.items) }; return batch; },
   });
-  vm.runInContext(source + '\nglobalThis.recolor = updateActivityColor;', context);
-  await context.recolor({ id: 'study', uid: 'alice', color: '#6366f1' }, '#22c55e');
+  await recolor({ id: 'study', uid: 'alice', color: '#6366f1' }, '#22c55e');
   const plain = value => JSON.parse(JSON.stringify(value));
   assert.deepEqual(plain(updates), [{ ref: { name: 'plannerActivities', id: 'study' }, data: { color: '#22c55e' } }]);
   assert.deepEqual(plain(queries[0].filters), [{ field: 'uid', op: '==', value: 'alice' }, { field: 'activityId', op: '==', value: 'study' }]);
@@ -52,8 +45,8 @@ test('changing an activity color recolors its own past records in batches, not c
   const touched = batches.flat().map(([id]) => id);
   assert.ok(touched.includes('old') && !touched.includes('same') && !touched.includes('control') && !touched.includes('custom'));
   assert.ok(batches.flat().every(([, data]) => data.activityColor === '#22c55e'));
-  await assert.rejects(context.recolor({ id: 'study', uid: 'alice' }, 'green'));
-  await assert.rejects(context.recolor({ id: 'study' }, '#22c55e'), 'An activity without an owner must not query records');
+  await assert.rejects(recolor({ id: 'study', uid: 'alice' }, 'green'));
+  await assert.rejects(recolor({ id: 'study' }, '#22c55e'), 'An activity without an owner must not query records');
 });
 
 test('archived, custom, rest and orphan records are all counted', () => {

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 
 const stripImports = source =>
   source
@@ -22,7 +23,7 @@ test('deleteHabit and deleteGoal chunk writeBatch commits to <= 400 operations p
     const batchSizes = [];
     const deletedRefs = [];
     const childDocs = Array.from({ length: 550 }, (_, index) => ({ ref: { kind: 'child', index } }));
-    const context = vm.createContext({
+    const service = await importService(`src/features/${file}`, {
       db: {},
       collection: (_db, name) => name,
       doc: (_db, name, key) => ({ kind: 'parent', name, key }),
@@ -41,8 +42,7 @@ test('deleteHabit and deleteGoal chunk writeBatch commits to <= 400 operations p
         };
       },
     });
-    vm.runInContext(`${stripImports(fs.readFileSync(`src/features/${file}`, 'utf8'))}\nglobalThis.remove = ${method};`, context);
-    await context.remove('alice', id);
+    await service[method]('alice', id);
     assert.equal(deletedRefs.length, 551, `${method} must delete all 550 child docs + 1 parent doc`);
     assert.ok(batchSizes.length >= 2, `${method} must split 551 deletes across multiple batches`);
     assert.ok(batchSizes.every(size => size <= 400), `${method} batch sizes must be <= 400, got ${batchSizes}`);

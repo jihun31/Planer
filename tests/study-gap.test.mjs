@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import {studyGap,gapClock} from '../src/features/planner/studyGap.mjs';
-import {plannerDate,clockLabel,timerSegments} from '../src/features/planner/scheduleTime.mjs';
-import {excludeStudyTime} from '../src/features/planner/controlTime.mjs';
-import {controlColor,orderControlActivities} from '../src/features/planner/controlColors.mjs';
+import {clockLabel,timerSegments} from '../src/features/planner/scheduleTime.mjs';
+import {controlColor} from '../src/features/planner/controlColors.mjs';
 
 const ts = (day,hour,minute = 0) => new Date(2026,9,day,hour,minute).getTime();
 const row = (startMin,endMin,kind = 'study',date = '2026-10-22') => ({date,startMin,endMin,kind});
@@ -163,23 +163,20 @@ test('gap service queries actual day with owner, excludes new entries and retrie
   const queries = [], writes = [];
   let rows = [row(0,60)];
   const snapshot = values => ({docs:values.map((data,index)=>({id:String(index),data:()=>data}))});
-  const context = vm.createContext({db:{},studyGap,plannerDate,excludeStudyTime,controlColor,orderControlActivities,
+  const {prepareStudyGap:prepare,saveStudyGap:save} = await importService('src/features/planner/studyGapService.js',{db:{},
     collection:(_db,name)=>name,where:(field,op,value)=>({field,op,value}),query:(name,...filters)=>({name,filters}),
     getDocs:async request=>{queries.push(request);return snapshot(request.name==='scheduleBlocks'?rows:[{name:'휴식',group:'controlled'}]);},
     doc:(_db,name,id)=>({name,id}),serverTimestamp:()=>0,
     writeBatch:()=>({set:(ref,data)=>writes.push({ref,data}),commit:async()=>{rows.push(...writes.map(write=>write.data));}}),
   });
-  vm.runInContext(fs.readFileSync('src/features/planner/studyGapService.js','utf8')
-    .replace(/import[\s\S]*?from\s*['"][^'"]+['"];?/g,'').replace(/export /g,'')
-    + '\nglobalThis.prepare = prepareStudyGap; globalThis.save = saveStudyGap;',context);
-  const gap = await context.prepare('alice',ts(22,12));
+  const gap = await prepare('alice',ts(22,12));
   rows.push(row(90,120,'control'));
-  await context.save('alice',gap,{activityId:'rest',activityName:'휴식',group:'controlled'});
+  await save('alice',gap,{activityId:'rest',activityName:'휴식',group:'controlled'});
   // The save-time recheck also starts after the latest record, including one added while the dialog was open.
   assert.equal(writes.length,1);
   assert.deepEqual(writes.map(write=>[write.data.startMin,write.data.endMin]),[[120,240]]);
   assert.ok(writes.every(write=>write.data.kind==='control' && write.data.uid==='alice'));
-  await context.save('alice',gap,{activityId:'rest',activityName:'휴식',group:'controlled'});
+  await save('alice',gap,{activityId:'rest',activityName:'휴식',group:'controlled'});
   assert.equal(writes.length,1);
   for (const request of queries) assert.ok(request.filters.some(filter=>filter.field==='uid' && filter.value==='alice'));
   for (const request of queries.filter(item=>item.name==='scheduleBlocks')) assert.ok(request.filters.some(filter=>filter.field==='date' && filter.value==='2026-10-22'));

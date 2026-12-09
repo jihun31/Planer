@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
+import { importService } from './helpers/fake-modules.mjs';
 import { entryInput, minuteFromTime, overrideId, overlappingPlanKeys, planDateWindow, planInput, plansForDate, routineCatalog, routineInput, shiftPlanDate } from '../src/features/plans/planModel.mjs';
 import {planHours,planActivity} from '../src/features/plans/planTimetable.mjs';
 import {rangeForDate} from '../src/features/planner/scheduleTime.mjs';
@@ -51,10 +50,10 @@ test('different activities remove the entire plan hint, while matching records k
   assert.equal(planHintRuns([{title:'새벽',startMin:1080,endMin:1140}],[])[0].startMin,1080);
 });
 
-test('retaining a selected timetable across a month load never retains another account or date',()=>{
-  const reference={current:null},context=vm.createContext({useRef:()=>reference});
-  const source=fs.readFileSync('src/features/planner/useRetainedPlannerDay.js','utf8').replace(/import[^;]+;/,'').replace('export function','function');
-  vm.runInContext(source+'\nglobalThis.hook=useRetainedPlannerDay;',context);
+test('retaining a selected timetable across a month load never retains another account or date',async()=>{
+  const reference={current:null};
+  const {useRetainedPlannerDay}=await importService('src/features/planner/useRetainedPlannerDay.js',{useRef:()=>reference});
+  const context={hook:useRetainedPlannerDay};
   const ready={loading:false,error:null,blocks:[{id:'private',date:'2026-10-24'}],oppositeBlocks:[]},loading={...ready,loading:true,blocks:[]};
   context.hook('alice','2026-10-24',ready);
   assert.equal(context.hook('alice','2026-10-24',loading).blocks[0].id,'private');
@@ -146,10 +145,10 @@ test('removing a routine hides its management entry and future overrides while p
   assert.equal(plansForDate(staleEdit.slice().reverse(),[],'2026-10-26').length,0);
 });
 
-function serviceFixture() {
+async function serviceFixture() {
   const documents=new Map(),writes=[],watchers=[];let next=0;
   const db={};
-  const context=vm.createContext({db,entryInput,overrideId,routineInput,planToday:()=> '2026-10-24',
+  const service=await importService('src/features/plans/planService.js',{db,entryInput,overrideId,routineInput,planToday:()=> '2026-10-24',
     collection:(_db,...parts)=>({path:parts.join('/')}),
     doc:(base,...parts)=>base===db ? {path:parts.join('/'),id:parts.at(-1)}
       : {path:`${base.path}/${parts[0] || `id${++next}`}`,id:parts[0] || `id${next}`},
@@ -164,12 +163,10 @@ function serviceFixture() {
       return result;
     },
   });
-  const source=fs.readFileSync('src/features/plans/planService.js','utf8').replace(/import[\s\S]*?from\s*['"][^'"]+['"];?/g,'').replace(/export\s+(?=(?:async )?(?:const|function))/g,'');
-  vm.runInContext(source+'\nglobalThis.service={saveRoutine,savePlanEntry,removePlanEntry,subscribeRoutines,subscribePlanEntries};',context);
-  return {documents,writes,watchers,service:context.service};
+  return {documents,writes,watchers,service};
 }
 test('routine edits append revisions and atomically convert a single-day plan without writing actual activity records',async()=>{
-  const f=serviceFixture(),base={title:'영어',startMinute:540,endMinute:600};
+  const f=await serviceFixture(),base={title:'영어',startMinute:540,endMinute:600};
   const id=await f.service.savePlanEntry('alice',{...base,date:'2026-10-24'});
   const routineId=await f.service.saveRoutine('alice',{...base,effectiveDate:'2026-10-24',weekdays:[6]}, {clearEntryId:id});
   assert.equal(f.documents.has(`dayPlans/alice/entries/${id}`),false);
@@ -183,7 +180,7 @@ test('routine edits append revisions and atomically convert a single-day plan wi
   assert.equal(routineCatalog(removed).length,0);assert.equal(removed[0].deleted,false);
 });
 test('day overrides have stable IDs, preserve creation time and protect another date from accidental updates',async()=>{
-  const f=serviceFixture(),base={title:'영어',startMinute:540,endMinute:600,date:'2026-10-24',routineId:'english'};
+  const f=await serviceFixture(),base={title:'영어',startMinute:540,endMinute:600,date:'2026-10-24',routineId:'english'};
   const id=await f.service.savePlanEntry('alice',base);
   assert.equal(id,'2026-10-24_english');
   await f.service.savePlanEntry('alice',{...base,startMinute:600,endMinute:660});
