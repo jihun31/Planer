@@ -1084,7 +1084,7 @@ service cloud.firestore {
       function evaluation(d) {
         let rating = d.get('rating', 1);
         let note = d.get('note', '');
-        return rating is int && rating >= 1 && rating <= 5
+        return rating in [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
           && note is string && note.size() <= 200 && note.matches('^[^\\r\\n]*$');
       }
       allow read: if owner();

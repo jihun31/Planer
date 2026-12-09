@@ -37,17 +37,17 @@ test('PC와 폰이 동시에 열어도 한 장이며 선택·수정·반응을 �
   await mobile.openDay(uid, '2026-12-10');
   assert.equal((await getDoc(ref(desktop, 'days', '2026-12-10'))).data().trackId, 'peace-piece');
   await Promise.all([
-    pc.saveReview(uid, firstSong, { rating: 4 }),
+    pc.saveReview(uid, firstSong, { rating: 4.5 }),
     mobile.saveReview(uid, firstSong, { note: '마지막 화음이 좋아요.' }),
   ]);
   let stop;
   try {
     const phoneReview = await new Promise((resolve, reject) => {
       stop = mobile.watchReview(uid, firstSong.identity, review => {
-        if (review.rating === 4 && review.note === '마지막 화음이 좋아요.') resolve(review);
+        if (review.rating === 4.5 && review.note === '마지막 화음이 좋아요.') resolve(review);
       }, reject);
     });
-    assert.deepEqual(phoneReview, { rating: 4, note: '마지막 화음이 좋아요.' });
+    assert.deepEqual(phoneReview, { rating: 4.5, note: '마지막 화음이 좋아요.' });
   } finally { stop?.(); }
   await mobile.openDay(uid, '2026-12-11');
   assert.equal((await getDoc(ref(desktop, 'days', '2026-12-11'))).data().trackId, 'blue-in-green');
@@ -59,7 +59,7 @@ test('PC와 폰이 동시에 열어도 한 장이며 선택·수정·반응을 �
   await pc.importSeries(uid, { ...file, digest: 'c'.repeat(64), tracks: [...file.tracks].reverse() });
   await pc.openDay(uid, '2026-12-12');
   assert.equal((await getDoc(ref(phone, 'days', '2026-12-12'))).exists(), false);
-  assert.equal((await getDoc(ref(phone, 'series', 'jazz', 'reviews', 'peace-piece'))).data().rating, 4);
+  assert.equal((await getDoc(ref(phone, 'series', 'jazz', 'reviews', 'peace-piece'))).data().rating, 4.5);
   await pc.importSeries(uid, { ...file, id: 'next', name: '다음 시리즈' });
   assert.equal((await getDoc(ref(phone))).data().activeSeries, 'next');
   await mobile.selectSeries(uid, 'next');
@@ -190,7 +190,7 @@ test('본인만 읽고 쓰며 곡·날짜·시리즈의 필드와 값 범위를 
   await setDoc(day, card);
   await assertFails(updateDoc(day, { liked: 1 }));
   await assertFails(updateDoc(day, { seriesName: '변경' }));
-  for (const invalid of [{ rating: 0 }, { rating: 6 }, { rating: 2.5 }, { rating: '5' }, { rating: null },
+  for (const invalid of [{ rating: 0 }, { rating: 6 }, { rating: 2.25 }, { rating: '5' }, { rating: null },
     { note: '가'.repeat(201) }, { note: '첫 줄\n다음 줄' }, { extra: true }]) {
     await assertFails(setDoc(review, invalid));
     await assertFails(updateDoc(day, invalid));
@@ -198,7 +198,7 @@ test('본인만 읽고 쓰며 곡·날짜·시리즈의 필드와 값 범위를 
   await assertFails(setDoc(review, {}));
   await setDoc(review, { note: '가'.repeat(200) });
   await updateDoc(review, { rating: 1, note: '' });
-  await updateDoc(day, { rating: 5 });
+  await updateDoc(day, { rating: 0.5 });
   await assertFails(updateDoc(day, { seriesId: 'jazz', trackId: id }));
 });
 
