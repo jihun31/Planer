@@ -7,7 +7,9 @@ import { createMusicPlayer } from './musicAudio.mjs';
 import { nextMorningTrack, readMusicSeries } from './musicModel.mjs';
 import { createMusicStore } from './musicService.mjs';
 import MusicStudy from './MusicStudy';
-import SongCard from './SongCard';
+import { SongPreview } from './SongCard';
+import SongWindow from './SongWindow';
+import useSongWindow from './useSongWindow';
 
 const liveStore = createMusicStore(db);
 const now = () => new Date();
@@ -33,9 +35,8 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
   const [actionError, setActionError] = useState('');
   const [openingError, setOpeningError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [expanded, setExpanded] = useState('');
-  const [preview, setPreview] = useState(null);
-  const [study, setStudy] = useState(null);
+  const [view, setView] = useState('gallery');
+  const songWindow = useSongWindow();
   const [player] = useState(createMusicPlayer);
   const selected = series.data.find(s => s.id === active.data);
   const selectedId = selected?.id;
@@ -113,88 +114,79 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
     catch { setActionError(message); }
     finally { setSaving(false); }
   };
-  const openStudy = (title = '') => setStudy({ title });
-  const cardFor = (card, isMorningCard = true) => <SongCard key={card.id} card={card} uid={uid} store={store}
-    isMorningCard={isMorningCard} onStudy={openStudy} />;
   const tracksById = new Map(tracks.data.map(track => [track.id, track]));
   const reviewsById = new Map(reviews.data.map(review => [review.id, review]));
+  const cardFor = (card, isMorningCard, { featured, date } = {}) => {
+    const tone = (card.number - 1) % 6;
+    const rating = card.seriesId && card.seriesId === selectedId
+      ? reviewsById.get(card.trackId)?.rating
+      : card.rating;
+    return <SongPreview card={card} index={tone} featured={featured} date={date} rating={rating}
+      onOpen={event => songWindow.open(event, card, isMorningCard, tone)} />;
+  };
+  const opened = songWindow.detail;
+  const liveDay = opened?.isMorningCard && days.data.find(day => day.id === opened.card.id);
+  const detail = liveDay ? { ...opened, card: liveDay } : opened;
+  const detailView = detail && <SongWindow key={`${detail.card.seriesId}/${detail.card.id}/${detail.isMorningCard}`}
+    detail={detail} uid={uid} store={store} onClose={songWindow.close} />;
+  if (detail && !detail.child) return detailView;
+
   return <section className="music-gallery" aria-label="음악 갤러리">
-    <div className="music-tools">
-      {series.data.length > 1 && <label>시리즈 <select value={selected?.id ?? ''} disabled={saving}
-        onChange={event => {
-          setPreview(null);
-          action(() => store.selectSeries(uid, event.target.value));
-        }}>
-        {series.data.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select></label>}
-      <div className="music-actions">
-        <button className="media-quick" type="button" aria-haspopup="dialog" onClick={() => openStudy()}>음악 공부</button>
-        {api?.readMusicFiles && <>
+    <nav className="music-nav" aria-label="음악 메뉴">
+      <button type="button" aria-current={view === 'gallery' ? 'page' : undefined}
+        onClick={() => setView('gallery')}>음악 갤러리</button>
+      <button type="button" aria-current={view === 'study' ? 'page' : undefined}
+        onClick={() => setView('study')}>음악 공부</button>
+    </nav>
+    {view === 'study' ? <MusicStudy player={player} /> : <>
+      <div className="music-tools">
+        {series.data.length > 1 && <label>시리즈 <select value={selected?.id ?? ''} disabled={saving}
+          onChange={event => action(() => store.selectSeries(uid, event.target.value))}>
+          {series.data.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select></label>}
+        {api?.readMusicFiles && <div className="music-actions">
           <button className="media-edit" type="button" onClick={() => action(async () => {
             if (!await api.openMusicFolder()) throw new Error();
           }, '데이터 폴더를 열지 못했어요.')}>데이터 폴더</button>
           <button className="media-edit" type="button" disabled={importing}
             onClick={() => setRequest(n => n + 1)}>다시 불러오기</button>
-        </>}
+        </div>}
       </div>
-    </div>
-    {selected && today && (today.seriesId ? today.seriesId !== selectedId : selected.name !== today.seriesName)
-      && <p className="media-hint">다음 아침에는 ‘{selected.name}’ 시리즈가 열려요.</p>}
-    {fileMessage && <p className="media-hint" role="status">{fileMessage}</p>}
-    {fileError && <p className="calendar-error" role="alert">{fileError}</p>}
-    {(syncError || tracks.error || actionError || openingError) && <div className="calendar-error" role="alert">
-      {actionError || openingError || networkError} <button type="button" className="media-edit"
-        onClick={() => { setActionError(''); setRetry(n => n + 1); }}>다시 시도</button>
-    </div>}
-    <section aria-label="오늘의 아침 음악">
-      <h2 className="media-section-title">오늘의 아침 음악</h2>
-      {today ? cardFor(today) : <div className="media-empty" role="status">
-        {syncError || openingError ? '오늘의 카드를 열지 못했어요.'
-          : loading || importing || nextId ? '오늘의 음악을 불러오는 중이에요.'
-          : selected ? '이 시리즈의 모든 곡에 별점을 남겼어요.'
-          : api?.readMusicFiles ? '데이터 폴더에 시리즈 JSON 파일을 넣고 다시 불러오세요.'
-          : 'PC의 음악 갤러리에서 시리즈를 불러오면 여기에 표시돼요.'}
+      {selected && today && (today.seriesId ? today.seriesId !== selectedId : selected.name !== today.seriesName)
+        && <p className="media-hint">다음 아침에는 ‘{selected.name}’ 시리즈가 열려요.</p>}
+      {fileMessage && <p className="media-hint" role="status">{fileMessage}</p>}
+      {fileError && <p className="calendar-error" role="alert">{fileError}</p>}
+      {(syncError || tracks.error || actionError || openingError) && <div className="calendar-error" role="alert">
+        {actionError || openingError || networkError} <button type="button" className="media-edit"
+          onClick={() => { setActionError(''); setRetry(n => n + 1); }}>다시 시도</button>
       </div>}
-    </section>
-    {selected && <section aria-label="시리즈 곡 둘러보기">
-      <h2 className="media-section-title">시리즈 곡 둘러보기</h2>
-      {tracks.loading && <p className="media-hint" role="status">시리즈 곡을 불러오는 중이에요.</p>}
-      <ol className="media-list music-preview">{selected.order.map((id, index) => {
-        const track = tracksById.get(id);
-        if (!track) return null;
-        const isOpen = preview?.seriesId === selectedId && preview.trackId === id;
-        const rating = reviewsById.get(id)?.rating;
-        return <li key={id}>
-          <button className="music-history-row" type="button" aria-expanded={isOpen}
-            onClick={() => setPreview(isOpen ? null : { seriesId: selectedId, trackId: id })}>
-            <span className="music-mini" aria-hidden="true">{index + 1}</span>
-            <span>
-              <strong>{track.title}</strong><small>{track.artist}</small>
-              {track.details && <>
-                <small>{track.details.artistIntro}</small>
-                <span className="music-row-intro">{track.details.songIntro}</span>
-              </>}
-            </span>
-            <span className="music-list-rating">{rating && <>★ {rating}점</>}</span>
-            <span aria-hidden="true">{isOpen ? '⌄' : '›'}</span>
-          </button>
-          {isOpen && cardFor({ id, seriesId: selectedId, trackId: id, seriesName: selected.name, number: index + 1, track }, false)}
-        </li>;
-      })}</ol>
-    </section>}
-    <section aria-label="지난 아침 음악">
-      <h2 className="media-section-title">지난 아침 음악</h2>
-      {past.length ? <ol className="media-list music-history">{past.map(card => <li key={card.id}>
-        <button className="music-history-row" type="button" aria-expanded={expanded === card.id}
-          onClick={() => setExpanded(value => value === card.id ? '' : card.id)}>
-          <span className="music-mini" aria-hidden="true">♪</span>
-          <span><strong>{card.track.title}</strong><small>{card.track.artist}</small></span>
-          <time dateTime={card.id}>{Number(card.id.slice(5, 7))}월 {Number(card.id.slice(8))}일</time>
-          <span aria-hidden="true">{expanded === card.id ? '⌄' : '›'}</span>
-        </button>
-        {expanded === card.id && cardFor(card)}
-      </li>)}</ol> : !loading && <p className="media-hint">지난 아침에 열었던 곡이 여기에 모여요.</p>}
-    </section>
-    {study && <MusicStudy initialTitle={study.title} player={player} onClose={() => setStudy(null)} />}
+      <section aria-label="오늘의 아침 음악">
+        <h2 className="media-section-title">오늘의 아침 음악</h2>
+        {today ? cardFor(today, true, { featured: true }) : <div className="media-empty" role="status">
+          {syncError || openingError ? '오늘의 카드를 열지 못했어요.'
+            : loading || importing || nextId ? '오늘의 음악을 불러오는 중이에요.'
+            : selected ? '이 시리즈의 모든 곡에 별점을 남겼어요.'
+            : api?.readMusicFiles ? '데이터 폴더에 시리즈 JSON 파일을 넣고 다시 불러오세요.'
+            : 'PC의 음악 갤러리에서 시리즈를 불러오면 여기에 표시돼요.'}
+        </div>}
+      </section>
+      {selected && <section aria-label="시리즈 곡 둘러보기">
+        <h2 className="media-section-title">시리즈 곡 둘러보기</h2>
+        {tracks.loading && <p className="media-hint" role="status">시리즈 곡을 불러오는 중이에요.</p>}
+        <ul className="music-grid music-preview">{selected.order.map((id, index) => {
+          const track = tracksById.get(id);
+          return track && <li key={id}>
+            {cardFor({ id, seriesId: selectedId, trackId: id, seriesName: selected.name, number: index + 1, track }, false)}
+          </li>;
+        })}</ul>
+      </section>}
+      <section aria-label="지난 아침 음악">
+        <h2 className="media-section-title">지난 아침 음악</h2>
+        {past.length ? <ul className="music-grid music-history">{past.map(card => <li key={card.id}>
+          {cardFor(card, true, { date: card.id })}
+        </li>)}</ul> : !loading && <p className="media-hint">지난 아침에 열었던 곡이 여기에 모여요.</p>}
+      </section>
+    </>}
+    {detailView}
   </section>;
 }

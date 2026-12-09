@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getMusicLesson, studyChords, studyTerms } from './musicTheory.mjs';
 
-const lookupTerms = [...studyTerms, ...studyChords].map(title => [title, getMusicLesson(title)]);
+const lessons = titles => titles.map(title => [title, getMusicLesson(title)]);
 
 function Lesson({ title, lesson, player, headingRef }) {
   const [playing, setPlaying] = useState(false);
@@ -35,45 +35,40 @@ function Lesson({ title, lesson, player, headingRef }) {
   </section>;
 }
 
-export default function MusicStudy({ initialTitle, player, onClose }) {
-  const dialog = useRef();
+export default function MusicStudy({ initialTitle = '', player }) {
   const lessonHeading = useRef();
-  const heading = useId();
   const [title, setTitle] = useState(initialTitle);
   const [query, setQuery] = useState('');
-  useEffect(() => {
-    if (!dialog.current.open) dialog.current.showModal();
-  }, []);
   useEffect(() => { lessonHeading.current?.focus(); }, [title]);
 
-  const term = query.trim();
-  const filter = term.toLocaleLowerCase();
-  const exact = getMusicLesson(term);
-  const matches = lookupTerms.filter(([name, lesson]) =>
-    `${name} ${lesson.description}`.toLocaleLowerCase().includes(filter));
-  const lesson = title && getMusicLesson(title);
-  if (exact && !matches.some(([name]) => name === term)) matches.push([term, exact]);
-  if (!filter && lesson && !matches.some(([name]) => name === title)) matches.push([title, lesson]);
-  const close = () => {
-    dialog.current.close();
-    onClose();
-  };
+  const selected = title && getMusicLesson(title);
+  if (selected) return <section className="music-study" aria-label="음악 공부">
+    <button className="media-edit music-back" type="button" onClick={() => setTitle('')}>← 용어·코드 둘러보기</button>
+    <Lesson key={title} title={title} lesson={selected} player={player} headingRef={lessonHeading} />
+  </section>;
 
-  return <dialog ref={dialog} className="music-study" aria-labelledby={heading}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <div className="music-study-header">
-      <h2 id={heading}>음악 공부</h2>
-      <button className="media-edit" type="button" onClick={close}>닫기</button>
-    </div>
-    {lesson && <Lesson key={title} title={title} lesson={lesson} player={player} headingRef={lessonHeading} />}
+  const term = query.trim();
+  const exactChord = !studyTerms.includes(term) && getMusicLesson(term);
+  const chordNames = exactChord && !studyChords.includes(term) ? [...studyChords, term] : studyChords;
+  const filter = term.toLocaleLowerCase();
+  const matches = titles => lessons(titles).filter(([name, lesson]) =>
+    `${name} ${lesson.description}`.toLocaleLowerCase().includes(filter));
+  const groups = [['용어', matches(studyTerms)], ['코드', matches(chordNames)]];
+
+  return <section className="music-study" aria-label="음악 공부">
     <label className="music-study-search">용어·코드 찾기
-      <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+      <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+        placeholder="예: 도미넌트, G7" />
     </label>
-    {matches.length ? <ul className="music-study-terms" aria-label="용어와 코드">
-      {matches.map(([name]) => <li key={name}>
-        <button className="media-edit" type="button" aria-pressed={title === name}
-          onClick={() => setTitle(name)}>{name}</button>
-      </li>)}
-    </ul> : <p className="media-hint" role="status">찾는 용어나 코드가 없어요.</p>}
-  </dialog>;
+    {groups.map(([label, items]) => items.length > 0 && <section key={label} aria-label={label}>
+      <h2 className="media-section-title">{label}</h2>
+      <ul className="music-grid">{items.map(([name, lesson]) => <li key={name}>
+        <button className="music-tile music-study-tile" type="button" onClick={() => setTitle(name)}>
+          <strong>{name}</strong><span className="music-intro">{lesson.description}</span>
+          <span className="music-open-label">공부하기 <span aria-hidden="true">→</span></span>
+        </button>
+      </li>)}</ul>
+    </section>)}
+    {groups.every(([, items]) => !items.length) && <p className="media-hint" role="status">찾는 용어나 코드가 없어요.</p>}
+  </section>;
 }

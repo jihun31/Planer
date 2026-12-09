@@ -20,12 +20,12 @@ test('새벽 5시에 날짜가 바뀌고 별점 없이 먼저 본 곡과 한 줄
 
 test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있고 도미넌트 예시에서 시→도, 파→미가 들린다', () => {
   const story = 'ABC 뒤에 E9에서 A7로, 다시 Dmaj7로 이어져요. 도미넌트의 연쇄. Dm7 → G7, Em7 → A7, C가 나와요. '
-    + '도미넌트와 바탕음, 긴장과 해소, 재즈 스탠더드, 샘플링된 뱀프, 애시드 재즈의 그루브와 즉흥연주.';
+    + '도미넌트와 바탕음, 긴장과 해소, 재즈 스탠더드, 샘플링된 뱀프, 애시드 재즈의 그루브와 즉흥연주와 리프.';
   const parts = musicStoryParts(story);
   assert.equal(parts.map(part => part.text).join(''), story);
   const lessons = parts.filter(part => part.lesson);
   assert.deepEqual(lessons.map(part => part.text), ['E9', 'A7', 'Dmaj7', '도미넌트', 'Dm7', 'G7', 'Em7', 'A7', 'C',
-    '도미넌트', '바탕음', '긴장과 해소', '재즈 스탠더드', '샘플링', '뱀프', '애시드 재즈', '그루브', '즉흥연주']);
+    '도미넌트', '긴장과 해소', '재즈 스탠더드', '뱀프', '애시드 재즈', '그루브']);
   assert.ok(lessons.every(part => part.lesson.events.length > 1));
   assert.equal(lessons[0].lesson.example, '미 · 솔♯ · 시 · 레 · 파♯');
   const dominant = lessons.find(part => part.text === '도미넌트').lesson;
@@ -35,7 +35,9 @@ test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있
     const { description, role, listening, events } = getMusicLesson(title);
     assert.ok(description && role && listening && events.length > 1, title);
   }
-  assert.equal(getMusicLesson('constructor'), null);
+  for (const removed of ['샘플링', '즉흥연주', '바탕음', '리프', 'constructor']) {
+    assert.equal(getMusicLesson(removed), null);
+  }
 });
 
 test('기존 시리즈와 출처를 붙인 새 상세 설명을 함께 읽고 잘못된 출처를 거절한다', async () => {

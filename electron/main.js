@@ -187,7 +187,7 @@ function createMainWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainUrl) event.preventDefault();
   });
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  const openExternalLink = ({ url }) => {
     try {
       const target = new URL(url);
       if (target.protocol === 'https:' || target.protocol === 'http:') {
@@ -195,6 +195,18 @@ function createMainWindow() {
       }
     } catch { /* Ignore malformed external links. */ }
     return { action: 'deny' };
+  };
+  mainWindow.webContents.setWindowOpenHandler(details => {
+    if (details.url === 'about:blank' && details.frameName === 'planner-music-detail') {
+      return { action: 'allow', overrideBrowserWindowOptions: {
+        autoHideMenuBar: true, webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+      } };
+    }
+    return openExternalLink(details);
+  });
+  mainWindow.webContents.on('did-create-window', win => {
+    win.webContents.on('will-navigate', event => event.preventDefault());
+    win.webContents.setWindowOpenHandler(openExternalLink);
   });
   mainWindow.on('closed', () => {
     loginSession?.cancel();

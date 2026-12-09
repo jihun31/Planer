@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { once } = require('node:events');
 const path = require('node:path');
 const fixture = 'tests/fixtures/media-tab.html';
 
@@ -48,10 +49,14 @@ if (!process.versions.electron) {
         webPreferences: { contextIsolation: true, backgroundThrottling: false,
           preload: phone ? undefined : path.resolve(__dirname, '../electron/preload.cjs') } });
       let external;
-      win.webContents.setWindowOpenHandler(({ url }) => { external = url; return { action: 'deny' }; });
+      win.webContents.setWindowOpenHandler(({ url, frameName }) =>
+        ({ action: url === 'about:blank' && frameName === 'planner-music-detail' ? 'allow' : 'deny' }));
+      win.webContents.on('did-create-window', child => {
+        child.webContents.setWindowOpenHandler(({ url }) => { external = url; return { action: 'deny' }; });
+      });
       await win.loadURL(process.env.MUSIC_TEST_URL + (phone ? '?music&phone' : '?music'));
       const run = code => win.webContents.executeJavaScript(code, true);
-      await run(`(async () => {
+      const helpers = `
         window.waitFor = async (predicate, label = '') => {
           const start = Date.now();
           while (!predicate()) {
@@ -60,103 +65,110 @@ if (!process.versions.electron) {
           }
         };
         window.button = text => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === text);
+        window.fill = (input, text) => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, text);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        void 0;
+      `;
+      await run(helpers);
+      await run(`(async () => {
         await waitFor(() => button('음악')); button('음악').click();
-        await waitFor(() => document.querySelector('.music-card h3')?.textContent === 'Blue in Green');
+        await waitFor(() => document.querySelector('.music-featured strong')?.textContent === 'Blue in Green');
       })()`);
-      assert.equal(await run("document.querySelector('.music-series').textContent"), '재즈 탐구 · 2번째 곡');
+      assert.equal(await run("document.querySelector('.music-featured .music-series').textContent"), '재즈 탐구');
       assert.equal(await run("!!button('데이터 폴더')"), !phone);
       assert.equal(await run("!!button('다시 불러오기')"), !phone);
       assert.equal(await run('document.documentElement.scrollWidth <= innerWidth'), true);
       await run(`(async () => {
-        button('음악 공부').focus(); button('음악 공부').click();
-        const dialog = () => document.querySelector('.music-study[open]');
-        await waitFor(dialog);
-        const search = dialog().querySelector('input');
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '뱀프');
-        search.dispatchEvent(new Event('input', { bubbles: true }));
-        await waitFor(() => dialog().querySelectorAll('li').length === 1);
-        button('뱀프').click();
-        await waitFor(() => dialog().querySelector('h3')?.textContent === '뱀프');
-        button('닫기').click();
-        await waitFor(() => !dialog());
-        if (document.activeElement !== button('음악 공부')) throw Error('공부 창을 닫았을 때 초점이 돌아오지 않았어요.');
+        button('음악 공부').click();
+        await waitFor(() => document.querySelector('.music-study'));
+        if (document.querySelector('dialog')) throw Error('음악 공부는 같은 화면에서 열려야 해요.');
+        const study = document.querySelector('.music-study');
+        if (!study.querySelector('[aria-label="용어"]') || !study.querySelector('[aria-label="코드"]'))
+          throw Error('용어와 코드 카드가 각각 있어야 해요.');
+        for (const removed of ['샘플링', '즉흥연주', '바탕음', '리프']) {
+          fill(study.querySelector('input'), removed);
+          await waitFor(() => study.querySelector('[role=status]') && !study.querySelector('.music-study-tile'));
+        }
+        fill(study.querySelector('input'), '뱀프');
+        await waitFor(() => study.querySelectorAll('.music-study-tile').length === 1);
+        study.querySelector('.music-study-tile').click();
+        await waitFor(() => study.querySelector('h3')?.textContent === '뱀프');
+        button('음악 갤러리').click();
+        await waitFor(() => !document.querySelector('.music-study'));
       })()`);
       if (!phone) {
         await run("button('데이터 폴더').click()");
         await run("button('다시 불러오기').click(); waitFor(() => document.body.innerText.includes('시리즈 1개를 불러왔어요.'))");
         assert.equal(opened, 1);
       }
-      await run("document.querySelector('.music-actions a').click()");
-      assert.equal(external, 'https://music.youtube.com/search?q=Miles+Davis+Blue+in+Green');
-      await run(`(async () => {
-        const row = [...document.querySelectorAll('.music-preview-row, .music-preview .music-history-row')]
-          .find(row => row.textContent.includes('브레멘'));
-        const before = JSON.stringify(musicFixtureStats.days());
-        row.click();
-        const preview = () => document.querySelector('.music-preview .music-card');
-        await waitFor(() => preview()?.querySelector('h3')?.textContent === '브레멘');
-        if (!row.textContent.includes('되풀이되는 반주 위에') || !row.textContent.includes('피아노로 잔잔한 여운'))
-          throw Error('곡을 열기 전에 짧은 소개가 보여야 해요.');
-        if (JSON.stringify(musicFixtureStats.days()) !== before || musicFixtureStats.reviews().find(r => r.id === 'bremen').rating)
-          throw Error('곡을 펼칠 때 카드나 별점이 바뀌었어요.');
-        const summary = text => [...preview().querySelectorAll('summary')].find(item => item.textContent === text);
-        summary('곡 상세').click();
-        for (const name of ['아티스트 배경', '곡의 배경', '감상 해석', '귀로 확인할 포인트']) summary(name).click();
-        if (preview().querySelectorAll('details[open] .music-sources a').length !== 4
-            || !preview().textContent.includes('해석에 참고한 자료')) throw Error('상세의 구역과 출처가 빠졌어요.');
-        button('도미넌트').focus(); button('도미넌트').click();
-        const lesson = () => document.querySelector('.music-study[open] .music-lesson');
+
+      const detailWindow = async selector => {
+        const after = once(win.webContents, 'did-create-window');
+        await run(selector + '.click()');
+        const [child] = await after;
+        if (child.webContents.isLoading()) await once(child.webContents, 'did-finish-load');
+        const childRun = code => child.webContents.executeJavaScript(code, true);
+        await childRun(helpers);
+        await childRun('waitFor(() => document.querySelector(".music-card"))');
+        return { child, childRun };
+      };
+      const before = await run('JSON.stringify(musicFixtureStats.days())');
+      const tile = "[...document.querySelectorAll('.music-preview .music-song-tile')].find(tile => tile.textContent.includes('브레멘'))";
+      const tileText = await run(tile + '.textContent');
+      assert.match(tileText, /되풀이되는 반주 위에/);
+      assert.doesNotMatch(tileText, /피아노로 잔잔한 여운/);
+      const song = await detailWindow(tile);
+      assert.equal(await song.childRun("document.querySelector('.music-card h1').textContent"), '브레멘');
+      await song.childRun(`(async () => {
+        const detail = document.querySelector('.music-card');
+        if (detail.querySelector('details') || detail.querySelectorAll('.music-details .music-sources a').length !== 4
+            || !detail.textContent.includes('해석에 참고한 자료')) throw Error('상세 구역과 출처가 처음부터 보여야 해요.');
+        if (getComputedStyle(detail).display !== 'grid') throw Error('상세 창에 앱 스타일이 빠졌어요.');
+        detail.querySelector('.music-detail-header a').click();
+        button('도미넌트').click();
+        const lesson = () => document.querySelector('.music-study .music-lesson');
         await waitFor(() => lesson()?.textContent.includes('G7 → C'), '도미넌트 용어');
         if (lesson().querySelectorAll('dt').length !== 3) throw Error('뜻, 역할, 듣는 방법을 각각 안내해야 해요.');
-        if (document.querySelector('.music-study').scrollWidth > document.querySelector('.music-study').clientWidth)
-          throw Error('음악 공부 창에 가로 넘침이 있어요.');
         button('예시 듣기').click();
         await waitFor(() => button('재생 멈추기'), '예시 시작');
         await waitFor(() => button('예시 듣기'), '예시 종료');
         if (lesson().querySelector('[role=alert]')) throw Error('소리 예시 재생 실패');
-        button('닫기').click();
-        await waitFor(() => !document.querySelector('.music-study'), '도미넌트 창 닫기');
-        if (document.activeElement !== button('도미넌트')) throw Error('눌렀던 용어로 초점이 돌아오지 않았어요.');
+        button('← 곡 상세').click();
+        await waitFor(() => button('E9'));
         button('E9').click();
         await waitFor(() => lesson()?.textContent.includes('솔♯'), 'E9 코드');
-        button('닫기').click();
-        await waitFor(() => !document.querySelector('.music-study'), 'E9 창 닫기');
-        const stars = () => preview().querySelector('[aria-label="3점"]');
-        await waitFor(() => !stars().disabled);
+        button('← 곡 상세').click();
+        const stars = () => document.querySelector('[aria-label="3.5점"]');
+        await waitFor(() => stars() && !stars().disabled);
         stars().click();
         await waitFor(() => stars().getAttribute('aria-pressed') === 'true' && !stars().disabled);
-        const note = preview().querySelector('input');
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(note, '긴장이 풀리는 순간이 좋아요.');
-        note.dispatchEvent(new Event('input', { bubbles: true }));
-        preview().querySelector('button[type=submit]').click();
-        await waitFor(() => musicFixtureStats.reviews().find(r => r.id === 'bremen').note === '긴장이 풀리는 순간이 좋아요.');
-        if (!row.textContent.includes('3점') || JSON.stringify(musicFixtureStats.days()) !== before)
-          throw Error('미리 평가해도 오늘과 지난 카드를 그대로 두어야 해요.');
+        fill(document.querySelector('.music-note input'), '긴장이 풀리는 순간이 좋아요.');
+        button('저장').click();
       })()`);
+      assert.match(external, /^https:\/\/music\.youtube\.com\//);
+      await run(`waitFor(() => musicFixtureStats.reviews().find(r => r.id === 'bremen').note === '긴장이 풀리는 순간이 좋아요.')`);
+      assert.match(await run(tile + '.textContent'), /3\.5점/);
+      assert.equal(await run('JSON.stringify(musicFixtureStats.days())'), before);
       assert.equal(await run('document.documentElement.scrollWidth <= innerWidth'), true);
-      if (process.env.PLANER_MUSIC_SHOT) {
-        win.showInactive();
-        await new Promise(resolve => setTimeout(resolve, 300));
-        fs.writeFileSync(path.join(process.env.PLANER_MUSIC_SHOT, phone ? 'music-phone.png' : 'music-pc.png'),
-          (await win.webContents.capturePage()).toPNG());
-      }
-      await run("document.querySelector('.music-history .music-history-row').click(); waitFor(() => document.querySelector('.music-history h3')?.textContent === 'Peace Piece' && document.querySelector('.music-history [aria-label=\"4점\"]').getAttribute('aria-pressed') === 'true')");
-      assert.equal(await run("document.querySelector('.music-history').textContent.includes('이전에 ‘좋았어요’를 남겼어요.')"), true);
-      await run(`(async () => {
-        const archived = document.querySelector('.music-history .music-card');
-        if (archived.querySelector('.music-intro')) throw Error('이전에는 상세 설명이 없었어요.');
-        const before = JSON.stringify(musicFixtureStats.days());
-        musicFixtureStats.reloadDetails();
-        await waitFor(() => archived.querySelector('.music-intro'));
-        archived.querySelector('.music-details > summary').click();
-        const sections = [...archived.querySelectorAll('.music-detail-section summary')];
-        if (!sections.some(summary => summary.textContent === '아침에 읽었던 이야기')) throw Error('예전 이야기 누락');
-        sections.find(summary => summary.textContent === '귀로 확인할 포인트').click();
-        if (!archived.textContent.includes('새 듣기 포인트') || JSON.stringify(musicFixtureStats.days()) !== before
-            || archived.querySelector('[aria-label="4점"]').getAttribute('aria-pressed') !== 'true')
-          throw Error('상세를 갱신해도 이전 카드에는 같은 평가가 남아야 해요.');
-      })()`);
+      const closedSong = once(song.child, 'closed');
+      await song.childRun("button('닫기').click()").catch(error => { if (!song.child.isDestroyed()) throw error; });
+      await closedSong;
+
+      const history = await detailWindow("document.querySelector('.music-history .music-song-tile')");
+      await history.childRun(`waitFor(() => document.querySelector('[aria-label="4점"]')?.getAttribute('aria-pressed') === 'true')`);
+      assert.equal(await history.childRun("document.querySelector('.music-card h1').textContent"), 'Peace Piece');
+      assert.equal(await history.childRun("document.querySelector('.music-card').textContent.includes('이전에 ‘좋았어요’를 남겼어요.')"), true);
+      assert.equal(await history.childRun("document.querySelector('.music-details').textContent.includes('아티스트 배경')"), false);
+      await run('musicFixtureStats.reloadDetails()');
+      await history.childRun("waitFor(() => document.querySelector('.music-details').textContent.includes('아침에 읽었던 이야기'))");
+      assert.equal(await history.childRun("document.querySelector('.music-details').textContent.includes('새 듣기 포인트')"), true);
+      assert.equal(await history.childRun("document.querySelector('[aria-label=\"4점\"]').getAttribute('aria-pressed')"), 'true');
+      assert.equal(await run('JSON.stringify(musicFixtureStats.days())'), before);
+      const closedHistory = once(history.child, 'closed');
       await run("button('휴식').click(); waitFor(() => !document.querySelector('.music-gallery'))");
+      await closedHistory;
       win.destroy();
     }
     console.log('음악 갤러리 PC·폰 화면, 곡 상세·출처, 용어 이동·검색·재생, 기존 카드·별점·한 줄 평과 외부 링크 통과');
