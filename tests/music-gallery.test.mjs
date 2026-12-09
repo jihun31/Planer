@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readMusicFiles } from '../electron/music-files.cjs';
 import { nextMorningTrack, readMusicSeries, musicUrl } from '../src/features/music/musicModel.mjs';
-import { musicStoryParts } from '../src/features/music/musicTheory.mjs';
+import { getMusicLesson, musicStoryParts, studyChords, studyTerms } from '../src/features/music/musicTheory.mjs';
 import { plannerDate } from '../src/features/planner/scheduleTime.mjs';
 
 test('새벽 5시에 날짜가 바뀌고 별점 없이 먼저 본 곡과 한 줄 평만 남긴 곡은 아침 카드 후보에 남는다', () => {
@@ -31,6 +31,24 @@ test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있
   const dominant = lessons.find(part => part.text === '도미넌트').lesson;
   assert.equal(dominant.example, 'G7 → C');
   assert.deepEqual(dominant.events.map(event => event.notes), [[43, 53, 59, 62], [48, 52, 60, 64]]);
+  for (const title of [...studyTerms, ...studyChords, 'Abmaj7']) {
+    const { description, role, listening, events } = getMusicLesson(title);
+    assert.ok(description && role && listening && events.length > 1, title);
+  }
+  assert.equal(getMusicLesson('constructor'), null);
+});
+
+test('기존 시리즈와 출처를 붙인 새 상세 설명을 함께 읽고 잘못된 출처를 거절한다', async () => {
+  const data = JSON.parse(await fs.readFile(new URL('./fixtures/jazz.json', import.meta.url), 'utf8'));
+  const details = JSON.parse(await fs.readFile(new URL('./fixtures/music-details.json', import.meta.url), 'utf8'));
+  data.tracks[1].details = details;
+  const read = () => readMusicSeries({ filename: 'jazz.json', data }).tracks;
+  assert.equal(read()[0].details, undefined);
+  assert.deepEqual(read()[1].details, details);
+  for (const sources of [[], [details.artist.sources[0], { label: '잘못된 주소', url: 'javascript:alert(1)' }]]) {
+    data.tracks[1].details = { ...details, artist: { ...details.artist, sources } };
+    assert.throws(read, /jazz\.json.*2번째 곡의 출처/);
+  }
 });
 
 test('폴더의 예시 JSON과 BOM을 읽으며 중복 ID·잘못된 내용은 파일명과 함께 알린다', async t => {

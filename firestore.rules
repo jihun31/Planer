@@ -1057,11 +1057,29 @@ service cloud.firestore {
     match /musicGalleries/{uid} {
       function owner() { return signedIn() && request.auth.uid == uid; }
       function musicId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{1,48}$'); }
+      function musicSource(s) {
+        return s is map && s.keys().hasOnly(['label', 'url']) && isText(s.label, 1, 160)
+          && isText(s.url, 1, 800) && s.url.matches('^https://[A-Za-z0-9.-]+/[^\\s]*$');
+      }
+      function musicSources(s) {
+        return s is list && s.size() >= 1 && s.size() <= 3 && musicSource(s[0])
+          && (s.size() < 2 || musicSource(s[1])) && (s.size() < 3 || musicSource(s[2]));
+      }
+      function musicSection(s) {
+        return s is map && s.keys().hasOnly(['text', 'sources']) && isText(s.text, 1, 1600) && musicSources(s.sources);
+      }
+      function musicDetails(d) {
+        return d is map && d.keys().hasOnly(['artistIntro', 'songIntro', 'artist', 'background', 'interpretation', 'listeningSources'])
+          && isText(d.artistIntro, 1, 200) && isText(d.songIntro, 1, 240)
+          && musicSection(d.artist) && musicSection(d.background) && musicSection(d.interpretation)
+          && musicSources(d.listeningSources);
+      }
       function track(t) {
-        return t is map && t.keys().hasOnly(['title', 'artist', 'album', 'story', 'videoId'])
+        return t is map && t.keys().hasOnly(['title', 'artist', 'album', 'story', 'videoId', 'details'])
           && isText(t.title, 1, 200) && isText(t.artist, 1, 200) && isText(t.album, 1, 200)
           && isText(t.story, 1, 1600) && t.videoId is string
-          && (t.videoId == '' || t.videoId.matches('^[A-Za-z0-9_-]{11}$'));
+          && (t.videoId == '' || t.videoId.matches('^[A-Za-z0-9_-]{11}$'))
+          && (!t.keys().hasAny(['details']) || musicDetails(t.details));
       }
       function evaluation(d) {
         let rating = d.get('rating', 1);

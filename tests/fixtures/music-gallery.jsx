@@ -2,10 +2,11 @@ import React from 'react';
 import MusicGallery from '../../src/features/music/MusicGallery';
 import { nextMorningTrack, readMusicSeries } from '../../src/features/music/musicModel.mjs';
 import example from './jazz.json';
+import details from './music-details.json';
 
 const file = readMusicSeries({ filename: 'jazz.json', data: {
   ...example, tracks: [...example.tracks, { id: 'bremen', title: '브레멘', artist: '요루시카', album: '환등',
-    story: 'E9에서 A7로, Dmaj7로 이어지는 도미넌트의 연쇄예요.' }],
+    story: 'E9에서 A7로, Dmaj7로 이어지는 도미넌트의 연쇄예요.', details }],
 } });
 const clock = () => new Date(2026, 11, 9, 8);
 function feed(initial) {
@@ -27,11 +28,17 @@ const days = feed([{ id: previous.id, seriesName: previous.seriesName, number: p
 const reviews = new Map(file.tracks.map(track => [track.id, feed(track.id === 'peace-piece' ? { rating: 4 } : {})]));
 const allReviews = () => [...reviews].map(([id, review]) => ({ id, ...review.read() }));
 const ratings = feed(allReviews());
-globalThis.musicFixtureStats = { days: () => days.read(), reviews: allReviews };
+const tracks = feed(file.tracks);
+globalThis.musicFixtureStats = {
+  days: () => days.read(), reviews: allReviews,
+  reloadDetails: () => tracks.put(file.tracks.map(track => ({ ...track, details,
+    story: track.id === 'peace-piece' ? '새 듣기 포인트에서 그루브를 찾아보세요.' : track.story }))),
+};
 const store = {
   watchActive: (_uid, cb) => { cb(file.id); return () => {}; },
   watchSeries: series.watch, watchDays: days.watch,
-  watchTracks: (_uid, _id, cb) => { cb(file.tracks); return () => {}; },
+  watchTracks: (uid, _id, cb) => tracks.watch(uid, cb),
+  watchTrack: (uid, { trackId }, cb) => tracks.watch(uid, values => cb(values.find(track => track.id === trackId))),
   watchReviews: (uid, _id, cb) => ratings.watch(uid, cb),
   watchReview: (uid, identity, cb) => reviews.get(identity.trackId).watch(uid, cb),
   findLegacyTrack: async () => ({ seriesId: file.id, trackId: 'peace-piece' }),

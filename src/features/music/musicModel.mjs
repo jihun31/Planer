@@ -2,6 +2,37 @@ const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,48}$/.te
   && !/^__.*__$/.test(value);
 const textField = (value, limit) => typeof value === 'string' && !!value.trim() && value.trim().length <= limit;
 
+function readSources(sources, invalid) {
+  if (!Array.isArray(sources) || sources.length < 1 || sources.length > 3)
+    invalid('출처는 1~3개 넣어 주세요.');
+  return sources.map(source => {
+    if (!textField(source?.label, 160) || !textField(source?.url, 800)
+      || !/^https:\/\/[A-Za-z0-9.-]+\/[^\s]*$/.test(source.url.trim()))
+      invalid('출처마다 160자 이내의 이름과 HTTPS 주소를 적어 주세요.');
+    return { label: source.label.trim(), url: source.url.trim() };
+  });
+}
+
+function readDetails(details, invalid) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) invalid('상세 설명 형식을 확인해 주세요.');
+  const readText = (value, label, limit) => {
+    if (!textField(value, limit)) invalid(`${label}은 1~${limit}자로 적어 주세요.`);
+    return value.trim();
+  };
+  const section = (value, label) => ({
+    text: readText(value?.text, label, 1600),
+    sources: readSources(value.sources, invalid),
+  });
+  return {
+    artistIntro: readText(details.artistIntro, '아티스트 한 줄 소개', 200),
+    songIntro: readText(details.songIntro, '곡 한 줄 소개', 240),
+    artist: section(details.artist, '아티스트 배경'),
+    background: section(details.background, '곡 배경'),
+    interpretation: section(details.interpretation, '감상 해석'),
+    listeningSources: readSources(details.listeningSources, invalid),
+  };
+}
+
 export function readMusicSeries({ filename, data, digest }) {
   const fail = message => { throw new Error(filename + ' — ' + message); };
   const id = filename.replace(/\.json$/i, '');
@@ -21,7 +52,8 @@ export function readMusicSeries({ filename, data, digest }) {
     if (track.videoId !== undefined && (typeof track.videoId !== 'string' || !/^[a-zA-Z0-9_-]{11}$/.test(track.videoId)))
       invalid('videoId는 유튜브 영상 ID 11자로 적거나 생략해 주세요.');
     return { id: track.id, title: track.title.trim(), artist: track.artist.trim(), album: track.album.trim(),
-      story: track.story.trim(), videoId: track.videoId ?? '' };
+      story: track.story.trim(), videoId: track.videoId ?? '',
+      ...(track.details === undefined ? {} : { details: readDetails(track.details, invalid) }) };
   });
   return { id, name: data.series.trim(), tracks, digest };
 }

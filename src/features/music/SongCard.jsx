@@ -1,60 +1,53 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveData } from '../../lib/useCollection';
 import { musicUrl, reviewNoteLimit } from './musicModel.mjs';
 import { musicStoryParts } from './musicTheory.mjs';
 
-function SongStory({ story, player }) {
-  const parts = useMemo(() => musicStoryParts(story), [story]);
-  const id = useId();
-  const [open, setOpen] = useState(null);
-  const [playing, setPlaying] = useState(false);
-  const [audioError, setAudioError] = useState('');
-  const stop = useRef();
-  useEffect(() => () => stop.current?.(), []);
-  const choose = index => {
-    stop.current?.();
-    setAudioError('');
-    setOpen(open === index ? null : index);
-  };
-  const listen = lesson => {
-    if (playing) { stop.current?.(); return; }
-    setAudioError('');
-    try {
-      stop.current = player.play(lesson.events, () => setPlaying(false),
-        () => setAudioError('소리 예시를 재생하지 못했어요. 다시 눌러 주세요.'));
-      setPlaying(true);
-    } catch (error) { setAudioError(error.message); }
-  };
-  const part = parts[open];
-  return <>
-    <p className="music-story">{parts.map(({ text, lesson }, i) => lesson
-      ? <button type="button" className="music-term" aria-expanded={open === i}
-          aria-controls={open === i ? id : undefined} key={i} onClick={() => choose(i)}>{text}</button>
-      : <span key={i}>{text}</span>)}</p>
-    {part && <div className="music-lesson" id={id} role="region" aria-label={`${part.text} 설명`}>
-      <strong>{part.text}</strong>
-      <p>{part.lesson.description}</p>
-      <div className="music-actions">
-        <span>{part.lesson.example}</span>
-        <button type="button" className="media-quick" onClick={() => listen(part.lesson)}>
-          {playing ? '재생 멈추기' : '예시 듣기'}
-        </button>
-      </div>
-      {audioError && <p className="calendar-error" role="alert">{audioError}</p>}
-    </div>}
-  </>;
+function SongStory({ story, onStudy }) {
+  return <p className="music-story">{musicStoryParts(story).map(({ text, lesson }, i) => lesson
+    ? <button type="button" className="music-term" aria-haspopup="dialog" key={i} onClick={() => onStudy(text)}>{text}</button>
+    : <span key={i}>{text}</span>)}</p>;
 }
 
-function SongReview({ card, uid, store }) {
-  const [retry, setRetry] = useState(0);
-  const [legacy, setLegacy] = useState(null);
-  const [draft, setDraft] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const needsLookup = !card.seriesId && card.rating === undefined && card.note === undefined;
+function SongSources({ sources, label = '출처' }) {
+  return <div className="music-sources">
+    <span>{label}</span>
+    <ul>{sources.map(({ label, url }) => <li key={url}>
+      <a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
+    </li>)}</ul>
+  </div>;
+}
 
+function SongDetails({ current, archivedStory, onStudy }) {
+  const { details, story } = current;
+  const sections = details ? [
+    ['아티스트 배경', details.artist, '출처'],
+    ['곡의 배경', details.background, '출처'],
+    ['감상 해석', details.interpretation, '해석에 참고한 자료'],
+  ] : [];
+  return <details className="music-details">
+    <summary>곡 상세</summary>
+    {sections.map(([title, section, label]) => <details className="music-detail-section" key={title}>
+      <summary>{title}</summary>
+      <SongStory story={section.text} onStudy={onStudy} />
+      <SongSources sources={section.sources} label={label} />
+    </details>)}
+    {details ? <details className="music-detail-section">
+      <summary>귀로 확인할 포인트</summary>
+      <SongStory story={story} onStudy={onStudy} />
+      <SongSources sources={details.listeningSources} label="듣기 참고 자료" />
+    </details> : <SongStory story={story} onStudy={onStudy} />}
+    {archivedStory && archivedStory !== story && <details className="music-detail-section">
+      <summary>아침에 읽었던 이야기</summary>
+      <SongStory story={archivedStory} onStudy={onStudy} />
+    </details>}
+  </details>;
+}
+
+function useLegacyTrack(card, uid, store, enabled, retry) {
+  const [legacy, setLegacy] = useState(null);
   useEffect(() => {
-    if (!needsLookup) return;
+    if (!enabled) return;
     let live = true;
     store.findLegacyTrack(uid, card).then(identity => {
       if (live) setLegacy({ identity, card, retry });
@@ -62,9 +55,14 @@ function SongReview({ card, uid, store }) {
       if (live) setLegacy({ error: true, card, retry });
     });
     return () => { live = false; };
-  }, [needsLookup, uid, store, card, retry]);
+  }, [enabled, uid, store, card, retry]);
+  return legacy?.card === card && legacy.retry === retry ? legacy : null;
+}
 
-  const lookup = legacy?.card === card && legacy.retry === retry ? legacy : null;
+function SongReview({ card, uid, store, lookup, needsLookup, retry, onRetry }) {
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const seriesId = card.seriesId ?? lookup?.identity?.seriesId;
   const trackId = card.trackId ?? lookup?.identity?.trackId;
   const subscribe = useMemo(() => (owner, cb, fail) => store.watchReview(owner, { seriesId, trackId }, cb, fail),
@@ -106,24 +104,44 @@ function SongReview({ card, uid, store }) {
     {loading && <p className="media-hint" role="status">감상 기록을 불러오는 중이에요.</p>}
     {saving && <p className="media-hint" role="status">감상 기록을 저장하는 중이에요.</p>}
     {failed && <p className="calendar-error" role="alert">감상 기록을 불러오지 못했어요.{' '}
-      <button className="media-edit" type="button" onClick={() => setRetry(n => n + 1)}>다시 시도</button>
+      <button className="media-edit" type="button" onClick={onRetry}>다시 시도</button>
     </p>}
     {saveError && <p className="calendar-error" role="alert">{saveError}</p>}
   </div>;
 }
 
-export default function SongCard({ card, player, ...reviewProps }) {
+export default function SongCard({ card, uid, store, onStudy, isMorningCard }) {
+  const [retry, setRetry] = useState(0);
+  const needsLookup = !card.seriesId && card.rating === undefined && card.note === undefined;
+  const fetchDetails = isMorningCard && !card.track.details;
+  const lookup = useLegacyTrack(card, uid, store, needsLookup || (fetchDetails && !card.seriesId), retry);
+  const seriesId = card.seriesId ?? lookup?.identity?.seriesId;
+  const trackId = card.trackId ?? lookup?.identity?.trackId;
+  const subscribe = useMemo(() => (owner, cb, fail) => store.watchTrack(owner, { seriesId, trackId }, cb, fail),
+    [store, seriesId, trackId]);
+  const track = useLiveData(fetchDetails && seriesId ? uid : '', subscribe, subscribe, retry);
+  const current = track.data?.details ? track.data : card.track;
+  const onRetry = () => setRetry(n => n + 1);
+
   return <article className="music-card">
     <div className="music-cover" aria-hidden="true"><span>♪</span></div>
     <div className="music-copy">
       <span className="music-series">{card.seriesName} · {card.number}번째 곡</span>
       <h3>{card.track.title}</h3>
       <p className="music-artist">{card.track.artist} · {card.track.album}</p>
-      <SongStory key={card.track.story} story={card.track.story} player={player} />
+      {current.details && <div className="music-intro">
+        <SongStory story={current.details.artistIntro} onStudy={onStudy} />
+        <SongStory story={current.details.songIntro} onStudy={onStudy} />
+      </div>}
+      <SongDetails current={current} archivedStory={isMorningCard && card.track.story} onStudy={onStudy} />
+      {(track.error || (!needsLookup && lookup?.error)) && <p className="media-hint" role="status">
+        새 곡 설명을 불러오지 못했어요. <button className="media-edit" type="button" onClick={onRetry}>다시 시도</button>
+      </p>}
       <div className="music-actions">
         <a className="media-add" href={musicUrl(card.track)} target="_blank" rel="noopener noreferrer">YouTube Music에서 듣기</a>
       </div>
-      <SongReview card={card} {...reviewProps} />
+      <SongReview card={card} uid={uid} store={store} lookup={needsLookup ? lookup : null}
+        needsLookup={needsLookup} retry={retry} onRetry={onRetry} />
     </div>
   </article>;
 }

@@ -14,6 +14,8 @@ export function createMusicStore(db) {
     watchDays: (uid, cb, fail) => onSnapshot(collection(gallery(uid), 'days'),
       snap => cb(rows(snap).reverse()), fail),
     watchTracks: (uid, id, cb, fail) => onSnapshot(collection(seriesRef(uid, id), 'tracks'), snap => cb(rows(snap)), fail),
+    watchTrack: (uid, { seriesId, trackId }, cb, fail) => onSnapshot(doc(seriesRef(uid, seriesId), 'tracks', trackId),
+      snap => cb(snap.data()), fail),
     watchReviews: (uid, id, cb, fail) => onSnapshot(collection(seriesRef(uid, id), 'reviews'), snap => cb(rows(snap)), fail),
     watchReview: (uid, { seriesId, trackId }, cb, fail) => onSnapshot(reviewRef(seriesRef(uid, seriesId), trackId),
       snap => cb(snap.data() ?? {}), fail),

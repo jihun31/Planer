@@ -1,0 +1,17 @@
+{
+  "artistIntro": "피아노로 잔잔한 여운을 만드는 재즈 연주자예요.",
+  "songIntro": "되풀이되는 반주 위에 선율이 얹히는 곡이에요.",
+  "artist": {
+    "text": "아티스트 배경을 설명하는 예시예요.",
+    "sources": [{ "label": "아티스트 자료", "url": "https://example.com/artist" }]
+  },
+  "background": {
+    "text": "녹음과 발매를 설명하는 예시예요.",
+    "sources": [{ "label": "음반 자료", "url": "https://example.com/album" }]
+  },
+  "interpretation": {
+    "text": "반주가 같은 자리로 돌아오는 듯하다는 감상이에요.",
+    "sources": [{ "label": "감상에 참고한 녹음", "url": "https://example.com/recording" }]
+  },
+  "listeningSources": [{ "label": "듣기 자료", "url": "https://example.com/listening" }]
+}

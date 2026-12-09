@@ -6,6 +6,7 @@ import { plannerDate } from '../planner/scheduleTime.mjs';
 import { createMusicPlayer } from './musicAudio.mjs';
 import { nextMorningTrack, readMusicSeries } from './musicModel.mjs';
 import { createMusicStore } from './musicService.mjs';
+import MusicStudy from './MusicStudy';
 import SongCard from './SongCard';
 
 const liveStore = createMusicStore(db);
@@ -34,6 +35,7 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState('');
   const [preview, setPreview] = useState(null);
+  const [study, setStudy] = useState(null);
   const [player] = useState(createMusicPlayer);
   const selected = series.data.find(s => s.id === active.data);
   const selectedId = selected?.id;
@@ -111,7 +113,9 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
     catch { setActionError(message); }
     finally { setSaving(false); }
   };
-  const cardFor = card => <SongCard key={card.id} card={card} uid={uid} store={store} player={player} />;
+  const openStudy = (title = '') => setStudy({ title });
+  const cardFor = (card, isMorningCard = true) => <SongCard key={card.id} card={card} uid={uid} store={store}
+    isMorningCard={isMorningCard} onStudy={openStudy} />;
   const tracksById = new Map(tracks.data.map(track => [track.id, track]));
   const reviewsById = new Map(reviews.data.map(review => [review.id, review]));
   return <section className="music-gallery" aria-label="음악 갤러리">
@@ -123,13 +127,16 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
         }}>
         {series.data.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></label>}
-      {api?.readMusicFiles && <div className="music-actions">
-        <button className="media-edit" type="button" onClick={() => action(async () => {
-          if (!await api.openMusicFolder()) throw new Error();
-        }, '데이터 폴더를 열지 못했어요.')}>데이터 폴더</button>
-        <button className="media-edit" type="button" disabled={importing}
-          onClick={() => setRequest(n => n + 1)}>다시 불러오기</button>
-      </div>}
+      <div className="music-actions">
+        <button className="media-quick" type="button" aria-haspopup="dialog" onClick={() => openStudy()}>음악 공부</button>
+        {api?.readMusicFiles && <>
+          <button className="media-edit" type="button" onClick={() => action(async () => {
+            if (!await api.openMusicFolder()) throw new Error();
+          }, '데이터 폴더를 열지 못했어요.')}>데이터 폴더</button>
+          <button className="media-edit" type="button" disabled={importing}
+            onClick={() => setRequest(n => n + 1)}>다시 불러오기</button>
+        </>}
+      </div>
     </div>
     {selected && today && (today.seriesId ? today.seriesId !== selectedId : selected.name !== today.seriesName)
       && <p className="media-hint">다음 아침에는 ‘{selected.name}’ 시리즈가 열려요.</p>}
@@ -161,11 +168,17 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
           <button className="music-history-row" type="button" aria-expanded={isOpen}
             onClick={() => setPreview(isOpen ? null : { seriesId: selectedId, trackId: id })}>
             <span className="music-mini" aria-hidden="true">{index + 1}</span>
-            <span><strong>{track.title}</strong><small>{track.artist}</small></span>
+            <span>
+              <strong>{track.title}</strong><small>{track.artist}</small>
+              {track.details && <>
+                <small>{track.details.artistIntro}</small>
+                <span className="music-row-intro">{track.details.songIntro}</span>
+              </>}
+            </span>
             <span className="music-list-rating">{rating && <>★ {rating}점</>}</span>
             <span aria-hidden="true">{isOpen ? '⌄' : '›'}</span>
           </button>
-          {isOpen && cardFor({ id, seriesId: selectedId, trackId: id, seriesName: selected.name, number: index + 1, track })}
+          {isOpen && cardFor({ id, seriesId: selectedId, trackId: id, seriesName: selected.name, number: index + 1, track }, false)}
         </li>;
       })}</ol>
     </section>}
@@ -182,5 +195,6 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
         {expanded === card.id && cardFor(card)}
       </li>)}</ol> : !loading && <p className="media-hint">지난 아침에 열었던 곡이 여기에 모여요.</p>}
     </section>
+    {study && <MusicStudy initialTitle={study.title} player={player} onClose={() => setStudy(null)} />}
   </section>;
 }

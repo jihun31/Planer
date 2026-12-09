@@ -8,6 +8,7 @@ import { readMusicSeries } from '../src/features/music/musicModel.mjs';
 
 const uid = 'music-owner';
 const sample = JSON.parse(fs.readFileSync(new URL('./fixtures/jazz.json', import.meta.url), 'utf8'));
+const details = JSON.parse(fs.readFileSync(new URL('./fixtures/music-details.json', import.meta.url), 'utf8'));
 const file = readMusicSeries({ filename: 'jazz.json', data: sample, digest: 'a'.repeat(64) });
 let env;
 before(async () => {
@@ -77,6 +78,47 @@ test('미리 별점을 준 곡은 아침에 건너뛰고 남은 순서로 첫 �
   await store.openDay(owner, '2026-12-09');
   const { number, trackId } = (await getDoc(doc(db, 'musicGalleries', owner, 'days', '2026-12-09'))).data();
   assert.deepEqual({ number, trackId }, { number: 2, trackId: 'blue-in-green' });
+});
+
+test('상세 설명을 다시 불러와도 기존 카드·평가·시리즈 선택을 보존하고 새 카드에 상세를 저장한다', async () => {
+  const owner = 'music-details-owner';
+  const db = env.authenticatedContext(owner).firestore();
+  const root = doc(db, 'musicGalleries', owner);
+  const series = doc(root, 'series', file.id);
+  const store = createMusicStore(db);
+  const tracks = file.tracks.map(track => ({ ...track, details }));
+  const trackId = tracks[0].id;
+  const identity = { seriesId: file.id, trackId };
+  const review = { rating: 4, note: '원래 남긴 한 줄 평' };
+  const oldDay = doc(root, 'days', '2026-12-09');
+  await store.importSeries(owner, file);
+  await store.selectSeries(owner, file.id);
+  await store.openDay(owner, oldDay.id);
+  const original = (await getDoc(oldDay)).data();
+  await store.saveReview(owner, { identity }, review);
+  await store.importSeries(owner, { ...file, tracks, digest: 'd'.repeat(64) });
+  const track = doc(series, 'tracks', trackId);
+  let stop;
+  try {
+    const reloaded = await new Promise((resolve, reject) => { stop = store.watchTrack(owner, identity, resolve, reject); });
+    assert.deepEqual(reloaded.details, details);
+  } finally { stop?.(); }
+  assert.deepEqual((await getDoc(oldDay)).data(), original);
+  assert.equal(original.track.details, undefined);
+  assert.deepEqual((await getDoc(doc(series, 'reviews', trackId))).data(), review);
+  assert.deepEqual((await getDoc(root)).data(), { activeSeries: file.id, selected: true });
+  await store.openDay(owner, '2026-12-10');
+  const next = (await getDoc(doc(root, 'days', '2026-12-10'))).data();
+  assert.equal(next.trackId, tracks[1].id);
+  assert.deepEqual(next.track.details, details);
+
+  const validSource = details.background.sources[0];
+  for (const invalid of [null, { ...details, extra: true }, { ...details, artistIntro: '가'.repeat(201) },
+    { ...details, listeningSources: [] }, { ...details, listeningSources: Array(4).fill(validSource) },
+    { ...details, listeningSources: [validSource, validSource, { ...validSource, url: 'javascript:alert(1)' }] },
+    { ...details, interpretation: { text: '감상', sources: [{ ...validSource, extra: true }] } }]) {
+    await assertFails(updateDoc(track, { details: invalid }));
+  }
 });
 
 test('예전 좋아요를 보존하며 같은 곡의 별점을 연결하고 찾을 수 없는 카드에는 따로 평가를 남긴다', async () => {
