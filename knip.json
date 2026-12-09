@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "electron/*-preload.cjs",
+    "electron/preload.cjs",
+    "electron/gallery*.js",
+    "electron/timer-popup.js",
+    "web/sw.js",
+    "scripts/*.mjs",
+    "tests/**/*.{mjs,cjs,js}"
+  ],
+  "project": [
+    "src/**/*.{js,jsx,mjs,cjs}",
+    "electron/**/*.{js,cjs}",
+    "scripts/**/*.mjs",
+    "web/**/*.js",
+    "tests/**/*.{mjs,cjs,js}"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "format": [
+    "javascript",
+    "jsx"
+  ],
+  "minLines": 8,
+  "minTokens": 70,
+  "threshold": 0.5,
+  "reporters": [
+    "console"
+  ],
+  "absolute": false
+}

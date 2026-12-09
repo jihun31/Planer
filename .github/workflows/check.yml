@@ -36,6 +36,13 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # 안 쓰는 파일·export·의존성(knip.json)과 복사한 코드(.jscpd.json, 기준 0.5%)를 막는다
+      - name: Unused code
+        run: npm run check:unused
+
+      - name: Duplicated code
+        run: npm run check:dupes
+
       - name: Unit tests
         run: npm test
 
