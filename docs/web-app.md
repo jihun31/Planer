@@ -13,6 +13,7 @@ PC 앱과 같은 `src/` 코드로 휴대폰 웹앱을 만든다. 주소는 <http
 | 웹앱 빌드 | `vite.web.config.mjs` | `vite.config.mjs`(PC 앱)를 그대로 쓰고 `mode: 'web'`, `base: '/'`, 출력 `dist-web`. `index.html`에 manifest·아이콘을 붙이고 CSP에 Google 로그인(apis.google.com, 로그인 처리 창)을 허용. `web/`의 서비스 워커·manifest·아이콘을 넣는다 |
 | 홈 화면 설치·푸시 수신 | `web/sw.js`, `web/manifest.webmanifest`, `web/icons/` | 화면은 인터넷에서 먼저 받고 끊기면 마지막 화면. 푸시 데이터 메시지 `{title, body, view, tag}`로 알림을 띄우고, 누르면 `view` 탭(인증·친구 그룹)을 연다 |
 | 휴대폰 폭 스타일 | `src/styles/web-app.css` | `<html class="web-app">`(웹앱에서만 `main.jsx`가 붙임) 아래에서만 적용 → PC 앱 화면은 그대로 |
+| 휴대폰 화면 틀 | `src/components/mobile/`, `src/features/navigation/mobileServices.mjs` | 위 탭 줄 대신 **홈**(바로가기 카드)과 **전체 서비스**(3열 격자, 검색창 없음)를 아래 메뉴로 오간다. 홈 기본 바로가기는 매체·음악 갤러리·인증이고, **편집**에서 개수 제한 없이 추가·삭제·순서 변경 후 저장한다(이 기기에 계정별로 `planer:mobile-shortcuts:<uid>`). 머리줄에는 이름과 오른쪽 프로필 메뉴(도움말·설정·펫·로그아웃)만 둔다. 탭 숨김 설정에서 숨긴 화면은 서비스 목록에서도 빠진다 |
 | 웹 로그인 | `src/features/auth/authService.js`, `src/firebase/config.js` | PC 앱은 예전처럼 Electron 로그인. 웹앱은 휴대폰·홈 화면 앱이면 `signInWithRedirect`, 아니면 팝업. 웹앱 도메인에서는 `authDomain`을 그 도메인으로 둬서 제3자 저장소 차단에 걸리지 않게 한다 |
 | 기기 등록 | `src/features/push/` , `src/components/push/PushSettings.jsx` | 알림 허용(버튼) → FCM 토큰을 `pushUsers/{uid}/pushTokens/{토큰 SHA-256}`에 저장. 이미 허용한 기기는 로그인할 때마다 조용히 갱신. 로그아웃하면 지운다 |
 | 발송 | `bot/push.py` (`cogs/settlement.py` 매시간 점검) | 알림 시각이 된 사람에게 미인증 계획을 한 번에 묶어 FCM HTTP v1으로 보냄. 못 쓰는 토큰은 지움 |
@@ -25,7 +26,8 @@ PC 앱과 같은 `src/` 코드로 휴대폰 웹앱을 만든다. 주소는 <http
 
 | 기능 | 웹앱에서 |
 |---|---|
-| 별도 타이머 창, 휴식 타이머 창 | 타이머는 화면 안에서 돈다. 설정의 "별도 타이머 창" 항목을 숨기고, 휴식 중에는 화면 안에 끝나는 시각과 "지금 끝내기"를 보여 준다 |
+| 별도 타이머 창, 휴식 타이머 창 | 타이머는 화면 안에서 돈다. 시간 관리에서 타이머를 시작하면 바로 **집중 화면**(활동 이름·경과 시간·접기·정지 & 기록)이 열리고, 떠 있는 타이머 카드는 띄우지 않는다. 접어도 타이머는 계속 돌고 "집중 화면 열기"로 다시 연다. 정지하면 PC와 같은 저장 흐름(다음 활동 창 등)을 탄다. 설정의 "별도 타이머 창" 항목을 숨기고, 휴식 중에는 화면 안에 끝나는 시각과 "지금 끝내기"를 보여 준다 |
+| 음악 갤러리의 데이터 폴더·다시 불러오기 | 버튼이 없다. 음악 갤러리는 매체 안의 "음악" 버튼 대신 홈·전체 서비스에서 따로 연다 |
 | Windows 인증·깨우기 알림 | 설정에 "인증 안 했을 때 PC 알림" 대신 "📱 휴대폰 알림" |
 | 메모 사진(이 PC에 저장) | 첨부하면 "Windows 앱에서 사진을 첨부할 수 있어요" 안내 (예전 브라우저 동작 그대로) |
 | 링크 미리보기·YouTube 제목 | 주소만 보인다 (예전 브라우저 동작 그대로) |

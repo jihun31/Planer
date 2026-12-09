@@ -17,8 +17,39 @@ import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
 
 let activeTimerOwner = null;
 
+// 휴대폰 웹앱의 집중 화면: 타이머를 시작하면 화면 전체로 열린다. 접어도 타이머는 계속 돌고, 정지하면 기존 저장 흐름을 탄다.
+function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse, onStop }) {
+  const collapse = useRef(null);
+  const latestCollapse = useRef(onCollapse);
+  latestCollapse.current = onCollapse;
+  useEffect(() => {
+    collapse.current?.focus();
+    const onKey = event => { if (event.key === 'Escape') latestCollapse.current(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  return <section className="timer-focus" role="dialog" aria-modal="true" aria-label={`${name} 집중 화면`} style={{ '--timer-color': color }}>
+    <header className="timer-focus-header">
+      <span className="timer-focus-label"><span className="timer-pulse" style={{ background: color }} />기록 중</span>
+      <button type="button" ref={collapse} className="btn-signout" onClick={onCollapse}>접기</button>
+    </header>
+    <div className="timer-focus-center">
+      <h2 className="timer-focus-name">{name}</h2>
+      <div className="timer-focus-clock">
+        <span>경과 시간</span>
+        <time className={`timer-focus-time${elapsed >= 3600 ? ' is-long' : ''}`}>{fmtElapsed(elapsed)}</time>
+      </div>
+      {startLabel && <p className="timer-focus-start">{startLabel} 시작</p>}
+    </div>
+    <button type="button" className="timer-btn timer-btn-stop timer-focus-stop" disabled={saving} onClick={onStop}>
+      {saving ? '저장 중...' : '■ 정지 & 기록'}
+    </button>
+  </section>;
+}
+
 function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivityRef, control = false,
-  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null }) {
+  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null,
+  focusScreen = false }) {
   const [popupEnabled] = useTimerPopupPreference(uid);
   const [compactEnabled] = useTimerCompactPreference(uid);
   const [popupPosition] = useTimerPopupPosition(uid);
@@ -46,6 +77,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const [elapsed, setElapsed]         = useState(0);
   const [saving, setSaving]           = useState(false);
   const [electronPopupOpen, setElectronPopupOpen] = useState(false);
+  // focusScreen(휴대폰 웹앱)일 때 집중 화면을 펼쳐 둘지. 시작하면 펼치고, 접기를 누르면 접는다.
+  const [focusOpen, setFocusOpen] = useState(false);
   const handleStopRef = useRef(null);
   const stoppingRef   = useRef(false);
   const savingRef     = useRef(false);
@@ -133,9 +166,11 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     };
     setStartTs(ts);
     setElapsed(Math.max(0,Math.floor((Date.now() - ts) / 1000)));
-    setSessionPopupEnabled(popupEnabled);
+    setSessionPopupEnabled(popupEnabled && !focusScreen);
+    setFocusOpen(focusScreen);
     setRunning(true);
 
+    if (focusScreen) return;
     if (popupEnabled && isElectron) {
       const actName = selectedIsCustom ? customName : (selectedActivity?.name ?? '');
       const pet = buildPopupPet(ts, sessionRef.current.metadata);
@@ -242,6 +277,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
 
     const endTs = Date.now();
     setRunning(false);
+    setFocusOpen(false);
     if (isElectron && electronPopupOpen) {
       window.electronAPI.closeTimerPopup();
       setElectronPopupOpen(false);
@@ -408,6 +444,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         {rest.active ? '휴식 타이머 보기' : starting ? '시작 준비 중…' : saving ? '저장 중...' : running ? '■ 정지 & 기록' : '▶ 시작'}
       </button>
 
+      {focusScreen && running && !focusOpen && <button type="button" className="btn-signout timer-focus-open" onClick={() => setFocusOpen(true)}>
+        집중 화면 열기</button>}
+
       {saveError && <p role="alert">{saveError}<button disabled={saving} onClick={savePending}>다시 저장</button></p>}
       {desktopError && <p role="alert">{desktopError}</p>}
       {starting && !gap && <div><p role="status">오늘의 이전 기록을 확인하는 중…</p>
@@ -443,6 +482,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         </div>,
         document.body
       )}
+
+      {focusScreen && running && focusOpen && createPortal(<TimerFocusScreen name={runningName} color={timerColor} elapsed={elapsed}
+        startLabel={startLabel} saving={saving} onCollapse={() => setFocusOpen(false)} onStop={handleStop} />, document.body)}
 
       {switchPrompt && <TimerSwitchDialog finished={switchPrompt} groups={switchPrompt.showSwitch ? switchGroups ?? [] : []}
         rest={switchPrompt.rest} onClose={() => setSwitchPrompt(null)}

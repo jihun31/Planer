@@ -5,7 +5,6 @@ import { useLiveData } from '../../lib/useCollection';
 import { plannerDate } from '../planner/scheduleTime.mjs';
 import { musicUrl, nextMorningTrack, readMusicSeries } from './musicModel.mjs';
 import { createMusicStore } from './musicService.mjs';
-import './musicGallery.css';
 
 const liveStore = createMusicStore(db);
 const now = () => new Date();

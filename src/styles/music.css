@@ -1,3 +1,4 @@
+/* ===== 음악 갤러리 (features/music/MusicGallery.jsx, docs/music-gallery.md) ===== */
 .music-gallery { display: grid; gap: 16px; width: 100%; max-width: 760px; margin-inline: auto; min-width: 0; }
 .music-tools, .music-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .music-tools { justify-content: space-between; color: var(--text-muted); font-size: .82rem; }

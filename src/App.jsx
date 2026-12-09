@@ -29,7 +29,11 @@ import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
-import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
+import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, viewOrder, visibleTabs } from './features/navigation/appTabs.mjs';
+import { MUSIC_VIEW, availableServices, serviceOfView } from './features/navigation/mobileServices.mjs';
+import { useMobileShortcuts } from './features/navigation/useMobileShortcuts';
+import { MobileHeader, MobileNav } from './components/mobile/MobileChrome';
+import { MobileHome, MobileServiceHeading, MobileServices } from './components/mobile/MobileHome';
 import { usePetPreferences } from './features/pet/usePetPreferences';
 import { isDayStarted, liveTodayMinutes, sharedPetFromProgress, visiblePetProgress } from './features/pet/petModel.mjs';
 import { activitySelectionForDate, countsAsLearning } from './features/learning/learningStats.mjs';
@@ -52,6 +56,7 @@ const lazyViews = {
   settings: () => import('./components/ScheduleSettings'),
   help: () => import('./components/HelpDialog'),
   petDialog: () => import('./components/pet/PetSettingsWindow'),
+  ...(isWebApp ? { music: () => import('./features/music/MusicGallery') } : {}),
 };
 const MediaTab = lazy(lazyViews.media);
 const PlannerTab = lazy(lazyViews.planner);
@@ -65,6 +70,8 @@ const CheckInTab = lazy(lazyViews.checkin);
 const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
 const PetSettingsWindow = lazy(lazyViews.petDialog);
+// 휴대폰 웹앱은 음악 갤러리를 매체와 따로 연다(PC는 메모 › 매체 › 음악).
+const MusicGallery = isWebApp ? lazy(lazyViews.music) : null;
 
 function preloadLazyViews() {
   const load = () => Object.values(lazyViews).forEach(loader => loader().catch(() => {}));
@@ -171,17 +178,27 @@ function App() {
   const groupPlans = useMemo(() => ({ groups: friendGroups.groups, dataById: myGroupPlanData }), [friendGroups.groups, myGroupPlanData]);
   const toggleGroupPlan = useCallback((item, action, date) => toggleFriendDayPlan(item, action, user?.uid, date), [user?.uid]);
   useGroupNudgeAlerts({ uid: user?.uid, groups: friendGroups.groups });
-  const activateView = useCallback(viewId => {
+  // 휴대폰 웹앱의 화면: 홈·전체 서비스·서비스 하나(back은 서비스에서 돌아갈 곳).
+  const [mobileRoute, setMobileRoute] = useState({ page: 'home' });
+  const [shortcuts, saveShortcuts] = useMobileShortcuts(user?.uid);
+  const services = useMemo(() => availableServices(viewOrder(tabs)), [tabs]);
+  const selectView = useCallback(viewId => {
     setActiveView(viewId);
     setOpenedViews(opened => opened[viewId] ? opened : { ...opened, [viewId]: true });
   }, []);
+  // 알림·타이머 전환처럼 화면을 직접 여는 곳은 웹앱에서도 그 서비스 화면으로 옮긴다.
+  const activateView = useCallback(viewId => {
+    selectView(viewId);
+    const service = isWebApp ? serviceOfView(viewId) : null;
+    if (service) setMobileRoute(route => ({ page: 'service', service, back: route.page === 'service' ? route.back : route.page }));
+  }, [selectView]);
   useEffect(() => window.electronAPI?.onCheckInAlertClick?.(() => activateView('checkin')), [activateView]);
   useEffect(() => window.electronAPI?.onNudgeAlertClick?.(() => activateView('groups')), [activateView]);
   // 웹앱: 휴대폰 알림을 눌러 이미 열린 앱으로 돌아오면 그 화면을 연다.
   useEffect(() => onOpenViewRequest(activateView), [activateView]);
   const push = usePush(isWebApp ? user?.uid : null);
   // 보던 화면이 숨겨지면 같은 탭의 다른 화면(없으면 오늘 할 일)으로 옮긴다.
-  useEffect(() => { if (activeView !== currentView) activateView(currentView); }, [activeView, currentView, activateView]);
+  useEffect(() => { if (activeView !== currentView) selectView(currentView); }, [activeView, currentView, selectView]);
   const currentTabId = currentTab?.id;
   useEffect(() => {
     if (currentTabId) setLastViewByTab(last => last[currentTabId] === currentView ? last : { ...last, [currentTabId]: currentView });
@@ -196,6 +213,7 @@ function App() {
     setPetDialogOpen(false);
     setSettingsUser(null);
     setActiveView(HOME_VIEW);
+    setMobileRoute({ page: 'home' });
   }, [user?.uid]);
   // 웹앱: 휴대폰 알림을 눌러 앱을 새로 열었으면(주소의 ?open=) 로그인 뒤 그 화면을 연다.
   useEffect(() => {
@@ -203,6 +221,19 @@ function App() {
     const view = takeOpenViewFromUrl();
     if (view) activateView(view);
   }, [user?.uid, activateView]);
+  // 웹앱에서 지금 보이는 보기(홈·전체 서비스면 null). PC 앱은 언제나 currentView다.
+  const routeService = mobileRoute.page === 'service' ? services.find(service => service.id === mobileRoute.service) : null;
+  const mobilePage = mobileRoute.page === 'service' && !routeService ? 'home' : mobileRoute.page;
+  const viewShown = !isWebApp ? currentView
+    : routeService?.id === 'music' ? MUSIC_VIEW
+      : routeService?.views.includes(currentView) ? currentView : null;
+  const openService = id => {
+    const service = services.find(item => item.id === id);
+    if (!service) return;
+    if (id !== 'music') selectView(service.views.includes(currentView) ? currentView
+      : service.views.find(view => view === lastViewByTab[tabOfView(tabs, view)?.id]) ?? service.views[0]);
+    setMobileRoute(route => ({ page: 'service', service: id, back: route.page === 'service' ? route.back : route.page }));
+  };
   const [restTarget, setRestTarget] = useState(null);
   useEffect(() => { setRestTarget(null); }, [user?.uid]);
   const controlVisible = tabVisibility.control;
@@ -216,11 +247,11 @@ function App() {
   useEffect(() => { setTimerSwitch(null); }, [user?.uid]);
   const switchTimer = (view, activityId) => {
     setTimerSwitch({ uid: user.uid, view, activityId });
-    if (currentView === 'planner' || currentView === 'control') activateView(view);
+    if (viewShown === 'planner' || viewShown === 'control') activateView(view);
     else setOpenedViews(opened => opened[view] ? opened : { ...opened, [view]: true });
   };
   // 다음 활동 창은 정지한 타이머의 화면 안에 있으므로, 창이 뜰 때 그 화면(기록 타이머면 기록 탭)으로 옮긴다.
-  const showTimerPrompt = view => { if (currentView !== view) activateView(view); };
+  const showTimerPrompt = view => { if (viewShown !== view) activateView(view); };
   const switchTargetFor = view => timerSwitch?.uid === user?.uid && timerSwitch?.view === view ? timerSwitch : null;
 
   // 기록 타이머를 정지한 뒤 다음 활동 창에서 "휴식 시작 (N분)"을 누르면 통제 화면의 휴식 타이머에서 시작한다(Flowtime 연결).
@@ -228,7 +259,7 @@ function App() {
   useEffect(() => { setFlowRest(null); }, [user?.uid]);
   const startFlowRest = request => {
     setFlowRest({ uid: user.uid, ...request });
-    if (currentView === 'planner' || currentView === 'control') activateView('control');
+    if (viewShown === 'planner' || viewShown === 'control') activateView('control');
     else setOpenedViews(opened => opened.control ? opened : { ...opened, control: true });
   };
 
@@ -238,7 +269,7 @@ function App() {
   };
 
   useEffect(() => {
-    if (loading || !user || settingsUser === user.uid) return;
+    if (isWebApp || loading || !user || settingsUser === user.uid) return;
     const onKeyDown = event => {
       if (event.key !== 'Tab' || event.repeat || event.defaultPrevented || event.isComposing
         || event.altKey || event.ctrlKey || event.metaKey
@@ -313,7 +344,7 @@ function App() {
 
   const showLearningSummary = Boolean(tabOfView(tabs, 'learning'));
   const plannerProps = { uid: user.uid, scheduleHistory, settingsReady, settingsError, controlAvailable: controlVisible, onTimerSwitch: switchTimer, onTimerPrompt: showTimerPrompt,
-    onFlowRest: startFlowRest, timerPet };
+    onFlowRest: startFlowRest, timerPet, focusTimer: isWebApp };
   const afterBlockMigration = content => blockMigration.ready ? content
     : <BlockMigrationNotice error={blockMigration.error} retry={blockMigration.retry} />;
   // 보기 id(appTabs.mjs)마다 그릴 화면
@@ -322,28 +353,30 @@ function App() {
       groupPlans={groupPlans}
       habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
-    media: () => <MediaTab key={user.uid} uid={user.uid} visible={currentView === 'media'} />,
+    media: () => <MediaTab key={user.uid} uid={user.uid} visible={viewShown === 'media'} withMusic={!isWebApp} />,
     planner: () => <>
       {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
-      {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={currentView === 'planner'}
+      {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={viewShown === 'planner'}
         restTarget={restTarget?.uid === user.uid ? restTarget : null} switchTarget={switchTargetFor('planner')}
         petProgress={currentPet} />)}
     </>,
     control: () => afterBlockMigration(<PlannerTab key={`${user.uid}-control`} {...plannerProps} control
-      active={currentView === 'control'} onRestReturn={resumeAfterRest} switchTarget={switchTargetFor('control')}
+      active={viewShown === 'control'} onRestReturn={resumeAfterRest} switchTarget={switchTargetFor('control')}
       flowRestTarget={flowRest?.uid === user.uid ? flowRest : null} />),
-    learning: () => <LearningTab key={user.uid} learning={learning} active={currentView === 'learning'} />,
+    learning: () => <LearningTab key={user.uid} learning={learning} active={viewShown === 'learning'} />,
     habits: () => <HabitsTab key={user.uid} uid={user.uid} habitsData={habitsData} />,
     arrival: () => <ArrivalTab key={user.uid} uid={user.uid} />,
     notes: () => <NotesTab key={user.uid} uid={user.uid} />,
-    calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={currentView === 'calendar'} />,
+    calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={viewShown === 'calendar'} />,
     groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={sharedPet} />,
     checkin: () => <CheckInTab key={user.uid} tonkatsu={tonkatsu} discordId={discordId} />,
   };
 
   return (
     <div className="app">
-      <header className="header">
+      {isWebApp ? <MobileHeader user={user} settingsReady={settingsReady} onHelp={() => setHelpOpen(true)}
+        onSettings={() => setSettingsUser(user.uid)} onPet={() => setPetDialogOpen(true)} onLogout={logout} />
+      : <header className="header">
         <div className="header-brand">
           <span className="brand-icon">🗓</span>
           <span className="brand-name">Planner</span>
@@ -359,7 +392,7 @@ function App() {
           <button className="btn-signout" onClick={() => setPetDialogOpen(true)}>🐾 펫</button>
           <button className="btn-signout" onClick={logout}>로그아웃</button>
         </div>
-      </header>
+      </header>}
       <UpdateBanner />
       {isWebApp && <PushPrompt push={push} />}
 
@@ -374,7 +407,7 @@ function App() {
             onClose={() => setPetDialogOpen(false)} />}
         </Suspense>
       </ErrorBoundary>
-      <nav className="tab-nav">
+      {!isWebApp && <nav className="tab-nav">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -391,21 +424,30 @@ function App() {
             {view.label}
           </button>)}
         </div>}
-      </nav>
+      </nav>}
 
       <main className="main">
         {dataError && <p role="alert">
           데이터를 불러오지 못했습니다. 인터넷 연결과 계정 접근 권한을 확인해 주세요.
         </p>}
-        {currentTabId === 'time' && <TaskReminder key={user.uid} tasks={tasksData.tasks} onToggle={tasksData.toggleTask}
+        {isWebApp && mobilePage === 'home' && <MobileHome services={services} shortcuts={shortcuts} onSave={saveShortcuts} onOpen={openService} />}
+        {isWebApp && mobilePage === 'services' && <MobileServices services={services} onOpen={openService} />}
+        {routeService && <MobileServiceHeading service={routeService} currentView={viewShown}
+          views={routeService.views.map(id => tabOfView(tabs, id)?.views.find(view => view.id === id)).filter(Boolean)}
+          onView={selectView} onBack={() => setMobileRoute({ page: mobileRoute.back || 'home' })} />}
+        {(viewShown === 'planner' || viewShown === 'control') && <TaskReminder key={user.uid} tasks={tasksData.tasks} onToggle={tasksData.toggleTask}
           habits={tabVisibility.habits ? habitsData.habits : NO_HABITS} onSetHabitLog={habitsData.setLog}
           uid={user.uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan} />}
-        {availableViews(tabContext).map(view => <div key={view.id} hidden={currentView !== view.id}>
+        {availableViews(tabContext).map(view => <div key={view.id} hidden={viewShown !== view.id}>
           {(view.eager || openedViews[view.id]) && <ErrorBoundary scope={view.label || '화면'} resetKey={`${user.uid}-${view.id}`}>
             <Suspense fallback={viewLoading}>{panels[view.id]()}</Suspense>
           </ErrorBoundary>}
         </div>)}
+        {viewShown === MUSIC_VIEW && <ErrorBoundary scope="음악 갤러리" resetKey={`${user.uid}-music`}>
+          <Suspense fallback={viewLoading}><MusicGallery uid={user.uid} /></Suspense>
+        </ErrorBoundary>}
       </main>
+      {isWebApp && <MobileNav current={mobilePage === 'service' ? mobileRoute.back || 'home' : mobilePage} onNavigate={page => setMobileRoute({ page })} />}
     </div>
   );
 }

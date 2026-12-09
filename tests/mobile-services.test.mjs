@@ -1,0 +1,50 @@
+// 휴대폰 웹앱 홈 바로가기·전체 서비스 목록 (src/features/navigation/mobileServices.mjs)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_SHORTCUTS, MOBILE_SERVICES, addShortcut, availableServices, moveShortcut, readShortcuts, removeShortcut, serviceOfView }
+  from '../src/features/navigation/mobileServices.mjs';
+import { allViews } from '../src/features/navigation/appTabs.mjs';
+
+test('home shortcuts default to media, music gallery and check-in', () => {
+  assert.deepEqual(DEFAULT_SHORTCUTS, ['media', 'music', 'checkin']);
+  assert.deepEqual(readShortcuts(null), DEFAULT_SHORTCUTS);
+  assert.deepEqual(readShortcuts('broken'), DEFAULT_SHORTCUTS);
+  assert.deepEqual(readShortcuts('{"a":1}'), DEFAULT_SHORTCUTS);
+});
+
+test('saved shortcuts keep their order, drop unknown and repeated ids, and may be empty', () => {
+  assert.deepEqual(readShortcuts(JSON.stringify(['time', 'nope', 'music', 'time'])), ['time', 'music']);
+  assert.deepEqual(readShortcuts('[]'), []);
+  const every = MOBILE_SERVICES.map(service => service.id);
+  assert.deepEqual(readShortcuts(JSON.stringify(every)), every, 'there is no limit on how many shortcuts are kept');
+});
+
+test('editing moves, adds and removes shortcuts without going past either end', () => {
+  const list = ['media', 'music', 'checkin'];
+  assert.deepEqual(moveShortcut(list, 'music', -1), ['music', 'media', 'checkin']);
+  assert.deepEqual(moveShortcut(list, 'music', 1), ['media', 'checkin', 'music']);
+  assert.equal(moveShortcut(list, 'media', -1), list);
+  assert.equal(moveShortcut(list, 'checkin', 1), list);
+  assert.deepEqual(addShortcut(list, 'time'), ['media', 'music', 'checkin', 'time']);
+  assert.equal(addShortcut(list, 'music'), list);
+  assert.equal(addShortcut(list, 'unknown'), list);
+  assert.deepEqual(removeShortcut(list, 'music'), ['media', 'checkin']);
+});
+
+test('services follow the visible views, and the music gallery is always there', () => {
+  const ids = services => services.map(service => service.id);
+  assert.deepEqual(ids(availableServices([])), ['music']);
+  const shown = availableServices(['today', 'planner', 'media', 'habits']);
+  assert.deepEqual(ids(shown), ['media', 'music', 'today', 'time', 'habits']);
+  assert.deepEqual(shown.find(service => service.id === 'time').views, ['planner'], 'a hidden sub-view is left out');
+  assert.deepEqual(shown.find(service => service.id === 'habits').views, ['habits']);
+});
+
+test('every app view belongs to exactly one mobile service', () => {
+  for (const view of allViews()) assert.ok(serviceOfView(view.id), view.id);
+  assert.equal(serviceOfView('control'), 'time');
+  assert.equal(serviceOfView('music'), 'music');
+  assert.equal(serviceOfView('nope'), null);
+  const all = MOBILE_SERVICES.flatMap(service => service.views);
+  assert.equal(new Set(all).size, all.length);
+});

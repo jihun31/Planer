@@ -151,8 +151,9 @@ function useToday(now) {
 
 const realNow = () => new Date();
 
-export default function MediaTab({ uid, visible = true }) {
-  return <MediaPicker media={useMediaList(uid)} music={visible && <MusicGallery uid={uid} />} />;
+// withMusic: 음악 화면 버튼을 둘지. 휴대폰 웹앱은 음악 갤러리를 별도 서비스로 열어서 끈다.
+export default function MediaTab({ uid, visible = true, withMusic = true }) {
+  return <MediaPicker media={useMediaList(uid)} withMusic={withMusic} music={withMusic && visible && <MusicGallery uid={uid} />} />;
 }
 
 // 동그라미(매일·올라올 때만): 누르면 링크가 열리고 오늘 본 것으로 기록된다. 편집 중에는 누르면 수정 창.
@@ -203,9 +204,10 @@ function Course({ item, editing, busy, onEdit, onStep, onFinish, mover }) {
 
 // media: useMediaList의 결과 { items, loading, error, add, update, change, remove, reorder }
 // now: 지금 시각(테스트에서 날짜를 바꿔 보려고 받는다)
-export function MediaPicker({ media, music, now = realNow }) {
+export function MediaPicker({ media, music, withMusic = true, now = realNow }) {
   const today = useToday(now);
-  const [mode, setModeState] = useState(savedMode);
+  const [savedChoice, setModeState] = useState(savedMode);
+  const mode = !withMusic && savedChoice === 'music' ? 'learn' : savedChoice;
   const setMode = value => { setModeState(value); rememberMode(value); };
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState(null); // null | { item } (item 없으면 추가)
@@ -311,7 +313,7 @@ export function MediaPicker({ media, music, now = realNow }) {
   };
 
   const modeButtons = <div className="media-mode" role="group" aria-label="매체 화면 선택">
-    {views.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
+    {(withMusic ? views : MEDIA_MODES).map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
       disabled={busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
   </div>;
   if (mode === 'music') return <section className="media-tab" aria-label="매체">
