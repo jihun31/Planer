@@ -2,7 +2,14 @@ import { useRef, useState } from 'react';
 import { LIMIT_PERIOD_KR, PLAN_CATEGORIES, WEEKDAY_NAMES, addDays, checkInTag, countInMonth, isDawn, progressLine } from '../../features/tonkatsu/tonkatsuCore.mjs';
 import { editableKeys, planEditError, planInputError } from '../../features/tonkatsu/tonkatsuWrites.mjs';
 import { addPlan, cancelCheckIn, cancelRest, checkIn, deletePlan, editPlan, setAlertHour, takeRest } from '../../features/tonkatsu/tonkatsuService';
+import { myGroupView } from '../../features/groups/groupDayPlan.mjs';
+import { canCheckInDate } from '../../features/groups/groupSettlement.mjs';
+import { planItemsOf, planLine } from '../../features/groups/planLabels.mjs';
+import { cancelFriendCheckIn, checkInFriendPlan } from '../../features/groups/groupService';
 import '../../styles/tonkatsu.css';
+
+// 🔥 인증: 친구 그룹의 내 계획(모든 계정)과 돈까스 계획(디스코드 연동 계정)을 한 화면에서 인증한다. PC 앱과 휴대폰 웹앱이 같이 쓴다.
+// 계획 등록·이름 수정·종료처럼 인증이 아닌 관리는 친구 그룹 탭에서 한다(돈까스 계획은 여기서도 관리한다).
 
 const TITLES = { Daily: '🌞 매일', Routine: '🔄 요일', Weekly: '📅 주간', Monthly: '🗓️ 월간', Interval: '🔁 반복', OneTime: '🎯 목표', Limit: '🚫 제한' };
 const millis = (v) => v?.toMillis?.() ?? 0;
@@ -102,14 +109,65 @@ function EditPlanForm({ plan, run, onDone, busy }) {
   </form>;
 }
 
-export default function CheckInTab({ tonkatsu: t, discordId }) {
+
+// 친구 그룹마다 내 계획 인증. 정산(다음 날 낮 12시)이 끝난 날짜는 바꿀 수 없다.
+function GroupCheckIns({ uid, groups, groupsReady, dataById, date, run, busy }) {
+  if (!groupsReady) return <p role="status" className="tk-muted">친구 그룹을 불러오는 중…</p>;
+  if (!groups.length) return <p className="tk-muted">친구 그룹에 가입하면 그룹에 등록한 내 계획을 여기서 바로 인증할 수 있어요.</p>;
+  const open = canCheckInDate(date, Date.now());
+  return <>
+    {!open && <p className="tk-note">🔒 낮 12시 정산이 끝나 어제 친구 그룹 인증은 바꿀 수 없어요.</p>}
+    {groups.map((group) => {
+      const data = dataById[group.id];
+      const title = <h3>👥 {group.name || '친구 그룹'}</h3>;
+      if (!data?.plans || !data?.checkIns || !data?.offDays) return <section key={group.id} className="tk-section">{title}
+        <p role="status" className="tk-muted">불러오는 중…</p></section>;
+      const me = myGroupView(data, uid);
+      const records = (planId) => data.checkIns.filter((c) => c.planId === planId && c.date === date && c.ownerId === uid)
+        .sort((a, b) => millis(a.createdAt) - millis(b.createdAt));
+      const items = planItemsOf(me);
+      const doneGoals = (me.completed_goals || []).filter((g) => g.completed_at === date);
+      return <section key={group.id} className="tk-section">{title}
+        {items.length || doneGoals.length ? <ul className="tk-list">
+          {items.map(({ category, plan }) => {
+            const { mark, line } = planLine(me, category, plan, date);
+            const tag = checkInTag(me, category, plan, date);
+            const mine = records(plan.id);
+            const auto = plan.verifyMode === 'study';
+            const beforeStart = date < (plan.created_at || '2000-01-01');
+            const autoRecord = mine.find((r) => r.source === 'auto');
+            return <li key={plan.id} className="tk-plan">
+              <span className="tk-mark">{mark}</span>
+              <span className="tk-plan-main"><strong>{plan.content}</strong> <span className="tk-muted">{line}</span></span>
+              <span className="tk-actions">
+                {auto && !beforeStart && <span className="tk-muted">{autoRecord ? `자동 인증됨 (${autoRecord.achievedMinutes}분)`
+                  : `타이머 ${plan.targetMinutes}분이면 자동 인증`}</span>}
+                {!auto && tag !== null && !beforeStart && open && <button type="button" className="btn btn-login" disabled={!!busy}
+                  onClick={() => run(`${group.id}/${plan.id}`, () => checkInFriendPlan(group.id, plan, uid, date),
+                    category === 'OneTime' ? '🎉 목표 달성!' : '인증했어요.')}>
+                  {category === 'Limit' ? '+1 기록' : '인증'}</button>}
+                {!auto && mine.length > 0 && open && <button type="button" className="btn-signout" disabled={!!busy}
+                  onClick={() => run(`${group.id}/${plan.id}`, () => cancelFriendCheckIn(group.id, plan, mine.at(-1).id), '인증을 한 번 취소했어요.')}>취소</button>}
+              </span>
+            </li>;
+          })}
+          {doneGoals.map((g) => <li key={g.id} className="tk-plan"><span className="tk-mark">🏆</span>
+            <span className="tk-plan-main"><strong>{g.content}</strong> <span className="tk-muted">이날 달성한 목표</span></span>
+            {open && <span className="tk-actions"><button type="button" className="btn-signout" disabled={!!busy}
+              onClick={() => run(`${group.id}/${g.id}`, () => cancelFriendCheckIn(group.id, g, `${g.id}_${date}`), '목표를 다시 진행 중으로 되돌렸어요.')}>되돌리기</button></span>}
+          </li>)}
+        </ul> : <p className="tk-muted">이 그룹에 등록한 내 계획이 없어요. 친구 그룹 탭의 내 계획에서 등록해요.</p>}
+      </section>;
+    })}
+  </>;
+}
+
+export default function CheckInTab({ tonkatsu, discordId, uid = null, groups = [], groupsReady = true, groupDataById = {} }) {
   const [dateValue, setDateValue] = useState('today');
   const [busy, setBusy] = useState('');
   const runningRef = useRef(false);
   const [message, setMessage] = useState(null);
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const { me, today } = t;
+  const { today } = tonkatsu;
   const date = dateValue === 'yesterday' ? addDays(today, -1) : today;
 
   // 실행 중 표시와 결과 안내. 오프라인이면 연결될 때 전송되므로 안내만 바꿈
@@ -123,6 +181,31 @@ export default function CheckInTab({ tonkatsu: t, discordId }) {
     catch { setMessage({ ok: false, text: '저장하지 못했어요. 이미 처리됐거나 허용되지 않는 요청일 수 있어요. 잠시 후 다시 시도해 주세요.' }); return false; }
     finally { runningRef.current = false; setBusy(''); }
   };
+
+  return <div className="tk">
+    <div className="tk-toolbar">
+      <div className="tk-date" role="group" aria-label="인증 날짜">
+        <button type="button" aria-pressed={dateValue === 'today'} className={dateValue === 'today' ? 'tab-btn tab-active' : 'tab-btn'} onClick={() => setDateValue('today')}>오늘 {today.slice(5)}</button>
+        <button type="button" aria-pressed={dateValue === 'yesterday'} className={dateValue === 'yesterday' ? 'tab-btn tab-active' : 'tab-btn'} onClick={() => setDateValue('yesterday')}>어제 (깜빡한 인증)</button>
+        {isDawn() && dateValue === 'today' && <span className="tk-note">🌙 새벽 5시 전이라 어제 날짜로 인증돼요</span>}
+      </div>
+    </div>
+    {message && <p role={message.ok ? 'status' : 'alert'} className={message.ok ? 'tk-ok' : 'tk-error'}>{message.text}</p>}
+    {uid && <section className="tk-group" aria-label="친구 그룹 인증">
+      <h2 className="tk-heading">친구 그룹</h2>
+      <GroupCheckIns uid={uid} groups={groups} groupsReady={groupsReady} dataById={groupDataById} date={date} run={run} busy={busy} />
+    </section>}
+    {discordId && <section className="tk-group" aria-label="돈까스 인증">
+      <h2 className="tk-heading">돈까스</h2>
+      <TonkatsuCheckIns t={tonkatsu} discordId={discordId} date={date} today={today} run={run} busy={busy} />
+    </section>}
+  </div>;
+}
+
+function TonkatsuCheckIns({ t, discordId, date, today, run, busy }) {
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const { me } = t;
 
   const myRecords = (planId) => t.checkIns.filter((c) => c.planId === planId && c.date === date && c.ownerId === discordId)
     .sort((a, b) => millis(a.createdAt) - millis(b.createdAt));
@@ -160,16 +243,11 @@ export default function CheckInTab({ tonkatsu: t, discordId }) {
   if (!t.ready) return <p role="status">돈까스봇 데이터를 불러오는 중…</p>;
 
   const sections = PLAN_CATEGORIES.map((c) => [c, me[c] || []]).filter(([, plans]) => plans.length);
-  return <div className="tk">
+  return <>
     <div className="tk-toolbar">
-      <div className="tk-date">
-        <button type="button" className={dateValue === 'today' ? 'tab-btn tab-active' : 'tab-btn'} onClick={() => setDateValue('today')}>오늘 {today.slice(5)}</button>
-        <button type="button" className={dateValue === 'yesterday' ? 'tab-btn tab-active' : 'tab-btn'} onClick={() => setDateValue('yesterday')}>어제 (깜빡한 인증)</button>
-        {isDawn() && dateValue === 'today' && <span className="tk-note">🌙 새벽 5시 전이라 어제 날짜로 인증돼요</span>}
-      </div>
+      <span className="tk-muted">디스코드 돈까스봇과 같은 계획이에요.</span>
       <button type="button" className="btn btn-login" onClick={() => setAdding((v) => !v)}>+ 계획 등록</button>
     </div>
-    {message && <p role={message.ok ? 'status' : 'alert'} className={message.ok ? 'tk-ok' : 'tk-error'}>{message.text}</p>}
     {adding && <AddPlanForm discordId={discordId} today={today} run={run} busy={!!busy} onDone={() => setAdding(false)} />}
 
     {!sections.length && <p>등록된 계획이 없어요. <strong>+ 계획 등록</strong>이나 디스코드 <code>/계획 등록</code>으로 추가해 보세요.</p>}
@@ -210,5 +288,5 @@ export default function CheckInTab({ tonkatsu: t, discordId }) {
       </section>
     </div>
     <p className="tk-muted">날짜는 한국 시간 새벽 5시 기준이에요. 디스코드에서 한 인증도 여기에 바로 보여요.</p>
-  </div>;
+  </>;
 }

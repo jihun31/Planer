@@ -14,20 +14,19 @@ test('one registry defines the tabs; planner/control and notes/calendar each liv
   assert.deepEqual(HIDEABLE_VIEW_IDS,['control','habits','arrival','notes','media','calendar','learning','groups','checkin']);
   const tabs = visibleTabs(allShown,{discord:false});
   // 학습 기록·친구 그룹은 기본적으로 인증 바로 왼쪽(맨 뒤쪽)
-  assert.deepEqual(topIds(tabs),['today','time','habits','memo','learning','groups']);
+  assert.deepEqual(topIds(tabs),['today','time','habits','memo','learning','groups','checkin']);
   assert.deepEqual(tabs.find(tab => tab.id === 'time').views.map(view => view.id),['planner','control']);
   assert.deepEqual(tabs.find(tab => tab.id === 'memo').views.map(view => view.id),['notes','media','calendar']);
   assert.deepEqual(tabs.find(tab => tab.id === 'habits').views.map(view => view.id),['habits','arrival']);
   assert.equal(tabOfView(tabs,'arrival').id,'habits');
   assert.equal(tabOfView(tabs,'calendar').id,'memo');
-  assert.deepEqual(viewOrder(tabs),['today','planner','control','habits','arrival','notes','media','calendar','learning','groups']);
+  assert.deepEqual(viewOrder(tabs),['today','planner','control','habits','arrival','notes','media','calendar','learning','groups','checkin']);
   assert.equal(tabOfView(tabs,'control').id,'time');
-  // 디스코드 연동 탭은 연동했을 때만
+  // 인증은 디스코드 연동과 상관없이 보인다(친구 그룹 인증 + 연동했으면 돈까스 인증)
   assert.deepEqual(topIds(visibleTabs(allShown,{discord:true})),['today','time','habits','memo','learning','groups','checkin']);
-  assert.deepEqual(availableViews({discord:false}).map(view => view.id),['today','planner','control','habits','arrival','notes','media','calendar','learning','groups']);
-  assert.ok(availableViews({discord:true}).some(view => view.id === 'checkin'));
+  assert.deepEqual(availableViews({discord:false}).map(view => view.id),['today','planner','control','habits','arrival','notes','media','calendar','learning','groups','checkin']);
   assert.deepEqual(availableViews({}).filter(view => view.eager).map(view => view.id),['today']);
-  assert.equal(tabAvailable(APP_TABS.find(tab => tab.id === 'checkin'),{discord:false}),false);
+  assert.equal(tabAvailable(APP_TABS.find(tab => tab.id === 'checkin'),{discord:false}),true);
 });
 
 test('only optional views are hidden, preserving navigation order and the default visible views', () => {
@@ -42,14 +41,14 @@ test('only optional views are hidden, preserving navigation order and the defaul
   assert.deepEqual(viewOrder(visibleTabs({control:false,habits:false,arrival:false,notes:false,media:false,calendar:false,learning:false,groups:false,checkin:false},{discord:true})),
     ['today','planner']);
   assert.deepEqual(viewOrder(visibleTabs({today:false,planner:false,time:false},{})),viewOrder(visibleTabs(allShown,{})));
-  assert.deepEqual(order({learning:false}),['today','planner','control','habits','arrival','notes','media','calendar','groups']);
-  assert.deepEqual(order({groups:false}),['today','planner','control','habits','arrival','notes','media','calendar','learning']);
+  assert.deepEqual(order({learning:false}),['today','planner','control','habits','arrival','notes','media','calendar','groups','checkin']);
+  assert.deepEqual(order({groups:false}),['today','planner','control','habits','arrival','notes','media','calendar','learning','checkin']);
   assert.deepEqual(topIds(visibleTabs({checkin:false},{discord:true})),['today','time','habits','memo','learning','groups']);
-  assert.deepEqual(order({control:false,notes:false}),['today','planner','habits','arrival','media','calendar','learning','groups']);
-  assert.deepEqual(order({habits:false}),['today','planner','control','arrival','notes','media','calendar','learning','groups']);
-  assert.deepEqual(order({habits:false,arrival:false}),['today','planner','control','notes','media','calendar','learning','groups']);
-  assert.deepEqual(order({control:false,notes:true}),['today','planner','habits','arrival','notes','media','calendar','learning','groups']);
-  assert.deepEqual(order({control:true,calendar:false,notes:true}),['today','planner','control','habits','arrival','notes','media','learning','groups']);
+  assert.deepEqual(order({control:false,notes:false}),['today','planner','habits','arrival','media','calendar','learning','groups','checkin']);
+  assert.deepEqual(order({habits:false}),['today','planner','control','arrival','notes','media','calendar','learning','groups','checkin']);
+  assert.deepEqual(order({habits:false,arrival:false}),['today','planner','control','notes','media','calendar','learning','groups','checkin']);
+  assert.deepEqual(order({control:false,notes:true}),['today','planner','habits','arrival','notes','media','calendar','learning','groups','checkin']);
+  assert.deepEqual(order({control:true,calendar:false,notes:true}),['today','planner','control','habits','arrival','notes','media','learning','groups','checkin']);
   // 통제를 숨겨도 시간 관리 탭은 남고 하위 화면은 기록 하나뿐
   const noControl = visibleTabs({control:false},{});
   assert.deepEqual(noControl.find(tab => tab.id === 'time').views.map(view => view.id),['planner']);
@@ -92,7 +91,8 @@ test('Tab toggles sub-views inside a tab only, remembers the last one per tab, a
   assert.equal(resolveView(tabs,'control'),'control');
   assert.equal(resolveView(visibleTabs({control:false},{}),'control'),'planner');
   assert.equal(resolveView(visibleTabs({notes:false,media:false,calendar:false},{}),'notes'),HOME_VIEW);
-  assert.equal(resolveView(tabs,'checkin'),HOME_VIEW);
+  assert.equal(resolveView(tabs,'checkin'),'checkin');
+  assert.equal(resolveView(visibleTabs({checkin:false},{}),'checkin'),HOME_VIEW);
   assert.equal(resolveView(tabs,'unknown'),HOME_VIEW);
 });
 
@@ -115,8 +115,8 @@ test('a saved tab order reorders navigation, survives bad data, and keeps tabs a
     ['learning','groups','today','time','habits','memo','checkin']);
   const saved = ['learning','today','time','habits','memo','groups','checkin'];
   const tabs = visibleTabs(allShown,{},orderTabs(saved));
-  assert.deepEqual(topIds(tabs),['learning','today','time','habits','memo','groups']);
-  assert.deepEqual(viewOrder(tabs),['learning','today','planner','control','habits','arrival','notes','media','calendar','groups']);
+  assert.deepEqual(topIds(tabs),['learning','today','time','habits','memo','groups','checkin']);
+  assert.deepEqual(viewOrder(tabs),['learning','today','planner','control','habits','arrival','notes','media','calendar','groups','checkin']);
 });
 
 test('moving a tab swaps it with the neighbour shown in settings and stops at the ends', () => {

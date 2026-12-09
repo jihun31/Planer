@@ -23,7 +23,8 @@ export const APP_TABS = [
   ] },
   { id: 'learning', label: '🌱 학습 기록', hideable: true, hiddenByDefault: true },
   { id: 'groups', label: '👥 친구 그룹', hideable: true },
-  { id: 'checkin', label: '🔥 인증', requires: 'discord', hideable: true },
+  // 친구 그룹의 내 계획과(디스코드 연동 계정은) 돈까스 계획을 한 화면에서 인증한다(CheckInTab.jsx).
+  { id: 'checkin', label: '🔥 인증', hideable: true },
 ];
 
 export const HOME_VIEW = 'today';

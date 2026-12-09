@@ -14,7 +14,8 @@ before(async () => {
   server = await createServer({
     configFile: false, root, logLevel: 'error', appType: 'custom',
     server: { middlewareMode: true, hmr: false, watch: null },
-    resolve: { alias: [{ find: /^.*\/tonkatsuService$/, replacement: path.join(root, 'tests/fixtures/tonkatsu-service-stub.mjs') }] },
+    resolve: { alias: [{ find: /^.*\/tonkatsuService$/, replacement: path.join(root, 'tests/fixtures/tonkatsu-service-stub.mjs') },
+      { find: /^.*\/groupService$/, replacement: path.join(root, 'tests/fixtures/group-checkin-service-stub.mjs') }] },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   core = await server.ssrLoadModule('/src/features/tonkatsu/tonkatsuCore.mjs');
@@ -74,4 +75,48 @@ test('인증 탭: 불러오는 중·오류·계획 없음', () => {
   assert.match(render.check({ tonkatsu: { ...t, ready: false }, discordId: 'A' }), /불러오는 중/);
   assert.match(render.check({ tonkatsu: { ...t, error: new Error('x') }, discordId: 'A' }), /불러오지 못했어요/);
   assert.match(render.check({ tonkatsu: { ...t, me: { completed_goals: [], rest_history: [], exemptions: [], fines: 0 } }, discordId: 'C' }), /등록된 계획이 없어요/);
+});
+
+// 친구 그룹 계획: 그룹 하나에 내 계획(인증 전·인증함·타이머 자동 인증)
+function groupData(today) {
+  const plans = [
+    { id: 'g-walk', ownerId: 'me', category: 'Daily', content: '산책', verifyMode: 'manual', startDate: '2026-01-01', status: 'active' },
+    { id: 'g-read', ownerId: 'me', category: 'Daily', content: '책 10쪽', verifyMode: 'manual', startDate: '2026-01-01', status: 'active' },
+    { id: 'g-study', ownerId: 'me', category: 'Daily', content: '공부', verifyMode: 'study', targetMinutes: 60, activityName: '전체 학습', startDate: '2026-01-01', status: 'active' },
+  ];
+  const checkIns = [{ id: 'g-read_' + today, planId: 'g-read', ownerId: 'me', date: today, source: 'manual' }];
+  return { g1: { plans, checkIns, offDays: [] } };
+}
+
+test('인증 탭: 디스코드 미연동 계정은 친구 그룹의 내 계획만 인증한다', () => {
+  const t = { ...fakeData(core.baseDate()), ready: false };
+  const today = t.today;
+  const html = render.check({ tonkatsu: t, discordId: null, uid: 'me', groups: [{ id: 'g1', name: '아침 공부 모임' }], groupsReady: true,
+    groupDataById: groupData(today) });
+  assert.match(html, /친구 그룹/);
+  assert.match(html, /아침 공부 모임/);
+  assert.match(html, /산책/);
+  assert.match(html, /책 10쪽/);
+  assert.equal((html.match(/>인증</g) || []).length, 1); // 산책만 인증 버튼, 책 10쪽은 이미 인증
+  assert.equal((html.match(/>취소</g) || []).length, 1);
+  assert.match(html, /타이머 60분이면 자동 인증/);
+  assert.doesNotMatch(html, /돈까스/);
+  assert.doesNotMatch(html, /계획 등록/);
+});
+
+test('인증 탭: 디스코드 연동 계정은 친구 그룹과 돈까스 계획을 한 화면에서 인증한다', () => {
+  const t = fakeData(core.baseDate());
+  const html = render.check({ tonkatsu: t, discordId: 'A', uid: 'me', groups: [{ id: 'g1', name: '아침 공부 모임' }], groupsReady: true,
+    groupDataById: groupData(t.today) });
+  assert.ok(html.indexOf('아침 공부 모임') < html.indexOf('돈까스'), 'friend groups come first');
+  assert.match(html, /산책/);
+  assert.match(html, /운동/);
+  assert.match(html, /\+ 계획 등록/);
+});
+
+test('인증 탭: 친구 그룹이 없거나 불러오는 중이면 안내한다', () => {
+  const t = { ...fakeData(core.baseDate()), ready: false };
+  assert.match(render.check({ tonkatsu: t, discordId: null, uid: 'me', groups: [], groupsReady: true }), /친구 그룹에 가입하면/);
+  assert.match(render.check({ tonkatsu: t, discordId: null, uid: 'me', groups: [], groupsReady: false }), /친구 그룹을 불러오는 중/);
+  assert.match(render.check({ tonkatsu: t, discordId: null, uid: 'me', groups: [{ id: 'g1', name: 'A' }], groupsReady: true, groupDataById: {} }), /불러오는 중/);
 });

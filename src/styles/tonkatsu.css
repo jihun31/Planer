@@ -1,5 +1,8 @@
-/* 🔥 인증 탭 */
+/* 🔥 인증 탭: 친구 그룹 → 돈까스 순서로 구역을 나눈다 */
 .tk { display: grid; gap: 14px; }
+.tk-group { display: grid; gap: 10px; }
+.tk-group + .tk-group { padding-top: 14px; border-top: 1px solid var(--border); }
+.tk-heading { font-size: 1.1rem; font-weight: 800; letter-spacing: -0.01em; }
 .tk-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tk-date { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .tk-muted { color: var(--text-muted, #64748b); font-size: 0.85rem; }

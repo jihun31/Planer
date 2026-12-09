@@ -369,7 +369,8 @@ function App() {
     notes: () => <NotesTab key={user.uid} uid={user.uid} />,
     calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={viewShown === 'calendar'} />,
     groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={sharedPet} />,
-    checkin: () => <CheckInTab key={user.uid} tonkatsu={tonkatsu} discordId={discordId} />,
+    checkin: () => <CheckInTab key={user.uid} uid={user.uid} tonkatsu={tonkatsu} discordId={discordId}
+      groups={friendGroups.groups} groupsReady={friendGroups.ready} groupDataById={myGroupPlanData} />,
   };
 
   return (
