@@ -15,7 +15,7 @@ export const PET_TYPES = Object.freeze([
   { id: 'dragon', group: 'svg', label: '아기 용', emoji: '🐉', accent: '#10b981', names: ['용의 알', '아기 부화', '꼬마 날개', '첫 불꽃', '에메랄드 용', '황금 드래곤'] },
   { id: 'plant', group: 'svg', label: '식물', emoji: '🌱', accent: '#22a06b', names: ['씨앗', '새싹', '어린 잎', '꽃봉오리', '만개', '꽃 풍년'] },
   { id: 'fire', group: 'svg', label: '모닥불', emoji: '🔥', accent: '#f97316', names: ['마른 장작', '불씨', '작은 불', '타오름', '캠프파이어', '큰 불꽃'] },
-  { id: 'maomao', group: 'character', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', art: 'image', names: ['출근 전', '약방 출근', '약재 손질', '동충하초 발견', '독 맛보기', '연회 단장'] },
+  { id: 'maomao', group: 'character', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', art: 'image', names: ['출근 전', '약방 출근', '약재 손질', '몰래 건 경고', '독 맛보기', '연회 단장'] },
   { id: 'frieren', group: 'character', label: '프리렌', emoji: '📖', accent: '#5b8fb9', art: 'image', names: ['늦잠', '마도서 수집', '미믹 소동', '투키스', '마력 해방', '푸른 꽃밭'] },
   { id: 'esther', group: 'character', label: '에스더', emoji: '🥛', accent: '#c06c84', art: 'image', names: ['방전', '출근 완료', '노트북으로 작업', '초코우유 짠', '멘탈 붕괴', '화이팅~!'] },
   { id: 'chidori', group: 'yorushika', label: '물떼새', emoji: '🐦', accent: '#3d7ea6', art: 'image', names: ['객석의 사슴', '무대의 스이', '기타의 나부나', '부두의 소년', '춤추는 사슴', '모래의 바다'] },

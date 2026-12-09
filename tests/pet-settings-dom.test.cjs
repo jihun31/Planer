@@ -87,14 +87,14 @@ if (!process.versions.electron) {
           await wait(() => options().length === 6, 'Art picker did not open');
           btnByText('여기서 멈추기').click();
           await tick();
-          assert(steps()[4].textContent.includes('동충하초 발견'), 'Stage 4 not filled: ' + steps()[4].textContent);
-          assert(steps()[5].textContent.includes('동충하초 발견'), 'Stage 5 not filled: ' + steps()[5].textContent);
+          assert(steps()[4].textContent.includes('몰래 건 경고'), 'Stage 4 not filled: ' + steps()[4].textContent);
+          assert(steps()[5].textContent.includes('몰래 건 경고'), 'Stage 5 not filled: ' + steps()[5].textContent);
           assert(JSON.stringify(readSaved().stageArtByPet?.maomao) === '[0,1,2,3,3,3]', 'Saved maomao stageArt wrong: ' + JSON.stringify(readSaved()));
 
-          // 타이머 펫 표시: 실제 단계(5단계 · 100%, 목표 달성!)는 유지하고 그림 이름만 '동충하초 발견'
+          // 타이머 펫 표시: 실제 단계(5단계 · 100%, 목표 달성!)는 유지하고 그림 이름만 '몰래 건 경고'
           const card = document.querySelector('.pet-test-timer');
           assert(card.textContent.includes('5단계 · 100%'), 'Card stage/pct wrong: ' + card.textContent);
-          assert(card.textContent.includes('동충하초 발견'), 'Card name wrong: ' + card.textContent);
+          assert(card.textContent.includes('몰래 건 경고'), 'Card name wrong: ' + card.textContent);
           assert(card.textContent.includes('목표 달성!'), 'Card nextText wrong: ' + card.textContent);
 
           // 공부 중 해제 → 마오마오는 시작 전 구간 그림('출근 전')으로 전환, 5단계·100%는 유지
@@ -214,7 +214,7 @@ if (!process.versions.electron) {
 
           // 6) 배지 그림: 기록 배지는 5단계 구간 그림(멈추기 반영), 통제 배지는 0단계 구간 그림, 기본 펫도 5단계 구간 그림
           const badgeImg = name => badge(name)?.querySelector('img')?.alt || '';
-          assert(badgeImg('기본 펫').includes('동충하초 발견'), 'Default badge should show stopped stage-5 art: ' + badgeImg('기본 펫'));
+          assert(badgeImg('기본 펫').includes('몰래 건 경고'), 'Default badge should show stopped stage-5 art: ' + badgeImg('기본 펫'));
           assert(badgeImg('운동').includes('카푸치노 낮잠'), 'Control badge should show stage 0 art: ' + badgeImg('운동'));
           badge('독서').click();
           await tick();
@@ -268,7 +268,7 @@ if (!process.versions.electron) {
           assert(JSON.stringify(groupsAfter) === JSON.stringify(['캐릭터', '요루시카']), 'Empty SVG group should hide: ' + groupsAfter);
           assert(!petCard('고양이') && !petCard('마오마오'), 'Hidden pets should leave the grid');
           assert(readSaved().pet === 'maomao' && shown() === 'maomao', 'Hidden default pet must stay assigned');
-          assert(badgeImg('기본 펫').includes('동충하초 발견'), 'Hidden default pet still shows on badge');
+          assert(badgeImg('기본 펫').includes('몰래 건 경고'), 'Hidden default pet still shows on badge');
           badge('독서').click();
           await tick();
           assert(petCard('기본 펫 따르기') && document.querySelectorAll('.pet-type-group')[0].contains(petCard('기본 펫 따르기')), 'Follow card should move to first shown group');

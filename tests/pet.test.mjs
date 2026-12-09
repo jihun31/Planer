@@ -144,7 +144,7 @@ test('구간별 그림을 바꿔도 진행 표시(stage·pct·남은 시간·목
   });
   assert.equal(at75.stage, 4);
   assert.equal(at75.artStage, 3);
-  assert.equal(at75.stageName, '동충하초 발견');
+  assert.equal(at75.stageName, '몰래 건 경고');
   assert.equal(at75.pct, 75);
   assert.equal(at75.nextMinutes, 60);
   assert.equal(at75.nextText, '다음 단계까지 1시간');
@@ -159,7 +159,7 @@ test('구간별 그림을 바꿔도 진행 표시(stage·pct·남은 시간·목
   });
   assert.equal(at100.stage, 5);
   assert.equal(at100.artStage, 3);
-  assert.equal(at100.stageName, '동충하초 발견');
+  assert.equal(at100.stageName, '몰래 건 경고');
   assert.equal(at100.pct, 100);
   assert.equal(at100.nextText, '목표 100% 달성!');
 });
