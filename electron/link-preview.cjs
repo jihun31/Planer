@@ -164,4 +164,8 @@ async function loadLinkPreview(value,request = requestPage) {
   throw new Error('Too many redirects');
 }
 
-module.exports = {loadLinkPreview,extractMetadata,publicAddress};
+module.exports = {
+  loadLinkPreview,
+  /** @public 테스트가 직접 불러 쓴다 */ extractMetadata,
+  /** @public 테스트가 직접 불러 쓴다 */ publicAddress,
+};

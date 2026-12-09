@@ -14,11 +14,11 @@ function subscribe(onChange) {
   };
 }
 
-export function readDevMode() {
+function readDevMode() {
   try { return window.localStorage.getItem(KEY) === 'true'; } catch { return false; }
 }
 
-export function setDevMode(on) {
+function setDevMode(on) {
   if (on) window.localStorage.setItem(KEY, 'true');
   else window.localStorage.removeItem(KEY);
   window.dispatchEvent(new Event(changeEvent));

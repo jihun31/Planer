@@ -17,7 +17,6 @@ export const MEDIA_LIMITS = { items: 100, name: 60, url: 2000, memo: 200, next: 
 
 const kindIds = MEDIA_KINDS.map(option => option.id);
 const modeIds = MEDIA_MODES.map(option => option.id);
-export const kindLabel = id => MEDIA_KINDS.find(option => option.id === id)?.label ?? '';
 
 // 링크는 http·https만 연다. 'youtube.com/@x'처럼 앞부분을 빼고 적으면 https://를 붙인다. 못 쓰는 주소면 null.
 export function normalizeMediaUrl(value) {
@@ -148,13 +147,13 @@ export const filterMedia = (items, { kind = 'all', mode = 'all' } = {}) =>
   items.filter(item => (kind === 'all' || item.kind === kind) && (mode === 'all' || item.mode === mode));
 
 // 고르는 화면의 묶음 순서. 오늘 이미 본 매일은 흐리게 맨 아래.
-export const MEDIA_GROUPS = [
+const MEDIA_GROUPS = [
   { id: 'daily', label: '매일' },
   { id: 'upload', label: '올라올 때만' },
   { id: 'once', label: '한 번(긴 과정)' },
   { id: 'seen', label: '오늘 이미 본 매일' },
 ];
-export const mediaGroup = (item, today) => item.kind === 'daily' && seenToday(item, today) ? 'seen' : item.kind;
+const mediaGroup = (item, today) => item.kind === 'daily' && seenToday(item, today) ? 'seen' : item.kind;
 
 // 보관하지 않은 매체를 묶음별로 나눈다. 빈 묶음은 뺀다. 묶음 안은 사용자가 정한 순서다.
 export function groupMedia(items, today) {

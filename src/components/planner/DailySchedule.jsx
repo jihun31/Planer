@@ -5,6 +5,7 @@ import { scheduleRunCells } from '../../features/planner/scheduleRuns.mjs';
 import { calendarLabelPlacements } from '../../features/planner/calendarLabels.mjs';
 import { visibleHours, blockMinutes as getBlockMins } from '../../features/planner/scheduleTime.mjs';
 import { COLORS, MINUTES_ARR, CUSTOM_ID, minToTime, fmtHour, fmtMins } from './plannerDisplay.mjs';
+import CustomActivityFields from './CustomActivityFields';
 import { planHintRuns, planOutlineColor } from '../../features/plans/plannerPlanHints.mjs';
 
 const NO_PLANS=[];
@@ -357,27 +358,9 @@ function DailySchedule({ date, range, blocks, oppositeBlocks, oppositeActivities
           </select>
           {isCustom && (
             <>
-              <input
-                className="form-input"
-                style={{ width: '110px', padding: '8px 10px', fontSize: '0.85rem' }}
-                placeholder="활동명"
-                value={customName}
-                onChange={(e) => setCustomName(e.target.value)}
-                required
-              />
-              {control && <select className="form-select-sm" value={customGroup} onChange={e => setCustomGroup(e.target.value)} required>
-                <option value="">그룹 선택</option><option value="controlled">통제</option><option value="foolish">어리석음</option>
-              </select>}
-              {!control && <div className="color-palette">
-                {COLORS.map(c => (
-                  <button key={c} type="button"
-                    className={`color-dot ${c === customColor ? 'color-selected' : ''}`}
-                    style={{ background: c, width: '16px', height: '16px' }}
-                    onClick={() => setCustomColor(c)}
-                  />
-                ))}
-              </div>}
-              {!control && <label className="learning-custom-checkbox"><input type="checkbox" checked={customLearning} onChange={e => setCustomLearning(e.target.checked)} /> 학습 기록에 포함</label>}
+              <CustomActivityFields control={control} name={customName} onName={setCustomName} group={customGroup} onGroup={setCustomGroup}
+                color={customColor} onColor={setCustomColor} learning={customLearning} onLearning={setCustomLearning}
+                inputStyle={{ width: '110px', padding: '8px 10px', fontSize: '0.85rem' }} nameRequired />
             </>
           )}
           <button

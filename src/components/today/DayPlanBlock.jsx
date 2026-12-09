@@ -15,6 +15,7 @@ const daysLabel=days=>WEEKDAYS.filter(day=>days?.includes(day.value)).map(day=>d
 const clockTime=minute=>planTime(minute%1440);
 const defaults=date=>({title:'',activityId:null,activityColor:null,scope:'date',weekdays:[weekdayFor(date)]});
 
+/** @public 테스트가 직접 불러 쓴다 */
 export function DayPlanBlock({date,onDateChange,data,embedded=false,activities=[],allActivities=activities,range,settingsReady=true,settingsError=null,activitiesReady=true,activitiesError=null}) {
   const [form,setForm]=useState(()=>defaults(date)),[editing,setEditing]=useState(null);
   // 오늘 할 일 탭에서는 평소 접어 두고, 제목을 누르면 펼친다.

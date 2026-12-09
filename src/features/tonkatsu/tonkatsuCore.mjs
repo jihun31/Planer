@@ -31,7 +31,6 @@ export function baseDate(nowMs = Date.now()) {
   return fmt(nowMs + KST_OFFSET_MS - DAY_START_HOUR * 3600e3);
 }
 export const isDawn = (nowMs = Date.now()) => kstHour(nowMs) < DAY_START_HOUR;
-export const resolveTarget = (value, nowMs = Date.now()) => (value === 'yesterday' ? addDays(baseDate(nowMs), -1) : baseDate(nowMs));
 
 export function* iterPlans(view, categories = PLAN_CATEGORIES) {
   for (const category of categories) for (const plan of view[category] || []) yield [category, plan];
@@ -50,11 +49,11 @@ export function countInPeriod(history, date, period) {
   if (period === 'day') return history.filter((d) => d === date).length;
   return period === 'week' ? countInWeek(history, date) : countInMonth(history, date);
 }
-export function limitStatus(plan, date) {
+function limitStatus(plan, date) {
   const period = plan.period || 'week';
   return { count: countInPeriod(plan.history || [], date, period), limit: plan.limit ?? 0, periodKr: LIMIT_PERIOD_KR[period] || period };
 }
-export function countOffDays(view, start, end) {
+function countOffDays(view, start, end) {
   const off = new Set([...(view.rest_history || []), ...(view.exemptions || [])]);
   return [...off].filter((d) => start <= d && d <= end).length;
 }
@@ -166,7 +165,7 @@ export function buildViews({ plans = [], checkIns = [], offDays = [], members = 
  * 어제(일일·요일·목표), 지난주(월요일), 지난달(1일) 기준으로 못 한 계획 목록 (bot/core.py find_missed_plans와 동일).
  * settlementDate: 정산이 실행되는 날짜('YYYY-MM-DD'). 정산 대상은 settlementDate - 1일(어제).
  */
-export function findMissedPlans(view, settlementDate) {
+function findMissedPlans(view, settlementDate) {
   const missed = [];
   const yesterday = addDays(settlementDate, -1);
   const isMonday = weekday(settlementDate) === 0;
@@ -208,7 +207,7 @@ export function findMissedPlans(view, settlementDate) {
 }
 
 /** 끝난 기간에 제한 횟수를 넘긴 제한 계획 목록 (bot/core.py find_exceeded_limits와 동일) */
-export function findExceededLimits(view, settlementDate) {
+function findExceededLimits(view, settlementDate) {
   const yesterday = addDays(settlementDate, -1);
   const isMonday = weekday(settlementDate) === 0;
   const isFirstDay = Number(settlementDate.slice(8)) === 1;

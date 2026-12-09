@@ -1,4 +1,4 @@
-export function blockHours(block) {
+function blockHours(block) {
   if (block.startMin != null) return (block.endMin - block.startMin) / 60;
   if (block.startSlot != null) return (block.endSlot - block.startSlot) / 4;
   return (block.endHour || 0) - (block.startHour || 0);

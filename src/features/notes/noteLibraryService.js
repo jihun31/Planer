@@ -11,6 +11,7 @@ export const subscribeNoteFolders = subscribe(foldersRef);
 
 // The legacy editor keeps its original cloud document and local draft key.
 // Only its library entry is added, once, without copying or replacing its body.
+/** @public 테스트가 직접 불러 쓴다 */
 export function initializeNoteLibrary(uid,hasLegacyDraft,notes) {
   if (notes?.some(note => note.id === 'legacy')) return Promise.resolve();
   return runTransaction(db,async transaction => {
@@ -53,6 +54,7 @@ export function deleteNote(uid,id,archivedOnly = false) {
   });
 }
 
+/** @public 테스트가 직접 불러 쓴다 */
 export async function purgeArchivedNotes(uid,notes) {
   const archived = notes ? notes.filter(note => note.archived)
     : (await getDocs(query(notesRef(uid),where('archived','==',true)))).docs;
@@ -115,6 +117,7 @@ export async function deleteNoteFolder(uid,ids) {
   return removed;
 }
 
+/** @public 테스트가 직접 불러 쓴다 */
 export async function reorderNoteFolders(uid,ids,moved = null) {
   if (!validFolderIds(ids) || (moved && (!ids.includes(moved.id) || (moved.parentId !== null && !validFolderIds([moved.parentId])))))
     throw new Error('폴더 순서를 확인해 주세요.');

@@ -4,8 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { controlColor } from './controlColors.mjs';
-import { isControlBlock, isStudyBlock } from './blockKind.mjs';
-import { subscribeAllBlocks } from './plannerService';
+import { isStudyBlock } from './blockKind.mjs';
 
 export const subscribeControlActivities = (uid, cb, onError) => onSnapshot(
   query(collection(db, 'controlActivities'), where('uid', '==', uid)),
@@ -14,9 +13,6 @@ export const subscribeControlActivities = (uid, cb, onError) => onSnapshot(
     || (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER))),
   onError,
 );
-
-export const subscribeControlBlocks = (uid, dates, cb, onError) =>
-  subscribeAllBlocks(uid, dates, blocks => cb(blocks.filter(isControlBlock)), onError);
 
 export async function readStudyBlocks(uid, dates) {
   const uniqueDates = [...new Set(dates)];

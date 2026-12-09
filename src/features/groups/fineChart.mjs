@@ -3,9 +3,9 @@
 import { addDays } from '../tonkatsu/tonkatsuCore.mjs';
 
 // 색 5개 × 모양 5개 × 선 무늬 6개. 색을 새로 만들지 않고 조합으로 30명(그룹 최대 인원)까지 모두 다르게 한다.
-export const MARK_COLORS = ['var(--fg-c1)', 'var(--fg-c2)', 'var(--fg-c3)', 'var(--fg-c4)', 'var(--fg-c5)'];
-export const MARK_SHAPES = ['circle', 'square', 'triangle', 'diamond', 'ring'];
-export const MARK_DASHES = ['', '9 4', '3 3', '13 4 3 4', '2 6', '16 5'];
+const MARK_COLORS = ['var(--fg-c1)', 'var(--fg-c2)', 'var(--fg-c3)', 'var(--fg-c4)', 'var(--fg-c5)'];
+const MARK_SHAPES = ['circle', 'square', 'triangle', 'diamond', 'ring'];
+const MARK_DASHES = ['', '9 4', '3 3', '13 4 3 4', '2 6', '16 5'];
 
 /** i번째 사람의 표식. j = i % 5(색), k = ⌊i/5⌋일 때 모양 (j+k)%5, 무늬 (j+k)%6 → 30명까지 서로 다르다. */
 export function memberMark(index) {

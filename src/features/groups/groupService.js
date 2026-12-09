@@ -179,10 +179,6 @@ export async function rotateInviteCode({ groupId, oldCode, uid, attempts = 3 }) 
   throw lastError;
 }
 
-export function renameFriendGroup(groupId, name) {
-  return updateDoc(doc(db, 'friendGroups', groupId), { name: name.trim(), updatedAt: serverTimestamp() });
-}
-
 export function updateMyMemberProfile(groupId, uid, { displayName, photoURL }) {
   return updateDoc(
     doc(db, 'friendGroups', groupId, 'members', uid),

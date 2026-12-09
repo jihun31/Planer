@@ -78,10 +78,6 @@ function ownRect(item) {
   return {left:rect.left,right:rect.right,top:rect.top,bottom:Math.max(rect.top + 1,bottom)};
 }
 
-export function noteListItemHandleRect(item) {
-  return ownRect(item);
-}
-
 // The list row whose own line is at this height (a sub-item, not its parent row).
 export function noteListItemAtPoint(editor,y,exclude = null) {
   let found = null;

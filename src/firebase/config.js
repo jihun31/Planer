@@ -7,7 +7,7 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 const HOSTED_DOMAINS = ["planer-f8cb7.web.app", "planer-f8cb7.firebaseapp.com"];
 const hostedDomain = typeof location !== "undefined" && HOSTED_DOMAINS.includes(location.hostname) ? location.hostname : null;
 
-export const firebaseConfig = {
+const firebaseConfig = {
   apiKey: "AIzaSyCVfR2Iy9HLivtiYfNKXWQFFxm3xKnM-m0",
   authDomain: hostedDomain || "planer-f8cb7.firebaseapp.com",
   projectId: "planer-f8cb7",

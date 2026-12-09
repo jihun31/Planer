@@ -61,7 +61,7 @@ export function noteImageMarkup(id, requestedWidth) {
 // A note that ends with a block image has no caret position below it, so Blink
 // moves typing to the first line. A marked placeholder <br> gives one without
 // adding a blank line to the saved note (readNoteEditor skips it).
-export function ensureNoteImageCaret(editor) {
+function ensureNoteImageCaret(editor) {
   const images = editor.querySelectorAll(noteImageSelector);
   const last = images[images.length - 1];
   if (!last) return;

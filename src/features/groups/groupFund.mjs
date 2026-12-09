@@ -6,11 +6,11 @@ import { baseDate } from '../tonkatsu/tonkatsuCore.mjs';
 
 export const FUND_DOC_ID = 'main';
 export const DEFAULT_FEE = 50000;
-export const MAX_START_AMOUNT = 100_000_000;
-export const MAX_FEE = 10_000_000;
-export const MAX_EXPENSE = 100_000_000;
+const MAX_START_AMOUNT = 100_000_000;
+const MAX_FEE = 10_000_000;
+const MAX_EXPENSE = 100_000_000;
 export const MAX_MEMO = 60;
-export const ENTRY_TYPES = ['expense', 'income'];
+const ENTRY_TYPES = ['expense', 'income'];
 export const entryType = (x) => (x?.type === 'income' ? 'income' : 'expense');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

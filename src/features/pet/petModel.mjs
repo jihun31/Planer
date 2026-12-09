@@ -29,7 +29,7 @@ export const PET_TYPES = Object.freeze([
 ]);
 
 export const PET_IDS = Object.freeze(PET_TYPES.map(item => item.id));
-export const STAGE_THRESHOLDS = Object.freeze([0, 0, 25, 50, 75, 100]);
+const STAGE_THRESHOLDS = Object.freeze([0, 0, 25, 50, 75, 100]);
 export const STAGE_LABELS = Object.freeze(['시작 전', '일과 시작', '목표 25%', '목표 50%', '목표 75%', '목표 100%']);
 export const DEFAULT_STAGE_ART = Object.freeze([0, 1, 2, 3, 4, 5]);
 
@@ -326,8 +326,8 @@ export function badgeArtStage(prefs, petId, activityId = null, control = false) 
 }
 
 // 타이머 팝업의 그림 박스: 높이는 고정, 폭은 여백을 잘라 낸 그림 비율대로(너무 넓은 그림만 줄인다).
-export const PET_TIMER_ART_HEIGHT = 84;
-export const PET_TIMER_ART_MAX_WIDTH = 116;
+const PET_TIMER_ART_HEIGHT = 84;
+const PET_TIMER_ART_MAX_WIDTH = 116;
 export function petTimerArtWidth(ratio) {
   const safe = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
   return Math.max(1, Math.min(PET_TIMER_ART_MAX_WIDTH, Math.round(PET_TIMER_ART_HEIGHT * safe)));

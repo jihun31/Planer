@@ -3,8 +3,7 @@
 // 누르면 planer://checkin 또는 planer://friends 주소로 앱을 연다(protocol). foreground로 두면 Windows가 켜져 있는 앱에 알리지 않고
 // exe를 새로 실행해, 새 프로세스는 단일 실행 잠금으로 바로 꺼지고 탭은 열리지 않았다.
 const CHECKIN_URL = 'planer://checkin';
-const FRIENDS_URL = 'planer://friends';
-const escapeXml = text => text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]);
+const { FRIENDS_URL, escapeXml } = require('./nudge-toast.cjs');
 
 function checkInToastXml(title, body, target = 'checkin') {
   const url = target === 'groups' ? FRIENDS_URL : CHECKIN_URL;
@@ -30,4 +29,4 @@ function isCheckInUrl(arg) {
   } catch { return false; }
 }
 
-module.exports = { CHECKIN_URL, checkInToastXml, isCheckInUrl };
+module.exports = { checkInToastXml, isCheckInUrl };

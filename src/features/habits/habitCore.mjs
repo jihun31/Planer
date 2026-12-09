@@ -10,39 +10,38 @@
 // 기록 값(logs[day]): 'full' | 'tiny' | 'skip'(쉬는 날) | 숫자(횟수 목표 습관의 그날 횟수)
 // 쉬는 날은 해야 하는 날에서 빠진다. 연속 기록에 들어가지도, 끊지도 않는다.
 
-import { DAY_START_HOUR, plannerDate } from '../planner/scheduleTime.mjs';
+import { plannerDate } from '../planner/scheduleTime.mjs';
 
-export { DAY_START_HOUR };
 export const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 // 화면에 그리는 요일 순서(월요일 시작)
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 // 주기: daily(매일) · weekdays(요일 지정) · monthdays(날짜 지정, 매월 N일) · weekly(주 N회) · monthly(월 N회)
-export const SCHEDULE_TYPES = ['daily', 'weekdays', 'monthdays', 'weekly', 'monthly'];
+const SCHEDULE_TYPES = ['daily', 'weekdays', 'monthdays', 'weekly', 'monthly'];
 export const MONTH_DAY_MAX = 31;
-export const TARGET_TYPES = ['check', 'count'];
-export const LOG_VALUES = ['full', 'tiny', 'skip'];
-export const DONE_STATES = ['full', 'tiny'];
+const TARGET_TYPES = ['check', 'count'];
+const LOG_VALUES = ['full', 'tiny', 'skip'];
+const DONE_STATES = ['full', 'tiny'];
 // 하루 계획에 고정할 수 있는 칸. 빈 문자열이면 고정하지 않는다.
 export const PLAN_SLOTS = ['오전', '오후', '저녁'];
 export const NAME_MAX = 40;
 export const TEXT_MAX = 80;
 export const UNIT_MAX = 6;
 export const COUNT_MAX = 99;
-export const LOG_COUNT_MAX = 999;
-export const HISTORY_WEEKS = 26;
+const LOG_COUNT_MAX = 999;
+const HISTORY_WEEKS = 26;
 
 const pad = n => String(n).padStart(2, '0');
-export const formatDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const formatDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const isDay = value => typeof value === 'string' && DAY_RE.test(value) && formatDay(parseDay(value)) === value;
 // 정오로 잡아 서머타임 경계에서도 날짜가 밀리지 않게 한다.
-export const parseDay = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const parseDay = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 export const addDays = (day, n) => { const d = parseDay(day); d.setDate(d.getDate() + n); return formatDay(d); };
-export const weekdayOf = day => parseDay(day).getDay();
+const weekdayOf = day => parseDay(day).getDay();
 export const weekStart = day => addDays(day, -((weekdayOf(day) + 6) % 7));
 export const shortDay = day => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
-export const monthStart = day => `${day.slice(0, 8)}01`;
-export const monthEnd = day => { const d = parseDay(day); return formatDay(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)); };
+const monthStart = day => `${day.slice(0, 8)}01`;
+const monthEnd = day => { const d = parseDay(day); return formatDay(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)); };
 const dayOfMonth = day => Number(day.slice(8, 10));
 const daysBetween = (from, to) => Math.round((parseDay(to) - parseDay(from)) / 86400000) + 1;
 
@@ -52,7 +51,7 @@ const PERIODS = {
   monthly: { unit: '달', start: monthStart, end: monthEnd, next: first => addDays(monthEnd(first), 1) },
 };
 const periodOf = habit => PERIODS[habit?.schedule?.type] ?? null;
-export const isPeriodic = habit => Boolean(periodOf(habit));
+const isPeriodic = habit => Boolean(periodOf(habit));
 
 // 시간 관리와 같은 하루 기준(새벽 5시)
 export const dayKey = (now = new Date()) => plannerDate(now);
@@ -70,7 +69,7 @@ export function startSuggestions(today) {
 }
 
 export const isCountHabit = habit => habit?.target?.type === 'count';
-export const countTarget = habit => (isCountHabit(habit) ? habit.target.value : 1);
+const countTarget = habit => (isCountHabit(habit) ? habit.target.value : 1);
 export const isValidLog = value => value === null || LOG_VALUES.includes(value)
   || (Number.isInteger(value) && value >= 1 && value <= LOG_COUNT_MAX);
 
@@ -87,7 +86,7 @@ export function statusOf(habit, day) {
   if (Number.isInteger(value) && value > 0) return value >= countTarget(habit) ? 'full' : 'tiny';
   return null;
 }
-export const isDone = (habit, day) => DONE_STATES.includes(statusOf(habit, day));
+const isDone = (habit, day) => DONE_STATES.includes(statusOf(habit, day));
 export const isSkipped = (habit, day) => statusOf(habit, day) === 'skip';
 
 // 그날 해야 하는 날인지(쉬는 날 여부와는 별개). 주·월 N회는 어느 날이든 할 수 있다.
@@ -145,7 +144,7 @@ export function streakOf(habit, today) {
   return isPeriodic(habit) ? periodStreak(habit, today) : dailyStreak(habit, today);
 }
 
-export const unitOf = habit => periodOf(habit)?.unit ?? '일';
+const unitOf = habit => periodOf(habit)?.unit ?? '일';
 
 function walk(periods, unit) {
   // periods: 최근 것부터 [{ done, current }]. current(진행 중)는 안 했어도 빠진 것으로 보지 않는다.
@@ -190,7 +189,7 @@ function periodStreak(habit, today) {
  * full | tiny | skip | missed(빠짐) | open(오늘·이번 주·이번 달 남은 기회) | empty(주·월 N회의 지난 빈 날)
  * | future | off(쉬는 요일) | before(시작 전)
  */
-export function dayState(habit, day, today) {
+function dayState(habit, day, today) {
   if (day < habit.startDate) return 'before';
   const status = statusOf(habit, day);
   if (status) return status;
@@ -444,8 +443,8 @@ export function normalizeHabit(input) {
 // 주 1회 "생각하지 않아도 저절로 하게 되나요?"를 1~5점으로 묻는다(자동화 척도 SRBAI를 한 문항으로 줄임).
 // 66일 같은 고정 기준 대신 사람마다 다른 속도를 직접 잰다. 점수는 automaticity 맵({ 주의 월요일: 1~5 })에 둔다.
 export const AUTOMATICITY_LABELS = ['', '전혀 아니에요', '가끔 그래요', '반반이에요', '대체로 그래요', '완전히 그래요'];
-export const SETTLED_SCORE = 4;
-export const AUTOMATICITY_MIN_DONE = 3;
+const SETTLED_SCORE = 4;
+const AUTOMATICITY_MIN_DONE = 3;
 export const isValidScore = score => Number.isInteger(score) && score >= 1 && score <= 5;
 
 export function automaticityOf(habit) {

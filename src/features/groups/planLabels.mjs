@@ -8,7 +8,7 @@ const inside = (text, open, close) => {
 };
 
 /** 계획의 일정만 (예: 매일, 월 · 수 · 금, 주 3회, 3일마다, 2026-12-05까지, 🚫 제한) */
-export function planScheduleText(category, plan) {
+function planScheduleText(category, plan) {
   if (category === 'Daily') return '매일';
   if (category === 'Routine') return (plan.days || []).join(' · ') || '요일';
   if (category === 'Weekly') return `주 ${plan.count}회`;
@@ -20,7 +20,7 @@ export function planScheduleText(category, plan) {
 }
 
 /** 그날 진행 상황만 (예: 이번 주 1/3, D-2, 하루 1/2회). 매일·요일 계획은 표시가 곧 상태라 빈 글자. */
-export function planStatusText(category, text, plan = {}) {
+function planStatusText(category, text, plan = {}) {
   const body = inside(text, '[', ']');
   if (category === 'Weekly') return `이번 주 ${body.replace('회', '')}`;
   if (category === 'Monthly') return `이번 달 ${body.replace('회', '')}`;

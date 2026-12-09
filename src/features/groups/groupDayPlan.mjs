@@ -16,7 +16,7 @@ import { friendPlanSlot } from './groupWrites.mjs';
 import { planItemsOf } from './planLabels.mjs';
 
 /** 그날 인증한 계획인지 (목표는 그날 달성한 것만) */
-export function friendPlanDoneOn(category, plan, date) {
+function friendPlanDoneOn(category, plan, date) {
   if (category === 'OneTime') return Boolean(plan.completed) && plan.completed_at === date;
   return (plan.history || []).includes(date);
 }

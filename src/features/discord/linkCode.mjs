@@ -1,6 +1,6 @@
 // 디스코드 연동 코드: 8자리, 헷갈리는 I·O·0·1 제외 (보안 규칙 linkCodes와 같은 형식)
 export const LINK_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const LINK_CODE_LENGTH = 8;
+const LINK_CODE_LENGTH = 8;
 export const LINK_CODE_TTL_MS = 10 * 60 * 1000;
 
 export function generateLinkCode(random = (n) => crypto.getRandomValues(new Uint8Array(n))) {

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { dateShift, duration, editorGoalConfiguration, goalEffectiveDate, goalForDate, learningStats, newActivityIds, validGoal, weekStart } from '../../features/learning/learningStats.mjs';
 import { isStudyBlock } from '../../features/planner/blockKind.mjs';
 import { archivedActivityReferences } from '../../features/learning/archivedActivity.mjs';
-import { hasVisibleModal, isEditingTarget } from '../../features/navigation/keyboardShortcuts.mjs';
+import { useArrowKeys } from '../../features/navigation/useArrowKeys';
 import { badgeTier, tierLabel } from '../../features/learning/badgeAppearance.mjs';
 import LearningMedal from '../learning/LearningMedal.jsx';
 import LearningBadgeFrame from '../learning/LearningBadgeFrame.jsx';
@@ -22,19 +22,7 @@ export default function LearningTab({ learning, active = false }) {
   const { stats:s, history, blocks, activities, ready, error, saveGoal, setCustomLearning,
     permanentlyDeleteArchivedActivity } = learning;
   const [weekOffset,setWeekOffset] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = event => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
-        || event.shiftKey || isEditingTarget(event.target) || hasVisibleModal()) return;
-      event.preventDefault();
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      setWeekOffset(current => event.key === 'ArrowLeft' ? current - 1 : Math.min(0, current + 1));
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active]);
+  useArrowKeys(active, delta => setWeekOffset(current => delta < 0 ? current - 1 : Math.min(0, current + 1)));
   const [editing,setEditing] = useState(false);
   const [minutes,setMinutes] = useState('60');
   const [includedIds,setIncludedIds] = useState([]);

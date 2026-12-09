@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCalendar } from '../../features/calendar/useCalendar';
 import PlannerCalendar from '../planner/PlannerCalendar';
-import { hasVisibleModal, isEditingTarget } from '../../features/navigation/keyboardShortcuts.mjs';
+import { useArrowKeys } from '../../features/navigation/useArrowKeys';
 import {
   calendarToday, calendarDateLabel, shiftCalendarMonth, isCalendarDate, eventInput, EVENT_COLORS,
 } from '../../features/calendar/calendarDates.mjs';
@@ -111,19 +111,7 @@ export default function CalendarTab({ uid, active }) {
     });
   }, []);
 
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = event => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
-        || event.shiftKey || isEditingTarget(event.target) || hasVisibleModal()) return;
-      event.preventDefault();
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      changeMonth(event.key === 'ArrowLeft' ? -1 : 1);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, changeMonth]);
+  useArrowKeys(active, changeMonth);
 
   useEffect(() => {
     if (!active) return;

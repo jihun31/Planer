@@ -985,17 +985,9 @@ function registerGalleryIpc({ ipcMain, shell, fromGallery, store }) {
 }
 
 module.exports = {
-  SCHEMA_VERSION,
   README_CONTENT,
   detectImageMime,
-  normalizeType,
-  normalizeStatus,
-  normalizeYear,
-  normalizeRating,
   sanitizeCoverPath,
-  normalizeWork,
-  workFingerprint,
-  normalizeBacklogItem,
   createGalleryStore,
   registerGalleryIpc,
 };

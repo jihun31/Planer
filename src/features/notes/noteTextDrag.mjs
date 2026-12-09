@@ -14,7 +14,7 @@ export function startNoteTextDrag(editor,event) {
   return {range:range.cloneRange(),editor,text};
 }
 
-export function noteTextDropRange(editor,drag,event) {
+function noteTextDropRange(editor,drag,event) {
   if (!drag || drag.editor !== editor || !editor.contains(drag.range.commonAncestorContainer)) return null;
   const doc = editor.ownerDocument;
   let range = doc.caretRangeFromPoint?.(event.clientX,event.clientY);

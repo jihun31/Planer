@@ -1,4 +1,4 @@
-export const NOTE_PAGE_SIZE=20;
+const NOTE_PAGE_SIZE=20;
 const cursorKey=document=>document ? `${document.id}:${document.data().updatedAt?.seconds ?? ''}:${document.data().updatedAt?.nanoseconds ?? ''}` : '';
 
 // List pages and opened editors share snapshots. Notes outside a page retain

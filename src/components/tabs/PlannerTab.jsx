@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useDayPlans } from '../../features/plans/useDayPlans';
 import { projectPlannerPlans } from '../../features/plans/plannerPlanHints.mjs';
 import { useRetainedPlannerDay } from '../../features/planner/useRetainedPlannerDay';
@@ -7,7 +7,7 @@ import { useControl } from '../../features/planner/useControl';
 import { oppositeDisplayFromHistory } from '../../features/planner/oppositeDisplay.mjs';
 import { controlColor, orderControlActivities } from '../../features/planner/controlColors.mjs';
 import { plannerDate, rangeForDate, shiftPlannerDate } from '../../features/planner/scheduleTime.mjs';
-import { hasVisibleModal, isEditingTarget } from '../../features/navigation/keyboardShortcuts.mjs';
+import { useArrowKeys } from '../../features/navigation/useArrowKeys';
 import TimerBlock from '../planner/TimerBlock';
 import { restTimer } from '../planner/restTimer';
 import ActivityManager from '../planner/ActivityManager';
@@ -36,23 +36,13 @@ function PlannerTab({ uid, scheduleHistory, settingsReady, settingsError, contro
   const plans=useMemo(()=>control||planData.loading||planData.error?[]:projectPlannerPlans(planData.versions,planData.entries,selectedDate,allActivities),
     [control,planData.loading,planData.error,planData.versions,planData.entries,selectedDate,allActivities]);
 
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = event => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
-        || event.shiftKey || isEditingTarget(event.target) || hasVisibleModal()) return;
-      event.preventDefault();
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      const nextDate = shiftPlannerDate(selectedDate, event.key === 'ArrowLeft' ? -1 : 1);
-      const [year, month] = nextDate.split('-').map(Number);
-      setSelectedDate(nextDate);
-      setCalYear(year);
-      setCalMonth(month - 1);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, selectedDate]);
+  useArrowKeys(active, delta => {
+    const nextDate = shiftPlannerDate(selectedDate, delta);
+    const [year, month] = nextDate.split('-').map(Number);
+    setSelectedDate(nextDate);
+    setCalYear(year);
+    setCalMonth(month - 1);
+  });
 
   // 타이머 정지 후 다음 활동 창에 띄울 기록·통제 활동(보관한 활동 제외). 통제 화면을 숨겼으면 기록 활동만.
   const switchGroups = useMemo(() => {

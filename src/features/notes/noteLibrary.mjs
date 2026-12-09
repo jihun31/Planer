@@ -7,7 +7,7 @@ const bySiblingOrder = (a,b) => {
 };
 
 // Folders without parentId, or whose parent no longer exists, are top-level.
-export function folderParentId(folders,folder) {
+function folderParentId(folders,folder) {
   const parentId = typeof folder?.parentId === 'string' ? folder.parentId : null;
   return parentId && parentId !== folder.id && folders.some(item => item.id === parentId) ? parentId : null;
 }

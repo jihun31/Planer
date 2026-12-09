@@ -6,7 +6,6 @@ import { app, db } from '../../firebase/config';
 import { isIos, isStandalone, isWebApp } from '../../lib/platform';
 import { DEFAULT_PUSH_ALERT_HOUR, isAlertHour } from './pushModel.mjs';
 
-export { DEFAULT_PUSH_ALERT_HOUR };
 
 // 서비스 워커(web/sw.js). main.jsx가 웹앱에서만 등록한다.
 export const SERVICE_WORKER_URL = '/sw.js';

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { controlColor } from '../../features/planner/controlColors.mjs';
 import { clockLabel, timerSegments } from '../../features/planner/scheduleTime.mjs';
 import { COLORS, CUSTOM_ID, fmtElapsed } from './plannerDisplay.mjs';
+import CustomActivityFields from './CustomActivityFields';
 import { useTimerPopupPreference, useTimerCompactPreference, useStudyGapPreference, useTimerPopupPosition, useTimerSwitchPreference,
   useFlowRestPreference } from '../../features/planner/timerPreferences';
 import { flowRestMinutes } from '../../features/planner/flowtime.mjs';
@@ -397,28 +398,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
 
       {isCustom && !running && !starting && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <input
-            autoFocus
-            className="form-input"
-            style={{ width: '100%', padding: '7px 9px', fontSize: '0.83rem' }}
-            placeholder="활동명"
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-          />
-          {control && <select className="form-select-sm" value={customGroup} onChange={e => setCustomGroup(e.target.value)} required>
-            <option value="">그룹 선택</option><option value="controlled">통제</option><option value="foolish">어리석음</option>
-          </select>}
-          {!control && <div className="color-palette">
-            {COLORS.map(c => (
-              <button
-                key={c} type="button"
-                className={`color-dot ${c === customColor ? 'color-selected' : ''}`}
-                style={{ background: c, width: '16px', height: '16px' }}
-                onClick={() => setCustomColor(c)}
-              />
-            ))}
-          </div>}
-          {!control && <label className="learning-custom-checkbox"><input type="checkbox" checked={customLearning} onChange={e => setCustomLearning(e.target.checked)} /> 학습 기록에 포함</label>}
+          <CustomActivityFields control={control} name={customName} onName={setCustomName} group={customGroup} onGroup={setCustomGroup}
+            color={customColor} onColor={setCustomColor} learning={customLearning} onLearning={setCustomLearning}
+            inputStyle={{ width: '100%', padding: '7px 9px', fontSize: '0.83rem' }} autoFocus />
         </div>
       )}
 

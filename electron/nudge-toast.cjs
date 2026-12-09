@@ -41,4 +41,4 @@ function isFriendsUrl(arg) {
   } catch { return false; }
 }
 
-module.exports = { FRIENDS_URL, nudgeToastXml, readNudgeAlert, isFriendsUrl };
+module.exports = { FRIENDS_URL, escapeXml, nudgeToastXml, readNudgeAlert, isFriendsUrl };

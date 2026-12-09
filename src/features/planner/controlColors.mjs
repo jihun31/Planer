@@ -1,4 +1,4 @@
-export const CONTROL_GROUP_COLORS = Object.freeze({
+const CONTROL_GROUP_COLORS = Object.freeze({
   controlled: '#2563eb',
   foolish: '#dc2626',
 });

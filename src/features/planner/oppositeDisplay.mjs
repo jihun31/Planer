@@ -1,6 +1,6 @@
-export const DISPLAY_MODES = Object.freeze(['all', 'faded', 'blind', 'hidden']);
+const DISPLAY_MODES = Object.freeze(['all', 'faded', 'blind', 'hidden']);
 
-export const DEFAULT_OPPOSITE_DISPLAY = Object.freeze({
+const DEFAULT_OPPOSITE_DISPLAY = Object.freeze({
   plannerOppositeDisplay: 'faded',
   controlOppositeDisplay: 'blind',
 });
