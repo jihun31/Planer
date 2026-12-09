@@ -8,6 +8,7 @@
 // 인터넷 없이 정해지고, 이 커밋을 push하면 같은 버전으로 릴리스되므로 같은 버전의 업데이트 알림이 뜨지 않는다.
 // 더 새 커밋이 릴리스되면 커밋 수가 커서 자동 업데이트가 그 릴리스로 덮어쓴다.
 // 백업은 설치 폴더 밖(.tmp/app-backups)에 최근 3개만 둔다. 설치 폴더는 업데이트 때 통째로 지워진다.
+// 끝나면 .tmp에서 2일 넘게 안 쓴 작업 파일도 지운다(scripts/clean-tmp.mjs).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defaultAsar, verifyBuildInfo } from './check-version.mjs';
 import { appVersion } from './app-version.mjs';
+import { cleanTmp } from './clean-tmp.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fail = message => { console.error(message); process.exit(1); };
@@ -90,6 +92,7 @@ async function main() {
     spawn(path.join(installDir, 'Planer.exe'), [], { detached: true, stdio: 'ignore' }).unref();
     console.log('Planner를 다시 실행했습니다.');
   }
+  cleanTmp();
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
