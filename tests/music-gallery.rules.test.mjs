@@ -86,7 +86,12 @@ test('상세 설명을 다시 불러와도 기존 카드·평가·시리즈 선�
   const root = doc(db, 'musicGalleries', owner);
   const series = doc(root, 'series', file.id);
   const store = createMusicStore(db);
-  const tracks = file.tracks.map(track => ({ ...track, details }));
+  const sources = ['first', 'second', 'third'].map(name => ({ label: name, url: `https://example.com/${name}` }));
+  const fullDetails = { ...details, listeningSources: sources,
+    artist: { ...details.artist, sources }, background: { ...details.background, sources },
+    interpretation: { ...details.interpretation, sources } };
+  const extraTracks = [1, 2, 3, 4].map(number => ({ ...file.tracks[1], id: `extra-song-${number}` }));
+  const tracks = [...file.tracks, ...extraTracks].map(track => ({ ...track, details: fullDetails }));
   const trackId = tracks[0].id;
   const identity = { seriesId: file.id, trackId };
   const review = { rating: 4, note: '원래 남긴 한 줄 평' };
@@ -96,21 +101,26 @@ test('상세 설명을 다시 불러와도 기존 카드·평가·시리즈 선�
   await store.openDay(owner, oldDay.id);
   const original = (await getDoc(oldDay)).data();
   await store.saveReview(owner, { identity }, review);
-  await store.importSeries(owner, { ...file, tracks, digest: 'd'.repeat(64) });
+  const updated = { ...file, tracks, digest: 'd'.repeat(64) };
+  // 기본 정보만 올라간 뒤 중단됐거나 이전 앱에서 같은 파일을 열었던 경우도 이어간다.
+  await store.importSeries(owner, { ...updated, tracks: [...file.tracks, ...extraTracks] });
+  await store.importSeries(owner, updated);
   const track = doc(series, 'tracks', trackId);
   let stop;
   try {
     const reloaded = await new Promise((resolve, reject) => { stop = store.watchTrack(owner, identity, resolve, reject); });
-    assert.deepEqual(reloaded.details, details);
+    assert.deepEqual(reloaded.details, fullDetails);
   } finally { stop?.(); }
   assert.deepEqual((await getDoc(oldDay)).data(), original);
   assert.equal(original.track.details, undefined);
   assert.deepEqual((await getDoc(doc(series, 'reviews', trackId))).data(), review);
   assert.deepEqual((await getDoc(root)).data(), { activeSeries: file.id, selected: true });
+  assert.equal((await getDoc(series)).data().detailsReady, true);
+  for (const song of tracks) assert.deepEqual((await getDoc(doc(series, 'tracks', song.id))).data().details, fullDetails);
   await store.openDay(owner, '2026-12-10');
   const next = (await getDoc(doc(root, 'days', '2026-12-10'))).data();
   assert.equal(next.trackId, tracks[1].id);
-  assert.deepEqual(next.track.details, details);
+  assert.deepEqual(next.track.details, fullDetails);
 
   const validSource = details.background.sources[0];
   for (const invalid of [null, { ...details, extra: true }, { ...details, artistIntro: '가'.repeat(201) },

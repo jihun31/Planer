@@ -1058,8 +1058,8 @@ service cloud.firestore {
       function owner() { return signedIn() && request.auth.uid == uid; }
       function musicId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{1,48}$'); }
       function musicSource(s) {
-        return s is map && s.keys().hasOnly(['label', 'url']) && isText(s.label, 1, 160)
-          && isText(s.url, 1, 800) && s.url.matches('^https://[A-Za-z0-9.-]+/[^\\s]*$');
+        return s.keys().hasOnly(['label', 'url']) && s.label.matches('(?s)^.{1,160}$')
+          && s.url.size() <= 800 && s.url.matches('^https://[A-Za-z0-9.-]+/[^\\s]*$');
       }
       function musicSources(s) {
         return s is list && s.size() >= 1 && s.size() <= 3 && musicSource(s[0])
@@ -1093,11 +1093,12 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/musicGalleries/$(uid)/series/$(request.resource.data.activeSeries));
       match /series/{id} {
         function validSeries(s) {
-          return s.keys().hasOnly(['name', 'order', 'seen', 'digest'])
+          return s.keys().hasOnly(['name', 'order', 'seen', 'digest', 'detailsReady'])
             && isText(s.name, 1, 100) && s.order is list && s.order.size() >= 1 && s.order.size() <= 100
             && s.order.size() == s.order.toSet().size()
             && s.order.join(',').matches('^[A-Za-z0-9_-]{1,48}(,[A-Za-z0-9_-]{1,48})*$')
-            && s.seen is list && s.digest is string && s.digest.matches('^[a-f0-9]{64}$');
+            && s.seen is list && s.digest is string && s.digest.matches('^[a-f0-9]{64}$')
+            && (!s.keys().hasAny(['detailsReady']) || s.detailsReady == true);
         }
         allow read: if owner();
         allow create: if owner() && musicId(id) && validSeries(request.resource.data) && request.resource.data.seen == [];
@@ -1143,8 +1144,11 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['seriesId', 'trackId', 'seriesName', 'number', 'track', 'liked'])
           && isText(request.resource.data.seriesName, 1, 100)
           && request.resource.data.number is int && request.resource.data.number >= 1 && request.resource.data.number <= 100
-          && track(request.resource.data.track) && request.resource.data.liked == false
-          && (!hasIdentity(request.resource.data) || (validIdentity(request.resource.data) && validNewCard(request.resource.data)));
+          && request.resource.data.liked == false
+          // 연결된 카드는 이미 검증된 곡 문서와 동일해야 한다.
+          && (hasIdentity(request.resource.data)
+            ? validIdentity(request.resource.data) && validNewCard(request.resource.data)
+            : track(request.resource.data.track));
         allow update: if owner() && (
           (changes().hasOnly(['liked']) && request.resource.data.liked is bool)
           || (!hasIdentity(resource.data) && (

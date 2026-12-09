@@ -49,7 +49,7 @@ PC 앱과 같은 `src/` 코드로 휴대폰 웹앱을 만든다. 주소는 <http
 | 경로 | 필드 | 규칙 |
 |---|---|---|
 | `musicGalleries/{uid}` | `activeSeries`(시리즈의 파일 이름에서 확장자를 뺀 값), `selected`(직접 골랐는지) | 본인만 읽고 선택을 저장한다. |
-| `musicGalleries/{uid}/series/{id}` 및 하위 `tracks/{trackId}` | 시리즈의 `name`, `order`(곡 ID 순서), `seen`(이전 앱과 호환하기 위한 본 곡 ID), `digest`(파일 지문). 곡의 `title`, `artist`, `album`, `story`, `videoId`, 선택 항목 `details`(소개·배경·해석·출처) | 본인만 접근한다. PC가 JSON을 불러와 저장한다. |
+| `musicGalleries/{uid}/series/{id}` 및 하위 `tracks/{trackId}` | 시리즈의 `name`, `order`(곡 ID 순서), `seen`(이전 앱과 호환하기 위한 본 곡 ID), `digest`(파일 지문), 선택 항목 `detailsReady`(상세 동기화 완료). 곡의 `title`, `artist`, `album`, `story`, `videoId`, 선택 항목 `details`(소개·배경·해석·출처) | 본인만 접근한다. PC가 JSON을 불러와 저장한다. |
 | `musicGalleries/{uid}/series/{id}/reviews/{trackId}` | `rating`(1~5점 정수), `note`(200자 이내 한 줄 평). 각각 선택 사항 | 본인만 접근한다. 별점과 한 줄 평을 필드별로 저장하며 같은 곡 ID의 평가를 재가져오기 뒤에도 보관한다. |
 | `musicGalleries/{uid}/days/{YYYY-MM-DD}` | `seriesName`, `number`, `track`(그날의 곡 내용), `liked`(이전 반응), 새 카드의 `seriesId`·`trackId`. 곡 ID를 찾을 수 없는 예전 카드의 `rating`·`note` | 본인만 접근한다. 하루 한 장의 곡 내용을 보관하고, 곡 ID가 있는 카드는 곡별 평가를 공유한다. [음악 갤러리 사용법](music-gallery.md) |
 | `pushUsers/{uid}` | `alertHour`(0~23 정수), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제 |

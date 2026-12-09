@@ -20,20 +20,42 @@ export function createMusicStore(db) {
     watchReview: (uid, { seriesId, trackId }, cb, fail) => onSnapshot(reviewRef(seriesRef(uid, seriesId), trackId),
       snap => cb(snap.data() ?? {}), fail),
 
-    // 순서와 곡을 함께 교체하고, 곡 ID로 저장한 평가와 선택은 유지한다.
-    importSeries: (uid, file, newest = true) => runTransaction(db, async tx => {
+    importSeries: async (uid, file, newest = true) => {
       const ref = seriesRef(uid, file.id);
-      const [root, previous] = await Promise.all([tx.get(gallery(uid)), tx.get(ref)]);
-      if (previous.data()?.digest === file.digest) return;
-      if (!root.exists() || (newest && !root.data().selected))
-        tx.set(gallery(uid), { activeSeries: file.id, selected: false });
-      const order = file.tracks.map(track => track.id);
-      tx.set(ref, { name: file.name, order, seen: previous.data()?.seen ?? [], digest: file.digest });
-      for (const { id, ...track } of file.tracks) tx.set(doc(ref, 'tracks', id), track);
-      for (const id of previous.data()?.order ?? []) {
-        if (!order.includes(id)) tx.delete(doc(ref, 'tracks', id));
+      const tracksWithDetails = file.tracks.filter(track => track.details);
+      const needsDetails = await runTransaction(db, async tx => {
+        const [root, previous] = await Promise.all([tx.get(gallery(uid)), tx.get(ref)]);
+        const current = previous.data();
+        if (current?.digest === file.digest) return tracksWithDetails.length > 0 && !current.detailsReady;
+        if (!root.exists() || (newest && !root.data().selected))
+          tx.set(gallery(uid), { activeSeries: file.id, selected: false });
+        // 기본 정보와 순서를 함께 교체하고, 곡 ID와 사용자의 선택은 유지한다.
+        const order = file.tracks.map(track => track.id);
+        tx.set(ref, { name: file.name, order, seen: current?.seen ?? [], digest: file.digest });
+        for (const { id, details: _details, ...track } of file.tracks) tx.set(doc(ref, 'tracks', id), track);
+        for (const id of current?.order ?? []) {
+          if (!order.includes(id)) tx.delete(doc(ref, 'tracks', id));
+        }
+        return tracksWithDetails.length > 0;
+      });
+      if (!needsDetails) return;
+
+      // 상세는 여러 곡을 한 요청에서 검증하면 규칙 평가 한도를 넘을 수 있다.
+      // 같은 파일의 작업만 이어가며, 중간에 끊기면 다음 불러오기에서 완료 처리까지 다시 시도한다.
+      for (const { id, details } of tracksWithDetails) {
+        const isCurrent = await runTransaction(db, async tx => {
+          const current = (await tx.get(ref)).data();
+          if (current?.digest !== file.digest || current.detailsReady) return false;
+          tx.update(doc(ref, 'tracks', id), { details });
+          return true;
+        });
+        if (!isCurrent) return;
       }
-    }),
+      await runTransaction(db, async tx => {
+        const current = (await tx.get(ref)).data();
+        if (current?.digest === file.digest && !current.detailsReady) tx.update(ref, { detailsReady: true });
+      });
+    },
     selectSeries: (uid, id) => updateDoc(gallery(uid), { activeSeries: id, selected: true }),
     openDay: (uid, date) => runTransaction(db, async tx => {
       const day = dayRef(uid, date);
