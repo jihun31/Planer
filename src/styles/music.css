@@ -65,9 +65,6 @@
 .music-detail-section, .music-review, .music-lesson { padding: clamp(12px, 3vw, 18px); color: var(--text);
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .music-detail-section h2 { font-size: 1rem; margin: 0; }
-.music-sources { color: var(--text-muted); font-size: .8rem; overflow-wrap: anywhere; }
-.music-sources ul { padding-inline-start: 18px; margin: 4px 0 0; }
-.music-sources a { color: var(--primary); }
 .music-review { display: grid; gap: 8px; }
 .music-review p { margin: 0; }
 .music-rating { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-muted); font-size: .85rem; }
@@ -101,7 +98,12 @@
 .music-lesson dl { margin: 8px 0 12px; }
 .music-lesson dt { font-weight: 600; }
 .music-lesson dd { line-height: 1.6; margin: 2px 0 10px; }
-.music-lesson .music-actions > span { color: var(--text-muted); }
+.music-examples { display: grid; gap: 8px; margin-top: 10px; }
+.music-example-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; background: var(--primary-light); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.music-example-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.music-example-hint { color: var(--text-muted); font-size: .82rem; }
+.music-lesson-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 
 @media (max-width: 760px) {
   .music-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

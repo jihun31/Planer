@@ -1,21 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
+import { isWebApp } from '../../lib/platform';
 
 export default function useSongWindow() {
   const [detail, setDetail] = useState(null);
   const popup = useRef(null);
   const trigger = useRef(null);
+  const pushedHistory = useRef(false);
 
   function close() {
     popup.current?.close();
     popup.current = null;
+    if (pushedHistory.current) {
+      pushedHistory.current = false;
+      if (window.history.state?.plannerMusic === 'detail') {
+        window.history.back();
+      }
+    }
     setDetail(null);
     trigger.current?.focus();
   }
 
   function open(event, card, isMorningCard, tone) {
     trigger.current = event.currentTarget;
-    let child = popup.current;
-    if (!child || child.closed) {
+    let child = isWebApp ? null : popup.current;
+    if (!isWebApp && (!child || child.closed)) {
       child = window.open('', 'planner-music-detail', 'popup,width=960,height=860');
       popup.current = child;
       if (child) {
@@ -44,9 +52,25 @@ export default function useSongWindow() {
       child.document.title = card.track.title + ' · Planner';
       child.scrollTo(0, 0);
       child.focus();
+    } else if (!pushedHistory.current) {
+      window.history.pushState({ plannerMusic: 'detail' }, '');
+      pushedHistory.current = true;
     }
     setDetail({ card, isMorningCard, tone, child });
   }
+
+  useEffect(() => {
+    const onPopState = event => {
+      if (!pushedHistory.current) return;
+      const view = event.state?.plannerMusic;
+      if (view === 'detail' || view === 'study') return;
+      pushedHistory.current = false;
+      setDetail(null);
+      trigger.current?.focus();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => () => {
     const child = popup.current;

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readMusicFiles } from '../electron/music-files.cjs';
 import { nextMorningTrack, readMusicSeries, musicUrl } from '../src/features/music/musicModel.mjs';
-import { getMusicLesson, musicStoryParts, studyChords, studyTerms } from '../src/features/music/musicTheory.mjs';
+import { getMusicLesson, musicStoryParts, studyBasics, studyChords, studyTerms } from '../src/features/music/musicTheory.mjs';
 import { plannerDate } from '../src/features/planner/scheduleTime.mjs';
 
 test('새벽 5시에 날짜가 바뀌고 별점 없이 먼저 본 곡과 한 줄 평만 남긴 곡은 아침 카드 후보에 남는다', () => {
@@ -18,8 +18,9 @@ test('새벽 5시에 날짜가 바뀌고 별점 없이 먼저 본 곡과 한 줄
   assert.equal(plannerDate(new Date(2026, 11, 9, 5)), '2026-12-09');
 });
 
-test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있고 도미넌트 예시에서 시→도, 파→미가 들린다', () => {
-  const story = 'ABC 뒤에 E9에서 A7로, 다시 Dmaj7로 이어져요. 도미넌트의 연쇄. Dm7 → G7, Em7 → A7, C가 나와요. '
+test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있고 곡 제목 A는 오인하지 않는다', () => {
+  const story = '〈Take the A Train〉이나 Take the A Train은 링크되지 않지만, ABC 뒤에 E9에서 A7로, 다시 Dmaj7로 이어져요. '
+    + '도미넌트의 연쇄. Dm7 → G7, Em7 → A7, C가 나와요. '
     + '도미넌트와 바탕음, 긴장과 해소, 재즈 스탠더드, 샘플링된 뱀프, 애시드 재즈의 그루브와 즉흥연주와 리프.';
   const parts = musicStoryParts(story);
   assert.equal(parts.map(part => part.text).join(''), story);
@@ -31,9 +32,11 @@ test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있
   const dominant = lessons.find(part => part.text === '도미넌트').lesson;
   assert.equal(dominant.example, 'G7 → C');
   assert.deepEqual(dominant.events.map(event => event.notes), [[43, 53, 59, 62], [48, 52, 60, 64]]);
-  for (const title of [...studyTerms, ...studyChords, 'Abmaj7']) {
-    const { description, role, listening, events } = getMusicLesson(title);
+  assert.equal(studyBasics.length, 5);
+  for (const title of [...studyBasics, ...studyTerms, ...studyChords, 'Abmaj7']) {
+    const { description, role, listening, events, examples } = getMusicLesson(title);
     assert.ok(description && role && listening && events.length > 1, title);
+    assert.ok(Array.isArray(examples) && examples.length >= 2, `${title} 비교 예시`);
   }
   for (const removed of ['샘플링', '즉흥연주', '바탕음', '리프', 'constructor']) {
     assert.equal(getMusicLesson(removed), null);

@@ -9,37 +9,22 @@ function SongStory({ story, onStudy }) {
     : <span key={i}>{text}</span>)}</p>;
 }
 
-function SongSources({ sources, label = '출처' }) {
-  return <div className="music-sources">
-    <span>{label}</span>
-    <ul>{sources.map(({ label, url }) => <li key={url}>
-      <a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
-    </li>)}</ul>
-  </div>;
-}
-
-function SongDetails({ current, archivedStory, onStudy }) {
+function SongDetails({ current, onStudy }) {
   const { details, story } = current;
   const sections = details ? [
-    ['아티스트 배경', details.artist, '출처'],
-    ['곡의 배경', details.background, '출처'],
-    ['감상 해석', details.interpretation, '해석에 참고한 자료'],
+    ['아티스트 소개', details.artist],
+    ['곡 소개', details.background],
+    ['감상 이야기', details.interpretation],
   ] : [];
   return <div className="music-details">
-    {sections.map(([title, section, label]) => <section className="music-detail-section" key={title}>
+    {sections.map(([title, section]) => <section className="music-detail-section" key={title}>
       <h2>{title}</h2>
       <SongStory story={section.text} onStudy={onStudy} />
-      <SongSources sources={section.sources} label={label} />
     </section>)}
     <section className="music-detail-section">
-      <h2>귀로 확인할 포인트</h2>
+      <h2>귀로 따라 듣기</h2>
       <SongStory story={story} onStudy={onStudy} />
-      {details && <SongSources sources={details.listeningSources} label="듣기 참고 자료" />}
     </section>
-    {archivedStory && archivedStory !== story && <section className="music-detail-section">
-      <h2>아침에 읽었던 이야기</h2>
-      <SongStory story={archivedStory} onStudy={onStudy} />
-    </section>}
   </div>;
 }
 
@@ -162,7 +147,7 @@ export default function SongCard({ card, uid, store, onStudy, isMorningCard, ton
       </div>
       <div className="music-art" data-tone={tone} aria-hidden="true" />
     </div>
-    <SongDetails current={current} archivedStory={isMorningCard && card.track.story} onStudy={onStudy} />
+    <SongDetails current={current} onStudy={onStudy} />
     <div className="music-copy">
       {(track.error || (!needsLookup && lookup?.error)) && <p className="media-hint" role="status">
         새 곡 설명을 불러오지 못했어요. <button className="media-edit" type="button" onClick={onRetry}>다시 시도</button>
