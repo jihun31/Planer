@@ -13,7 +13,7 @@ import { useFocusSessions } from '../../src/features/groups/useFocusSessions';
 import { useFocusSessionAlerts } from '../../src/features/groups/useFocusSessionAlerts';
 import FocusBanner from '../../src/components/groups/FocusBanner';
 import { publishRunningTimer, useRunningStudyTimer } from '../../src/features/planner/runningTimer';
-import { __shiftFocus } from './focus-session-service-stub.mjs';
+import { __shiftFocus, throwFocusEmoji } from './focus-session-service-stub.mjs';
 import { addDays, baseDate } from '../../src/features/tonkatsu/tonkatsuCore.mjs';
 import { __getStoreSnapshot, __putNudge } from './friend-groups-service-stub.mjs';
 import '../../src/styles/friend-groups.css';
@@ -66,6 +66,8 @@ function Harness() {
     switchAccount: (name) => setAccount(name),
     // 같이 집중: 시간이 minutes분 흐른 것처럼 세션을 당긴다 / 웹앱처럼 Windows 알림 없이 띄운다
     shiftFocus: (minutes) => __shiftFocus([...__getStoreSnapshot().groups.keys()][0], minutes),
+    // 같이 집중: 다른 계정이 이모지를 count번 연타한 것처럼 쓴다(그 계정 화면을 보지 않을 때)
+    friendEmoji: (uid, emoji, count) => throwFocusEmoji([...__getStoreSnapshot().groups.keys()][0], uid, emoji, count),
     webMode: (on) => { window.electronAPI = on ? {} : { showNudgeAlert: (data) => window.__fgAlerts.push(data) }; },
     setPet: (name, pet) => setPets((prev) => ({ ...prev, [name]: pet })),
     setPastMinutes: (name, byDaysAgo) => setPastDays((prev) => ({ ...prev, [name]: byDaysAgo })),

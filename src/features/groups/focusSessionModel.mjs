@@ -7,7 +7,11 @@ import { PET_IDS } from '../pet/petModel.mjs';
 const MIN_MS = 60 * 1000;
 export const FOCUS_LENGTHS = [25, 40, 50, 90];
 export const FOCUS_TITLE_MAX = 20;
-export const FOCUS_NOTE_MAX = 40;
+export const FOCUS_CHAT_MAX = 100;
+// 한 번에 올리는 이모지 수 상한(연타를 0.4초씩 모아 쓴다, 규칙도 같은 값)
+export const FOCUS_EMOJI_BURST_MAX = 50;
+// 친구 화면에서 한 번에 띄우는 이모지 수 상한(참가자마다)
+const EMOJI_FLOAT_TAIL = 12;
 const MAX_START_OFFSET_SEC = 24 * 60 * 60;
 const MAX_LOGS = 5;
 export const FOCUS_EMOJIS = ['🔥', '👏', '☕', '✨', '💪', '😴'];
@@ -100,13 +104,40 @@ export function focusJoinDoc({ uid, sessionId, showSubject = true, ts }) {
     countedRunStart: null,
     emoji: '',
     emojiAt: null,
+    emojiCount: 0,
     note: '',
     vote: '',
     updatedAt: ts,
   };
 }
 
-export const normalizeFocusNote = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, FOCUS_NOTE_MAX);
+export const normalizeFocusChat = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, FOCUS_CHAT_MAX);
+
+/** 끝난 세션의 '서로 한마디' 채팅 한 줄(focusChat/{자동 ID}). 세션마다 쌓이고 sessionId로 거른다. */
+export function focusChatDoc({ uid, sessionId, text, ts }) {
+  return { uid, sessionId, text: normalizeFocusChat(text), createdAt: ts };
+}
+
+/** 지금 세션의 채팅만, 보낸 순서대로(서버 시각이 아직 없는 내 메시지는 맨 뒤) */
+export function focusChatLog(messages, sessionId) {
+  return (messages || [])
+    .filter((m) => m.sessionId === sessionId)
+    .sort((a, b) => (millisOf(a.createdAt) ?? Infinity) - (millisOf(b.createdAt) ?? Infinity) || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * 친구가 던진 이모지를 띄울 키. 참가자 문서의 emojiCount가 늘어난 만큼 새 키가 생긴다(연타한 수만큼 떠오른다).
+ * 내 이모지는 누르는 즉시 내 화면에서 띄우므로 뺀다. 키는 'uid:번호', 그림은 그 참가자의 마지막 emoji.
+ */
+export function emojiFloatKeys(participants, myUid) {
+  const keys = [];
+  for (const p of participants) {
+    const count = Math.floor(Number(p.emojiCount) || 0);
+    if (p.uid === myUid || !p.emoji || count <= 0) continue;
+    for (let i = Math.max(1, count - EMOJI_FLOAT_TAIL + 1); i <= count; i += 1) keys.push(`${p.uid}:${i}`);
+  }
+  return keys;
+}
 
 /** 세션의 서버 기준 시각(ms). createdAt이 아직 없으면 null */
 export function focusSessionTimes(session) {

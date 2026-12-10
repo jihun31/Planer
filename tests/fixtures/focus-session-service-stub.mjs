@@ -1,13 +1,13 @@
 // 같이 집중 세션 DOM 테스트용 인메모리 스텁 (focusSessionService.js와 같은 내보내기, 규칙과 같은 조건)
-import { focusJoinDoc, focusPhase, focusSessionDoc, normalizeFocusNote } from '../../src/features/groups/focusSessionModel.mjs';
+import { focusChatDoc, focusChatLog, focusJoinDoc, focusPhase, focusSessionDoc } from '../../src/features/groups/focusSessionModel.mjs';
 
 const tsOf = (ms) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000) });
-const groups = new Map(); // groupId -> { session, participants: Map }
+const groups = new Map(); // groupId -> { session, participants: Map, chat: [] }
 const listeners = new Set(); // { groupId, fn }
 let seq = 1;
 
 const stateOf = (groupId) => {
-  if (!groups.has(groupId)) groups.set(groupId, { session: null, participants: new Map() });
+  if (!groups.has(groupId)) groups.set(groupId, { session: null, participants: new Map(), chat: [] });
   return groups.get(groupId);
 };
 function emit(groupId) {
@@ -15,7 +15,11 @@ function emit(groupId) {
   for (const l of listeners) {
     if (l.groupId !== groupId) continue;
     l.fn('session', g.session ? { ...g.session, id: 'current' } : null);
-    l.fn('participants', [...g.participants.values()].map((p) => ({ ...p, id: p.uid })));
+    if (l.chatSessionId) l.fn(focusChatLog(g.chat, l.chatSessionId));
+    else {
+      l.fn('session', g.session ? { ...g.session, id: 'current' } : null);
+      l.fn('participants', [...g.participants.values()].map((p) => ({ ...p, id: p.uid })));
+    }
   }
 }
 const denied = () => { throw new Error('권한이 없어요(permission-denied).'); };
@@ -41,8 +45,35 @@ export async function openFocusSession(groupId, { uid, hostName, title, duration
   const prevSessionId = again ? replaceSessionId : null;
   g.session = focusSessionDoc({ sessionId, title, hostUid: uid, hostName, durationMin, startOffsetSec, pet, prevSessionId, ts });
   g.participants.set(uid, focusJoinDoc({ uid, sessionId, showSubject, ts }));
+  g.chat = g.chat.filter((m) => m.sessionId === sessionId);
   emit(groupId);
   return 0;
+}
+
+export function subscribeFocusChat(groupId, sessionId, onData) {
+  const listener = { groupId, chatSessionId: sessionId, fn: onData };
+  listeners.add(listener);
+  queueMicrotask(() => emit(groupId));
+  return () => listeners.delete(listener);
+}
+
+export async function sendFocusChat(groupId, { uid, sessionId, text }) {
+  const g = stateOf(groupId);
+  if (g.session?.sessionId !== sessionId || focusPhase(g.session, Date.now()) !== 'done') denied();
+  if (g.participants.get(uid)?.sessionId !== sessionId) denied();
+  const message = focusChatDoc({ uid, sessionId, text, ts: tsOf(Date.now()) });
+  if (!message.text) denied();
+  g.chat.push({ ...message, id: `m${seq++}` });
+  emit(groupId);
+}
+
+export async function throwFocusEmoji(groupId, uid, emoji, count) {
+  const g = stateOf(groupId);
+  const prev = g.participants.get(uid);
+  if (!prev || count < 1 || count > 50) denied();
+  const ts = tsOf(Date.now());
+  g.participants.set(uid, { ...prev, emoji, emojiAt: ts, emojiCount: (prev.emojiCount || 0) + count, updatedAt: ts });
+  emit(groupId);
 }
 
 export async function cancelFocusSession(groupId) {
@@ -74,8 +105,6 @@ export async function updateMyFocus(groupId, uid, change) {
   if (!prev) denied();
   const ts = tsOf(Date.now());
   const next = { ...prev, ...change, updatedAt: ts };
-  if ('emoji' in change) next.emojiAt = ts;
-  if ('note' in change) next.note = normalizeFocusNote(change.note);
   if ('vote' in change) {
     if (change.vote === 'again' && focusPhase(g.session, Date.now()) !== 'done') denied();
     next.againAt = change.vote === 'again' ? ts : null;

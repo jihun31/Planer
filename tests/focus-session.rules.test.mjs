@@ -3,8 +3,8 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
-import { focusJoinDoc, focusSessionDoc } from '../src/features/groups/focusSessionModel.mjs';
+import { collection, deleteDoc, doc, getDoc, getDocs, increment, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { focusChatDoc, focusJoinDoc, focusSessionDoc } from '../src/features/groups/focusSessionModel.mjs';
 
 const ALICE = 'fs-alice-uid';
 const BOB = 'fs-bob-uid';
@@ -19,6 +19,8 @@ const db = (uid) => env.authenticatedContext(uid).firestore();
 const seed = (fn) => env.withSecurityRulesDisabled((ctx) => fn(ctx.firestore()));
 const sessionRef = (store) => doc(store, 'friendGroups', GROUP_ID, 'focusSessions', 'current');
 const partRef = (store, uid) => doc(store, 'friendGroups', GROUP_ID, 'focusParticipants', uid);
+const chatRef = (store, id) => doc(store, 'friendGroups', GROUP_ID, 'focusChat', id);
+const CHAT_IDS = ['m1', 'm2', 'm3'];
 
 const newSession = (uid, extra = {}) => ({
   ...focusSessionDoc({ sessionId: 'sess-new', title: '벼락치기 클럽', hostUid: uid, hostName: NAMES[uid], durationMin: 50, startOffsetSec: 300, pet: { type: 'maomao', stage: 2 }, ts: serverTimestamp() }),
@@ -48,6 +50,7 @@ beforeEach(async () => {
   await seed(async (s) => {
     await deleteDoc(sessionRef(s));
     for (const uid of [ALICE, BOB, CAROL, STRANGER]) await deleteDoc(partRef(s, uid));
+    for (const id of CHAT_IDS) await deleteDoc(chatRef(s, id));
     await setDoc(doc(s, 'friendGroups', GROUP_ID), { name: '집중방', ownerUid: ALICE, memberUids: [ALICE, BOB, CAROL] });
     for (const uid of [ALICE, BOB, CAROL]) {
       await setDoc(doc(s, 'friendGroups', GROUP_ID, 'members', uid), { uid, displayName: NAMES[uid], status: 'active' });
@@ -196,4 +199,41 @@ test("'한 번 더'로 열기: 끝난 세션에서 '한 번 더'를 누른 참�
   await assertFails(againOpen(BOB, { prevSessionId: 'sess-0' }));
   await assertFails(againOpen(BOB, { hostUid: ALICE, hostName: NAMES[ALICE] }), '남을 방장으로');
   await assertSucceeds(againOpen(BOB));
+});
+
+test('이모지 연타: emojiCount는 한 번에 1~50씩 늘리기만 한다', async () => {
+  await seedSession(52);
+  await seedPart(BOB);
+  const bob = partRef(db(BOB), BOB);
+  const throwEmoji = (n) => updateDoc(bob, { emoji: '👏', emojiAt: serverTimestamp(), emojiCount: increment(n), updatedAt: serverTimestamp() });
+  await assertSucceeds(throwEmoji(5));
+  await assertSucceeds(throwEmoji(50));
+  await assertFails(throwEmoji(51));
+  await assertFails(updateDoc(bob, { emojiCount: 0, updatedAt: serverTimestamp() }), '줄일 수 없다');
+  assert.equal((await getDoc(partRef(db(CAROL), BOB))).data().emojiCount, 55);
+  await assertFails(join(CAROL, 'sess-1', { emojiCount: 3 }), '참가할 때는 0');
+});
+
+test('채팅: 끝난 지금 세션의 참가자만 한 줄씩 보내고, 고칠 수 없고, 지난 세션 것은 그룹 멤버가 치운다', async () => {
+  const say = (uid, id, extra = {}) => setDoc(chatRef(db(uid), id), { ...focusChatDoc({ uid, sessionId: 'sess-1', text: '수고했어!', ts: serverTimestamp() }), ...extra });
+  await seedPart(BOB);
+  await seedSession(20);
+  await assertFails(say(BOB, 'm1'), '진행 중에는 보낼 수 없다');
+  await seedSession(52);
+  await assertFails(say(CAROL, 'm1'), '참가자가 아니다');
+  await assertFails(say(STRANGER, 'm1'));
+  for (const bad of [{ sessionId: 'sess-0' }, { text: '' }, { text: '가'.repeat(101) }, { uid: ALICE }, { extra: 1 }, { createdAt: Timestamp.fromMillis(Date.now() - MIN) }]) {
+    await assertFails(say(BOB, 'm1', bad), JSON.stringify(bad));
+  }
+  await assertSucceeds(say(BOB, 'm1'));
+  await assertSucceeds(say(BOB, 'm2', { text: '가'.repeat(100) }));
+  const log = query(collection(db(CAROL), 'friendGroups', GROUP_ID, 'focusChat'), where('sessionId', '==', 'sess-1'));
+  assert.equal((await assertSucceeds(getDocs(log))).size, 2, '그룹 멤버는 읽는다');
+  await assertFails(getDocs(collection(db(STRANGER), 'friendGroups', GROUP_ID, 'focusChat')));
+  await assertFails(updateDoc(chatRef(db(BOB), 'm1'), { text: '고침' }), '고칠 수 없다');
+  await assertFails(deleteDoc(chatRef(db(CAROL), 'm1')), '지금 세션의 남의 메시지');
+  await assertSucceeds(deleteDoc(chatRef(db(BOB), 'm1')), '내 메시지');
+  await seedSession(-5, { sessionId: 'sess-2' });
+  await assertSucceeds(deleteDoc(chatRef(db(CAROL), 'm2')), '지난 세션 채팅은 새 세션을 연 사람이 치운다');
+  await assertFails(deleteDoc(chatRef(db(STRANGER), 'm3')));
 });

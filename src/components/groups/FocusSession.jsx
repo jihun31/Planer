@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  FOCUS_EMOJI_BURST_MAX,
+  emojiFloatKeys,
   focusAgain,
   focusFlame,
   focusLogCount,
   focusPhase,
   focusSessionTimes,
   formatCountdown,
-  millisOf,
   participantFocus,
   seatStatus,
 } from '../../features/groups/focusSessionModel.mjs';
@@ -21,6 +22,8 @@ const SCENES = { campfire: FocusCampfire };
 const NARROW_PX = 560;
 const ENTER_MS = 1500;
 const FLOAT_MS = 1900;
+const BURST_MS = 400;
+const MAX_FLOATS = 40;
 
 /** 장면 폭이 좁은지(모바일 자리 배치) */
 function useNarrow(ref) {
@@ -55,6 +58,43 @@ function useFreshKeys(scope, keys, ms) {
   return fresh;
 }
 
+/**
+ * 이모지 연타: 누를 때마다 내 화면에 바로 띄우고(floats), 같은 이모지는 0.4초씩 모아 한 번에 쓴다(send(emoji, count)).
+ * 다른 이모지를 누르거나 화면을 떠나면 모아 둔 것을 바로 보낸다.
+ */
+function useEmojiBurst(send) {
+  const sendRef = useRef(send);
+  useEffect(() => { sendRef.current = send; }, [send]);
+  const pending = useRef(null);
+  const timers = useRef([]);
+  const seq = useRef(0);
+  const [floats, setFloats] = useState([]);
+  const flush = useCallback(() => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    clearTimeout(p.timer);
+    Promise.resolve(sendRef.current(p.emoji, p.count)).catch(() => {});
+  }, []);
+  useEffect(() => () => { flush(); timers.current.forEach(clearTimeout); }, [flush]);
+  const throwEmoji = useCallback((emoji) => {
+    const id = `me:${seq.current++}`;
+    setFloats((prev) => [...prev, { id, emoji }].slice(-MAX_FLOATS));
+    timers.current.push(setTimeout(() => setFloats((prev) => prev.filter((f) => f.id !== id)), FLOAT_MS));
+    if (pending.current && (pending.current.emoji !== emoji || pending.current.count >= FOCUS_EMOJI_BURST_MAX)) flush();
+    if (!pending.current) pending.current = { emoji, count: 0, timer: setTimeout(flush, BURST_MS) };
+    pending.current.count += 1;
+  }, [flush]);
+  return [floats, throwEmoji];
+}
+
+/** 떠오르는 자리(장면 가로 %): 키마다 다르게 흩어 놓는다 */
+function floatLeft(id) {
+  let hash = 0;
+  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
+  return 12 + (hash % 76);
+}
+
 function barOf(focus, times, nowMs) {
   const pct = (ms) => Math.max(0, Math.min(100, (ms / times.durationMs) * 100));
   const missPct = pct(focus.lateMs);
@@ -77,10 +117,15 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
   const mine = participants.find((p) => p.uid === uid) || null;
 
   const entering = useFreshKeys(session?.sessionId, participants.map((p) => p.uid), ENTER_MS);
-  const emojiKeys = participants.filter((p) => p.emoji && millisOf(p.emojiAt) != null).map((p) => `${p.uid}:${millisOf(p.emojiAt)}:${p.emoji}`);
-  const floats = useFreshKeys(session?.sessionId, emojiKeys, FLOAT_MS).map((key, i) => ({
-    id: key, emoji: key.split(':')[2], left: 18 + ((key.length * 37 + i * 23) % 64),
-  }));
+  // 친구 이모지는 emojiCount가 늘어난 만큼, 내 이모지는 누르는 즉시 떠오른다.
+  const friendFloats = useFreshKeys(session?.sessionId, emojiFloatKeys(participants, uid), FLOAT_MS);
+  const sendEmoji = useCallback((emoji, count) => focus.actions.throwEmoji(groupId, emoji, count), [focus.actions, groupId]);
+  const [myFloats, throwEmoji] = useEmojiBurst(sendEmoji);
+  const emojiOf = Object.fromEntries(participants.map((p) => [p.uid, p.emoji]));
+  const floats = [...friendFloats.map((key) => ({ id: key, emoji: emojiOf[key.split(':')[0]] })), ...myFloats]
+    .filter((f) => f.emoji)
+    .slice(-MAX_FLOATS)
+    .map((f) => ({ ...f, left: floatLeft(f.id) }));
 
   // 화면마다 바깥 div(.fs)를 같게 둬서 폭 관찰(useNarrow)이 같은 요소를 계속 본다.
   if (!entry?.ready) return <div className="fs" ref={rootRef}><p role="status">같이 집중 정보를 불러오는 중…</p></div>;
@@ -123,7 +168,6 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
       bar: info && !lobby ? barOf(info, times, now) : null,
       enter: entering.includes(memberUid),
       focusedMin: info?.focusedMin || 0,
-      note: participant?.note || '',
     };
   };
   const seats = participants.map((p) => seatOf(p.uid, p));
@@ -215,10 +259,14 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
       {done && (
         <FocusEnd
           key={session.sessionId}
+          groupId={groupId}
+          sessionId={session.sessionId}
           summary={{ count: participants.length, durationMin: session.durationMin, totalMin: seats.reduce((sum, s) => sum + s.focusedMin, 0), logs }}
-          people={seats}
           mine={mine}
           uid={uid}
+          nameOf={(memberUid) => names[memberUid] || '친구'}
+          onEmoji={throwEmoji}
+          onSay={(text) => run('focus-chat', () => focus.actions.say(groupId, session.sessionId, text))}
           again={again}
           plannerName={again.planner ? names[again.planner.uid] || '친구' : ''}
           preset={{ title: session.title, durationMin: session.durationMin }}

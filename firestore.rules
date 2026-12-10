@@ -1073,7 +1073,7 @@ service cloud.firestore {
       match /focusParticipants/{uid} {
         function validParticipant() {
           let d = request.resource.data;
-          return d.keys().hasOnly(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'againAt', 'updatedAt'])
+          return d.keys().hasOnly(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'emojiCount', 'note', 'vote', 'againAt', 'updatedAt'])
             && d.keys().hasAll(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'updatedAt'])
             && d.uid == request.auth.uid
             && isDocId(d.sessionId)
@@ -1083,6 +1083,7 @@ service cloud.firestore {
             && (d.countedRunStart == null || (d.countedRunStart is int && d.countedRunStart > 0))
             && d.emoji in ['', '🔥', '👏', '☕', '✨', '💪', '😴']
             && (d.emojiAt == null || d.emojiAt is timestamp)
+            && (!('emojiCount' in d) || (d.emojiCount is int && d.emojiCount >= 0))
             && isText(d.note, 0, 40)
             && d.vote in ['', 'again', 'stop']
             && (!('againAt' in d) || d.againAt == null || d.againAt is timestamp)
@@ -1095,15 +1096,18 @@ service cloud.firestore {
             && d.joinedAt == request.time
             && d.focusSec == 0 && d.countedRunStart == null
             && d.emoji == '' && d.emojiAt == null && d.note == '' && d.vote == ''
+            && (!('emojiCount' in d) || d.emojiCount == 0)
             && (!('againAt' in d) || d.againAt == null);
         }
         // 같은 세션 안에서는 과목 공개·집중 시간·이모지·한 줄·'한 번 더'만 고친다. 이모지를 던진 시각·'한 번 더'를 누른 시각은 서버 시각.
+        // emojiCount는 던진 이모지 수: 연타를 모아 한 번에 1~50씩만 늘린다(친구 화면은 늘어난 만큼 띄운다).
         // '한 번 더'는 세션이 끝난 뒤에만 누른다(먼저 누른 사람이 다음 세션을 정하므로 누른 시각이 순서다).
         function updatingSameSession() {
           let d = request.resource.data;
           return d.sessionId == resource.data.sessionId
-            && changes().hasOnly(['showSubject', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'againAt', 'updatedAt'])
+            && changes().hasOnly(['showSubject', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'emojiCount', 'note', 'vote', 'againAt', 'updatedAt'])
             && (!changed('emojiAt') || d.emojiAt == request.time)
+            && (!changed('emojiCount') || (d.emojiCount > resource.data.get('emojiCount', 0) && d.emojiCount <= resource.data.get('emojiCount', 0) + 50))
             && (!changed('againAt') || (d.vote == 'again' && d.againAt == request.time && request.time >= focusEnd(focusSessionData()))
               || (d.vote != 'again' && d.againAt == null));
         }
@@ -1112,6 +1116,32 @@ service cloud.firestore {
         allow update: if isFriendGroupMember(groupId) && uid == request.auth.uid && validParticipant()
           && ((request.resource.data.sessionId != resource.data.sessionId && joining()) || updatingSameSession());
         allow delete: if isFriendGroupMember(groupId) && uid == request.auth.uid;
+      }
+      // 끝난 세션의 '서로 한마디' 채팅: 한 줄에 문서 하나, 세션마다 쌓인다(sessionId로 거른다). 고칠 수 없다.
+      // 보내기는 끝난 지금 세션의 참가자만. 지우기는 보낸 사람, 또는 지난 세션 것이면 그룹 멤버 누구나(새 세션을 연 사람이 치운다).
+      match /focusChat/{messageId} {
+        function chatSession() {
+          return /databases/$(database)/documents/friendGroups/$(groupId)/focusSessions/current;
+        }
+        function chatParticipant() {
+          return /databases/$(database)/documents/friendGroups/$(groupId)/focusParticipants/$(request.auth.uid);
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId)
+          && request.resource.data.keys().hasOnly(['uid', 'sessionId', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['uid', 'sessionId', 'text', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && isText(request.resource.data.text, 1, 100)
+          && request.resource.data.createdAt == request.time
+          && exists(chatSession())
+          && get(chatSession()).data.sessionId == request.resource.data.sessionId
+          && request.time >= focusEnd(get(chatSession()).data)
+          && exists(chatParticipant())
+          && get(chatParticipant()).data.sessionId == request.resource.data.sessionId;
+        allow delete: if isFriendGroupMember(groupId)
+          && (resource.data.uid == request.auth.uid
+            || !exists(chatSession())
+            || get(chatSession()).data.sessionId != resource.data.sessionId);
       }
     }
 

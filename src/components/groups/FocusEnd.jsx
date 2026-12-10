@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
-import { FOCUS_EMOJIS, FOCUS_NOTE_MAX, normalizeFocusNote } from '../../features/groups/focusSessionModel.mjs';
+import { useEffect, useRef, useState } from 'react';
+import { FOCUS_CHAT_MAX, FOCUS_EMOJIS, normalizeFocusChat } from '../../features/groups/focusSessionModel.mjs';
 import { formatStudyMinutes } from '../../features/groups/presenceModel.mjs';
+import { useFocusChat } from '../../features/groups/useFocusSessions';
 import FocusOpenForm from './FocusOpenForm';
-
-const EMOJI_COOLDOWN_MS = 1500;
 
 /** 참가자의 '한 번 더': 먼저 누른 사람(planner)은 같은 자리에서 다음 세션을 정하고, 뒤에 누른 사람은 열리면 자동 참가한다. */
 function FocusAgain({ mine, uid, again, plannerName, preset, busy, onUpdate, onOpenNext, onLeave }) {
@@ -31,21 +30,46 @@ function FocusAgain({ mine, uid, again, plannerName, preset, busy, onUpdate, onO
   );
 }
 
-/**
- * 세션이 끝난 뒤: 요약 카드, 서로 한마디(이모지 던지기·한 줄 남기기), '한 번 더'.
- * 저절로 닫히지 않는다. 참가하지 않은 친구는 요약과 남긴 한 줄을 보고, 새 세션을 열 수 있다.
- */
-export default function FocusEnd({ summary, people, mine, uid, again, plannerName, preset, busy, onUpdate, onOpenNext, onOpenNew, onLeave }) {
-  const [note, setNote] = useState(mine?.note || '');
-  const [cooling, setCooling] = useState(false);
-  const [newForm, setNewForm] = useState(false);
+/** 서로 한마디: 세션 채팅 로그(보낸 순서대로 이어진다). 참가자만 보내고, 모두 읽는다. */
+function FocusChat({ groupId, sessionId, nameOf, uid, canSay, busy, onSay }) {
+  const messages = useFocusChat(groupId, sessionId);
+  const [text, setText] = useState('');
+  const listRef = useRef(null);
   useEffect(() => {
-    if (!cooling) return undefined;
-    const timer = setTimeout(() => setCooling(false), EMOJI_COOLDOWN_MS);
-    return () => clearTimeout(timer);
-  }, [cooling]);
-  const notes = people.filter((p) => p.note);
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length]);
+  const send = async (e) => {
+    e.preventDefault();
+    if (busy || !normalizeFocusChat(text)) return;
+    if (await onSay(text)) setText('');
+  };
+  return (
+    <>
+      {messages.length > 0 ? (
+        <ul className="fs-chat" ref={listRef} aria-label="채팅" aria-live="polite">
+          {messages.map((m) => (
+            <li key={m.id} className={m.uid === uid ? 'is-me' : undefined}><b>{nameOf(m.uid)}</b> {m.text}</li>
+          ))}
+        </ul>
+      ) : <p className="fs-muted">아직 나눈 말이 없어요.</p>}
+      {canSay && (
+        <form className="fs-oneline" onSubmit={send}>
+          <input type="text" className="fs-input" placeholder="수고했어! 오늘 공부한 것 한마디" aria-label="한마디 보내기" maxLength={FOCUS_CHAT_MAX}
+            value={text} onChange={(e) => setText(e.target.value)} />
+          <button type="submit" className="fs-btn is-ghost" disabled={busy || !normalizeFocusChat(text)}>보내기</button>
+        </form>
+      )}
+    </>
+  );
+}
 
+/**
+ * 세션이 끝난 뒤: 요약 카드, 서로 한마디(이모지 연타·채팅), '한 번 더'.
+ * 저절로 닫히지 않는다. 참가하지 않은 친구는 요약과 채팅을 보고, 새 세션을 열 수 있다.
+ */
+export default function FocusEnd({ groupId, sessionId, summary, mine, uid, nameOf, again, plannerName, preset, busy, onEmoji, onSay, onUpdate, onOpenNext, onOpenNew, onLeave }) {
+  const [newForm, setNewForm] = useState(false);
   return (
     <>
       <div className="fs-summary">
@@ -57,23 +81,13 @@ export default function FocusEnd({ summary, people, mine, uid, again, plannerNam
       <section className="fs-card" aria-label="서로 한마디">
         <h3>🎉 수고했어요 · 서로 한마디</h3>
         {mine && (
-          <>
-            <div className="fs-emoji-row" role="group" aria-label="이모지 던지기">
-              {FOCUS_EMOJIS.map((emoji) => (
-                <button key={emoji} type="button" disabled={cooling} aria-label={`${emoji} 던지기`}
-                  onClick={() => { setCooling(true); onUpdate({ emoji }); }}>{emoji}</button>
-              ))}
-            </div>
-            <form className="fs-oneline" onSubmit={(e) => { e.preventDefault(); if (!busy) onUpdate({ note }); }}>
-              <input type="text" className="fs-input" placeholder="오늘 공부한 것 한 줄 (선택)" aria-label="한 줄 남기기" maxLength={FOCUS_NOTE_MAX}
-                value={note} onChange={(e) => setNote(e.target.value)} />
-              <button type="submit" className="fs-btn is-ghost" disabled={busy || normalizeFocusNote(note) === mine.note}>남기기</button>
-            </form>
-          </>
+          <div className="fs-emoji-row" role="group" aria-label="이모지 던지기">
+            {FOCUS_EMOJIS.map((emoji) => (
+              <button key={emoji} type="button" aria-label={`${emoji} 던지기`} onClick={() => onEmoji(emoji)}>{emoji}</button>
+            ))}
+          </div>
         )}
-        {notes.length > 0
-          ? <ul className="fs-notes">{notes.map((p) => <li key={p.uid}><b>{p.name}</b>: {p.note}</li>)}</ul>
-          : <p className="fs-muted">아직 남긴 한 줄이 없어요.</p>}
+        <FocusChat groupId={groupId} sessionId={sessionId} nameOf={nameOf} uid={uid} canSay={Boolean(mine)} busy={busy} onSay={onSay} />
       </section>
       {mine ? (
         <FocusAgain mine={mine} uid={uid} again={again} plannerName={plannerName} preset={preset} busy={busy}

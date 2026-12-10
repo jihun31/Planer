@@ -1,5 +1,5 @@
 // 같이 집중 세션 화면(DOM) 테스트: 두 계정(앨리스·밥)으로 세션 열기·알림(PC 알림·웹 배너)·로비·늦은 합류·
-// 자리 비움(잠자는 그림)·불꽃·과목 공개·완주(이모지·한 줄, 저절로 닫히지 않음)·'한 번 더'(먼저 누른 사람이 정하고 나머지는 자동 참가)·세션 나가기까지 확인한다.
+// 자리 비움(잠자는 그림)·불꽃·과목 공개·완주(이모지 연타·채팅 로그, 저절로 닫히지 않음)·'한 번 더'(먼저 누른 사람이 정하고 나머지는 자동 참가)·세션 나가기까지 확인한다.
 // 시간은 스텁의 shiftFocus로 세션을 앞당겨 흐르게 한다.
 
 const { runDomTest } = require('./helpers/dom-harness.cjs');
@@ -170,7 +170,7 @@ runDomTest(__filename, {
       await wait(() => document.querySelector('.fs-fire').dataset.logs === '3', 'Logs should stack with time');
       out.live = 'ok';
 
-      // 8. 끝: 완주 화면(펫은 완주 그림), 요약, 서로 한마디 — 이모지·한 줄. 쉬는 시간은 없고 저절로 닫히지 않는다
+      // 8. 끝: 완주 화면(펫은 완주 그림), 요약, 서로 한마디 — 이모지 연타·채팅. 쉬는 시간은 없고 저절로 닫히지 않는다
       window.__fgTest.shiftFocus(13.2);
       await wait(() => document.querySelector('.fs[data-phase="done"]'), 'Done screen did not show');
       assert(!body().includes('쉬는 시간'), 'No break period any more');
@@ -180,14 +180,23 @@ runDomTest(__filename, {
       assert(document.querySelector('.fs-fire').dataset.logs === '5', 'Logs full at end');
       const stats = [...document.querySelectorAll('.fs-stat b')].map((b) => b.textContent);
       assert(stats[0] === '2명' && stats[1] === '30분' && stats[3].startsWith('장작 5단'), 'Summary: ' + stats);
-      click('🔥');
-      await wait(() => document.querySelector('.fs-float-emoji')?.textContent === '🔥', 'Emoji did not float');
-      setInput(document.querySelector('input[aria-label="한 줄 남기기"]'), '  통계 3장   끝! ');
-      click('남기기');
-      await wait(() => body().includes('앨리스: 통계 3장 끝!'), 'Note not shown');
+      // 이모지 연타: 누를 때마다 바로 떠오른다(쿨다운 없음)
+      for (let i = 0; i < 5; i += 1) click('🔥');
+      await wait(() => [...document.querySelectorAll('.fs-float-emoji')].filter((f) => f.textContent === '🔥').length === 5, 'Every tap should float an emoji');
+      // 채팅: 보낸 말이 교체되지 않고 이어 쌓인다
+      const chatLines = () => [...document.querySelectorAll('.fs-chat li')].map((li) => li.textContent);
+      const say = async (text) => {
+        setInput(document.querySelector('input[aria-label="한마디 보내기"]'), text);
+        await tick();
+        click('보내기');
+        await wait(() => document.querySelector('input[aria-label="한마디 보내기"]').value === '', 'Chat input should clear after sending');
+      };
+      await say('  통계 3장   끝! ');
+      await say('다음엔 40분 가자');
+      await wait(() => JSON.stringify(chatLines()) === JSON.stringify(['앨리스 통계 3장 끝!', '앨리스 다음엔 40분 가자']), 'Chat log should keep both lines: ' + chatLines());
       window.__fgTest.shiftFocus(60); // 한 시간이 지나도 끝난 세션 화면 그대로
       await new Promise((r) => setTimeout(r, 300));
-      assert(document.querySelector('.fs[data-phase="done"]') && body().includes('앨리스: 통계 3장 끝!'), 'Done session must not close by itself');
+      assert(document.querySelector('.fs[data-phase="done"]') && chatLines().length === 2, 'Done session must not close by itself');
       out.done = 'ok';
 
       // 9. '한 번 더': 앨리스가 먼저 누르면 같은 화면에 다음 세션 폼(이름·길이 미리 채움)
@@ -198,7 +207,14 @@ runDomTest(__filename, {
       // 밥: 앨리스가 정하는 중 → 한 번 더를 누르면 열릴 때 자동 참여
       await switchTo('bob');
       await openFocusTab();
-      await wait(() => body().includes('앨리스: 통계 3장 끝!'), 'Bob should see Alice note');
+      await wait(() => chatLines().length === 2, 'Bob should see the chat log');
+      await new Promise((r) => setTimeout(r, 300));
+      assert(!document.querySelector('.fs-float-emoji'), 'Emojis thrown before opening the view must not replay');
+      // 앨리스가 연타한 수만큼 밥 화면에도 떠오른다
+      window.__fgTest.friendEmoji('alice-uid', '👏', 4);
+      await wait(() => [...document.querySelectorAll('.fs-float-emoji')].filter((f) => f.textContent === '👏').length === 4, 'Friend burst should float 4 times');
+      await say('수고했어!');
+      await wait(() => JSON.stringify(chatLines()) === JSON.stringify(['앨리스 통계 3장 끝!', '앨리스 다음엔 40분 가자', '밥 수고했어!']), 'Bob reply should append: ' + chatLines());
       await wait(() => body().includes('앨리스님이 다음 세션의 길이와 시작 시간을 정하고 있어요'), 'Bob should see Alice is planning');
       assert(!document.querySelector('form[aria-label="다음 세션 정하기"]'), 'Only the first presser plans');
       click('👍 한 번 더');

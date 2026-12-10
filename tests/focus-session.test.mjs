@@ -3,8 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FOCUS_THEMES,
+  emojiFloatKeys,
   focusAgain,
   focusAlertText,
+  focusChatDoc,
+  focusChatLog,
   focusFlame,
   focusJoinDoc,
   focusLengthError,
@@ -214,6 +217,7 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
   const writes = [];
   let others = [['friend', 's1']];
   let current = null;
+  let chat = [];
   const pathOf = (ref) => ref.path;
   const service = await importService('src/features/groups/focusSessionService.js', {
     db: {},
@@ -224,8 +228,14 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
     setDoc: async (ref, data) => { writes.push(['set', pathOf(ref), data]); },
     updateDoc: async (ref, data) => { writes.push(['update', pathOf(ref), data]); },
     deleteDoc: async (ref) => { writes.push(['delete', pathOf(ref)]); },
-    writeBatch: () => ({ set: (ref, data) => writes.push(['batch', pathOf(ref), data]), commit: async () => {} }),
-    getDocs: async () => ({ docs: others.map(([id, sessionId]) => ({ id, data: () => ({ sessionId }) })) }),
+    writeBatch: () => ({ delete: (ref) => writes.push(['batch-delete', pathOf(ref)]), commit: async () => {} }),
+    getDocs: async (col) => ({
+      docs: (col.path.endsWith('focusChat') ? chat : others).map(([id, sessionId]) => ({ id, ref: { path: `${col.path}/${id}` }, data: () => ({ sessionId }) })),
+    }),
+    addDoc: async (ref, data) => { writes.push(['add', pathOf(ref), data]); },
+    increment: (n) => ({ increment: n }),
+    query: (ref) => ref,
+    where: () => null,
     runTransaction: async (_db, fn) => fn({
       get: async () => (current ? { exists: () => true, data: () => current } : { exists: () => false }),
       set: (ref, data) => writes.push(['tx', pathOf(ref), data]),
@@ -240,6 +250,13 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
   assert.equal(writes[1][2].showSubject, false);
   assert.equal(writes[1][2].joinedAt, 'SERVER_TS');
   writes.length = 0;
+  // 새 세션을 연 사람이 지난 세션 채팅을 치운다(자동 ID 'auto-id'가 새 세션)
+  chat = [['m1', 'old'], ['m2', 'auto-id']];
+  await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, replaceSessionId: null });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(writes.filter(([kind]) => kind === 'batch-delete'), [['batch-delete', 'friendGroups/g1/focusChat/m1']]);
+  chat = [];
+  writes.length = 0;
   current = session();
   await assert.rejects(service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, replaceSessionId: null }),
     { code: 'focus-open-taken' }, '보던 화면 뒤에 다른 친구가 연 세션은 덮어쓰지 않는다');
@@ -251,18 +268,43 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
   assert.equal(writes[0][2].durationMin, 40);
   writes.length = 0;
   await service.joinFocusSession('g1', { uid: 'me', sessionId: 's1', showSubject: true });
-  await service.updateMyFocus('g1', 'me', { emoji: '🔥' });
-  await service.updateMyFocus('g1', 'me', { note: '  한 줄\n끝  ' });
+  await service.throwFocusEmoji('g1', 'me', '🔥', 7);
+  await service.updateMyFocus('g1', 'me', { showSubject: false });
   await service.updateMyFocus('g1', 'me', { vote: 'again' });
   await service.updateMyFocus('g1', 'me', { vote: '' });
   assert.equal(await service.leaveFocusSession('g1', 'me', 's1'), false, '남은 사람이 있으면 세션은 그대로');
   assert.ok(writes.every(([, path]) => path === 'friendGroups/g1/focusParticipants/me'), JSON.stringify(writes));
-  assert.equal(writes[1][2].emojiAt, 'SERVER_TS');
-  assert.equal(writes[2][2].note, '한 줄 끝');
+  assert.deepEqual(writes[1][2], { emoji: '🔥', emojiAt: 'SERVER_TS', emojiCount: { increment: 7 }, updatedAt: 'SERVER_TS' }, '연타한 수만큼 한 번에 늘린다');
+  assert.equal(writes[2][2].showSubject, false);
   assert.equal(writes[3][2].againAt, 'SERVER_TS', "'한 번 더'를 누른 시각");
   assert.equal(writes[4][2].againAt, null);
   writes.length = 0;
   others = [['me', 's1'], ['friend', 'old-session']];
   assert.equal(await service.leaveFocusSession('g1', 'me', 's1'), true, '마지막 참가자가 나가면 세션을 닫는다');
   assert.deepEqual(writes, [['tx-delete', 'friendGroups/g1/focusParticipants/me'], ['tx-delete', 'friendGroups/g1/focusSessions/current']]);
+  writes.length = 0;
+  await service.sendFocusChat('g1', { uid: 'me', sessionId: 's1', text: '  수고\n했어  ' });
+  assert.deepEqual(writes, [['add', 'friendGroups/g1/focusChat', { uid: 'me', sessionId: 's1', text: '수고 했어', createdAt: 'SERVER_TS' }]], '채팅은 한 줄씩 새 문서로 쌓인다');
+});
+
+test('채팅은 지금 세션 것만 보낸 순서대로, 내 이모지는 빼고 친구가 늘린 수만큼 띄운다', () => {
+  assert.equal(focusChatDoc({ uid: 'a', sessionId: 's1', text: '가'.repeat(120), ts: 'T' }).text.length, 100);
+  const log = focusChatLog([
+    { id: 'c', sessionId: 's1', createdAt: null },
+    { id: 'b', sessionId: 's1', createdAt: ts(T0 + 2) },
+    { id: 'old', sessionId: 's0', createdAt: ts(T0) },
+    { id: 'a', sessionId: 's1', createdAt: ts(T0 + 1) },
+  ], 's1');
+  assert.deepEqual(log.map((m) => m.id), ['a', 'b', 'c'], '서버 시각이 아직 없는 내 메시지는 맨 뒤');
+  const parts = [
+    { uid: 'me', emoji: '🔥', emojiCount: 3 },
+    { uid: 'b', emoji: '👏', emojiCount: 2 },
+    { uid: 'c', emoji: '', emojiCount: 0 },
+    { uid: 'd', emoji: '✨', emojiCount: 30 },
+  ];
+  const keys = emojiFloatKeys(parts, 'me');
+  assert.deepEqual(keys.filter((k) => k.startsWith('b:')), ['b:1', 'b:2']);
+  assert.ok(!keys.some((k) => k.startsWith('me:')), '내 이모지는 누를 때 바로 띄운다');
+  assert.equal(keys.filter((k) => k.startsWith('d:')).length, 12, '한 번에 띄우는 수는 참가자마다 12개까지');
+  assert.ok(keys.includes('d:30') && !keys.includes('d:18'));
 });

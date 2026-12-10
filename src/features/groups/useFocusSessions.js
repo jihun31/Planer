@@ -11,6 +11,9 @@ import {
   joinFocusSession,
   leaveFocusSession,
   openFocusSession,
+  sendFocusChat,
+  subscribeFocusChat,
+  throwFocusEmoji,
   subscribeFocusSession,
   updateMyFocus,
 } from './focusSessionService';
@@ -93,6 +96,8 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
     join: (groupId, sessionId, showSubject) => joinFocusSession(groupId, { uid, sessionId, showSubject }).then(keepOffset),
     leave: (groupId, sessionId) => leaveFocusSession(groupId, uid, sessionId),
     update: (groupId, change) => updateMyFocus(groupId, uid, change),
+    throwEmoji: (groupId, emoji, count) => throwFocusEmoji(groupId, uid, emoji, count),
+    say: (groupId, sessionId, text) => sendFocusChat(groupId, { uid, sessionId, text }),
   }), [uid, pet, keepOffset]);
 
   // 2) 타이머를 끄거나 다른 타이머로 바꾸면 그 타이머 구간을 더한다.
@@ -123,3 +128,14 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
 
 /** 지금 세션이 로비·진행 중인지(친구 그룹 탭의 빨간 점) */
 export const isFocusLive = (entry, nowMs) => ['lobby', 'live'].includes(focusPhase(entry?.session, nowMs));
+
+/** 끝난 세션의 채팅(서로 한마디). 그 화면을 볼 때만 구독한다. */
+export function useFocusChat(groupId, sessionId) {
+  const [state, setState] = useState({ key: '', messages: [] });
+  const key = groupId && sessionId ? `${groupId}/${sessionId}` : '';
+  useEffect(() => {
+    if (!key) return undefined;
+    return subscribeFocusChat(groupId, sessionId, (messages) => setState({ key, messages }), () => {});
+  }, [key, groupId, sessionId]);
+  return state.key === key ? state.messages : [];
+}
