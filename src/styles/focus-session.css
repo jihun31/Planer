@@ -83,11 +83,9 @@
 .fs-initial { display: grid; place-items: center; font-size: 2rem; font-weight: 800; color: #e0e7ff; }
 .fs-initial span { width: 62%; aspect-ratio: 1; border-radius: 50%; background: #4338ca; display: grid; place-items: center; }
 .fs-seat.is-focus .fs-pimg .pet-art { animation: fs-bob 2.6s ease-in-out infinite; }
-/* 자리 비움: 모든 펫(기본 SVG 펫 포함)이 구분되게 흐리게 + zZ */
-.fs-seat.is-away .fs-pimg .pet-art, .fs-seat.is-away .fs-pimg .fs-initial { filter: grayscale(0.55) brightness(0.78) drop-shadow(0 4px 6px #0006); opacity: 0.8; }
+/* 자리 비움: 펫은 0단계(잠자는 그림, 그림 속 z Z)로 바뀐다. 펫이 없는 이니셜만 어둡게 */
+.fs-seat.is-away .fs-pimg .fs-initial { filter: grayscale(0.55) brightness(0.78) drop-shadow(0 4px 6px #0006); opacity: 0.8; }
 @keyframes fs-bob { 50% { transform: translateY(-3px); } }
-.fs-zz { position: absolute; top: -2px; right: 8%; font-size: 15px; font-weight: 800; color: #c7d2fe; animation: fs-zz 2.2s ease-in-out infinite; }
-@keyframes fs-zz { 0% { transform: translateY(6px); opacity: 0; } 40% { opacity: 1; } 100% { transform: translateY(-12px); opacity: 0; } }
 .fs-ghost { position: absolute; inset: 14%; border: 2px dashed #ffffff55; border-radius: 50%; display: grid; place-items: center; font-size: 24px; color: #ffffff77; }
 .fs-tag { margin-top: 2px; background: #0b1030b8; border: 1px solid #ffffff22; border-radius: 10px; padding: 4px 7px 6px; backdrop-filter: blur(3px); }
 .fs-name { font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }

@@ -51,7 +51,6 @@ function Seat({ seat, slot, done }) {
         {seat.state === 'wait' ? <span className="fs-ghost">?</span>
           : seat.pet ? <PetArt pet={seat.pet.pet} stage={seat.pet.stage} size="100%" />
           : <span className="fs-initial" aria-hidden="true"><span>{seat.name.slice(0, 1)}</span></span>}
-        {seat.state === 'away' && <span className="fs-zz" aria-hidden="true">z Z</span>}
       </span>
       <div className={`fs-tag is-${seat.state}`}>
         <div className="fs-name">

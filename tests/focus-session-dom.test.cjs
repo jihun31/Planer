@@ -140,20 +140,21 @@ runDomTest(__filename, {
       await wait(() => seat('bob-uid'), 'Bob seat missing after join');
       assert(seat('bob-uid').classList.contains('is-enter'), 'Late joiner should walk in');
       assert(seat('bob-uid').querySelector('.fs-miss'), 'Late joiner bar needs hatched part');
-      // 펫은 presence(1.5초 디바운스)로 올라온 그림 그대로
-      await wait(() => seat('bob-uid').querySelector('img')?.src.includes('maomao-2'), 'Bob pet art (stage 2) missing');
+      // 펫은 presence(1.5초 디바운스)로 올라온 그림. 쉬는 중에는 0단계(잠자는 그림, 그림 속 z Z)
+      await wait(() => seat('bob-uid').querySelector('img')?.src.includes('maomao-0'), 'Away Bob should show sleeping stage 0 art');
       assert(body().includes('학습 타이머를 켜면'), 'Timer hint missing for joined but not studying');
-      // 둘 다 쉬는 중: 자리 비움(흐림+zZ), 불꽃은 최소 불씨
-      assert(statusOf('alice-uid') === '잠깐 쉬는 중' && seat('alice-uid').classList.contains('is-away') && seat('alice-uid').querySelector('.fs-zz'), 'Alice should be away with zZ');
-      const awayFilter = getComputedStyle(seat('alice-uid').querySelector('.pet-art, .fs-initial')).filter;
-      assert(awayFilter.includes('blur') && awayFilter.includes('grayscale'), 'Away pet must be dimmed: ' + awayFilter);
+      // 둘 다 쉬는 중: 자리 비움(잠자는 그림, 흐림 없음), 불꽃은 최소 불씨
+      assert(statusOf('alice-uid') === '잠깐 쉬는 중' && seat('alice-uid').classList.contains('is-away'), 'Alice should be away');
+      const awayFilter = getComputedStyle(seat('bob-uid').querySelector('.pet-art')).filter;
+      assert(!awayFilter.includes('blur') && !awayFilter.includes('grayscale'), 'Away pet art must not be dimmed: ' + awayFilter);
       assert(Math.abs(flameScale() - 0.42) < 0.01, 'Flame must stay as ember when nobody focuses: ' + flameScale());
 
       // 6. 밥이 학습 타이머를 켬 → 집중 중(과목 비공개라 활동명 대신 "중간 합류"), 불꽃 커짐
       window.__fgTest.startStudyTimer('bob-uid');
       await wait(() => statusOf('bob-uid').startsWith('중간 합류 · '), 'Bob should be focusing (subject hidden): ' + statusOf('bob-uid'));
       assert(!statusOf('bob-uid').includes('알고리즘'), 'Hidden subject leaked');
-      assert(seat('bob-uid').classList.contains('is-focus') && !seat('bob-uid').querySelector('.fs-zz'), 'Bob focus seat');
+      assert(seat('bob-uid').classList.contains('is-focus'), 'Bob focus seat');
+      await wait(() => seat('bob-uid').querySelector('img')?.src.includes('maomao-2'), 'Focusing Bob should show his stage 2 art');
       await wait(() => Math.abs(flameScale() - 0.71) < 0.01, 'Flame should grow to half: ' + flameScale());
 
       // 7. 앨리스 화면: 밥의 과목은 숨김, 앨리스가 타이머를 켜면 활동명이 보이고 불꽃 최대

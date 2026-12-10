@@ -106,13 +106,15 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
       ? participantFocus({ participant, presence, runStartMs: presence.studying ? raw.sessionStartedAt : null, times, nowMs: now })
       : null;
     const pet = sharedPetOf(raw, today);
+    const state = !participant ? 'wait' : lobby || done ? 'focus' : info.state;
     return {
       uid: memberUid,
       name: names[memberUid] || '친구',
       me: memberUid === uid,
       host: memberUid === session.hostUid,
-      state: !participant ? 'wait' : lobby || done ? 'focus' : info.state,
-      pet: pet ? { pet: pet.pet, stage: done ? 5 : pet.stage } : null,
+      state,
+      // 쉬는 중이면 0단계(잠자는 그림), 완주하면 5단계
+      pet: pet ? { pet: pet.pet, stage: done ? 5 : state === 'away' ? 0 : pet.stage } : null,
       status: seatStatus({ phase, joined: Boolean(participant), focus: info, activityName: presence.activityName, showSubject: participant?.showSubject }),
       bar: info && !lobby ? barOf(info, times, now) : null,
       enter: entering.includes(memberUid),
