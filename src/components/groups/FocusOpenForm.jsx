@@ -72,8 +72,8 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
           {length === 'custom' && (
             <label className="fs-row">
               <input type="text" inputMode="numeric" className="fs-input is-short" aria-label="길이(분)" value={customLength}
-                onChange={(e) => setCustomLength(e.target.value.replace(/\D/g, '').slice(0, 3))} />
-              분 <span className="fs-muted">(5~180분)</span>
+                onChange={(e) => setCustomLength(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+              분
             </label>
           )}
         </div>

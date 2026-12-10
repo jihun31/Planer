@@ -1034,7 +1034,7 @@ service cloud.firestore {
             && isDocId(d.sessionId)
             && isText(d.title, 1, 20)
             && d.theme == 'campfire'
-            && d.durationMin is int && d.durationMin >= 5 && d.durationMin <= 180
+            && d.durationMin is int && d.durationMin >= 1 && d.durationMin <= 9999
             && d.startOffsetSec is int && d.startOffsetSec >= 0 && d.startOffsetSec <= 86400
             && validSharedPet(d)
             && d.createdAt == request.time;
@@ -1079,7 +1079,7 @@ service cloud.firestore {
             && isDocId(d.sessionId)
             && d.showSubject is bool
             && d.joinedAt is timestamp
-            && d.focusSec is int && d.focusSec >= 0 && d.focusSec <= 10800
+            && d.focusSec is int && d.focusSec >= 0 && d.focusSec <= 599940
             && (d.countedRunStart == null || (d.countedRunStart is int && d.countedRunStart > 0))
             && d.emoji in ['', '🔥', '👏', '☕', '✨', '💪', '😴']
             && (d.emojiAt == null || d.emojiAt is timestamp)

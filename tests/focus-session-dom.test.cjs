@@ -79,9 +79,9 @@ runDomTest(__filename, {
       assert(JSON.stringify(startLabels) === JSON.stringify(['지금 바로', '5분 후', '10분 후', '직접 입력']), 'Start choices: ' + startLabels);
       click('직접 입력');
       await wait(() => document.querySelector('input[aria-label="길이(분)"]'), 'Custom length input missing');
-      setInput(document.querySelector('input[aria-label="길이(분)"]'), '4');
-      await wait(() => body().includes('5~180분 사이'), 'Length error missing');
-      assert(button('세션 열기').disabled, 'Open must be disabled for 4 minutes');
+      setInput(document.querySelector('input[aria-label="길이(분)"]'), '0');
+      await wait(() => body().includes('1분 이상'), 'Length error missing');
+      assert(button('세션 열기').disabled, 'Open must be disabled for 0 minutes');
       setInput(document.querySelector('input[aria-label="길이(분)"]'), '30');
       click('5분 후');
       setInput(document.querySelector('.fs-field input[type="text"]'), '벼락치기 클럽');

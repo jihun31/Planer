@@ -56,19 +56,19 @@ beforeEach(async () => {
 });
 after(async () => { await env?.cleanup(); });
 
-test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 5~180분·시작 24시간 안·모닥불 테마만', async () => {
+test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 1분 이상·시작 24시간 안·모닥불 테마만', async () => {
   await assertFails(setDoc(sessionRef(db(STRANGER)), newSession(STRANGER)));
   await assertFails(setDoc(sessionRef(db(BOB)), newSession(ALICE)), '남을 방장으로');
   await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, { hostName: '앨리스' })));
   await assertFails(setDoc(doc(db(BOB), 'friendGroups', GROUP_ID, 'focusSessions', 'other'), newSession(BOB)));
   for (const bad of [
-    { durationMin: 4 }, { durationMin: 181 }, { durationMin: 50.5 }, { startOffsetSec: 86401 }, { startOffsetSec: -1 },
+    { durationMin: 0 }, { durationMin: 10000 }, { durationMin: 50.5 }, { startOffsetSec: 86401 }, { startOffsetSec: -1 },
     { theme: 'tower' }, { title: '' }, { title: '가'.repeat(21) }, { extra: 1 }, { prevSessionId: 'sess-0' },
     { createdAt: Timestamp.fromMillis(Date.now() - 10 * MIN) }, { petType: 'unicorn' },
   ]) {
     await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, bad)), JSON.stringify(bad));
   }
-  await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { startOffsetSec: 86400, durationMin: 180 })));
+  await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { startOffsetSec: 86400, durationMin: 600 })));
 });
 
 test('세션 열기는 세션 문서와 방장 참가자 문서를 한 번에 쓴다(앱과 같은 batch)', async () => {
@@ -152,7 +152,7 @@ test("같은 세션 안에서는 과목 공개·집중 시간·이모지·한 �
   await assertFails(updateDoc(bob, { vote: '', againAt: ts, updatedAt: ts }), '취소하면 누른 시각을 비운다');
   for (const bad of [
     { emoji: '🍕', emojiAt: ts }, { emoji: '👏', emojiAt: Timestamp.fromMillis(Date.now() - MIN) }, { note: '가'.repeat(41) },
-    { vote: 'maybe' }, { focusSec: 10801 }, { focusSec: -1 }, { joinedAt: ts }, { uid: CAROL },
+    { vote: 'maybe' }, { focusSec: 599941 }, { focusSec: -1 }, { joinedAt: ts }, { uid: CAROL },
   ]) {
     await assertFails(updateDoc(bob, { ...bad, updatedAt: ts }), JSON.stringify(bad));
   }

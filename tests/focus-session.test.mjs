@@ -36,12 +36,12 @@ const session = (extra = {}) => ({
 const START = T0 + 5 * MIN;
 const END = START + 50 * MIN;
 
-test('세션 이름·길이 검사: 이름 1~20자, 길이 5~180분 정수', () => {
+test('세션 이름·길이 검사: 이름 1~20자, 길이 1분 이상 정수(4자리까지)', () => {
   assert.equal(focusTitleError('벼락치기 클럽'), '');
   assert.ok(focusTitleError('   '));
   assert.ok(focusTitleError('가'.repeat(21)));
-  for (const ok of ['5', '25', '180', ' 60 ']) assert.equal(focusLengthError(ok), '', ok);
-  for (const bad of ['4', '181', '0', '', '6.5', '-10', 'abc', '1000']) assert.ok(focusLengthError(bad), bad);
+  for (const ok of ['1', '4', '25', '181', '1000', '9999', ' 60 ']) assert.equal(focusLengthError(ok), '', ok);
+  for (const bad of ['0', '00', '', '6.5', '-10', 'abc', '10000']) assert.ok(focusLengthError(bad), bad);
 });
 
 test('시작 시점: 지금·5분·10분 후, 직접 입력은 24시간 안의 다음 그 시각', () => {

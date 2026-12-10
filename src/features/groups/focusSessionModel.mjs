@@ -6,8 +6,6 @@ import { PET_IDS } from '../pet/petModel.mjs';
 
 const MIN_MS = 60 * 1000;
 export const FOCUS_LENGTHS = [25, 40, 50, 90];
-const FOCUS_MIN_LENGTH = 5;
-const FOCUS_MAX_LENGTH = 180;
 export const FOCUS_TITLE_MAX = 20;
 export const FOCUS_NOTE_MAX = 40;
 const MAX_START_OFFSET_SEC = 24 * 60 * 60;
@@ -41,12 +39,11 @@ export function focusTitleError(title) {
   return '';
 }
 
-/** 직접 입력한 길이(분) 검사. 문제가 없으면 '' */
+/** 직접 입력한 길이(분) 검사: 1분 이상 정수, 입력칸이 4자리라 9999분까지(규칙도 같은 값). 문제가 없으면 '' */
 export function focusLengthError(raw) {
   const text = String(raw ?? '').trim();
-  if (!/^\d{1,3}$/.test(text)) return '길이는 분 단위 숫자로 적어 주세요.';
-  const minutes = Number(text);
-  if (minutes < FOCUS_MIN_LENGTH || minutes > FOCUS_MAX_LENGTH) return `길이는 ${FOCUS_MIN_LENGTH}~${FOCUS_MAX_LENGTH}분 사이로 정해 주세요.`;
+  if (!/^\d{1,4}$/.test(text)) return '길이는 분 단위 숫자로 적어 주세요.';
+  if (Number(text) < 1) return '길이는 1분 이상으로 정해 주세요.';
   return '';
 }
 
