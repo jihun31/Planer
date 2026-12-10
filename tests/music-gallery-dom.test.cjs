@@ -107,8 +107,18 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 6000
       await waitFor(() => lesson()?.textContent.includes('G7 → C'), '도미넌트 용어');
       if (lesson().querySelectorAll('dt').length !== 3) throw Error('세 가지 안내 항목이 있어야 해요.');
       if (lesson().querySelectorAll('.music-example-row').length < 2) throw Error('비교 재생 예시가 2개 이상 있어야 해요.');
-      lesson().querySelector('.music-example-row button').click();
-      await waitFor(() => button('재생 멈추기'), '예시 시작');
+      const playButton = lesson().querySelector('.music-example-row button');
+      let started = false;
+      const playback = new MutationObserver(() => {
+        started ||= playButton.textContent.trim() === '재생 멈추기';
+      });
+      playback.observe(playButton, { childList: true, characterData: true, subtree: true });
+      try {
+        playButton.click();
+        await waitFor(() => started, '예시 시작');
+      } finally {
+        playback.disconnect();
+      }
       await waitFor(() => !button('재생 멈추기'), '예시 종료');
       if (lesson().querySelector('[role=alert]')) throw Error('소리 예시 재생 실패');
       button('← 곡 상세').click();

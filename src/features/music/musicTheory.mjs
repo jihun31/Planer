@@ -24,6 +24,23 @@ const vampEvents = [...bass, ...repeat(bass, 2), ...repeat([...bass, ...backbeat
 const straight = [0, .5, 1, 1.5].map(at => tone(at, [72], .18));
 const syncopated = [0, .75, 1.25, 1.75].map(at => tone(at, [72], .18));
 const acidEvents = [...groove, tone(.25, [58, 63, 67, 72], .3), ...repeat(groove, 2), tone(3.25, [57, 62, 65, 69], .3)];
+const steadyPulse = beat.filter(event => Number.isInteger(event.beat));
+const straightBeat = [...steadyPulse, ...straight];
+const swingBeat = [...steadyPulse, ...[0, .63, 1, 1.63].map(at => tone(at, [72], .18))];
+const shuffleBass = subdivision => [0, 1, 2, 3].flatMap(at => [
+  tone(at, [48, 55], .38),
+  tone(at + subdivision, [48, 57], .18),
+]);
+const evenBass = shuffleBass(.5);
+const shuffledBass = shuffleBass(2 / 3);
+const bluesPhrase = third => [tone(0, cMajor, 2.5), tone(0, [60], .38), tone(.5, [third], .38),
+  tone(1, [67], .6), tone(2, [60], .48)];
+const plainMelody = bluesPhrase(64);
+const blueMelody = bluesPhrase(63);
+const bossaBass = [tone(0, [48], .7), tone(2, [43], .7), tone(4, [48], .7), tone(6, [43], .7)];
+const bossaChords = positions => positions.map(at => tone(at, [64, 67, 71], .25));
+const onBeatChords = [...bossaBass, ...bossaChords([0, 1, 3, 5, 6])];
+const offBeatChords = [...bossaBass, ...bossaChords([0, 1.5, 3, 5, 6.5])];
 
 const basics = {
   '1. 음과 거리 (도)': {
@@ -166,6 +183,50 @@ const terms = {
     examples: [
       { label: '정박에 맞춰 치기', hint: '반듯한 느낌', events: [...beat, ...straight] },
       { label: '박 사이에 끼어들기', hint: '쫄깃한 싱코페이션', events: [...beat, ...syncopated] },
+    ],
+  },
+  스윙: {
+    description: '한 박 안의 두 소리가 고르게 나란히 가는 대신, 뒤의 소리가 다음 박 쪽으로 살짝 붙으면서 생기는 탄력 있는 리듬감이에요. 이 느낌이 살아 있는 빅밴드 재즈 스타일을 가리키기도 해요.',
+    role: '걷다가 가볍게 한 번씩 뛰는 것처럼 곡에 탄력을 줘요. 뒤의 소리를 얼마나 늦추는지는 곡의 빠르기나 연주자에 따라 달라요.',
+    listening: '낮은 소리에 맞춰 발을 구르면서 높은 소리에 귀를 기울여 보세요. 두 번째 예시에서는 높은 소리 하나가 다음 발걸음 바로 앞에 붙어요.',
+    example: '고른 두 소리 → 뒤의 소리를 살짝 늦추기',
+    events: [...straightBeat, ...repeat(swingBeat, 2)],
+    examples: [
+      { label: '고른 리듬', hint: '두 소리 사이 간격이 고르게 이어져요.', events: [...straightBeat, ...repeat(straightBeat, 2)] },
+      { label: '스윙 리듬', hint: '뒤의 소리가 다음 박 쪽으로 붙어요.', events: [...swingBeat, ...repeat(swingBeat, 2)] },
+    ],
+  },
+  셔플: {
+    description: '한 박을 세 칸으로 나눠 첫 칸과 마지막 칸에 소리를 놓는 리듬이에요. 가운데 칸을 건너뛰어 ‘따아-닥’ 하는 길고 짧은 간격이 생겨요.',
+    role: '스윙처럼 두 소리 사이가 고르지 않고, 셔플에서는 긴 간격과 짧은 간격의 짝이 반주에서 뚜렷하게 반복돼요. 블루스나 록에서 반주가 통통 튈 때 자주 만날 수 있어요.',
+    listening: '같은 두 소리가 네 번씩 오가는 반주를 비교해 보세요. 셔플에서는 두 번째 소리가 다음 박에 바짝 붙어서 길고 짧은 간격이 선명해요.',
+    example: '고른 베이스 반주 → 길고 짧게 튀는 베이스 반주',
+    events: shuffledBass,
+    examples: [
+      { label: '고른 베이스 반주', hint: '낮은 음과 높은 음이 같은 간격으로 오가요.', events: evenBass },
+      { label: '셔플 베이스 반주', hint: '높은 음을 한 박의 마지막 칸에 쳐요.', events: shuffledBass },
+    ],
+  },
+  블루스: {
+    description: '미국 흑인 공동체에서 자라난 음악이에요. 속상한 마음도 익살도 담을 수 있고, 짧은 말을 되풀이하거나 악기가 노래에 대답하듯 연주하는 모습이 자주 나와요.',
+    role: '같은 화음이 열두 마디마다 돌아오는 틀을 흔히 써요. 익숙한 선율에 음을 살짝 낮추거나 꺾는 블루 노트를 섞으면 말끝에 감정을 싣는 것처럼 표정이 달라져요.',
+    listening: '두 선율에서 두 번째 음만 비교해 보세요. 첫 예시의 미를 두 번째 예시에서 미♭으로 낮추면, 같은 반주 위에서도 그 음이 조금 더 애잔하게 들려요.',
+    example: '도·미·솔·도 → 도·미♭·솔·도',
+    events: [...plainMelody, ...repeat(blueMelody, 3)],
+    examples: [
+      { label: '기본 선율', hint: '두 번째 음에 미를 써요.', events: plainMelody },
+      { label: '블루 노트를 넣은 선율', hint: '미를 반음 낮춰 미♭으로 바꿔요.', events: blueMelody },
+    ],
+  },
+  보사노바: {
+    description: '브라질에서 삼바를 바탕으로 태어난 음악이에요. 조용한 노래와 기타 소리 안에서도 몸이 살짝 흔들릴 만큼 또렷한 리듬이 살아 있어요.',
+    role: '기타의 낮은 음이 걸음처럼 박을 잡고, 위쪽에서 짧게 치는 화음이 그 걸음 사이에 들어오면서 부드러운 움직임을 만들어요.',
+    listening: '두 예시 모두 낮은 음은 같은 때에 나와요. 위쪽 화음 몇 개가 박 사이로 옮겨 가는 두 번째 예시에서 어깨가 어떻게 흔들리는지 느껴 보세요.',
+    example: '박에 맞춘 화음 → 걸음 사이에 들어오는 화음',
+    events: offBeatChords,
+    examples: [
+      { label: '박에 맞춘 반주', hint: '짧은 화음이 모두 세는 박 위에 나와요.', events: onBeatChords },
+      { label: '보사노바식 반주', hint: '낮은 음을 유지하고 화음 몇 개를 반 박 옮겨요.', events: offBeatChords },
     ],
   },
   '재즈 스탠더드': {

@@ -43,6 +43,42 @@ test('요루시카 재즈 카드에 쓰인 코드와 용어를 클릭할 수 있
   }
 });
 
+test('새 음악 용어는 조사와 함께 링크되고 곡 제목 속 단어는 건너뛴다', () => {
+  const story = '스윙의 탄력과 셔플을 비교해 봐요. 〈C Jam Blues〉는 블루스, 《보사노바와 스윙》은 제목이에요. 보사노바에서는 화음이 박 사이에 들어와요.';
+  const parts = musicStoryParts(story);
+  assert.equal(parts.map(part => part.text).join(''), story);
+  assert.deepEqual(parts.filter(part => part.lesson).map(part => part.text), ['스윙', '셔플', '블루스', '보사노바']);
+});
+
+test('새 용어의 소리 예시는 박의 위치나 블루 노트 하나를 비교할 수 있다', () => {
+  const rhythms = ['스윙', '셔플', '보사노바'];
+  for (const title of [...rhythms, '블루스']) {
+    assert.ok(studyTerms.includes(title), title);
+    const { example, events, examples } = getMusicLesson(title);
+    assert.ok(example, title);
+    assert.ok(examples.length >= 2 && examples.length <= 3, title);
+    for (const phrase of [events, ...examples.map(item => item.events)]) {
+      assert.ok(phrase.length > 1, title);
+      for (const event of phrase) {
+        assert.ok(Number.isFinite(event.beat) && event.beat >= 0, title);
+        assert.ok(Number.isFinite(event.length) && event.length * .8 > .018, title);
+        assert.ok(event.notes.length && event.notes.every(note => Number.isInteger(note) && note >= 0 && note <= 127), title);
+        assert.ok(['beat', 'harmony'].includes(event.sound), title);
+      }
+    }
+  }
+
+  for (const title of rhythms) {
+    const [even, syncopated] = getMusicLesson(title).examples.map(item => item.events);
+    assert.deepEqual(even.map(event => event.notes), syncopated.map(event => event.notes), title);
+    const moved = even.filter((event, i) => event.beat !== syncopated[i].beat);
+    assert.ok(moved.length > 0 && moved.length < even.length, title);
+  }
+  const [plain, blue] = getMusicLesson('블루스').examples.map(item => item.events);
+  assert.deepEqual(blue.map((event, i) => event.notes.map((note, j) => note - plain[i].notes[j]).filter(Boolean)).flat(), [-1]);
+  assert.deepEqual(blue.map(event => event.beat), plain.map(event => event.beat));
+});
+
 test('기존 시리즈와 출처를 붙인 새 상세 설명을 함께 읽고 잘못된 출처를 거절한다', async () => {
   const data = JSON.parse(await fs.readFile(new URL('./fixtures/jazz.json', import.meta.url), 'utf8'));
   const details = JSON.parse(await fs.readFile(new URL('./fixtures/music-details.json', import.meta.url), 'utf8'));
