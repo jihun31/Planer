@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  focusAgain,
   focusFlame,
   focusLogCount,
   focusPhase,
   focusSessionTimes,
-  focusVotes,
   formatCountdown,
   millisOf,
   participantFocus,
@@ -14,7 +14,7 @@ import { effectiveMemberPresence, sharedPetOf } from '../../features/groups/pres
 import { useNow } from '../../features/groups/useFocusSessions';
 import FocusCampfire from './FocusCampfire';
 import FocusOpenForm, { SubjectSwitch } from './FocusOpenForm';
-import FocusBreak from './FocusBreak';
+import FocusEnd from './FocusEnd';
 
 // 테마 id → 장면 컴포넌트. 새 테마는 focusSessionModel.mjs의 FOCUS_THEMES와 여기에 더한다.
 const SCENES = { campfire: FocusCampfire };
@@ -62,7 +62,7 @@ function barOf(focus, times, nowMs) {
 }
 
 /**
- * 친구 그룹 탭 "같이 집중": 세션 열기 → 로비(카운트다운) → 진행(모닥불 둘러앉기) → 완주·쉬는 시간.
+ * 친구 그룹 탭 "같이 집중": 세션 열기 → 로비(카운트다운) → 진행(모닥불 둘러앉기) → 완주(서로 한마디·한 번 더).
  * 집중 여부와 펫 그림은 친구들의 presence(학습 타이머·펫 단계)를 읽는다. 쓰는 것은 세션·내 참가자 문서뿐이다.
  */
 export default function FocusSession({ groupId, uid, myName, detail, entry, focus, run, busy }) {
@@ -84,11 +84,14 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
 
   // 화면마다 바깥 div(.fs)를 같게 둬서 폭 관찰(useNarrow)이 같은 요소를 계속 본다.
   if (!entry?.ready) return <div className="fs" ref={rootRef}><p role="status">같이 집중 정보를 불러오는 중…</p></div>;
-  if (phase === 'none' || phase === 'closed') {
+  // replaceSessionId: 보던 세션. 그사이 다른 친구가 먼저 새 세션을 열었으면 덮어쓰지 않는다.
+  const open = (input, again = false) => run('focus-open',
+    () => focus.actions.open(groupId, { ...input, hostName: myName, replaceSessionId: session?.sessionId || null, again }),
+    again ? '다음 세션을 열었어요. "한 번 더"를 누른 친구들은 자동으로 참여해요.' : '세션을 열었어요. 친구들에게 알렸어요!');
+  if (phase === 'none') {
     return (
       <div className="fs" ref={rootRef}>
-        <FocusOpenForm busy={Boolean(busy)}
-          onOpen={(input) => run('focus-open', () => focus.actions.open(groupId, { ...input, hostName: myName }), '세션을 열었어요. 친구들에게 알렸어요!')} />
+        <FocusOpenForm busy={Boolean(busy)} onOpen={(input) => open(input)} />
       </div>
     );
   }
@@ -98,7 +101,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
   const presenceByUid = Object.fromEntries(detail.presence.map((p) => [p.uid || p.id, p]));
   const names = Object.fromEntries(detail.members.map((m) => [m.uid || m.id, m.displayName]));
   const lobby = phase === 'lobby';
-  const done = phase === 'break';
+  const done = phase === 'done';
 
   const seatOf = (memberUid, participant) => {
     const raw = presenceByUid[memberUid];
@@ -147,20 +150,23 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
     (closed) => (closed ? '남은 사람이 없어 세션을 닫았어요.' : okText));
   const update = (change) => run('focus-update', () => focus.actions.update(groupId, change));
   const myPresence = effectiveMemberPresence(presenceByUid[uid], today, now);
+  // '한 번 더'로 열린 세션이고 나는 이전 세션에 있었다
+  const againInvite = Boolean(session.prevSessionId) && entry.mine?.sessionId === session.prevSessionId;
+  const again = focusAgain(participants);
 
   return (
     <div className="fs" ref={rootRef} data-phase={phase}>
       {!mine && !done && (
         <div className="fs-join">
           <div>
-            <b>{hostName}님이 연 &apos;{session.title}&apos;{lobby ? '' : '이(가) 진행 중이에요'}</b>
+            <b>{againInvite ? `${hostName}님이 '한 번 더'로 연 ` : `${hostName}님이 연 `}&apos;{session.title}&apos;{lobby ? '' : '이(가) 진행 중이에요'}</b>
             <p className="fs-muted">
               {lobby
                 ? `${session.durationMin}분 · ${formatCountdown(times.startMs - now)} 뒤 시작 · ${participants.length}명 참가`
                 : `${Math.floor((now - times.startMs) / 60000)}분째 · ${focusing}명 집중 중 · 남은 ${formatCountdown(times.endMs - now)}`}
             </p>
           </div>
-          <button type="button" className="fs-btn is-warm" disabled={Boolean(busy)} onClick={join}>{lobby ? '참가하기' : '지금 합류하기'}</button>
+          <button type="button" className="fs-btn is-warm" disabled={Boolean(busy)} onClick={join}>{againInvite ? '👍 한 번 더 · 참여하기' : lobby ? '참가하기' : '지금 합류하기'}</button>
           <SubjectSwitch checked={showSubject} onChange={setShowSubject} />
         </div>
       )}
@@ -207,15 +213,20 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
         </div>
       )}
       {done && (
-        <FocusBreak
+        <FocusEnd
           key={session.sessionId}
           summary={{ count: participants.length, durationMin: session.durationMin, totalMin: seats.reduce((sum, s) => sum + s.focusedMin, 0), logs }}
           people={seats}
           mine={mine}
-          votes={focusVotes(participants)}
-          breakLeft={formatCountdown(times.breakEndMs - now)}
+          uid={uid}
+          again={again}
+          plannerName={again.planner ? names[again.planner.uid] || '친구' : ''}
+          preset={{ title: session.title, durationMin: session.durationMin }}
+          busy={Boolean(busy)}
           onUpdate={update}
-          busy={busy === 'focus-update'}
+          onOpenNext={(input) => open(input, true)}
+          onOpenNew={(input) => open(input)}
+          onLeave={() => leave('세션에서 나왔어요.')}
         />
       )}
     </div>

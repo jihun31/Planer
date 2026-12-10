@@ -10,9 +10,6 @@ const FOCUS_MIN_LENGTH = 5;
 const FOCUS_MAX_LENGTH = 180;
 export const FOCUS_TITLE_MAX = 20;
 export const FOCUS_NOTE_MAX = 40;
-export const FOCUS_BREAK_MS = 5 * MIN_MS;
-// 쉬는 시간이 끝나고 이만큼 안에서만 '한 번 더' 새 세션을 연다(몇 시간 뒤 앱을 켠 사람이 세션을 여는 일을 막는다).
-const ROLLOVER_WINDOW_MS = 2 * MIN_MS;
 const MAX_START_OFFSET_SEC = 24 * 60 * 60;
 const MAX_LOGS = 5;
 export const FOCUS_EMOJIS = ['🔥', '👏', '☕', '✨', '💪', '😴'];
@@ -95,17 +92,6 @@ export function focusSessionDoc({ sessionId, title, hostUid, hostName, durationM
   };
 }
 
-/** '한 번 더' 투표로 이어 여는 세션: 이름·길이·방장은 그대로, 바로 시작 */
-export function rolloverSessionDoc(prev, sessionId, ts) {
-  return {
-    ...prev,
-    sessionId,
-    startOffsetSec: 0,
-    prevSessionId: prev.sessionId,
-    createdAt: ts,
-  };
-}
-
 /** 참가할 때 쓰는 내 참가자 문서 */
 export function focusJoinDoc({ uid, sessionId, showSubject = true, ts }) {
   return {
@@ -131,17 +117,19 @@ export function focusSessionTimes(session) {
   if (createdMs == null) return null;
   const startMs = createdMs + (Number(session.startOffsetSec) || 0) * 1000;
   const endMs = startMs + (Number(session.durationMin) || 0) * MIN_MS;
-  return { startMs, endMs, breakEndMs: endMs + FOCUS_BREAK_MS, durationMs: endMs - startMs };
+  return { startMs, endMs, durationMs: endMs - startMs };
 }
 
-/** 'none' 세션 없음 | 'lobby' 시작 전 | 'live' 진행 중 | 'break' 끝나고 5분 쉬는 시간 | 'closed' 다 끝남 */
+/**
+ * 'none' 세션 없음 | 'lobby' 시작 전 | 'live' 진행 중 | 'done' 끝남.
+ * 끝난 세션은 저절로 닫히지 않는다: 누가 '한 번 더'·새 세션으로 덮어쓰거나 참가자가 모두 나가야 사라진다.
+ */
 export function focusPhase(session, nowMs) {
   const t = focusSessionTimes(session);
   if (!t) return 'none';
   if (nowMs < t.startMs) return 'lobby';
   if (nowMs < t.endMs) return 'live';
-  if (nowMs < t.breakEndMs) return 'break';
-  return 'closed';
+  return 'done';
 }
 
 /** 'MM:SS'(1시간 이상이면 'H:MM:SS') — 남은 시간·시작까지 */
@@ -223,7 +211,7 @@ export function stoppedRunCredit({ prevRunStart, nextRunStart, participant, sess
 export function seatStatus({ phase, joined, focus, activityName = '', showSubject = true }) {
   if (phase === 'lobby') return joined ? '준비 완료' : '아직 안 옴';
   if (!joined) return '';
-  if (phase === 'break' || phase === 'closed') return `완주 · ${focus.focusedMin}분 집중`;
+  if (phase === 'done') return `완주 · ${focus.focusedMin}분 집중`;
   if (focus.state === 'away') return '잠깐 쉬는 중';
   const subject = showSubject ? String(activityName || '').trim() : '';
   return `${subject || (focus.late ? '중간 합류' : '집중 중')} · ${focus.focusedMin}분째`;
@@ -237,42 +225,29 @@ export function sessionParticipants(participants, session) {
     .sort((a, b) => (millisOf(a.joinedAt) ?? Infinity) - (millisOf(b.joinedAt) ?? Infinity) || String(a.uid).localeCompare(String(b.uid)));
 }
 
-/** "다음 세션도 할래?" 투표 집계. 참가자의 과반이 '한 번 더'면 again=true */
-export function focusVotes(participants) {
-  const yes = participants.filter((p) => p.vote === 'again').length;
-  const no = participants.filter((p) => p.vote === 'stop').length;
-  return { yes, no, majority: participants.length > 0 && yes * 2 > participants.length };
+/**
+ * 끝난 세션의 '한 번 더'. 가장 먼저 누른 참가자(againAt이 가장 이른 사람)가 다음 세션의 길이·시작 시간을 정해 열고,
+ * 뒤에 누른 사람은 그 세션이 열리면 자동으로 참가한다(shouldAutoJoin). planner = 정하는 사람의 참가자 문서 또는 null.
+ */
+export function focusAgain(participants) {
+  const pressed = participants
+    .filter((p) => p.vote === 'again')
+    .sort((a, b) => (millisOf(a.againAt) ?? Infinity) - (millisOf(b.againAt) ?? Infinity) || String(a.uid).localeCompare(String(b.uid)));
+  return { planner: pressed[0] || null, count: pressed.length };
 }
 
-/**
- * 쉬는 시간이 끝났을 때 내가 이어서 새 세션을 열어야 하는지.
- * '한 번 더'를 고른 참가자 누구나 열 수 있다(먼저 연 사람만 성공하게 트랜잭션으로 쓴다).
- */
-export function shouldRollover({ session, participants, myUid, nowMs }) {
-  const t = focusSessionTimes(session);
-  if (!t || nowMs < t.breakEndMs || nowMs >= t.breakEndMs + ROLLOVER_WINDOW_MS) return false;
-  const list = sessionParticipants(participants, session);
-  const me = list.find((p) => p.uid === myUid);
-  return me?.vote === 'again' && focusVotes(list).majority;
-}
-
-/**
- * 앱 전체 훅이 다시 계산해야 할 다음 시각(시작·종료·쉬는 시간 끝). 1초마다 앱 전체를 다시 그리지 않으려고
- * 이 시각에만 깨운다. 이어 열기를 기다리는 동안(쉬는 시간이 끝난 뒤 2분)은 5초마다 다시 시도한다. 없으면 null.
- */
+/** 앱 전체 훅이 다시 계산해야 할 다음 시각(시작·종료). 1초마다 앱 전체를 다시 그리지 않으려고 이 시각에만 깨운다. 없으면 null. */
 export function nextFocusEventMs(sessions, nowMs) {
   let next = null;
   for (const session of sessions) {
     const t = focusSessionTimes(session);
     if (!t) continue;
-    const marks = [t.startMs, t.endMs, t.breakEndMs, t.breakEndMs + ROLLOVER_WINDOW_MS];
-    if (nowMs >= t.breakEndMs && nowMs < t.breakEndMs + ROLLOVER_WINDOW_MS) marks.push(nowMs + 5000);
-    for (const mark of marks) if (mark > nowMs && (next == null || mark < next)) next = mark;
+    for (const mark of [t.startMs, t.endMs]) if (mark > nowMs && (next == null || mark < next)) next = mark;
   }
   return next;
 }
 
-/** 이어 연 세션에 자동으로 참가할지: 이전 세션에 '한 번 더'를 골랐던 사람 */
+/** '한 번 더'로 연 세션에 자동으로 참가할지: 이전 세션에서 '한 번 더'를 누른 사람 */
 export function shouldAutoJoin({ session, myParticipant, nowMs }) {
   if (!session?.prevSessionId || !myParticipant) return false;
   if (myParticipant.sessionId !== session.prevSessionId || myParticipant.vote !== 'again') return false;

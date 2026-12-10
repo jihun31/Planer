@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOCUS_BREAK_MS,
   FOCUS_THEMES,
+  focusAgain,
   focusAlertText,
   focusFlame,
   focusJoinDoc,
@@ -14,17 +14,14 @@ import {
   focusSessionTimes,
   focusStartOffset,
   focusTitleError,
-  focusVotes,
   formatCountdown,
   nextFocusEventMs,
   participantFocus,
-  rolloverSessionDoc,
   seatSlots,
   seatStatus,
   sessionParticipants,
   shouldAlertFocus,
   shouldAutoJoin,
-  shouldRollover,
   stoppedRunCredit,
 } from '../src/features/groups/focusSessionModel.mjs';
 import { importService } from './helpers/fake-modules.mjs';
@@ -60,16 +57,15 @@ test('시작 시점: 지금·5분·10분 후, 직접 입력은 24시간 안의 �
   assert.ok(focusStartOffset('hour', '', now).error, '"정각에" 같은 없는 선택지는 받지 않는다');
 });
 
-test('세션 시각은 서버 createdAt + 시작 초 + 길이, 단계는 로비 → 진행 → 쉬는 시간 → 끝', () => {
+test('세션 시각은 서버 createdAt + 시작 초 + 길이, 단계는 로비 → 진행 → 끝(저절로 닫히지 않음)', () => {
   const s = session();
-  assert.deepEqual(focusSessionTimes(s), { startMs: START, endMs: END, breakEndMs: END + FOCUS_BREAK_MS, durationMs: 50 * MIN });
+  assert.deepEqual(focusSessionTimes(s), { startMs: START, endMs: END, durationMs: 50 * MIN });
   assert.equal(focusPhase(null, T0), 'none');
   assert.equal(focusPhase({ ...s, createdAt: null }, T0), 'none');
   assert.equal(focusPhase(s, START - 1), 'lobby');
   assert.equal(focusPhase(s, START), 'live');
   assert.equal(focusPhase(s, END - 1), 'live');
-  assert.equal(focusPhase(s, END), 'break');
-  assert.equal(focusPhase(s, END + FOCUS_BREAK_MS), 'closed');
+  assert.equal(focusPhase(s, END), 'done');
   assert.equal(formatCountdown(4 * MIN + 30 * 1000), '04:30');
   assert.equal(formatCountdown(90 * MIN), '1:30:00');
   assert.equal(formatCountdown(-5), '00:00');
@@ -135,10 +131,10 @@ test('이름표 문구: 과목 공개면 활동명, 끄면 "집중 중", 쉬는 
   assert.equal(seatStatus({ phase: 'live', joined: true, focus, activityName: '통계', showSubject: false }), '집중 중 · 12분째');
   assert.equal(seatStatus({ phase: 'live', joined: true, focus: { ...focus, late: true }, showSubject: false }), '중간 합류 · 12분째');
   assert.equal(seatStatus({ phase: 'live', joined: true, focus: { ...focus, state: 'away' }, activityName: '통계' }), '잠깐 쉬는 중');
-  assert.equal(seatStatus({ phase: 'break', joined: true, focus: { ...focus, focusedMin: 46 } }), '완주 · 46분 집중');
+  assert.equal(seatStatus({ phase: 'done', joined: true, focus: { ...focus, focusedMin: 46 } }), '완주 · 46분 집중');
 });
 
-test('참가자 목록은 지금 세션 것만 합류 순서대로, 투표는 과반일 때만 이어 연다', () => {
+test("참가자 목록은 지금 세션 것만 합류 순서대로, '한 번 더'는 먼저 누른 사람이 정한다", () => {
   const s = session();
   const list = sessionParticipants([
     { uid: 'b', sessionId: 's1', joinedAt: ts(T0 + 2) },
@@ -146,27 +142,22 @@ test('참가자 목록은 지금 세션 것만 합류 순서대로, 투표는 �
     { uid: 'a', sessionId: 's1', joinedAt: ts(T0 + 1) },
   ], s);
   assert.deepEqual(list.map((p) => p.uid), ['a', 'b']);
-  assert.deepEqual(focusVotes([{ vote: 'again' }, { vote: 'again' }, { vote: 'stop' }, { vote: '' }]), { yes: 2, no: 1, majority: false });
-  assert.equal(focusVotes([{ vote: 'again' }, { vote: 'again' }, { vote: 'stop' }]).majority, true);
-
+  assert.deepEqual(focusAgain([{ uid: 'a', vote: '' }]), { planner: null, count: 0 });
   const parts = [
-    { uid: 'me', sessionId: 's1', vote: 'again', joinedAt: ts(T0) },
-    { uid: 'b', sessionId: 's1', vote: 'again', joinedAt: ts(T0) },
-    { uid: 'c', sessionId: 's1', vote: 'stop', joinedAt: ts(T0) },
+    { uid: 'me', sessionId: 's1', vote: 'again', againAt: ts(END + 2 * MIN) },
+    { uid: 'b', sessionId: 's1', vote: 'again', againAt: ts(END + MIN) },
+    { uid: 'c', sessionId: 's1', vote: '' },
   ];
-  const breakEnd = END + FOCUS_BREAK_MS;
-  assert.equal(shouldRollover({ session: s, participants: parts, myUid: 'me', nowMs: breakEnd - 1 }), false, '쉬는 시간 중에는 아직');
-  assert.equal(shouldRollover({ session: s, participants: parts, myUid: 'me', nowMs: breakEnd }), true);
-  assert.equal(shouldRollover({ session: s, participants: parts, myUid: 'c', nowMs: breakEnd }), false, '반대한 사람은 열지 않는다');
-  assert.equal(shouldRollover({ session: s, participants: parts, myUid: 'me', nowMs: breakEnd + 3 * MIN }), false, '한참 뒤에는 열지 않는다');
+  assert.equal(focusAgain(parts).planner.uid, 'b', '먼저 누른 사람');
+  assert.equal(focusAgain(parts).count, 2);
+  assert.equal(focusAgain(parts.filter((p) => p.uid !== 'b')).planner.uid, 'me', '정하던 사람이 취소하면 다음 사람');
 
-  const next = rolloverSessionDoc(s, 's2', ts(breakEnd));
-  assert.equal(next.title, s.title);
-  assert.equal(next.hostUid, 'jimin');
-  assert.equal(next.startOffsetSec, 0);
-  assert.equal(next.prevSessionId, 's1');
-  assert.equal(shouldAutoJoin({ session: next, myParticipant: parts[0], nowMs: breakEnd + 1 }), true);
-  assert.equal(shouldAutoJoin({ session: next, myParticipant: parts[2], nowMs: breakEnd + 1 }), false);
+  const next = focusSessionDoc({ sessionId: 's2', title: '벼락치기 클럽', hostUid: 'b', hostName: '밥', durationMin: 25, startOffsetSec: 600, prevSessionId: 's1', ts: ts(END + 3 * MIN) });
+  const nextStart = END + 13 * MIN;
+  assert.equal(shouldAutoJoin({ session: next, myParticipant: parts[0], nowMs: END + 4 * MIN }), true, '먼저 누른 다른 사람이 열면 따라 참가');
+  assert.equal(shouldAutoJoin({ session: next, myParticipant: parts[2], nowMs: END + 4 * MIN }), false, '누르지 않은 사람');
+  assert.equal(shouldAutoJoin({ session: next, myParticipant: parts[0], nowMs: nextStart + 25 * MIN }), false, '끝난 세션에는 참가하지 않는다');
+  assert.equal(shouldAutoJoin({ session: next, myParticipant: { ...parts[0], sessionId: 's2' }, nowMs: END + 4 * MIN }), false, '이미 참가함');
 });
 
 test('알림: 남이 연 아직 안 끝난 세션, 내가 참가하지 않았을 때만', () => {
@@ -209,13 +200,12 @@ test('테마는 모닥불만 열려 있고 나머지는 준비 중', () => {
   assert.equal(session().theme, 'campfire');
 });
 
-test('앱 전체 훅은 시작·종료·쉬는 시간 끝에만 깨고, 이어 열기를 기다리는 동안만 5초마다 깬다', () => {
+test('앱 전체 훅은 시작·종료 시각에만 깬다(끝난 세션은 저절로 닫히지 않으므로 그 뒤로는 깨지 않는다)', () => {
   const s = session();
   assert.equal(nextFocusEventMs([s], T0), START);
   assert.equal(nextFocusEventMs([s], START), END);
-  assert.equal(nextFocusEventMs([s], END), END + FOCUS_BREAK_MS);
-  assert.equal(nextFocusEventMs([s], END + FOCUS_BREAK_MS), END + FOCUS_BREAK_MS + 5000);
-  assert.equal(nextFocusEventMs([s], END + FOCUS_BREAK_MS + 3 * MIN), null);
+  assert.equal(nextFocusEventMs([s], END), null);
+  assert.equal(focusPhase(s, END + 24 * 60 * MIN), 'done', '하루가 지나도 끝난 세션으로 남는다');
   assert.equal(nextFocusEventMs([s, session({ startOffsetSec: 0 })], T0), START, "가장 먼저 오는 시각");
   assert.equal(nextFocusEventMs([], T0), null);
 });
@@ -223,6 +213,7 @@ test('앱 전체 훅은 시작·종료·쉬는 시간 끝에만 깨고, 이어 �
 test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문서는 언제나 내 uid 경로', async () => {
   const writes = [];
   let others = [['friend', 's1']];
+  let current = null;
   const pathOf = (ref) => ref.path;
   const service = await importService('src/features/groups/focusSessionService.js', {
     db: {},
@@ -236,32 +227,42 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
     writeBatch: () => ({ set: (ref, data) => writes.push(['batch', pathOf(ref), data]), commit: async () => {} }),
     getDocs: async () => ({ docs: others.map(([id, sessionId]) => ({ id, data: () => ({ sessionId }) })) }),
     runTransaction: async (_db, fn) => fn({
-      get: async () => ({ exists: () => true, data: () => session() }),
+      get: async () => (current ? { exists: () => true, data: () => current } : { exists: () => false }),
       set: (ref, data) => writes.push(['tx', pathOf(ref), data]),
       delete: (ref) => writes.push(['tx-delete', pathOf(ref)]),
     }),
     onSnapshot: () => () => {},
   });
   await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, showSubject: false, pet: null });
-  assert.deepEqual(writes.map(([kind, path]) => [kind, path]), [['batch', 'friendGroups/g1/focusSessions/current'], ['batch', 'friendGroups/g1/focusParticipants/me']]);
+  assert.deepEqual(writes.map(([kind, path]) => [kind, path]), [['tx', 'friendGroups/g1/focusSessions/current'], ['tx', 'friendGroups/g1/focusParticipants/me']]);
   assert.equal(writes[0][2].hostUid, 'me');
+  assert.equal(writes[0][2].prevSessionId, null);
   assert.equal(writes[1][2].showSubject, false);
   assert.equal(writes[1][2].joinedAt, 'SERVER_TS');
+  writes.length = 0;
+  current = session();
+  await assert.rejects(service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, replaceSessionId: null }),
+    { code: 'focus-open-taken' }, '보던 화면 뒤에 다른 친구가 연 세션은 덮어쓰지 않는다');
+  await assert.rejects(service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, replaceSessionId: 's0', again: true }),
+    { code: 'focus-open-taken' });
+  assert.equal(writes.length, 0);
+  await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 40, startOffsetSec: 300, replaceSessionId: 's1', again: true });
+  assert.equal(writes[0][2].prevSessionId, 's1', "'한 번 더'로 연 세션");
+  assert.equal(writes[0][2].durationMin, 40);
   writes.length = 0;
   await service.joinFocusSession('g1', { uid: 'me', sessionId: 's1', showSubject: true });
   await service.updateMyFocus('g1', 'me', { emoji: '🔥' });
   await service.updateMyFocus('g1', 'me', { note: '  한 줄\n끝  ' });
+  await service.updateMyFocus('g1', 'me', { vote: 'again' });
+  await service.updateMyFocus('g1', 'me', { vote: '' });
   assert.equal(await service.leaveFocusSession('g1', 'me', 's1'), false, '남은 사람이 있으면 세션은 그대로');
   assert.ok(writes.every(([, path]) => path === 'friendGroups/g1/focusParticipants/me'), JSON.stringify(writes));
   assert.equal(writes[1][2].emojiAt, 'SERVER_TS');
   assert.equal(writes[2][2].note, '한 줄 끝');
+  assert.equal(writes[3][2].againAt, 'SERVER_TS', "'한 번 더'를 누른 시각");
+  assert.equal(writes[4][2].againAt, null);
   writes.length = 0;
   others = [['me', 's1'], ['friend', 'old-session']];
   assert.equal(await service.leaveFocusSession('g1', 'me', 's1'), true, '마지막 참가자가 나가면 세션을 닫는다');
   assert.deepEqual(writes, [['tx-delete', 'friendGroups/g1/focusParticipants/me'], ['tx-delete', 'friendGroups/g1/focusSessions/current']]);
-  writes.length = 0;
-  assert.equal(await service.rolloverFocusSession('g1', 'other'), null, '이미 다른 세션이면 쓰지 않는다');
-  assert.equal(writes.length, 0);
-  assert.ok(await service.rolloverFocusSession('g1', 's1'));
-  assert.equal(writes[0][2].prevSessionId, 's1');
 });

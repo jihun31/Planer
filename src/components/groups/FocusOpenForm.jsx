@@ -23,11 +23,15 @@ export function SubjectSwitch({ checked, onChange, disabled = false }) {
   );
 }
 
-/** 방장이 같이 집중 세션을 연다: 이름·길이·시작 시점·테마·과목 공개 */
-export default function FocusOpenForm({ busy, onOpen }) {
-  const [title, setTitle] = useState('같이 집중');
-  const [length, setLength] = useState(50);
-  const [customLength, setCustomLength] = useState('60');
+/**
+ * 방장이 같이 집중 세션을 연다: 이름·길이·시작 시점·테마·과목 공개.
+ * again이 있으면 끝난 세션의 '한 번 더': 그 세션의 이름·길이를 미리 채우고, 취소(onCancel)할 수 있다.
+ */
+export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = null }) {
+  const presetLength = again && FOCUS_LENGTHS.includes(again.durationMin) ? again.durationMin : again ? 'custom' : 50;
+  const [title, setTitle] = useState(again?.title || '같이 집중');
+  const [length, setLength] = useState(presetLength);
+  const [customLength, setCustomLength] = useState(presetLength === 'custom' ? String(again.durationMin) : '60');
   const [start, setStart] = useState('now');
   const [clock, setClock] = useState('');
   const [showSubject, setShowSubject] = useState(true);
@@ -45,9 +49,13 @@ export default function FocusOpenForm({ busy, onOpen }) {
   };
 
   return (
-    <form className="fs-card" onSubmit={submit} aria-label="같이 집중 세션 열기">
-      <h3>🔥 같이 집중 세션 열기</h3>
-      <p className="fs-muted">세션을 열면 그룹 친구들에게 알림이 가요. 각자 학습 타이머를 켜면 모닥불 앞에 "집중 중"으로 앉아요.</p>
+    <form className="fs-card" onSubmit={submit} aria-label={again ? '다음 세션 정하기' : '같이 집중 세션 열기'}>
+      <h3>{again ? '👍 한 번 더 · 다음 세션 정하기' : '🔥 같이 집중 세션 열기'}</h3>
+      <p className="fs-muted">
+        {again
+          ? '길이와 시작 시간을 정해 열면, "한 번 더"를 누른 친구들은 자동으로 참여하고 다른 친구들에게는 알림이 가요.'
+          : '세션을 열면 그룹 친구들에게 알림이 가요. 각자 학습 타이머를 켜면 모닥불 앞에 "집중 중"으로 앉아요.'}
+      </p>
       <label className="fs-field">
         <span className="fs-lab">세션 이름</span>
         <input type="text" className="fs-input" value={title} maxLength={FOCUS_TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
@@ -99,7 +107,12 @@ export default function FocusOpenForm({ busy, onOpen }) {
       <p className="fs-muted" aria-live="polite">
         {error || `"${title.trim()}" · ${minutes}분 · ${startText} · 모닥불 테마 · 과목 ${showSubject ? '공개' : '비공개'}`}
       </p>
-      <button type="submit" className="fs-btn is-warm" disabled={Boolean(error) || busy}>세션 열기 · 친구들에게 알리기</button>
+      <div className="fs-row">
+        <button type="submit" className="fs-btn is-warm" disabled={Boolean(error) || busy}>
+          {again ? '다음 세션 열기' : '세션 열기 · 친구들에게 알리기'}
+        </button>
+        {onCancel && <button type="button" className="fs-btn is-ghost" disabled={busy} onClick={onCancel}>{again ? '한 번 더 취소' : '닫기'}</button>}
+      </div>
     </form>
   );
 }

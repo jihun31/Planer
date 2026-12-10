@@ -1,5 +1,5 @@
 // 같이 집중 세션 화면(DOM) 테스트: 두 계정(앨리스·밥)으로 세션 열기·알림(PC 알림·웹 배너)·로비·늦은 합류·
-// 자리 비움(잠자는 그림)·불꽃·과목 공개·완주와 쉬는 시간(이모지·한 줄·투표)·'한 번 더' 이어 열기·세션 나가기까지 확인한다.
+// 자리 비움(잠자는 그림)·불꽃·과목 공개·완주(이모지·한 줄, 저절로 닫히지 않음)·'한 번 더'(먼저 누른 사람이 정하고 나머지는 자동 참가)·세션 나가기까지 확인한다.
 // 시간은 스텁의 shiftFocus로 세션을 앞당겨 흐르게 한다.
 
 const { runDomTest } = require('./helpers/dom-harness.cjs');
@@ -170,9 +170,10 @@ runDomTest(__filename, {
       await wait(() => document.querySelector('.fs-fire').dataset.logs === '3', 'Logs should stack with time');
       out.live = 'ok';
 
-      // 8. 끝: 완주 화면(펫은 완주 그림), 요약, 쉬는 시간 — 이모지·한 줄·투표
+      // 8. 끝: 완주 화면(펫은 완주 그림), 요약, 서로 한마디 — 이모지·한 줄. 쉬는 시간은 없고 저절로 닫히지 않는다
       window.__fgTest.shiftFocus(13.2);
-      await wait(() => document.querySelector('.fs[data-phase="break"]'), 'Break did not start');
+      await wait(() => document.querySelector('.fs[data-phase="done"]'), 'Done screen did not show');
+      assert(!body().includes('쉬는 시간'), 'No break period any more');
       assert(document.querySelector('.fs-hud-time b').textContent === '완주!', 'Done label');
       assert(statusOf('alice-uid').startsWith('완주 · ') && document.querySelector('.fs-confetti'), 'Done seats');
       assert(seat('bob-uid').querySelector('img')?.src.includes('maomao-5'), 'Done art should be stage 5');
@@ -184,26 +185,38 @@ runDomTest(__filename, {
       setInput(document.querySelector('input[aria-label="한 줄 남기기"]'), '  통계 3장   끝! ');
       click('남기기');
       await wait(() => body().includes('앨리스: 통계 3장 끝!'), 'Note not shown');
-      click('👍 한 번 더');
-      await wait(() => button('👍 한 번 더').textContent.includes('(1)') && button('👍 한 번 더').getAttribute('aria-pressed') === 'true', 'Vote not counted');
-      assert(!body().includes('과반이 "한 번 더"를 골랐어요'), '1 of 2 is not a majority');
+      window.__fgTest.shiftFocus(60); // 한 시간이 지나도 끝난 세션 화면 그대로
+      await new Promise((r) => setTimeout(r, 300));
+      assert(document.querySelector('.fs[data-phase="done"]') && body().includes('앨리스: 통계 3장 끝!'), 'Done session must not close by itself');
+      out.done = 'ok';
 
+      // 9. '한 번 더': 앨리스가 먼저 누르면 같은 화면에 다음 세션 폼(이름·길이 미리 채움)
+      click('👍 한 번 더');
+      await wait(() => document.querySelector('form[aria-label="다음 세션 정하기"]'), 'Planner form did not open for the first presser');
+      assert(document.querySelector('.fs-field input[type="text"]').value === '벼락치기 클럽', 'Next form keeps the name');
+      assert(document.querySelector('input[aria-label="길이(분)"]').value === '30', 'Next form keeps the length');
+      // 밥: 앨리스가 정하는 중 → 한 번 더를 누르면 열릴 때 자동 참여
       await switchTo('bob');
       await openFocusTab();
       await wait(() => body().includes('앨리스: 통계 3장 끝!'), 'Bob should see Alice note');
+      await wait(() => body().includes('앨리스님이 다음 세션의 길이와 시작 시간을 정하고 있어요'), 'Bob should see Alice is planning');
+      assert(!document.querySelector('form[aria-label="다음 세션 정하기"]'), 'Only the first presser plans');
       click('👍 한 번 더');
-      await wait(() => body().includes('과반이 "한 번 더"를 골랐어요'), 'Majority note missing');
-      out.break = 'ok';
-
-      // 9. 쉬는 시간이 끝나면 같은 이름으로 새 세션이 바로 시작, 찬성한 사람은 자동 참가
-      window.__fgTest.shiftFocus(5.1);
-      await wait(() => document.querySelector('.fs[data-phase="live"]') && seat('bob-uid'), 'Rollover session did not start for Bob');
-      assert(document.querySelector('.fs-hud-title b').textContent.includes('벼락치기 클럽'), 'Rollover keeps the name');
-      assert(document.querySelector('.fs-hud-title small').textContent.includes('30분') && document.querySelector('.fs-hud-title small').textContent.includes('방장 앨리스'), 'Rollover keeps length and host');
+      await wait(() => body().includes('열리면 자동으로 참여해요') && button('한 번 더 취소'), 'Bob press not shown');
+      // 앨리스: 길이 25분·지금 바로로 다음 세션을 연다 → 밥은 자동 참가
       await switchTo('alice');
       await openFocusTab();
-      await wait(() => seat('alice-uid') && seat('bob-uid'), 'Alice should auto-join the rollover session');
-      out.rollover = 'ok';
+      await wait(() => document.querySelector('form[aria-label="다음 세션 정하기"]'), 'Planner form missing after switch');
+      click('25분');
+      click('지금 바로');
+      await tick();
+      click('다음 세션 열기');
+      await wait(() => document.querySelector('.fs[data-phase="live"]') && seat('alice-uid'), 'Next session did not start');
+      assert(document.querySelector('.fs-hud-title small').textContent.includes('25분') && document.querySelector('.fs-hud-title small').textContent.includes('방장 앨리스'), 'Next session length and host');
+      await switchTo('bob');
+      await openFocusTab();
+      await wait(() => seat('alice-uid') && seat('bob-uid'), 'Bob should auto-join the next session');
+      out.again = 'ok';
 
       // 10. 진행 중 세션 나가기: 확인 → 자리 사라짐, 다시 합류 카드. 나간 세션은 "친구가 열었어요" 알림이 다시 뜨지 않는다
       await switchTo('bob');

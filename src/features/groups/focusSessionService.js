@@ -12,7 +12,6 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import {
@@ -20,7 +19,6 @@ import {
   focusSessionDoc,
   millisOf,
   normalizeFocusNote,
-  rolloverSessionDoc,
 } from './focusSessionModel.mjs';
 
 const SESSION_DOC = 'current';
@@ -48,16 +46,24 @@ async function serverOffsetAfter(write, ref, field) {
   return serverMs == null ? null : serverMs - (sentMs + ackMs) / 2;
 }
 
-/** 방장: 세션 열기. 세션 문서와 방장 참가자 문서를 함께 쓴다. 기기 시계 차이(ms)를 돌려준다. */
-export function openFocusSession(groupId, { uid, hostName, title, durationMin, startOffsetSec, showSubject, pet }) {
+/**
+ * 방장: 세션 열기. 세션 문서와 방장 참가자 문서를 한 트랜잭션으로 쓴다. 기기 시계 차이(ms)를 돌려준다.
+ * replaceSessionId = 화면에서 보던 세션(없으면 null). 그사이 다른 친구가 먼저 새 세션을 열었으면 덮어쓰지 않고
+ * code가 'focus-open-taken'인 오류를 낸다. again이면 '한 번 더'로 여는 세션(prevSessionId = 보던 세션).
+ */
+export function openFocusSession(groupId, { uid, hostName, title, durationMin, startOffsetSec, showSubject, pet, replaceSessionId = null, again = false }) {
   const sessionId = newSessionId();
-  return serverOffsetAfter(() => {
-    const batch = writeBatch(db);
+  const ref = sessionRef(groupId);
+  return serverOffsetAfter(() => runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if ((snap.exists() ? snap.data().sessionId : null) !== replaceSessionId) {
+      throw Object.assign(new Error('방금 다른 친구가 새 세션을 열었어요.'), { code: 'focus-open-taken' });
+    }
     const ts = serverTimestamp();
-    batch.set(sessionRef(groupId), focusSessionDoc({ sessionId, title, hostUid: uid, hostName, durationMin, startOffsetSec, pet, ts }));
-    batch.set(participantRef(groupId, uid), focusJoinDoc({ uid, sessionId, showSubject, ts }));
-    return batch.commit();
-  }, sessionRef(groupId), 'createdAt');
+    const prevSessionId = again ? replaceSessionId : null;
+    tx.set(ref, focusSessionDoc({ sessionId, title, hostUid: uid, hostName, durationMin, startOffsetSec, pet, prevSessionId, ts }));
+    tx.set(participantRef(groupId, uid), focusJoinDoc({ uid, sessionId, showSubject, ts }));
+  }), ref, 'createdAt');
 }
 
 /** 방장: 시작 전 세션 취소 */
@@ -72,7 +78,7 @@ export function joinFocusSession(groupId, { uid, sessionId, showSubject }) {
 }
 
 /**
- * 참가 취소(시작 전)·세션 나가기(진행 중). 내가 마지막 참가자면 세션 문서도 같이 지워 세션을 닫는다.
+ * 참가 취소(시작 전)·세션 나가기(진행 중·끝난 뒤). 내가 마지막 참가자면 세션 문서도 같이 지워 세션을 닫는다.
  * 둘이 동시에 나가면 둘 다 상대가 남았다고 보고 세션이 빈 채로 남을 수 있다(끝 시각이 되면 저절로 끝난다).
  * 세션을 닫았으면 true.
  */
@@ -93,28 +99,15 @@ export async function leaveFocusSession(groupId, uid, sessionId) {
 }
 
 /**
- * 내 참가자 문서 고치기: { showSubject } | { focusSec, countedRunStart } | { emoji } | { note } | { vote }.
+ * 내 참가자 문서 고치기: { showSubject } | { focusSec, countedRunStart } | { emoji } | { note } | { vote: 'again' | '' }.
  * 이모지는 던진 시각(emojiAt)을 서버 시각으로 같이 쓴다(친구 화면에서 한 번씩 떠오르게).
+ * '한 번 더'는 누른 시각(againAt)을 서버 시각으로 남긴다 — 가장 먼저 누른 사람이 다음 세션을 정한다.
  */
 export function updateMyFocus(groupId, uid, change) {
   const ts = serverTimestamp();
   const patch = { ...change, updatedAt: ts };
   if ('emoji' in change) patch.emojiAt = ts;
   if ('note' in change) patch.note = normalizeFocusNote(change.note);
+  if ('vote' in change) patch.againAt = change.vote === 'again' ? ts : null;
   return updateDoc(participantRef(groupId, uid), patch);
-}
-
-/**
- * 쉬는 시간이 끝났을 때 '한 번 더'가 과반이면 같은 이름으로 새 세션을 연다.
- * 여러 사람이 동시에 시도해도 세션이 아직 이전 것일 때만 쓰므로 한 번만 열린다. 연 세션 ID 또는 null.
- */
-export function rolloverFocusSession(groupId, prevSessionId) {
-  const ref = sessionRef(groupId);
-  const sessionId = newSessionId();
-  return runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists() || snap.data().sessionId !== prevSessionId) return null;
-    tx.set(ref, rolloverSessionDoc(snap.data(), sessionId, serverTimestamp()));
-    return sessionId;
-  });
 }

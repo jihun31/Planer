@@ -123,7 +123,7 @@
   .fs-scene *, .fs-scene { animation: none !important; transition: none !important; }
 }
 
-/* 마무리: 요약·쉬는 시간 */
+/* 마무리: 요약·서로 한마디·한 번 더 */
 .fs-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @container (max-width: 560px) { .fs-summary { grid-template-columns: 1fr 1fr; } }
 .fs-stat { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 10px 12px; }
@@ -135,7 +135,6 @@
 .fs-oneline { display: flex; gap: 8px; }
 .fs-oneline .fs-input { flex: 1; }
 .fs-notes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.82rem; }
-.fs-vote button[aria-pressed="true"] { background: var(--primary-light, #eef2ff); }
 
 /* 웹앱: 친구가 세션을 열었다는 앱 안 배너 */
 .fs-banner { display: flex; gap: 10px; align-items: center; background: #1e293b; color: #fff; border-radius: 14px; padding: 10px 14px; margin: 8px 12px 0; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2); }

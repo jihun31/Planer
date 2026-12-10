@@ -1,5 +1,5 @@
 // 같이 집중 세션 DOM 테스트용 인메모리 스텁 (focusSessionService.js와 같은 내보내기, 규칙과 같은 조건)
-import { focusJoinDoc, focusPhase, focusSessionDoc, normalizeFocusNote, rolloverSessionDoc } from '../../src/features/groups/focusSessionModel.mjs';
+import { focusJoinDoc, focusPhase, focusSessionDoc, normalizeFocusNote } from '../../src/features/groups/focusSessionModel.mjs';
 
 const tsOf = (ms) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000) });
 const groups = new Map(); // groupId -> { session, participants: Map }
@@ -27,13 +27,19 @@ export function subscribeFocusSession(groupId, onData) {
   return () => listeners.delete(listener);
 }
 
-export async function openFocusSession(groupId, { uid, hostName, title, durationMin, startOffsetSec, showSubject, pet }) {
+export async function openFocusSession(groupId, { uid, hostName, title, durationMin, startOffsetSec, showSubject, pet, replaceSessionId = null, again = false }) {
   const g = stateOf(groupId);
+  if ((g.session?.sessionId ?? null) !== replaceSessionId) {
+    throw Object.assign(new Error('방금 다른 친구가 새 세션을 열었어요.'), { code: 'focus-open-taken' });
+  }
   const phase = focusPhase(g.session, Date.now());
   if (phase === 'lobby' || phase === 'live') denied();
+  const me = g.participants.get(uid);
+  if (again && !(me?.sessionId === replaceSessionId && me.vote === 'again')) denied();
   const ts = tsOf(Date.now());
   const sessionId = `sess-${seq++}`;
-  g.session = focusSessionDoc({ sessionId, title, hostUid: uid, hostName, durationMin, startOffsetSec, pet, ts });
+  const prevSessionId = again ? replaceSessionId : null;
+  g.session = focusSessionDoc({ sessionId, title, hostUid: uid, hostName, durationMin, startOffsetSec, pet, prevSessionId, ts });
   g.participants.set(uid, focusJoinDoc({ uid, sessionId, showSubject, ts }));
   emit(groupId);
   return 0;
@@ -70,17 +76,12 @@ export async function updateMyFocus(groupId, uid, change) {
   const next = { ...prev, ...change, updatedAt: ts };
   if ('emoji' in change) next.emojiAt = ts;
   if ('note' in change) next.note = normalizeFocusNote(change.note);
+  if ('vote' in change) {
+    if (change.vote === 'again' && focusPhase(g.session, Date.now()) !== 'done') denied();
+    next.againAt = change.vote === 'again' ? ts : null;
+  }
   g.participants.set(uid, next);
   emit(groupId);
-}
-
-export async function rolloverFocusSession(groupId, prevSessionId) {
-  const g = stateOf(groupId);
-  if (g.session?.sessionId !== prevSessionId) return null;
-  const sessionId = `sess-${seq++}`;
-  g.session = rolloverSessionDoc(g.session, sessionId, tsOf(Date.now()));
-  emit(groupId);
-  return sessionId;
 }
 
 /** 테스트용: 세션과 참가 시각을 minutes분 앞으로 당겨 시간이 흐른 것처럼 만든다. */

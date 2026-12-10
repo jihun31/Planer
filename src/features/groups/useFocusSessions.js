@@ -4,7 +4,6 @@ import {
   nextFocusEventMs,
   sessionParticipants,
   shouldAutoJoin,
-  shouldRollover,
   stoppedRunCredit,
 } from './focusSessionModel.mjs';
 import {
@@ -12,7 +11,6 @@ import {
   joinFocusSession,
   leaveFocusSession,
   openFocusSession,
-  rolloverFocusSession,
   subscribeFocusSession,
   updateMyFocus,
 } from './focusSessionService';
@@ -34,7 +32,7 @@ const EMPTY = {};
  * 같이 집중 세션(앱 전체에서 하나). 다른 탭에서 공부해도 동작해야 하는 일을 여기서 한다:
  * 1. 내가 속한 그룹마다 세션 문서·참가자 목록 구독 → byGroup[groupId] = { ready, session, participants(지금 세션만), mine }
  * 2. 내 학습 타이머가 꺼지면 그 타이머의 세션 안 구간을 내 참가자 문서에 한 번 더한다(이름표 아래 막대).
- * 3. 쉬는 시간이 끝났을 때 '한 번 더'가 과반이면 같은 이름으로 새 세션을 열고, 투표한 사람은 자동으로 참가한다.
+ * 3. 끝난 세션에서 '한 번 더'를 누른 사람은 그 뒤로 열린 세션(prevSessionId가 그 세션)에 자동으로 참가한다.
  * 그룹에 가입하지 않았으면 아무 리스너도 열지 않는다. 시각은 serverNow()(서버 시각 추정)로 계산한다.
  */
 export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
@@ -109,14 +107,11 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
     }
   }, [uid, runStart, byGroup, actions, once, serverNow]);
 
-  // 3) 이어 열기·자동 참가
+  // 3) '한 번 더' 자동 참가
   useEffect(() => {
     if (!uid) return;
-    for (const [groupId, { session, participants, mine }] of Object.entries(byGroup)) {
+    for (const [groupId, { session, mine }] of Object.entries(byGroup)) {
       if (!session) continue;
-      if (shouldRollover({ session, participants, myUid: uid, nowMs: now })) {
-        once(`rollover:${groupId}:${session.sessionId}`, () => rolloverFocusSession(groupId, session.sessionId));
-      }
       if (shouldAutoJoin({ session, myParticipant: mine, nowMs: now })) {
         once(`join:${groupId}:${session.sessionId}`, () => actions.join(groupId, session.sessionId, mine.showSubject));
       }

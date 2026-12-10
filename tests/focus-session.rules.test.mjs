@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
-import { focusJoinDoc, focusSessionDoc, rolloverSessionDoc } from '../src/features/groups/focusSessionModel.mjs';
+import { focusJoinDoc, focusSessionDoc } from '../src/features/groups/focusSessionModel.mjs';
 
 const ALICE = 'fs-alice-uid';
 const BOB = 'fs-bob-uid';
@@ -90,7 +90,7 @@ test('그룹당 진행 중인 세션은 하나: 끝나기 전에는 덮어쓸 �
   await seedSession(20); // 50분 중 20분 지남
   await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB)));
   await assertFails(setDoc(sessionRef(db(ALICE)), newSession(ALICE)));
-  await seedSession(51); // 끝났고 쉬는 시간 중
+  await seedSession(51); // 끝남(저절로 닫히지 않고 남아 있다)
   await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, { sessionId: 'sess-1' })), '같은 세션 ID로는 못 덮는다');
   await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB)));
 });
@@ -130,14 +130,14 @@ test('참가: 지금 세션에 본인 문서만, 끝나기 전까지(늦은 합�
   await assertFails(join(STRANGER));
   await assertFails(setDoc(partRef(db(BOB), CAROL), focusJoinDoc({ uid: CAROL, sessionId: 'sess-1', ts: serverTimestamp() })));
   await assertFails(join(CAROL, 'sess-other'));
-  for (const bad of [{ focusSec: 60 }, { vote: 'again' }, { note: '미리' }, { joinedAt: Timestamp.fromMillis(Date.now() - 30 * MIN) }, { extra: true }]) {
+  for (const bad of [{ focusSec: 60 }, { vote: 'again' }, { againAt: serverTimestamp() }, { note: '미리' }, { joinedAt: Timestamp.fromMillis(Date.now() - 30 * MIN) }, { extra: true }]) {
     await assertFails(join(CAROL, 'sess-1', bad), JSON.stringify(bad));
   }
   await seedSession(51);
   await assertFails(join(CAROL), '끝난 세션에는 참가할 수 없다');
 });
 
-test('같은 세션 안에서는 과목 공개·집중 시간·이모지·한 줄·투표만 본인이 고친다', async () => {
+test("같은 세션 안에서는 과목 공개·집중 시간·이모지·한 줄·'한 번 더'만 본인이 고친다", async () => {
   await seedSession(52);
   await seedPart(BOB);
   const bob = partRef(db(BOB), BOB);
@@ -146,7 +146,10 @@ test('같은 세션 안에서는 과목 공개·집중 시간·이모지·한 �
   await assertSucceeds(updateDoc(bob, { focusSec: 1800, countedRunStart: Date.now() - 40 * MIN, updatedAt: ts }));
   await assertSucceeds(updateDoc(bob, { emoji: '🔥', emojiAt: ts, updatedAt: ts }));
   await assertSucceeds(updateDoc(bob, { note: '통계 3장 끝!', updatedAt: ts }));
-  await assertSucceeds(updateDoc(bob, { vote: 'again', updatedAt: ts }));
+  await assertSucceeds(updateDoc(bob, { vote: 'again', againAt: ts, updatedAt: ts }));
+  await assertSucceeds(updateDoc(bob, { vote: '', againAt: null, updatedAt: ts }));
+  await assertFails(updateDoc(bob, { vote: 'again', againAt: Timestamp.fromMillis(Date.now() - MIN), updatedAt: ts }), '누른 시각은 서버 시각');
+  await assertFails(updateDoc(bob, { vote: '', againAt: ts, updatedAt: ts }), '취소하면 누른 시각을 비운다');
   for (const bad of [
     { emoji: '🍕', emojiAt: ts }, { emoji: '👏', emojiAt: Timestamp.fromMillis(Date.now() - MIN) }, { note: '가'.repeat(41) },
     { vote: 'maybe' }, { focusSec: 10801 }, { focusSec: -1 }, { joinedAt: ts }, { uid: CAROL },
@@ -166,22 +169,31 @@ test('지난 세션 문서는 새 세션에 참가할 때 덮어쓴다', async (
   await assertSucceeds(join(BOB, 'sess-2'));
 });
 
-test("'한 번 더' 이어 열기: 쉬는 시간이 끝난 뒤, 찬성한 참가자가 같은 이름·길이·방장으로만", async () => {
-  const prev = () => ({
-    ...focusSessionDoc({ sessionId: 'sess-1', title: '벼락치기 클럽', hostUid: ALICE, hostName: NAMES[ALICE], durationMin: 50, startOffsetSec: 0, ts: null }),
-  });
-  const rollover = (uid, extra = {}) => setDoc(sessionRef(db(uid)), { ...rolloverSessionDoc(prev(), 'sess-2', serverTimestamp()), ...extra });
-  await seedPart(BOB, { vote: 'again' });
-  await seedPart(CAROL, { vote: 'stop' });
+test("'한 번 더'는 세션이 끝난 뒤에만 누른다", async () => {
+  await seedSession(20);
+  await seedPart(BOB);
+  const ts = serverTimestamp();
+  await assertFails(updateDoc(partRef(db(BOB), BOB), { vote: 'again', againAt: ts, updatedAt: ts }));
+});
 
-  await seedSession(53); // 끝나고 3분: 아직 쉬는 시간
-  await assertFails(rollover(BOB));
-  await seedSession(56); // 쉬는 시간 끝
-  await assertFails(rollover(CAROL), '반대한 사람');
-  await assertFails(rollover(STRANGER));
-  await assertFails(rollover(BOB, { title: '다른 이름' }));
-  await assertFails(rollover(BOB, { durationMin: 25 }));
-  await assertFails(rollover(BOB, { startOffsetSec: 600 }));
-  await assertFails(rollover(BOB, { prevSessionId: 'sess-0' }));
-  await assertSucceeds(rollover(BOB));
+test("'한 번 더'로 열기: 끝난 세션에서 '한 번 더'를 누른 참가자가 자기 이름으로, 길이·시작은 새로 정한다", async () => {
+  const againOpen = (uid, extra = {}) => {
+    const store = db(uid);
+    const batch = writeBatch(store);
+    const ts = serverTimestamp();
+    batch.set(sessionRef(store), newSession(uid, { sessionId: 'sess-2', prevSessionId: 'sess-1', durationMin: 25, startOffsetSec: 600, ...extra }));
+    batch.set(partRef(store, uid), focusJoinDoc({ uid, sessionId: 'sess-2', showSubject: true, ts }));
+    return batch.commit();
+  };
+  await seedPart(BOB, { vote: 'again', againAt: Timestamp.now() });
+  await seedPart(CAROL);
+
+  await seedSession(20); // 아직 진행 중
+  await assertFails(againOpen(BOB));
+  await seedSession(60); // 끝난 지 10분 — 저절로 닫히지 않았다
+  await assertFails(againOpen(CAROL), "'한 번 더'를 누르지 않은 사람");
+  await assertFails(againOpen(STRANGER));
+  await assertFails(againOpen(BOB, { prevSessionId: 'sess-0' }));
+  await assertFails(againOpen(BOB, { hostUid: ALICE, hostName: NAMES[ALICE] }), '남을 방장으로');
+  await assertSucceeds(againOpen(BOB));
 });

@@ -1017,6 +1017,7 @@ service cloud.firestore {
       // ===== 같이 집중 세션 (src/features/groups/focusSessionModel.mjs, docs/intent/2026-12-10_같이-집중-세션.md) =====
       // 그룹마다 세션 문서 하나(focusSessions/current)를 덮어쓴다 → 진행 중인 세션은 1개. 시작·종료는 서버 시각(createdAt) 기준.
       // 끝난 세션(종료 시각이 지난 것)만 새 세션으로 덮어쓸 수 있고, 방장이 앱을 닫아도 세션은 시각대로 이어진다.
+      // 끝난 세션은 저절로 닫히지 않는다: '한 번 더'·새 세션으로 덮어쓰거나 마지막 참가자가 나가며 지운다.
       // getAfter: 세션 열기는 세션 문서와 방장 참가자 문서를 한 batch로 쓰므로, 참가 규칙은 이 쓰기가 반영된 세션을 봐야 한다.
       function focusSessionData() {
         return getAfter(/databases/$(database)/documents/friendGroups/$(groupId)/focusSessions/current).data;
@@ -1038,30 +1039,26 @@ service cloud.firestore {
             && validSharedPet(d)
             && d.createdAt == request.time;
         }
-        // 방장이 새로 여는 세션: 방장 = 나, 이름 = 내 그룹 표시 이름
+        // 여는 사람이 방장: 방장 = 나, 이름 = 내 그룹 표시 이름
         function hostedByMe() {
           let d = request.resource.data;
-          return d.hostUid == request.auth.uid && d.prevSessionId == null
+          return d.hostUid == request.auth.uid
             && d.hostName == get(/databases/$(database)/documents/friendGroups/$(groupId)/members/$(request.auth.uid)).data.displayName;
         }
-        // '한 번 더' 투표로 이어 여는 세션: 쉬는 시간(5분)이 끝난 뒤, 그 세션에서 '한 번 더'를 고른 참가자가 같은 이름·길이·방장으로 바로 시작
-        function rollover() {
-          let d = request.resource.data;
+        // '한 번 더'로 여는 세션: 끝난 세션에서 '한 번 더'를 누른 참가자가 그 세션을 prevSessionId로 이어 연다.
+        // 같은 쓰기에서 내 참가 문서를 새 세션으로 덮어쓰므로 쓰기 전 상태(get)로 확인한다.
+        function againFromEnded() {
           let me = get(/databases/$(database)/documents/friendGroups/$(groupId)/focusParticipants/$(request.auth.uid)).data;
-          return d.prevSessionId == resource.data.sessionId
-            && d.title == resource.data.title && d.durationMin == resource.data.durationMin
-            && d.hostUid == resource.data.hostUid && d.hostName == resource.data.hostName
-            && d.petType == resource.data.petType && d.petStage == resource.data.petStage
-            && d.startOffsetSec == 0
-            && request.time >= focusEnd(resource.data) + duration.value(300, 's')
+          return request.resource.data.prevSessionId == resource.data.sessionId
             && me.sessionId == resource.data.sessionId && me.vote == 'again';
         }
         allow read: if isFriendGroupMember(groupId);
-        allow create: if isFriendGroupMember(groupId) && validFocusSession() && hostedByMe();
-        allow update: if isFriendGroupMember(groupId) && validFocusSession()
+        allow create: if isFriendGroupMember(groupId) && validFocusSession() && hostedByMe()
+          && request.resource.data.prevSessionId == null;
+        allow update: if isFriendGroupMember(groupId) && validFocusSession() && hostedByMe()
           && request.resource.data.sessionId != resource.data.sessionId
           && request.time >= focusEnd(resource.data)
-          && (hostedByMe() || rollover());
+          && (request.resource.data.prevSessionId == null || againFromEnded());
         // 마지막 참가자가 나가며 닫기: 이 세션 참가자였고, 같은 쓰기에서 내 참가 문서를 지운다(남은 사람이 없는지는 앱이 확인)
         function leavingParticipant() {
           let mine = /databases/$(database)/documents/friendGroups/$(groupId)/focusParticipants/$(request.auth.uid);
@@ -1076,7 +1073,7 @@ service cloud.firestore {
       match /focusParticipants/{uid} {
         function validParticipant() {
           let d = request.resource.data;
-          return d.keys().hasOnly(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'updatedAt'])
+          return d.keys().hasOnly(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'againAt', 'updatedAt'])
             && d.keys().hasAll(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'updatedAt'])
             && d.uid == request.auth.uid
             && isDocId(d.sessionId)
@@ -1088,6 +1085,7 @@ service cloud.firestore {
             && (d.emojiAt == null || d.emojiAt is timestamp)
             && isText(d.note, 0, 40)
             && d.vote in ['', 'again', 'stop']
+            && (!('againAt' in d) || d.againAt == null || d.againAt is timestamp)
             && d.updatedAt == request.time;
         }
         function joining() {
@@ -1096,13 +1094,18 @@ service cloud.firestore {
             && request.time < focusEnd(focusSessionData())
             && d.joinedAt == request.time
             && d.focusSec == 0 && d.countedRunStart == null
-            && d.emoji == '' && d.emojiAt == null && d.note == '' && d.vote == '';
+            && d.emoji == '' && d.emojiAt == null && d.note == '' && d.vote == ''
+            && (!('againAt' in d) || d.againAt == null);
         }
-        // 같은 세션 안에서는 과목 공개·집중 시간·이모지·한 줄·투표만 고친다. 이모지를 던진 시각은 서버 시각.
+        // 같은 세션 안에서는 과목 공개·집중 시간·이모지·한 줄·'한 번 더'만 고친다. 이모지를 던진 시각·'한 번 더'를 누른 시각은 서버 시각.
+        // '한 번 더'는 세션이 끝난 뒤에만 누른다(먼저 누른 사람이 다음 세션을 정하므로 누른 시각이 순서다).
         function updatingSameSession() {
-          return request.resource.data.sessionId == resource.data.sessionId
-            && changes().hasOnly(['showSubject', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'updatedAt'])
-            && (!changed('emojiAt') || request.resource.data.emojiAt == request.time);
+          let d = request.resource.data;
+          return d.sessionId == resource.data.sessionId
+            && changes().hasOnly(['showSubject', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'againAt', 'updatedAt'])
+            && (!changed('emojiAt') || d.emojiAt == request.time)
+            && (!changed('againAt') || (d.vote == 'again' && d.againAt == request.time && request.time >= focusEnd(focusSessionData()))
+              || (d.vote != 'again' && d.againAt == null));
         }
         allow read: if isFriendGroupMember(groupId);
         allow create: if isFriendGroupMember(groupId) && uid == request.auth.uid && validParticipant() && joining();
