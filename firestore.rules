@@ -1013,6 +1013,96 @@ service cloud.firestore {
           && (validNudge() || markSeen());
         allow delete: if false;
       }
+
+      // ===== 같이 집중 세션 (src/features/groups/focusSessionModel.mjs, docs/intent/2026-12-10_같이-집중-세션.md) =====
+      // 그룹마다 세션 문서 하나(focusSessions/current)를 덮어쓴다 → 진행 중인 세션은 1개. 시작·종료는 서버 시각(createdAt) 기준.
+      // 끝난 세션(종료 시각이 지난 것)만 새 세션으로 덮어쓸 수 있고, 방장이 앱을 닫아도 세션은 시각대로 이어진다.
+      function focusSessionData() {
+        return get(/databases/$(database)/documents/friendGroups/$(groupId)/focusSessions/current).data;
+      }
+      function focusEnd(d) {
+        return d.createdAt + duration.value(d.startOffsetSec + d.durationMin * 60, 's');
+      }
+      match /focusSessions/{sessionDoc} {
+        function validFocusSession() {
+          let d = request.resource.data;
+          return sessionDoc == 'current'
+            && d.keys().hasOnly(['sessionId', 'title', 'theme', 'hostUid', 'hostName', 'durationMin', 'startOffsetSec', 'petType', 'petStage', 'prevSessionId', 'createdAt'])
+            && d.keys().hasAll(['sessionId', 'title', 'theme', 'hostUid', 'hostName', 'durationMin', 'startOffsetSec', 'petType', 'petStage', 'prevSessionId', 'createdAt'])
+            && isDocId(d.sessionId)
+            && isText(d.title, 1, 20)
+            && d.theme == 'campfire'
+            && d.durationMin is int && d.durationMin >= 5 && d.durationMin <= 180
+            && d.startOffsetSec is int && d.startOffsetSec >= 0 && d.startOffsetSec <= 86400
+            && validSharedPet(d)
+            && d.createdAt == request.time;
+        }
+        // 방장이 새로 여는 세션: 방장 = 나, 이름 = 내 그룹 표시 이름
+        function hostedByMe() {
+          let d = request.resource.data;
+          return d.hostUid == request.auth.uid && d.prevSessionId == null
+            && d.hostName == get(/databases/$(database)/documents/friendGroups/$(groupId)/members/$(request.auth.uid)).data.displayName;
+        }
+        // '한 번 더' 투표로 이어 여는 세션: 쉬는 시간(5분)이 끝난 뒤, 그 세션에서 '한 번 더'를 고른 참가자가 같은 이름·길이·방장으로 바로 시작
+        function rollover() {
+          let d = request.resource.data;
+          let me = get(/databases/$(database)/documents/friendGroups/$(groupId)/focusParticipants/$(request.auth.uid)).data;
+          return d.prevSessionId == resource.data.sessionId
+            && d.title == resource.data.title && d.durationMin == resource.data.durationMin
+            && d.hostUid == resource.data.hostUid && d.hostName == resource.data.hostName
+            && d.petType == resource.data.petType && d.petStage == resource.data.petStage
+            && d.startOffsetSec == 0
+            && request.time >= focusEnd(resource.data) + duration.value(300, 's')
+            && me.sessionId == resource.data.sessionId && me.vote == 'again';
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId) && validFocusSession() && hostedByMe();
+        allow update: if isFriendGroupMember(groupId) && validFocusSession()
+          && request.resource.data.sessionId != resource.data.sessionId
+          && request.time >= focusEnd(resource.data)
+          && (hostedByMe() || rollover());
+        // 방장이 시작 전에 취소
+        allow delete: if isFriendGroupMember(groupId) && resource.data.hostUid == request.auth.uid;
+      }
+      // 참가자: 본인 문서만. sessionId가 지금 세션과 같아야 참가자로 보인다(지난 세션 문서는 다음 참가 때 덮어쓴다).
+      // 참가(늦은 합류 포함)는 세션이 끝나기 전까지. focusSec은 본인 앱이 타이머를 끌 때 세션 안에서 집중한 초를 더한 값.
+      match /focusParticipants/{uid} {
+        function validParticipant() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'updatedAt'])
+            && d.keys().hasAll(['uid', 'sessionId', 'showSubject', 'joinedAt', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'updatedAt'])
+            && d.uid == request.auth.uid
+            && isDocId(d.sessionId)
+            && d.showSubject is bool
+            && d.joinedAt is timestamp
+            && d.focusSec is int && d.focusSec >= 0 && d.focusSec <= 10800
+            && (d.countedRunStart == null || (d.countedRunStart is int && d.countedRunStart > 0))
+            && d.emoji in ['', '🔥', '👏', '☕', '✨', '💪', '😴']
+            && (d.emojiAt == null || d.emojiAt is timestamp)
+            && isText(d.note, 0, 40)
+            && d.vote in ['', 'again', 'stop']
+            && d.updatedAt == request.time;
+        }
+        function joining() {
+          let d = request.resource.data;
+          return d.sessionId == focusSessionData().sessionId
+            && request.time < focusEnd(focusSessionData())
+            && d.joinedAt == request.time
+            && d.focusSec == 0 && d.countedRunStart == null
+            && d.emoji == '' && d.emojiAt == null && d.note == '' && d.vote == '';
+        }
+        // 같은 세션 안에서는 과목 공개·집중 시간·이모지·한 줄·투표만 고친다. 이모지를 던진 시각은 서버 시각.
+        function updatingSameSession() {
+          return request.resource.data.sessionId == resource.data.sessionId
+            && changes().hasOnly(['showSubject', 'focusSec', 'countedRunStart', 'emoji', 'emojiAt', 'note', 'vote', 'updatedAt'])
+            && (!changed('emojiAt') || request.resource.data.emojiAt == request.time);
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create: if isFriendGroupMember(groupId) && uid == request.auth.uid && validParticipant() && joining();
+        allow update: if isFriendGroupMember(groupId) && uid == request.auth.uid && validParticipant()
+          && ((request.resource.data.sessionId != resource.data.sessionId && joining()) || updatingSameSession());
+        allow delete: if isFriendGroupMember(groupId) && uid == request.auth.uid;
+      }
     }
 
     // ===== 휴대폰 웹앱 푸시 알림 (docs/web-app.md) =====
