@@ -163,6 +163,17 @@ friendGroupInvites/{code}
 
 ---
 
+### 2.10 `friendGroups/{groupId}/focusSessions/current`·`focusParticipants/{uid}` (같이 집중 세션)
+
+의도: `docs/intent/2026-12-10_같이-집중-세션.md`, 화면: `previews/focus-session.html`(A 배치만 구현). 순수 로직은 `src/features/groups/focusSessionModel.mjs`.
+
+- **세션 문서 하나를 덮어쓴다**(`focusSessions/current`) → 그룹당 진행 중인 세션은 1개. 필드: `sessionId`, `title`(1~20자), `theme`(`'campfire'`만), `hostUid`, `hostName`(방장의 그룹 표시 이름), `durationMin`(5~180), `startOffsetSec`(0~86400), `petType`·`petStage`(알림 그림), `prevSessionId`(이어 연 세션이면 이전 ID), `createdAt`(서버 시각).
+- 시작 = `createdAt + startOffsetSec`, 종료 = 시작 + `durationMin`, 그 뒤 5분이 쉬는 시간. 모두 서버 시각 기준이라 방장이 앱을 닫아도 그대로 흘러가고, 경과 시간은 각자 화면에서 계산한다(초 단위 쓰기 없음). 기기 시계 차이는 내가 쓴 서버 시각(`createdAt`·`joinedAt`)으로 재서 보정한다.
+- 규칙: 그룹 멤버만 읽는다. 새 세션은 이전 세션이 끝난 뒤에만 덮어쓸 수 있다. 방장은 언제든 지울 수 있다(앱은 시작 전 "세션 취소"만 보여 준다). '한 번 더' 이어 열기는 쉬는 시간이 끝난 뒤, 그 세션에서 '한 번 더'를 고른 참가자가 같은 이름·길이·방장으로만 연다(트랜잭션으로 한 번만).
+- **참가자 문서**(`focusParticipants/{uid}`): 본인만 쓴다. `sessionId`가 지금 세션과 같아야 참가자로 보인다(지난 세션 문서는 다음 참가 때 덮어쓴다). 필드: `showSubject`(과목 공개, 기본 켜짐), `joinedAt`, `focusSec`, `countedRunStart`, `emoji`·`emojiAt`, `note`(0~40자), `vote`(`''|'again'|'stop'`), `updatedAt`. 참가는 세션이 끝나기 전까지(늦은 합류 허용).
+- **집중 판정은 presence를 읽는다**(`studying`, 2.8). 펫 그림도 presence의 펫 종류·단계 그대로이고, 쉬는 사람은 흐림+zZ를 더한다. 이름표 아래 막대 = `focusSec`(본인 앱이 학습 타이머를 끌 때 그 타이머의 세션 안 구간을 한 번 더한다, `countedRunStart`로 중복 방지) + 지금 켠 타이머의 세션 안 구간. 세션 시간은 학습 기록에 따로 쌓지 않는다.
+- 쓰기 횟수: 열기 1(배치), 참가·취소 각 1, 타이머를 끌 때 1, 이모지·한 줄·투표 각 1. 알림은 PC 앱이면 깨우기와 같은 Windows 알림, 웹앱이면 앱 안 배너(탭을 닫은 웹앱 푸시는 없음).
+
 ## 3. 서버 없는 정산 방식과 조작 방지 설계
 
 Cloud Functions 없이 Spark 요금제만으로 공정한 벌금 정산을 유지하기 위해 **"불변 원본 기록 + 결정적 순수 함수 계산 + Firestore 보안 규칙 시간 잠금"** 3단계 구조를 사용합니다.

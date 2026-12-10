@@ -7,6 +7,7 @@ runDomTest(__filename, {
   stubs: {
     '/features/groups/groupService': 'tests/fixtures/friend-groups-service-stub.mjs',
     './groupService': 'tests/fixtures/friend-groups-service-stub.mjs',
+    './focusSessionService': 'tests/fixtures/focus-session-service-stub.mjs',
   },
   timeout: 60000,
 }, async ({ win }) => {
@@ -67,11 +68,11 @@ runDomTest(__filename, {
       const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
       const cardOf = (name) => [...document.querySelectorAll('.fg-fcard')].find((c) => c.querySelector('.fg-name')?.textContent.includes(name));
 
-      // 3. 앨리스로 전환 → 상단 바는 그룹 선택·멤버 수·초대 코드 복사·설정만, 안쪽 탭은 3개
+      // 3. 앨리스로 전환 → 상단 바는 그룹 선택·멤버 수·초대 코드 복사·설정만, 안쪽 탭은 4개
       await switchTo('alice');
       await wait(() => tabButton('friends') && body().includes('멤버 2명'), 'Alice group view not ready');
       const tabLabels = [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.trim());
-      assert(JSON.stringify(tabLabels) === JSON.stringify(['친구들', '내 계획', '벌금']), 'Unexpected tabs: ' + tabLabels.join(','));
+      assert(JSON.stringify(tabLabels) === JSON.stringify(['친구들', '내 계획', '벌금', '같이 집중']), 'Unexpected tabs: ' + tabLabels.join(','));
       assert(body().includes('🔗 초대 코드 복사'), 'Copy invite button missing');
       assert(!body().includes('그룹 나가기') && !body().includes('TEST-2345'), 'Settings items must stay inside the closed menu');
 

@@ -16,6 +16,7 @@ import {
   focusTitleError,
   focusVotes,
   formatCountdown,
+  nextFocusEventMs,
   participantFocus,
   rolloverSessionDoc,
   seatSlots,
@@ -26,6 +27,7 @@ import {
   shouldRollover,
   stoppedRunCredit,
 } from '../src/features/groups/focusSessionModel.mjs';
+import { importService } from './helpers/fake-modules.mjs';
 
 const MIN = 60 * 1000;
 const T0 = Date.UTC(2026, 11, 10, 12, 0, 0);
@@ -181,7 +183,7 @@ test('알림: 남이 연 아직 안 끝난 세션, 내가 참가하지 않았을
 });
 
 test('자리 배치: 넓은 폭 7자리·좁은 폭 6자리, 같은 줄 펫끼리 겹치지 않는다', () => {
-  const widths = { false: { front: 16, back: 13 }, true: { front: 25, back: 22 } };
+  const widths = { false: { front: 16, back: 13 }, true: { front: 25, back: 20 } };
   for (const narrow of [false, true]) {
     for (let n = 1; n <= 9; n += 1) {
       const { slots, overflow } = seatSlots(n, narrow);
@@ -205,4 +207,51 @@ test('테마는 모닥불만 열려 있고 나머지는 준비 중', () => {
   assert.deepEqual(FOCUS_THEMES.filter((t) => t.ready).map((t) => t.id), ['campfire']);
   assert.ok(FOCUS_THEMES.length >= 3);
   assert.equal(session().theme, 'campfire');
+});
+
+test('앱 전체 훅은 시작·종료·쉬는 시간 끝에만 깨고, 이어 열기를 기다리는 동안만 5초마다 깬다', () => {
+  const s = session();
+  assert.equal(nextFocusEventMs([s], T0), START);
+  assert.equal(nextFocusEventMs([s], START), END);
+  assert.equal(nextFocusEventMs([s], END), END + FOCUS_BREAK_MS);
+  assert.equal(nextFocusEventMs([s], END + FOCUS_BREAK_MS), END + FOCUS_BREAK_MS + 5000);
+  assert.equal(nextFocusEventMs([s], END + FOCUS_BREAK_MS + 3 * MIN), null);
+  assert.equal(nextFocusEventMs([s, session({ startOffsetSec: 0 })], T0), START, "가장 먼저 오는 시각");
+  assert.equal(nextFocusEventMs([], T0), null);
+});
+
+test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문서는 언제나 내 uid 경로', async () => {
+  const writes = [];
+  const pathOf = (ref) => ref.path;
+  const service = await importService('src/features/groups/focusSessionService.js', {
+    db: {},
+    serverTimestamp: () => 'SERVER_TS',
+    collection: (_db, ...parts) => ({ path: parts.join('/') }),
+    doc: (base, ...parts) => (base.path !== undefined && !parts.length ? { path: `${base.path}/auto-id`, id: 'auto-id' } : { path: parts.join('/') }),
+    getDoc: async (ref) => ({ data: () => ({ createdAt: ts(T0), joinedAt: ts(T0) }), path: ref.path }),
+    setDoc: async (ref, data) => { writes.push(['set', pathOf(ref), data]); },
+    updateDoc: async (ref, data) => { writes.push(['update', pathOf(ref), data]); },
+    deleteDoc: async (ref) => { writes.push(['delete', pathOf(ref)]); },
+    writeBatch: () => ({ set: (ref, data) => writes.push(['batch', pathOf(ref), data]), commit: async () => {} }),
+    runTransaction: async (_db, fn) => fn({ get: async () => ({ exists: () => true, data: () => session() }), set: (ref, data) => writes.push(['tx', pathOf(ref), data]) }),
+    onSnapshot: () => () => {},
+  });
+  await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, showSubject: false, pet: null });
+  assert.deepEqual(writes.map(([kind, path]) => [kind, path]), [['batch', 'friendGroups/g1/focusSessions/current'], ['batch', 'friendGroups/g1/focusParticipants/me']]);
+  assert.equal(writes[0][2].hostUid, 'me');
+  assert.equal(writes[1][2].showSubject, false);
+  assert.equal(writes[1][2].joinedAt, 'SERVER_TS');
+  writes.length = 0;
+  await service.joinFocusSession('g1', { uid: 'me', sessionId: 's1', showSubject: true });
+  await service.updateMyFocus('g1', 'me', { emoji: '🔥' });
+  await service.updateMyFocus('g1', 'me', { note: '  한 줄\n끝  ' });
+  await service.leaveFocusSession('g1', 'me');
+  assert.ok(writes.every(([, path]) => path === 'friendGroups/g1/focusParticipants/me'), JSON.stringify(writes));
+  assert.equal(writes[1][2].emojiAt, 'SERVER_TS');
+  assert.equal(writes[2][2].note, '한 줄 끝');
+  writes.length = 0;
+  assert.equal(await service.rolloverFocusSession('g1', 'other'), null, '이미 다른 세션이면 쓰지 않는다');
+  assert.equal(writes.length, 0);
+  assert.ok(await service.rolloverFocusSession('g1', 's1'));
+  assert.equal(writes[0][2].prevSessionId, 's1');
 });

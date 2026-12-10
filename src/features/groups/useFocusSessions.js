@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  focusPhase,
+  nextFocusEventMs,
+  sessionParticipants,
+  shouldAutoJoin,
+  shouldRollover,
+  stoppedRunCredit,
+} from './focusSessionModel.mjs';
+import {
+  cancelFocusSession,
+  joinFocusSession,
+  leaveFocusSession,
+  openFocusSession,
+  rolloverFocusSession,
+  subscribeFocusSession,
+  updateMyFocus,
+} from './focusSessionService';
+
+/** ms마다 바뀌는 지금 시각. enabled가 false면 멈춘다. */
+export function useNow(ms, enabled = true) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [ms, enabled]);
+  return now;
+}
+
+const EMPTY = {};
+
+/**
+ * 같이 집중 세션(앱 전체에서 하나). 다른 탭에서 공부해도 동작해야 하는 일을 여기서 한다:
+ * 1. 내가 속한 그룹마다 세션 문서·참가자 목록 구독 → byGroup[groupId] = { ready, session, participants(지금 세션만), mine }
+ * 2. 내 학습 타이머가 꺼지면 그 타이머의 세션 안 구간을 내 참가자 문서에 한 번 더한다(이름표 아래 막대).
+ * 3. 쉬는 시간이 끝났을 때 '한 번 더'가 과반이면 같은 이름으로 새 세션을 열고, 투표한 사람은 자동으로 참가한다.
+ * 그룹에 가입하지 않았으면 아무 리스너도 열지 않는다. 시각은 serverNow()(서버 시각 추정)로 계산한다.
+ */
+export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
+  const groupIdsKey = groups.map((g) => g.id).sort().join(',');
+  const key = uid && groupIdsKey ? `${uid}|${groupIdsKey}` : '';
+  const [state, setState] = useState({ key: '', data: {} });
+  const [offset, setOffset] = useState({ uid: null, ms: 0 });
+  const offsetMs = offset.uid === uid ? offset.ms : 0;
+
+  useEffect(() => {
+    if (!key) return undefined;
+    let active = true;
+    const stops = groupIdsKey.split(',').map((groupId) => subscribeFocusSession(groupId, (name, value) => {
+      if (!active) return;
+      setState((prev) => {
+        const data = prev.key === key ? prev.data : {};
+        return { key, data: { ...data, [groupId]: { ...data[groupId], [name]: value } } };
+      });
+    }, () => {}));
+    return () => { active = false; stops.forEach((stop) => stop()); };
+  }, [key, groupIdsKey]);
+
+  const raw = state.key === key ? state.data : EMPTY;
+  // ready: 세션 문서를 한 번이라도 받았는지(받기 전에 "세션 열기"를 잠깐 보여 주지 않게)
+  const byGroup = useMemo(() => Object.fromEntries(Object.entries(raw).map(([groupId, data]) => {
+    const { session = null, participants = [] } = data;
+    return [groupId, {
+      ready: 'session' in data,
+      session,
+      participants: sessionParticipants(participants, session),
+      mine: participants.find((p) => p.uid === uid) || null,
+    }];
+  })), [raw, uid]);
+
+  // 지금 시각은 데이터가 바뀔 때와 다음 시작·종료 시각에만 새로 읽는다(1초마다 앱 전체를 다시 그리지 않게).
+  const sessions = useMemo(() => Object.values(byGroup).map((g) => g.session).filter(Boolean), [byGroup]);
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => setClock(Date.now()), [byGroup]);
+  const now = clock + offsetMs;
+  useEffect(() => {
+    const next = nextFocusEventMs(sessions, now);
+    if (next == null) return undefined;
+    const timer = setTimeout(() => setClock(Date.now()), next - now + 50);
+    return () => clearTimeout(timer);
+  }, [sessions, now]);
+  const serverNow = useCallback(() => Date.now() + offsetMs, [offsetMs]);
+  const keepOffset = useCallback((ms) => { if (Number.isFinite(ms)) setOffset({ uid, ms }); }, [uid]);
+  const inFlight = useRef(new Set());
+  const once = useCallback((tag, action) => {
+    if (inFlight.current.has(tag)) return;
+    inFlight.current.add(tag);
+    action().catch(() => {}).finally(() => inFlight.current.delete(tag));
+  }, []);
+
+  const actions = useMemo(() => ({
+    open: (groupId, input) => openFocusSession(groupId, { ...input, uid, pet }).then(keepOffset),
+    cancel: (groupId) => cancelFocusSession(groupId),
+    join: (groupId, sessionId, showSubject) => joinFocusSession(groupId, { uid, sessionId, showSubject }).then(keepOffset),
+    leave: (groupId) => leaveFocusSession(groupId, uid),
+    update: (groupId, change) => updateMyFocus(groupId, uid, change),
+  }), [uid, pet, keepOffset]);
+
+  // 2) 타이머를 끄거나 다른 타이머로 바꾸면 그 타이머 구간을 더한다.
+  const prevRunRef = useRef({ uid, start: runStart });
+  useEffect(() => {
+    const prev = prevRunRef.current;
+    prevRunRef.current = { uid, start: runStart };
+    if (prev.uid !== uid || prev.start == null || prev.start === runStart) return;
+    for (const [groupId, { session, mine }] of Object.entries(byGroup)) {
+      const credit = stoppedRunCredit({ prevRunStart: prev.start, nextRunStart: runStart, participant: mine, session, nowMs: serverNow() });
+      if (credit) once(`credit:${groupId}:${prev.start}`, () => actions.update(groupId, credit));
+    }
+  }, [uid, runStart, byGroup, actions, once, serverNow]);
+
+  // 3) 이어 열기·자동 참가
+  useEffect(() => {
+    if (!uid) return;
+    for (const [groupId, { session, participants, mine }] of Object.entries(byGroup)) {
+      if (!session) continue;
+      if (shouldRollover({ session, participants, myUid: uid, nowMs: now })) {
+        once(`rollover:${groupId}:${session.sessionId}`, () => rolloverFocusSession(groupId, session.sessionId));
+      }
+      if (shouldAutoJoin({ session, myParticipant: mine, nowMs: now })) {
+        once(`join:${groupId}:${session.sessionId}`, () => actions.join(groupId, session.sessionId, mine.showSubject));
+      }
+    }
+  }, [uid, byGroup, now, actions, once]);
+
+  return useMemo(() => ({ byGroup, now, serverNow, offsetMs, actions }), [byGroup, now, serverNow, offsetMs, actions]);
+}
+
+/** 지금 세션이 로비·진행 중인지(친구 그룹 탭의 빨간 점) */
+export const isFocusLive = (entry, nowMs) => ['lobby', 'live'].includes(focusPhase(entry?.session, nowMs));

@@ -25,6 +25,9 @@ import { useGroupBackgroundSync } from './features/groups/useGroupBackgroundSync
 import { useMyGroupPlanData } from './features/groups/useMyGroupPlanData';
 import { toggleFriendDayPlan } from './features/groups/groupService';
 import { useGroupNudgeAlerts } from './features/groups/useGroupNudgeAlerts';
+import { useFocusSessions } from './features/groups/useFocusSessions';
+import { useFocusSessionAlerts } from './features/groups/useFocusSessionAlerts';
+import FocusBanner from './components/groups/FocusBanner';
 import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
@@ -178,6 +181,10 @@ function App() {
   const groupPlans = useMemo(() => ({ groups: friendGroups.groups, dataById: myGroupPlanData }), [friendGroups.groups, myGroupPlanData]);
   const toggleGroupPlan = useCallback((item, action, date) => toggleFriendDayPlan(item, action, user?.uid, date), [user?.uid]);
   useGroupNudgeAlerts({ uid: user?.uid, groups: friendGroups.groups });
+  // 같이 집중 세션: 다른 탭에서 공부하는 동안에도 집중 시간 기록·이어 열기·알림이 돌아야 해서 앱 전체에 둔다.
+  const focus = useFocusSessions({ uid: user?.uid, groups: friendGroups.groups, runStart: runningStudyTimer?.startTs ?? null, pet: sharedPet });
+  const focusAlerts = useFocusSessionAlerts({ uid: user?.uid, focus });
+  const [focusRequest, setFocusRequest] = useState(null);
   // 휴대폰 웹앱의 화면: 홈·전체 서비스·서비스 하나(back은 서비스에서 돌아갈 곳).
   const [mobileRoute, setMobileRoute] = useState({ page: 'home' });
   const [shortcuts, saveShortcuts] = useMobileShortcuts(user?.uid);
@@ -194,6 +201,12 @@ function App() {
   }, [selectView]);
   useEffect(() => window.electronAPI?.onCheckInAlertClick?.(() => activateView('checkin')), [activateView]);
   useEffect(() => window.electronAPI?.onNudgeAlertClick?.(() => activateView('groups')), [activateView]);
+  const { dismiss: dismissFocusAlert } = focusAlerts;
+  const openFocusAlert = useCallback((item) => {
+    dismissFocusAlert(item.key);
+    setFocusRequest({ groupId: item.groupId });
+    activateView('groups');
+  }, [dismissFocusAlert, activateView]);
   // 웹앱: 휴대폰 알림을 눌러 이미 열린 앱으로 돌아오면 그 화면을 연다.
   useEffect(() => onOpenViewRequest(activateView), [activateView]);
   const push = usePush(isWebApp ? user?.uid : null);
@@ -368,7 +381,8 @@ function App() {
     arrival: () => <ArrivalTab key={user.uid} uid={user.uid} />,
     notes: () => <NotesTab key={user.uid} uid={user.uid} />,
     calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={viewShown === 'calendar'} />,
-    groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={sharedPet} />,
+    groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={sharedPet}
+      focus={focus} focusRequest={focusRequest} />,
     checkin: () => <CheckInTab key={user.uid} uid={user.uid} tonkatsu={tonkatsu} discordId={discordId}
       groups={friendGroups.groups} groupsReady={friendGroups.ready} groupDataById={myGroupPlanData} />,
   };
@@ -396,6 +410,7 @@ function App() {
       </header>}
       <UpdateBanner />
       {isWebApp && <PushPrompt push={push} />}
+      <FocusBanner banners={focusAlerts.banners} onOpen={openFocusAlert} onDismiss={dismissFocusAlert} />
 
       <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}-${petDialogOpen}`}
         onReset={() => { setSettingsUser(null); setHelpOpen(false); setPetDialogOpen(false); }}>

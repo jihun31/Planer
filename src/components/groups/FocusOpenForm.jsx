@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import {
+  FOCUS_LENGTHS,
+  FOCUS_START_CHOICES,
+  FOCUS_THEMES,
+  FOCUS_TITLE_MAX,
+  focusLengthError,
+  focusStartOffset,
+  focusTitleError,
+} from '../../features/groups/focusSessionModel.mjs';
+
+/** 켜고 끄는 스위치(같이 집중 화면 공용). 기본 켜짐인 "내 과목 공개하기"에 쓴다. */
+export function SubjectSwitch({ checked, onChange, disabled = false }) {
+  return (
+    <div className="fs-toggle">
+      <div>
+        <b>내 과목 공개하기</b>
+        <p className="fs-muted">끄면 친구들에게는 활동 이름 대신 "집중 중"만 보여요</p>
+      </div>
+      <button type="button" role="switch" className="fs-switch" aria-checked={checked} aria-label="내 과목 공개하기"
+        disabled={disabled} onClick={() => onChange(!checked)} />
+    </div>
+  );
+}
+
+/** 방장이 같이 집중 세션을 연다: 이름·길이·시작 시점·테마·과목 공개 */
+export default function FocusOpenForm({ busy, onOpen }) {
+  const [title, setTitle] = useState('같이 집중');
+  const [length, setLength] = useState(50);
+  const [customLength, setCustomLength] = useState('60');
+  const [start, setStart] = useState('now');
+  const [clock, setClock] = useState('');
+  const [showSubject, setShowSubject] = useState(true);
+
+  const minutes = length === 'custom' ? customLength : String(length);
+  const offset = focusStartOffset(start, clock);
+  const error = focusTitleError(title) || focusLengthError(minutes) || offset.error;
+  const startText = start === 'custom' ? (clock ? `${clock} 시작` : '시작 시각을 정해 주세요') : `${FOCUS_START_CHOICES.find((c) => c.id === start).label} 시작`;
+
+  const submit = (e) => {
+    e.preventDefault();
+    const fresh = focusStartOffset(start, clock); // 폼을 오래 열어 둔 경우를 위해 누른 때 다시 잰다
+    if (error || fresh.error || busy) return;
+    onOpen({ title: title.trim(), durationMin: Number(minutes), startOffsetSec: fresh.sec, showSubject });
+  };
+
+  return (
+    <form className="fs-card" onSubmit={submit} aria-label="같이 집중 세션 열기">
+      <h3>🔥 같이 집중 세션 열기</h3>
+      <p className="fs-muted">세션을 열면 그룹 친구들에게 알림이 가요. 각자 학습 타이머를 켜면 모닥불 앞에 "집중 중"으로 앉아요.</p>
+      <label className="fs-field">
+        <span className="fs-lab">세션 이름</span>
+        <input type="text" className="fs-input" value={title} maxLength={FOCUS_TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <div className="fs-two">
+        <div className="fs-field" role="group" aria-label="길이">
+          <span className="fs-lab">길이</span>
+          <div className="fs-chips">
+            {FOCUS_LENGTHS.map((m) => (
+              <button key={m} type="button" className="fs-chip" aria-pressed={length === m} onClick={() => setLength(m)}>{m}분</button>
+            ))}
+            <button type="button" className="fs-chip" aria-pressed={length === 'custom'} onClick={() => setLength('custom')}>직접 입력</button>
+          </div>
+          {length === 'custom' && (
+            <label className="fs-row">
+              <input type="text" inputMode="numeric" className="fs-input is-short" aria-label="길이(분)" value={customLength}
+                onChange={(e) => setCustomLength(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+              분 <span className="fs-muted">(5~180분)</span>
+            </label>
+          )}
+        </div>
+        <div className="fs-field" role="group" aria-label="시작">
+          <span className="fs-lab">시작</span>
+          <div className="fs-chips">
+            {FOCUS_START_CHOICES.map((c) => (
+              <button key={c.id} type="button" className="fs-chip" aria-pressed={start === c.id} onClick={() => setStart(c.id)}>{c.label}</button>
+            ))}
+          </div>
+          {start === 'custom' && (
+            <label className="fs-row">
+              <input type="time" className="fs-input is-short" aria-label="시작 시각" value={clock} onChange={(e) => setClock(e.target.value)} />
+              시작 <span className="fs-muted">(지금부터 24시간 안)</span>
+            </label>
+          )}
+        </div>
+      </div>
+      <div className="fs-field" role="group" aria-label="테마">
+        <span className="fs-lab">테마</span>
+        <div className="fs-themes">
+          {FOCUS_THEMES.map((theme) => (
+            <button key={theme.id} type="button" className="fs-theme" aria-pressed={theme.id === 'campfire'} disabled={!theme.ready}>
+              <span className={`fs-theme-thumb is-${theme.id}`} aria-hidden="true">{theme.icon}</span>
+              <span className="fs-theme-name">{theme.label}<small>{theme.hint}</small></span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <SubjectSwitch checked={showSubject} onChange={setShowSubject} />
+      <p className="fs-muted" aria-live="polite">
+        {error || `"${title.trim()}" · ${minutes}분 · ${startText} · 모닥불 테마 · 과목 ${showSubject ? '공개' : '비공개'}`}
+      </p>
+      <button type="submit" className="fs-btn is-warm" disabled={Boolean(error) || busy}>세션 열기 · 친구들에게 알리기</button>
+    </form>
+  );
+}

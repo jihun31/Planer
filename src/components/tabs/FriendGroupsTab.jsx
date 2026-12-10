@@ -15,18 +15,22 @@ import GroupMyPlans from '../groups/GroupMyPlans';
 import GroupFineLedger from '../groups/GroupFineLedger';
 import GroupFund from '../groups/GroupFund';
 import GroupMenu from '../groups/GroupMenu';
+import FocusSession from '../groups/FocusSession';
+import { isFocusLive } from '../../features/groups/useFocusSessions';
 
 const SUB_VIEWS = [
   { id: 'friends', label: '친구들' },
   { id: 'my', label: '내 계획' },
   { id: 'ledger', label: '벌금' },
+  { id: 'focus', label: '같이 집중' },
 ];
 const LEDGER_VIEWS = [
   { id: 'fines', label: '벌금' },
   { id: 'fund', label: '모임 통장' },
 ];
 
-export default function FriendGroupsTab({ user, friendGroups, learning, pet = null }) {
+// focus: 앱 전체의 같이 집중 세션(useFocusSessions). focusRequest: 알림 배너에서 { groupId }로 "같이 집중" 화면을 연다.
+export default function FriendGroupsTab({ user, friendGroups, learning, pet = null, focus = null, focusRequest = null }) {
   const uid = user.uid;
   const today = useBaseDate();
   const [subView, setSubView] = useState('friends');
@@ -43,6 +47,12 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
 
   const { groups, ready: listReady, error: listError, activeGroup, selectGroup } = friendGroups;
   const detail = useFriendGroupDetail(activeGroup, Boolean(activeGroup) && !showAddGroup);
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    selectGroup(focusRequest.groupId);
+    setSubView('focus');
+  }, [focusRequest, selectGroup]);
 
   useEffect(() => {
     if (!copied) return undefined;
@@ -309,6 +319,7 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
             onClick={() => setSubView(item.id)}
           >
             {item.label}
+            {item.id === 'focus' && focus && isFocusLive(focus.byGroup[activeGroup.id], focus.now) && <i className="fs-live" aria-label="진행 중" />}
           </button>
         ))}
       </div>
@@ -331,6 +342,19 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
           uid={uid}
           detail={detail}
           learning={learning}
+          run={run}
+          busy={busy}
+        />
+      )}
+      {detail.ready && subView === 'focus' && focus && (
+        <FocusSession
+          key={activeGroup.id}
+          groupId={activeGroup.id}
+          uid={uid}
+          myName={myMember?.displayName || user.displayName || ''}
+          detail={detail}
+          entry={focus.byGroup[activeGroup.id]}
+          focus={focus}
           run={run}
           busy={busy}
         />

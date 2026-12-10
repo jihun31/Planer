@@ -9,10 +9,16 @@ import { useMyGroupPlanData } from '../../src/features/groups/useMyGroupPlanData
 import { useMyFriendGroups } from '../../src/features/groups/useFriendGroups';
 import { useGroupBackgroundSync } from '../../src/features/groups/useGroupBackgroundSync';
 import { useGroupNudgeAlerts } from '../../src/features/groups/useGroupNudgeAlerts';
-import { publishRunningTimer } from '../../src/features/planner/runningTimer';
+import { useFocusSessions } from '../../src/features/groups/useFocusSessions';
+import { useFocusSessionAlerts } from '../../src/features/groups/useFocusSessionAlerts';
+import FocusBanner from '../../src/components/groups/FocusBanner';
+import { publishRunningTimer, useRunningStudyTimer } from '../../src/features/planner/runningTimer';
+import { __shiftFocus } from './focus-session-service-stub.mjs';
 import { addDays, baseDate } from '../../src/features/tonkatsu/tonkatsuCore.mjs';
 import { __getStoreSnapshot, __putNudge } from './friend-groups-service-stub.mjs';
 import '../../src/styles/friend-groups.css';
+import '../../src/styles/focus-session.css';
+import '../../src/styles/pet.css';
 
 // Windows 알림 대신 띄운 알림을 모아 둔다(useGroupNudgeAlerts가 window.electronAPI.showNudgeAlert를 부른다).
 window.__fgAlerts = [];
@@ -49,10 +55,18 @@ function Harness() {
   // 하루 계획(TodayTab과 같은 연결): 고정한 그룹 계획을 체크하면 그룹 인증·인증 취소
   const toggleGroupPlan = (item, action, date) => toggleFriendDayPlan(item, action, user.uid, date);
   useGroupNudgeAlerts({ uid: user.uid, groups: friendGroups.groups });
+  // 같이 집중 세션(App.jsx와 같은 연결): 웹앱 배너를 누르면 그 그룹의 "같이 집중" 화면을 연다.
+  const runningStudyTimer = useRunningStudyTimer(user.uid);
+  const focus = useFocusSessions({ uid: user.uid, groups: friendGroups.groups, runStart: runningStudyTimer?.startTs ?? null, pet: pets[account] || null });
+  const focusAlerts = useFocusSessionAlerts({ uid: user.uid, focus });
+  const [focusRequest, setFocusRequest] = useState(null);
 
   // 테스트 스크립트에서 계정 전환·학습 기록 추가·타이머 시작/정지를 제어할 수 있게 노출
   window.__fgTest = {
     switchAccount: (name) => setAccount(name),
+    // 같이 집중: 시간이 minutes분 흐른 것처럼 세션을 당긴다 / 웹앱처럼 Windows 알림 없이 띄운다
+    shiftFocus: (minutes) => __shiftFocus([...__getStoreSnapshot().groups.keys()][0], minutes),
+    webMode: (on) => { window.electronAPI = on ? {} : { showNudgeAlert: (data) => window.__fgAlerts.push(data) }; },
     setPet: (name, pet) => setPets((prev) => ({ ...prev, [name]: pet })),
     setPastMinutes: (name, byDaysAgo) => setPastDays((prev) => ({ ...prev, [name]: byDaysAgo })),
     // 저장된 presence 문서를 직접 고쳐(이전 버전 앱·어제 마지막으로 쓴 친구 흉내) 구독자에게 다시 보낸다.
@@ -102,7 +116,10 @@ function Harness() {
   return (
     <div style={{ padding: 16 }}>
       <div data-testid="active-account">{account}</div>
-      <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={pets[account] || null} />
+      <FocusBanner banners={focusAlerts.banners} onDismiss={focusAlerts.dismiss}
+        onOpen={(item) => { focusAlerts.dismiss(item.key); setFocusRequest({ groupId: item.groupId }); }} />
+      <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={pets[account] || null}
+        focus={focus} focusRequest={focusRequest} />
       {/* 시간 관리 상단 줄은 PC 날짜(새벽 5시 기준)를 쓴다. 한국 시간과 날짜가 같을 때만 그룹 계획 비교가 맞는다. */}
       <section id="fg-reminder" data-same-day={String(plannerDate() === today)}>
         <TaskReminder tasks={[]} onToggle={() => {}} uid={user.uid} groupPlans={{ groups: friendGroups.groups, dataById: myGroupPlanData }}

@@ -6,15 +6,15 @@ import { PET_IDS } from '../pet/petModel.mjs';
 
 const MIN_MS = 60 * 1000;
 export const FOCUS_LENGTHS = [25, 40, 50, 90];
-export const FOCUS_MIN_LENGTH = 5;
-export const FOCUS_MAX_LENGTH = 180;
+const FOCUS_MIN_LENGTH = 5;
+const FOCUS_MAX_LENGTH = 180;
 export const FOCUS_TITLE_MAX = 20;
 export const FOCUS_NOTE_MAX = 40;
 export const FOCUS_BREAK_MS = 5 * MIN_MS;
 // 쉬는 시간이 끝나고 이만큼 안에서만 '한 번 더' 새 세션을 연다(몇 시간 뒤 앱을 켠 사람이 세션을 여는 일을 막는다).
 const ROLLOVER_WINDOW_MS = 2 * MIN_MS;
 const MAX_START_OFFSET_SEC = 24 * 60 * 60;
-export const MAX_LOGS = 5;
+const MAX_LOGS = 5;
 export const FOCUS_EMOJIS = ['🔥', '👏', '☕', '✨', '💪', '😴'];
 export const FOCUS_START_CHOICES = [
   { id: 'now', label: '지금 바로', minutes: 0 },
@@ -173,7 +173,7 @@ export function focusFlame(focusing, joined, lit) {
 }
 
 /** [fromMs, toMs] 구간 중 세션 안(합류 시각·시작 시각 이후 ~ 종료 시각)에 든 ms */
-export function inSessionMs(fromMs, toMs, times, joinedMs) {
+function inSessionMs(fromMs, toMs, times, joinedMs) {
   if (!times) return 0;
   const lo = Math.max(fromMs, times.startMs, joinedMs ?? times.startMs);
   const hi = Math.min(toMs, times.endMs);
@@ -256,6 +256,22 @@ export function shouldRollover({ session, participants, myUid, nowMs }) {
   return me?.vote === 'again' && focusVotes(list).majority;
 }
 
+/**
+ * 앱 전체 훅이 다시 계산해야 할 다음 시각(시작·종료·쉬는 시간 끝). 1초마다 앱 전체를 다시 그리지 않으려고
+ * 이 시각에만 깨운다. 이어 열기를 기다리는 동안(쉬는 시간이 끝난 뒤 2분)은 5초마다 다시 시도한다. 없으면 null.
+ */
+export function nextFocusEventMs(sessions, nowMs) {
+  let next = null;
+  for (const session of sessions) {
+    const t = focusSessionTimes(session);
+    if (!t) continue;
+    const marks = [t.startMs, t.endMs, t.breakEndMs, t.breakEndMs + ROLLOVER_WINDOW_MS];
+    if (nowMs >= t.breakEndMs && nowMs < t.breakEndMs + ROLLOVER_WINDOW_MS) marks.push(nowMs + 5000);
+    for (const mark of marks) if (mark > nowMs && (next == null || mark < next)) next = mark;
+  }
+  return next;
+}
+
 /** 이어 연 세션에 자동으로 참가할지: 이전 세션에 '한 번 더'를 골랐던 사람 */
 export function shouldAutoJoin({ session, myParticipant, nowMs }) {
   if (!session?.prevSessionId || !myParticipant) return false;
@@ -285,14 +301,14 @@ const FRONT = { wide: [{ x: 31, b: 5 }, { x: 69, b: 5 }, { x: 14, b: 22 }, { x: 
   narrow: [{ x: 29, b: 3 }, { x: 71, b: 3 }, { x: 19, b: 38 }, { x: 81, b: 38 }] };
 const BACK = {
   wide: { 1: [50], 2: [36, 64], 3: [32, 50, 68] },
-  narrow: { 1: [50], 2: [38, 62] },
+  narrow: { 1: [50], 2: [39, 61] },
 };
 const BACK_BOTTOM = { wide: 54, narrow: 56 };
-export const MAX_SEATS = { wide: 7, narrow: 6 };
+const MAX_SEATS = { wide: 7, narrow: 6 };
 
 /**
  * 자리 n개. narrow는 좁은 폭(모바일) 배치. 자리보다 사람이 많으면 앞에서부터 앉히고 나머지는 overflow 수로 돌려준다.
- * 앞줄 펫 폭 16%(좁은 폭 25%), 뒷줄 13%(좁은 폭 22%) 기준으로 같은 줄끼리 겹치지 않는다.
+ * 앞줄 펫 폭 16%(좁은 폭 25%), 뒷줄 13%(좁은 폭 20%) 기준으로 같은 줄끼리 겹치지 않는다(focus-session.css와 같은 값).
  */
 export function seatSlots(count, narrow = false) {
   const key = narrow ? 'narrow' : 'wide';

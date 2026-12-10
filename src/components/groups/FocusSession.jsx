@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  focusFlame,
+  focusLogCount,
+  focusPhase,
+  focusSessionTimes,
+  focusVotes,
+  formatCountdown,
+  millisOf,
+  participantFocus,
+  seatStatus,
+} from '../../features/groups/focusSessionModel.mjs';
+import { effectiveMemberPresence, sharedPetOf } from '../../features/groups/presenceModel.mjs';
+import { useNow } from '../../features/groups/useFocusSessions';
+import FocusCampfire from './FocusCampfire';
+import FocusOpenForm, { SubjectSwitch } from './FocusOpenForm';
+import FocusBreak from './FocusBreak';
+
+// 테마 id → 장면 컴포넌트. 새 테마는 focusSessionModel.mjs의 FOCUS_THEMES와 여기에 더한다.
+const SCENES = { campfire: FocusCampfire };
+const NARROW_PX = 560;
+const ENTER_MS = 1500;
+const FLOAT_MS = 1900;
+
+/** 장면 폭이 좁은지(모바일 자리 배치) */
+function useNarrow(ref) {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width <= NARROW_PX));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return narrow;
+}
+
+/** 목록에 새로 나타난 항목(key)을 잠깐 동안만 돌려준다. 처음 받은 목록과 그룹이 바뀐 직후는 새 항목으로 보지 않는다. */
+function useFreshKeys(scope, keys, ms) {
+  const seenRef = useRef({ scope: null, keys: new Set() });
+  const timers = useRef([]);
+  const [fresh, setFresh] = useState([]);
+  const joined = keys.join('|');
+  useEffect(() => {
+    const list = joined ? joined.split('|') : [];
+    const seen = seenRef.current;
+    if (seen.scope !== scope) { seenRef.current = { scope, keys: new Set(list) }; return; }
+    const added = list.filter((k) => !seen.keys.has(k));
+    if (!added.length) return;
+    added.forEach((k) => seen.keys.add(k));
+    setFresh((prev) => [...prev, ...added]);
+    timers.current.push(setTimeout(() => setFresh((prev) => prev.filter((k) => !added.includes(k))), ms));
+  }, [scope, joined, ms]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  return fresh;
+}
+
+function barOf(focus, times, nowMs) {
+  const pct = (ms) => Math.max(0, Math.min(100, (ms / times.durationMs) * 100));
+  const missPct = pct(focus.lateMs);
+  return { missPct, fillPct: Math.min(100 - missPct, pct(focus.focusedMs)), nowPct: pct(nowMs - times.startMs) };
+}
+
+/**
+ * 친구 그룹 탭 "같이 집중": 세션 열기 → 로비(카운트다운) → 진행(모닥불 둘러앉기) → 완주·쉬는 시간.
+ * 집중 여부와 펫 그림은 친구들의 presence(학습 타이머·펫 단계)를 읽는다. 쓰는 것은 세션·내 참가자 문서뿐이다.
+ */
+export default function FocusSession({ groupId, uid, myName, detail, entry, focus, run, busy }) {
+  const rootRef = useRef(null);
+  const narrow = useNarrow(rootRef);
+  const session = entry?.session || null;
+  const now = useNow(1000, Boolean(session)) + focus.offsetMs;
+  const phase = focusPhase(session, now);
+  const [showSubject, setShowSubject] = useState(true);
+  const participants = session ? entry.participants : [];
+  const mine = participants.find((p) => p.uid === uid) || null;
+
+  const entering = useFreshKeys(session?.sessionId, participants.map((p) => p.uid), ENTER_MS);
+  const emojiKeys = participants.filter((p) => p.emoji && millisOf(p.emojiAt) != null).map((p) => `${p.uid}:${millisOf(p.emojiAt)}:${p.emoji}`);
+  const floats = useFreshKeys(session?.sessionId, emojiKeys, FLOAT_MS).map((key, i) => ({
+    id: key, emoji: key.split(':')[2], left: 18 + ((key.length * 37 + i * 23) % 64),
+  }));
+
+  // 화면마다 바깥 div(.fs)를 같게 둬서 폭 관찰(useNarrow)이 같은 요소를 계속 본다.
+  if (!entry?.ready) return <div className="fs" ref={rootRef}><p role="status">같이 집중 정보를 불러오는 중…</p></div>;
+  if (phase === 'none' || phase === 'closed') {
+    return (
+      <div className="fs" ref={rootRef}>
+        <FocusOpenForm busy={Boolean(busy)}
+          onOpen={(input) => run('focus-open', () => focus.actions.open(groupId, { ...input, hostName: myName }), '세션을 열었어요. 친구들에게 알렸어요!')} />
+      </div>
+    );
+  }
+
+  const times = focusSessionTimes(session);
+  const today = detail.today;
+  const presenceByUid = Object.fromEntries(detail.presence.map((p) => [p.uid || p.id, p]));
+  const names = Object.fromEntries(detail.members.map((m) => [m.uid || m.id, m.displayName]));
+  const lobby = phase === 'lobby';
+  const done = phase === 'break';
+
+  const seatOf = (memberUid, participant) => {
+    const raw = presenceByUid[memberUid];
+    const presence = effectiveMemberPresence(raw, today, now);
+    const info = participant
+      ? participantFocus({ participant, presence, runStartMs: presence.studying ? raw.sessionStartedAt : null, times, nowMs: now })
+      : null;
+    const pet = sharedPetOf(raw, today);
+    return {
+      uid: memberUid,
+      name: names[memberUid] || '친구',
+      me: memberUid === uid,
+      host: memberUid === session.hostUid,
+      state: !participant ? 'wait' : lobby || done ? 'focus' : info.state,
+      pet: pet ? { pet: pet.pet, stage: done ? 5 : pet.stage } : null,
+      status: seatStatus({ phase, joined: Boolean(participant), focus: info, activityName: presence.activityName, showSubject: participant?.showSubject }),
+      bar: info && !lobby ? barOf(info, times, now) : null,
+      enter: entering.includes(memberUid),
+      focusedMin: info?.focusedMin || 0,
+      note: participant?.note || '',
+    };
+  };
+  const seats = participants.map((p) => seatOf(p.uid, p));
+  if (lobby) {
+    const waiting = detail.members
+      .filter((m) => m.status !== 'left' && !participants.some((p) => p.uid === (m.uid || m.id)))
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || '', 'ko'));
+    seats.push(...waiting.map((m) => seatOf(m.uid || m.id, null)));
+  }
+  const focusing = seats.filter((s) => s.bar && s.state === 'focus').length;
+  const flame = done ? focusFlame(1, 1, true) : focusFlame(focusing, participants.length, !lobby);
+  const logs = focusLogCount(session, now);
+  const Scene = SCENES[session.theme] || FocusCampfire;
+  const hostName = session.hostName || names[session.hostUid] || '친구';
+  const hud = {
+    title: session.title,
+    sub: `${session.durationMin}분 · ${participants.length}명 참여 · 방장 ${hostName}`,
+    big: lobby ? formatCountdown(times.startMs - now) : done ? '완주!' : formatCountdown(times.endMs - now),
+    bigLabel: lobby ? '시작까지' : done ? '세션 종료' : '남은 시간',
+  };
+  const join = () => run('focus-join', () => focus.actions.join(groupId, session.sessionId, showSubject),
+    lobby ? '참가했어요. 시작하면 모닥불이 켜져요.' : `합류했어요 · 남은 ${Math.ceil((times.endMs - now) / 60000)}분 함께 집중해요`);
+  const update = (change) => run('focus-update', () => focus.actions.update(groupId, change));
+  const myPresence = effectiveMemberPresence(presenceByUid[uid], today, now);
+
+  return (
+    <div className="fs" ref={rootRef} data-phase={phase}>
+      {!mine && !done && (
+        <div className="fs-join">
+          <div>
+            <b>{hostName}님이 연 &apos;{session.title}&apos;{lobby ? '' : '이(가) 진행 중이에요'}</b>
+            <p className="fs-muted">
+              {lobby
+                ? `${session.durationMin}분 · ${formatCountdown(times.startMs - now)} 뒤 시작 · ${participants.length}명 참가`
+                : `${Math.floor((now - times.startMs) / 60000)}분째 · ${focusing}명 집중 중 · 남은 ${formatCountdown(times.endMs - now)}`}
+            </p>
+          </div>
+          <button type="button" className="fs-btn is-warm" disabled={Boolean(busy)} onClick={join}>{lobby ? '참가하기' : '지금 합류하기'}</button>
+          <SubjectSwitch checked={showSubject} onChange={setShowSubject} />
+        </div>
+      )}
+      {mine && phase === 'live' && !myPresence.studying && (
+        <p className="fs-joined">학습 타이머를 켜면 &quot;집중 중&quot;으로 앉아요. 지금은 &quot;잠깐 쉬는 중&quot;으로 보여요.</p>
+      )}
+      <Scene seats={seats} narrow={narrow} lit={!lobby} logs={logs} flame={flame} done={done} hud={hud} floats={floats} />
+      {lobby ? (
+        <p className="fs-caption"><span style={{ '--c': '#fb923c' }}>꺼진 장작 위에 불씨만 깜빡여요</span><span style={{ '--c': '#94a3b8' }}>점선 자리 = 아직 안 온 친구</span></p>
+      ) : !done && (
+        <p className="fs-caption">
+          <span style={{ '--c': '#92572a' }}>장작 = 지난 시간만큼 한 단씩 쌓여요</span>
+          <span style={{ '--c': '#f97316' }}>불꽃 = 지금 집중 중인 비율 (쉬어도 꺼지지 않아요)</span>
+          <span style={{ '--c': '#fbbf24' }}>막대 = 집중한 시간 (빗금은 합류 전)</span>
+        </p>
+      )}
+      {mine && !done && (
+        <div className="fs-card">
+          <SubjectSwitch checked={mine.showSubject} disabled={Boolean(busy)} onChange={(value) => update({ showSubject: value })} />
+          {lobby && (
+            <div className="fs-row">
+              <button type="button" className="fs-btn is-ghost" disabled={Boolean(busy)}
+                onClick={() => run('focus-leave', () => focus.actions.leave(groupId), '참가를 취소했어요.')}>참가 취소</button>
+              {session.hostUid === uid && (
+                <button type="button" className="fs-btn is-ghost" disabled={Boolean(busy)}
+                  onClick={() => run('focus-cancel', () => focus.actions.cancel(groupId), '세션을 취소했어요.')}>세션 취소</button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {done && (
+        <FocusBreak
+          key={session.sessionId}
+          summary={{ count: participants.length, durationMin: session.durationMin, totalMin: seats.reduce((sum, s) => sum + s.focusedMin, 0), logs }}
+          people={seats}
+          mine={mine}
+          votes={focusVotes(participants)}
+          breakLeft={formatCountdown(times.breakEndMs - now)}
+          onUpdate={update}
+          busy={busy === 'focus-update'}
+        />
+      )}
+    </div>
+  );
+}
