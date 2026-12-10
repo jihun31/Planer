@@ -6,6 +6,8 @@
 .fs-btn { border: 1.5px solid var(--primary, #6366f1); background: var(--primary, #6366f1); color: #fff; border-radius: 10px; padding: 9px 16px; font: inherit; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
 .fs-btn.is-ghost { background: var(--surface, #fff); color: var(--primary-dark, #4f46e5); }
 .fs-btn.is-warm { background: #f97316; border-color: #f97316; }
+.fs-btn.is-danger { background: #dc2626; border-color: #dc2626; }
+.fs-leave { display: grid; gap: 8px; }
 .fs-btn:disabled { opacity: 0.45; cursor: default; }
 .fs-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 

@@ -1,5 +1,5 @@
 // 같이 집중 세션 화면(DOM) 테스트: 두 계정(앨리스·밥)으로 세션 열기·알림(PC 알림·웹 배너)·로비·늦은 합류·
-// 자리 비움(흐림+zZ)·불꽃·과목 공개·완주와 쉬는 시간(이모지·한 줄·투표)·'한 번 더' 이어 열기까지 확인한다.
+// 자리 비움(잠자는 그림)·불꽃·과목 공개·완주와 쉬는 시간(이모지·한 줄·투표)·'한 번 더' 이어 열기·세션 나가기까지 확인한다.
 // 시간은 스텁의 shiftFocus로 세션을 앞당겨 흐르게 한다.
 
 const { runDomTest } = require('./helpers/dom-harness.cjs');
@@ -204,6 +204,25 @@ runDomTest(__filename, {
       await openFocusTab();
       await wait(() => seat('alice-uid') && seat('bob-uid'), 'Alice should auto-join the rollover session');
       out.rollover = 'ok';
+
+      // 10. 진행 중 세션 나가기: 확인 → 자리 사라짐, 다시 합류 카드. 나간 세션은 "친구가 열었어요" 알림이 다시 뜨지 않는다
+      await switchTo('bob');
+      await openFocusTab();
+      await wait(() => seat('bob-uid') && button('세션 나가기'), 'Leave button missing');
+      const alertsBeforeLeave = window.__fgAlerts.length;
+      click('세션 나가기');
+      await wait(() => document.querySelector('.fs-leave'), 'Leave confirm missing');
+      click('계속 집중하기');
+      await wait(() => !document.querySelector('.fs-leave') && seat('bob-uid'), 'Cancel leave should keep the seat');
+      click('세션 나가기');
+      await wait(() => button('나가기'), 'Leave confirm button missing');
+      click('나가기');
+      await wait(() => !seat('bob-uid') && button('지금 합류하기'), 'Bob should leave and see the join card');
+      await new Promise((r) => setTimeout(r, 600));
+      assert(window.__fgAlerts.length === alertsBeforeLeave, 'Leaving must not re-alert the same session');
+      click('지금 합류하기');
+      await wait(() => seat('bob-uid'), 'Bob should be able to rejoin');
+      out.leave = 'ok';
       return out;
     } catch (error) {
       return { error: error.message, body: document.body.textContent.slice(0, 1500) };

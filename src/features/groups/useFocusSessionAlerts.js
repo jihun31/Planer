@@ -34,6 +34,13 @@ export function useFocusSessionAlerts({ uid, focus }) {
     .map(([groupId, { session }]) => ({ groupId, session, key: `${groupId}/${session.sessionId}` }))
     .filter((item) => !keys.includes(item.key)), [byGroup, uid, now, keys]);
 
+  // 한 번 참가한 세션은 알린 것으로 친다(나간 뒤에 "친구가 세션을 열었어요"가 다시 뜨지 않게).
+  const joinedKeys = useMemo(() => Object.entries(byGroup)
+    .filter(([, { session, mine }]) => session && mine?.sessionId === session.sessionId)
+    .map(([groupId, { session }]) => `${groupId}/${session.sessionId}`)
+    .filter((key) => !keys.includes(key)), [byGroup, keys]);
+  useEffect(() => { joinedKeys.forEach(markAlerted); }, [joinedKeys, markAlerted]);
+
   useEffect(() => {
     if (!canToast) return;
     for (const { groupId, session, key } of pending) {

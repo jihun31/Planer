@@ -72,6 +72,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
   const now = useNow(1000, Boolean(session)) + focus.offsetMs;
   const phase = focusPhase(session, now);
   const [showSubject, setShowSubject] = useState(true);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const participants = session ? entry.participants : [];
   const mine = participants.find((p) => p.uid === uid) || null;
 
@@ -187,6 +188,20 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
               )}
             </div>
           )}
+          {phase === 'live' && (confirmLeave ? (
+            <div className="fs-leave" role="group" aria-label="세션 나가기 확인">
+              <p className="fs-muted">나가면 내 자리와 지금까지 쌓인 집중 막대가 사라져요. 다시 합류하면 그때부터 새로 쌓여요.</p>
+              <div className="fs-row">
+                <button type="button" className="fs-btn is-danger" disabled={Boolean(busy)}
+                  onClick={() => run('focus-leave', () => focus.actions.leave(groupId), '세션에서 나왔어요.').finally(() => setConfirmLeave(false))}>나가기</button>
+                <button type="button" className="fs-btn is-ghost" onClick={() => setConfirmLeave(false)}>계속 집중하기</button>
+              </div>
+            </div>
+          ) : (
+            <div className="fs-row">
+              <button type="button" className="fs-btn is-ghost" disabled={Boolean(busy)} onClick={() => setConfirmLeave(true)}>세션 나가기</button>
+            </div>
+          ))}
         </div>
       )}
       {done && (
