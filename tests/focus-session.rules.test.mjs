@@ -2,7 +2,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { focusJoinDoc, focusSessionDoc, rolloverSessionDoc } from '../src/features/groups/focusSessionModel.mjs';
 
 const ALICE = 'fs-alice-uid';
@@ -68,6 +68,21 @@ test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 5~180분·�
     await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, bad)), JSON.stringify(bad));
   }
   await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { startOffsetSec: 86400, durationMin: 180 })));
+});
+
+test('세션 열기는 세션 문서와 방장 참가자 문서를 한 번에 쓴다(앱과 같은 batch)', async () => {
+  const openBatch = (uid, sessionId) => {
+    const store = db(uid);
+    const batch = writeBatch(store);
+    const ts = serverTimestamp();
+    batch.set(sessionRef(store), newSession(uid, { sessionId }));
+    batch.set(partRef(store, uid), focusJoinDoc({ uid, sessionId, showSubject: true, ts }));
+    return batch.commit();
+  };
+  await assertSucceeds(openBatch(BOB, 'sess-new'));
+  await seedSession(51);
+  await seedPart(BOB);
+  await assertSucceeds(openBatch(BOB, 'sess-next'), '지난 세션 참가 문서를 새 세션으로 덮어쓴다');
 });
 
 test('그룹당 진행 중인 세션은 하나: 끝나기 전에는 덮어쓸 수 없고, 끝난 뒤에는 새로 열 수 있다', async () => {

@@ -1017,8 +1017,9 @@ service cloud.firestore {
       // ===== 같이 집중 세션 (src/features/groups/focusSessionModel.mjs, docs/intent/2026-12-10_같이-집중-세션.md) =====
       // 그룹마다 세션 문서 하나(focusSessions/current)를 덮어쓴다 → 진행 중인 세션은 1개. 시작·종료는 서버 시각(createdAt) 기준.
       // 끝난 세션(종료 시각이 지난 것)만 새 세션으로 덮어쓸 수 있고, 방장이 앱을 닫아도 세션은 시각대로 이어진다.
+      // getAfter: 세션 열기는 세션 문서와 방장 참가자 문서를 한 batch로 쓰므로, 참가 규칙은 이 쓰기가 반영된 세션을 봐야 한다.
       function focusSessionData() {
-        return get(/databases/$(database)/documents/friendGroups/$(groupId)/focusSessions/current).data;
+        return getAfter(/databases/$(database)/documents/friendGroups/$(groupId)/focusSessions/current).data;
       }
       function focusEnd(d) {
         return d.createdAt + duration.value(d.startOffsetSec + d.durationMin * 60, 's');
