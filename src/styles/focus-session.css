@@ -115,8 +115,9 @@
 .fs-confetti-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .fs-confetti { position: absolute; top: -10px; width: 7px; height: 11px; border-radius: 2px; animation: fs-fall 3.4s linear infinite; opacity: 0.9; }
 @keyframes fs-fall { to { transform: translateY(var(--h, 360px)) rotate(540deg); opacity: 0.15; } }
-.fs-float-emoji { position: absolute; bottom: 30%; z-index: 8; font-size: 28px; pointer-events: none; animation: fs-float-up 1.8s ease-out forwards; }
-@keyframes fs-float-up { from { transform: translateY(0) scale(0.6); opacity: 1; } to { transform: translateY(-120px) scale(1.25); opacity: 0; } }
+.fs-float-emoji { position: absolute; z-index: 8; font-size: 28px; pointer-events: none; animation: fs-float-up 1.8s ease-out forwards; }
+/* 자리(left·bottom)는 이모지 가운데 기준 — 장면 곳곳에 고르게 흩어진다(focusFloatSpot) */
+@keyframes fs-float-up { from { transform: translate(-50%, 0) scale(0.6); opacity: 1; } to { transform: translate(-50%, -110px) scale(1.25); opacity: 0; } }
 .fs-caption { font-size: 0.76rem; color: var(--text-muted, #64748b); line-height: 1.55; display: flex; gap: 6px 14px; flex-wrap: wrap; margin: 0; }
 .fs-caption span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: var(--c, #f97316); vertical-align: -1px; }
 @media (prefers-reduced-motion: reduce) {

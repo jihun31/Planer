@@ -94,7 +94,7 @@ export default function FocusCampfire({ seats, narrow, lit, logs, flame, done = 
           ))}
         </div>
       )}
-      {floats.map((f) => <span key={f.id} className="fs-float-emoji" style={{ left: `${f.left}%` }}>{f.emoji}</span>)}
+      {floats.map((f) => <span key={f.id} className="fs-float-emoji" style={{ left: `${f.left}%`, bottom: `${f.bottom}%` }}>{f.emoji}</span>)}
     </div>
   );
 }

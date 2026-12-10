@@ -210,9 +210,15 @@ runDomTest(__filename, {
       await wait(() => chatLines().length === 2, 'Bob should see the chat log');
       await new Promise((r) => setTimeout(r, 300));
       assert(!document.querySelector('.fs-float-emoji'), 'Emojis thrown before opening the view must not replay');
-      // 앨리스가 연타한 수만큼 밥 화면에도 떠오른다
-      window.__fgTest.friendEmoji('alice-uid', '👏', 4);
-      await wait(() => [...document.querySelectorAll('.fs-float-emoji')].filter((f) => f.textContent === '👏').length === 4, 'Friend burst should float 4 times');
+      // 앨리스가 연타한 수만큼 밥 화면에도 떠오른다: 30개까지, 장면 곳곳에 고르게
+      window.__fgTest.friendEmoji('alice-uid', '👏', 20);
+      window.__fgTest.friendEmoji('alice-uid', '👏', 15);
+      const claps = () => [...document.querySelectorAll('.fs-float-emoji')].filter((f) => f.textContent === '👏');
+      await wait(() => claps().length === 30, 'Friend burst should float 30 at once: ' + claps().length);
+      const lefts = claps().map((f) => parseFloat(f.style.left));
+      const bottoms = claps().map((f) => parseFloat(f.style.bottom));
+      assert(Math.max(...lefts) - Math.min(...lefts) > 70 && Math.max(...bottoms) - Math.min(...bottoms) > 50, 'Burst should spread over the scene');
+      assert(new Set(lefts.map((l) => Math.round(l))).size >= 25, 'Burst emojis should not pile up on the same spot');
       await say('수고했어!');
       await wait(() => JSON.stringify(chatLines()) === JSON.stringify(['앨리스 통계 3장 끝!', '앨리스 다음엔 40분 가자', '밥 수고했어!']), 'Bob reply should append: ' + chatLines());
       await wait(() => body().includes('앨리스님이 다음 세션의 길이와 시작 시간을 정하고 있어요'), 'Bob should see Alice is planning');

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  EMOJI_FLOAT_TAIL,
   FOCUS_EMOJI_BURST_MAX,
   emojiFloatKeys,
   focusAgain,
   focusFlame,
+  focusFloatSpot,
   focusLogCount,
   focusPhase,
   focusSessionTimes,
@@ -23,7 +25,8 @@ const NARROW_PX = 560;
 const ENTER_MS = 1500;
 const FLOAT_MS = 1900;
 const BURST_MS = 400;
-const MAX_FLOATS = 40;
+// 화면에 한 번에 띄우는 이모지 수: 사람마다 EMOJI_FLOAT_TAIL개, 함께 해도 이 수까지
+const MAX_FLOATS = 120;
 
 /** 장면 폭이 좁은지(모바일 자리 배치) */
 function useNarrow(ref) {
@@ -79,20 +82,13 @@ function useEmojiBurst(send) {
   useEffect(() => () => { flush(); timers.current.forEach(clearTimeout); }, [flush]);
   const throwEmoji = useCallback((emoji) => {
     const id = `me:${seq.current++}`;
-    setFloats((prev) => [...prev, { id, emoji }].slice(-MAX_FLOATS));
+    setFloats((prev) => [...prev, { id, emoji }].slice(-EMOJI_FLOAT_TAIL));
     timers.current.push(setTimeout(() => setFloats((prev) => prev.filter((f) => f.id !== id)), FLOAT_MS));
     if (pending.current && (pending.current.emoji !== emoji || pending.current.count >= FOCUS_EMOJI_BURST_MAX)) flush();
     if (!pending.current) pending.current = { emoji, count: 0, timer: setTimeout(flush, BURST_MS) };
     pending.current.count += 1;
   }, [flush]);
   return [floats, throwEmoji];
-}
-
-/** 떠오르는 자리(장면 가로 %): 키마다 다르게 흩어 놓는다 */
-function floatLeft(id) {
-  let hash = 0;
-  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) % 997;
-  return 12 + (hash % 76);
 }
 
 function barOf(focus, times, nowMs) {
@@ -125,7 +121,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
   const floats = [...friendFloats.map((key) => ({ id: key, emoji: emojiOf[key.split(':')[0]] })), ...myFloats]
     .filter((f) => f.emoji)
     .slice(-MAX_FLOATS)
-    .map((f) => ({ ...f, left: floatLeft(f.id) }));
+    .map((f) => ({ ...f, ...focusFloatSpot(f.id) }));
 
   // 화면마다 바깥 div(.fs)를 같게 둬서 폭 관찰(useNarrow)이 같은 요소를 계속 본다.
   if (!entry?.ready) return <div className="fs" ref={rootRef}><p role="status">같이 집중 정보를 불러오는 중…</p></div>;

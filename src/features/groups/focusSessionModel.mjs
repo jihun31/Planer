@@ -11,7 +11,7 @@ export const FOCUS_CHAT_MAX = 100;
 // 한 번에 올리는 이모지 수 상한(연타를 0.4초씩 모아 쓴다, 규칙도 같은 값)
 export const FOCUS_EMOJI_BURST_MAX = 50;
 // 친구 화면에서 한 번에 띄우는 이모지 수 상한(참가자마다)
-const EMOJI_FLOAT_TAIL = 12;
+export const EMOJI_FLOAT_TAIL = 30;
 const MAX_START_OFFSET_SEC = 24 * 60 * 60;
 const MAX_LOGS = 5;
 export const FOCUS_EMOJIS = ['🔥', '👏', '☕', '✨', '💪', '😴'];
@@ -128,6 +128,7 @@ export function focusChatLog(messages, sessionId) {
 /**
  * 친구가 던진 이모지를 띄울 키. 참가자 문서의 emojiCount가 늘어난 만큼 새 키가 생긴다(연타한 수만큼 떠오른다).
  * 내 이모지는 누르는 즉시 내 화면에서 띄우므로 뺀다. 키는 'uid:번호', 그림은 그 참가자의 마지막 emoji.
+ * 참가자마다 최근 EMOJI_FLOAT_TAIL개까지만 띄운다.
  */
 export function emojiFloatKeys(participants, myUid) {
   const keys = [];
@@ -297,6 +298,19 @@ export function focusAlertText(session, nowMs, formatClock) {
   const t = focusSessionTimes(session);
   const when = !t || t.startMs <= nowMs + 30 * 1000 ? '지금 시작' : `${formatClock(t.startMs)} 시작`;
   return `🔥 ${session.hostName || '친구'}님이 '${session.title}' 같이 집중을 열었어요 · ${session.durationMin}분 · ${when}`;
+}
+
+/**
+ * 떠오르는 이모지의 자리(장면 %): 키('누구:번호')의 번호를 R2 저불일치 수열에 넣어 가로·세로로 고르게 흩는다.
+ * 연달아 던진 이모지는 서로 멀리 떨어지고, 사람마다 수열의 시작점이 달라 같은 번호끼리 겹치지 않는다.
+ */
+export function focusFloatSpot(id) {
+  const [who = '', num = '0'] = String(id).split(':');
+  let salt = 0;
+  for (const ch of who) salt = (salt * 31 + ch.charCodeAt(0)) % 9973;
+  const n = (Number(num) || 0) + salt;
+  const frac = (x) => x - Math.floor(x);
+  return { left: 6 + frac(0.5 + n * 0.7548776662466927) * 84, bottom: 6 + frac(0.5 + n * 0.5698402909980532) * 64 };
 }
 
 // ── 자리 배치(A: 모닥불 둘러앉기). x는 장면 가로 %, b는 아래에서 %. 앞줄 4자리 → 뒷줄 ──

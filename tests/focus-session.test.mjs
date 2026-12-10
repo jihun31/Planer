@@ -8,6 +8,7 @@ import {
   focusAlertText,
   focusChatDoc,
   focusChatLog,
+  focusFloatSpot,
   focusFlame,
   focusJoinDoc,
   focusLengthError,
@@ -300,11 +301,26 @@ test('채팅은 지금 세션 것만 보낸 순서대로, 내 이모지는 빼�
     { uid: 'me', emoji: '🔥', emojiCount: 3 },
     { uid: 'b', emoji: '👏', emojiCount: 2 },
     { uid: 'c', emoji: '', emojiCount: 0 },
-    { uid: 'd', emoji: '✨', emojiCount: 30 },
+    { uid: 'd', emoji: '✨', emojiCount: 45 },
   ];
   const keys = emojiFloatKeys(parts, 'me');
   assert.deepEqual(keys.filter((k) => k.startsWith('b:')), ['b:1', 'b:2']);
   assert.ok(!keys.some((k) => k.startsWith('me:')), '내 이모지는 누를 때 바로 띄운다');
-  assert.equal(keys.filter((k) => k.startsWith('d:')).length, 12, '한 번에 띄우는 수는 참가자마다 12개까지');
-  assert.ok(keys.includes('d:30') && !keys.includes('d:18'));
+  assert.equal(keys.filter((k) => k.startsWith('d:')).length, 30, '한 번에 띄우는 수는 참가자마다 30개까지');
+  assert.ok(keys.includes('d:45') && keys.includes('d:16') && !keys.includes('d:15'));
+});
+
+test('연타한 이모지는 장면 곳곳에 고르게 흩어진다', () => {
+  for (const who of ['me', 'friend-uid']) {
+    const spots = Array.from({ length: 30 }, (_, i) => focusFloatSpot(`${who}:${i + 1}`));
+    for (const s of spots) assert.ok(s.left >= 6 && s.left <= 90 && s.bottom >= 6 && s.bottom <= 70, JSON.stringify(s));
+    // 장면을 가로 3 × 세로 3칸으로 나누면 30개가 모든 칸에 들어간다(한쪽에 몰리지 않음)
+    const cells = new Set(spots.map((s) => `${Math.floor((s.left - 6) / 28)}:${Math.floor((s.bottom - 6) / (64 / 3))}`));
+    assert.equal(cells.size, 9, `${who}: ${[...cells]}`);
+    // 연달아 던진 두 개는 서로 떨어져 있다
+    for (let i = 1; i < spots.length; i += 1) {
+      assert.ok(Math.hypot(spots[i].left - spots[i - 1].left, spots[i].bottom - spots[i - 1].bottom) > 15, `${who} ${i}: 너무 가깝다`);
+    }
+  }
+  assert.notDeepEqual(focusFloatSpot('a:1'), focusFloatSpot('b:1'), '사람마다 시작점이 다르다');
 });
