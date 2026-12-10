@@ -6,7 +6,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
+  getDocFromServer,
   getDocs,
   increment,
   onSnapshot,
@@ -44,12 +44,18 @@ export function subscribeFocusSession(groupId, onData, onError) {
   return () => stops.forEach((stop) => stop());
 }
 
-/** 쓰기 요청 앞뒤의 기기 시각과 서버가 찍은 시각으로 기기 시계가 얼마나 어긋났는지(ms) 잰다. */
-async function serverOffsetAfter(write, ref, field) {
+/**
+ * 쓰기 요청 앞뒤의 기기 시각과 서버가 찍은 시각으로 기기 시계가 얼마나 어긋났는지(ms) 잰다.
+ * 서버에서 바로 읽고(getDocFromServer), 방금 쓴 세션(sessionId)의 문서일 때만 잰다. 구독 중인 문서는 getDoc이
+ * 아직 안 바뀐 캐시(지난 세션의 createdAt)를 돌려줄 수 있어, 그 값으로 재면 화면 시계가 지난 세션만큼 뒤로 밀린다.
+ * 못 재면 null(앞서 잰 값을 그대로 쓴다).
+ */
+async function serverOffsetAfter(write, ref, field, sessionId) {
   const sentMs = Date.now();
   await write();
   const ackMs = Date.now();
-  const serverMs = millisOf((await getDoc(ref)).data()?.[field]);
+  const data = await getDocFromServer(ref).then((snap) => snap.data(), () => null);
+  const serverMs = data?.sessionId === sessionId ? millisOf(data[field]) : null;
   return serverMs == null ? null : serverMs - (sentMs + ackMs) / 2;
 }
 
@@ -70,7 +76,7 @@ export async function openFocusSession(groupId, { uid, hostName, title, duration
     const prevSessionId = again ? replaceSessionId : null;
     tx.set(ref, focusSessionDoc({ sessionId, title, hostUid: uid, hostName, durationMin, startOffsetSec, pet, prevSessionId, ts }));
     tx.set(participantRef(groupId, uid), focusJoinDoc({ uid, sessionId, showSubject, ts }));
-  }), ref, 'createdAt');
+  }), ref, 'createdAt', sessionId);
   clearOldFocusChat(groupId, sessionId).catch(() => {});
   return offset;
 }
@@ -101,6 +107,22 @@ export function throwFocusEmoji(groupId, uid, emoji, count) {
   return updateDoc(participantRef(groupId, uid), { emoji, emojiAt: ts, emojiCount: increment(count), updatedAt: ts });
 }
 
+/**
+ * 시작 전 세션을 바로 시작한다(참가자 누구나). 시작 시각(startedAt)을 지금 서버 시각으로 찍는다.
+ * 그사이 세션이 바뀌었으면 쓰지 않는다. 기기 시계 차이(ms)를 돌려준다.
+ */
+export function startFocusNow(groupId, sessionId) {
+  const ref = sessionRef(groupId);
+  return serverOffsetAfter(() => runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().sessionId !== sessionId) {
+      throw Object.assign(new Error('세션이 바뀌었어요. 다시 확인해 주세요.'), { code: 'focus-session-changed' });
+    }
+    if (snap.data().startedAt) return;
+    tx.update(ref, { startedAt: serverTimestamp() });
+  }), ref, 'startedAt', sessionId);
+}
+
 /** 방장: 시작 전 세션 취소 */
 export function cancelFocusSession(groupId) {
   return deleteDoc(sessionRef(groupId));
@@ -109,7 +131,7 @@ export function cancelFocusSession(groupId) {
 /** 참가(늦은 합류 포함). 기기 시계 차이(ms)를 돌려준다. */
 export function joinFocusSession(groupId, { uid, sessionId, showSubject }) {
   const ref = participantRef(groupId, uid);
-  return serverOffsetAfter(() => setDoc(ref, focusJoinDoc({ uid, sessionId, showSubject, ts: serverTimestamp() })), ref, 'joinedAt');
+  return serverOffsetAfter(() => setDoc(ref, focusJoinDoc({ uid, sessionId, showSubject, ts: serverTimestamp() })), ref, 'joinedAt', sessionId);
 }
 
 /**

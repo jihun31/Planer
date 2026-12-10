@@ -70,6 +70,10 @@ test('세션 시각은 서버 createdAt + 시작 초 + 길이, 단계는 로비 
   assert.equal(focusPhase(s, START), 'live');
   assert.equal(focusPhase(s, END - 1), 'live');
   assert.equal(focusPhase(s, END), 'done');
+  // 바로 시작: 시작 시각을 누른 때(startedAt)로 당기고, 길이는 그때부터 잰다
+  const started = session({ startedAt: ts(T0 + MIN) });
+  assert.deepEqual(focusSessionTimes(started), { startMs: T0 + MIN, endMs: T0 + 51 * MIN, durationMs: 50 * MIN });
+  assert.equal(focusPhase(started, T0 + 2 * MIN), 'live');
   assert.equal(formatCountdown(4 * MIN + 30 * 1000), '04:30');
   assert.equal(formatCountdown(90 * MIN), '1:30:00');
   assert.equal(formatCountdown(-5), '00:00');
@@ -219,13 +223,14 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
   let others = [['friend', 's1']];
   let current = null;
   let chat = [];
+  let serverDoc = { sessionId: 'auto-id', createdAt: ts(T0), joinedAt: ts(T0), startedAt: ts(T0) };
   const pathOf = (ref) => ref.path;
   const service = await importService('src/features/groups/focusSessionService.js', {
     db: {},
     serverTimestamp: () => 'SERVER_TS',
     collection: (_db, ...parts) => ({ path: parts.join('/') }),
     doc: (base, ...parts) => (base.path !== undefined && !parts.length ? { path: `${base.path}/auto-id`, id: 'auto-id' } : { path: parts.join('/') }),
-    getDoc: async (ref) => ({ data: () => ({ createdAt: ts(T0), joinedAt: ts(T0) }), path: ref.path }),
+    getDocFromServer: async () => ({ data: () => serverDoc }),
     setDoc: async (ref, data) => { writes.push(['set', pathOf(ref), data]); },
     updateDoc: async (ref, data) => { writes.push(['update', pathOf(ref), data]); },
     deleteDoc: async (ref) => { writes.push(['delete', pathOf(ref)]); },
@@ -240,16 +245,23 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
     runTransaction: async (_db, fn) => fn({
       get: async () => (current ? { exists: () => true, data: () => current } : { exists: () => false }),
       set: (ref, data) => writes.push(['tx', pathOf(ref), data]),
+      update: (ref, data) => writes.push(['tx-update', pathOf(ref), data]),
       delete: (ref) => writes.push(['tx-delete', pathOf(ref)]),
     }),
     onSnapshot: () => () => {},
   });
-  await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, showSubject: false, pet: null });
+  const offset = await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, showSubject: false, pet: null });
+  assert.ok(Math.abs(offset - (T0 - Date.now())) < 5000, '방금 연 세션의 서버 시각으로 시계 차이를 잰다');
   assert.deepEqual(writes.map(([kind, path]) => [kind, path]), [['tx', 'friendGroups/g1/focusSessions/current'], ['tx', 'friendGroups/g1/focusParticipants/me']]);
   assert.equal(writes[0][2].hostUid, 'me');
   assert.equal(writes[0][2].prevSessionId, null);
   assert.equal(writes[1][2].showSubject, false);
   assert.equal(writes[1][2].joinedAt, 'SERVER_TS');
+  writes.length = 0;
+  // 서버에서 읽은 문서가 아직 지난 세션이면(createdAt이 지난 세션 것) 시계 차이를 재지 않는다
+  serverDoc = { sessionId: 'old', createdAt: ts(T0 - 40 * MIN) };
+  assert.equal(await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0 }), null);
+  serverDoc = { sessionId: 'auto-id', createdAt: ts(T0), joinedAt: ts(T0), startedAt: ts(T0) };
   writes.length = 0;
   // 새 세션을 연 사람이 지난 세션 채팅을 치운다(자동 ID 'auto-id'가 새 세션)
   chat = [['m1', 'old'], ['m2', 'auto-id']];
@@ -284,6 +296,15 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
   assert.equal(await service.leaveFocusSession('g1', 'me', 's1'), true, '마지막 참가자가 나가면 세션을 닫는다');
   assert.deepEqual(writes, [['tx-delete', 'friendGroups/g1/focusParticipants/me'], ['tx-delete', 'friendGroups/g1/focusSessions/current']]);
   writes.length = 0;
+  // 바로 시작: 보던 세션이면 시작 시각만 서버 시각으로 찍는다
+  current = session();
+  await service.startFocusNow('g1', 's1');
+  assert.deepEqual(writes, [['tx-update', 'friendGroups/g1/focusSessions/current', { startedAt: 'SERVER_TS' }]]);
+  writes.length = 0;
+  await assert.rejects(service.startFocusNow('g1', 's0'), { code: 'focus-session-changed' });
+  current = session({ startedAt: ts(T0) });
+  await service.startFocusNow('g1', 's1');
+  assert.equal(writes.length, 0, '이미 시작했으면 다시 쓰지 않는다');
   await service.sendFocusChat('g1', { uid: 'me', sessionId: 's1', text: '  수고\n했어  ' });
   assert.deepEqual(writes, [['add', 'friendGroups/g1/focusChat', { uid: 'me', sessionId: 's1', text: '수고 했어', createdAt: 'SERVER_TS' }]], '채팅은 한 줄씩 새 문서로 쌓인다');
 });

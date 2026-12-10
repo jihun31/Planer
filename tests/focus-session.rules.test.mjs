@@ -98,6 +98,23 @@ test('그룹당 진행 중인 세션은 하나: 끝나기 전에는 덮어쓸 �
   await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB)));
 });
 
+test('바로 시작: 시작 전 세션의 참가자가 시작 시각만 지금 서버 시각으로 한 번 찍는다', async () => {
+  await seedSession(1, { startOffsetSec: 40 * 60 }); // 39분 뒤 시작
+  await seedPart(BOB);
+  await seedPart(CAROL, { sessionId: 'sess-old' });
+  const startNow = (uid, extra = {}) => updateDoc(sessionRef(db(uid)), { startedAt: serverTimestamp(), ...extra });
+  await assertFails(startNow(CAROL), '참가자가 아니면 못 누른다');
+  await assertFails(startNow(STRANGER));
+  await assertFails(updateDoc(sessionRef(db(BOB)), { startedAt: Timestamp.fromMillis(Date.now() + 10 * MIN) }), '나중 시각으로는 못 미룬다');
+  await assertFails(startNow(BOB, { durationMin: 5 }), '다른 필드는 못 바꾼다');
+  await assertSucceeds(startNow(BOB));
+  await assertFails(startNow(BOB), '한 번만');
+  // 시작했으니 진행 중: 끝나기 전에는 새 세션으로 덮을 수 없고, 50분 뒤 끝나면 '한 번 더'를 누를 수 있다
+  await assertFails(setDoc(sessionRef(db(CAROL)), newSession(CAROL)));
+  await seedSession(60, { startOffsetSec: 40 * 60 });
+  await assertFails(startNow(BOB), '이미 시작한 세션(시작 시각이 지난)은 못 누른다');
+});
+
 test('세션 취소는 방장만, 읽기는 그룹 멤버만', async () => {
   await seedSession(-5);
   await assertSucceeds(getDoc(sessionRef(db(CAROL))));

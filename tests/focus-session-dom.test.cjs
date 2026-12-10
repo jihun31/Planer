@@ -225,15 +225,19 @@ runDomTest(__filename, {
       assert(!document.querySelector('form[aria-label="다음 세션 정하기"]'), 'Only the first presser plans');
       click('👍 한 번 더');
       await wait(() => body().includes('열리면 자동으로 참여해요') && button('한 번 더 취소'), 'Bob press not shown');
-      // 앨리스: 길이 25분·지금 바로로 다음 세션을 연다 → 밥은 자동 참가
+      // 앨리스: 길이 25분·10분 후로 다음 세션을 연다 → 밥은 자동 참가. 기다리지 않고 '바로 시작'
       await switchTo('alice');
       await openFocusTab();
       await wait(() => document.querySelector('form[aria-label="다음 세션 정하기"]'), 'Planner form missing after switch');
       click('25분');
-      click('지금 바로');
+      click('10분 후');
       await tick();
       click('다음 세션 열기');
-      await wait(() => document.querySelector('.fs[data-phase="live"]') && seat('alice-uid'), 'Next session did not start');
+      await wait(() => document.querySelector('.fs[data-phase="lobby"]') && button('바로 시작'), 'Next session lobby with start-now button missing');
+      assert(/^(10:0\\d|09:5\\d)$/.test(document.querySelector('.fs-hud-time b').textContent), 'Lobby countdown: ' + document.querySelector('.fs-hud-time b').textContent);
+      click('바로 시작');
+      await wait(() => document.querySelector('.fs[data-phase="live"]') && seat('alice-uid'), 'Start-now did not start the session');
+      assert(/^2[45]:\\d\\d$/.test(document.querySelector('.fs-hud-time b').textContent), 'Full length should run from start-now: ' + document.querySelector('.fs-hud-time b').textContent);
       assert(document.querySelector('.fs-hud-title small').textContent.includes('25분') && document.querySelector('.fs-hud-title small').textContent.includes('방장 앨리스'), 'Next session length and host');
       await switchTo('bob');
       await openFocusTab();

@@ -140,11 +140,14 @@ export function emojiFloatKeys(participants, myUid) {
   return keys;
 }
 
-/** 세션의 서버 기준 시각(ms). createdAt이 아직 없으면 null */
+/**
+ * 세션의 서버 기준 시각(ms). createdAt이 아직 없으면 null.
+ * 시작 = 바로 시작을 눌렀으면 그 시각(startedAt), 아니면 createdAt + startOffsetSec. 길이는 시작부터 잰다.
+ */
 export function focusSessionTimes(session) {
   const createdMs = millisOf(session?.createdAt);
   if (createdMs == null) return null;
-  const startMs = createdMs + (Number(session.startOffsetSec) || 0) * 1000;
+  const startMs = millisOf(session.startedAt) ?? createdMs + (Number(session.startOffsetSec) || 0) * 1000;
   const endMs = startMs + (Number(session.durationMin) || 0) * MIN_MS;
   return { startMs, endMs, durationMs: endMs - startMs };
 }

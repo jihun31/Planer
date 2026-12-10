@@ -76,6 +76,14 @@ export async function throwFocusEmoji(groupId, uid, emoji, count) {
   emit(groupId);
 }
 
+export async function startFocusNow(groupId, sessionId) {
+  const g = stateOf(groupId);
+  if (g.session?.sessionId !== sessionId || focusPhase(g.session, Date.now()) !== 'lobby') denied();
+  g.session = { ...g.session, startedAt: tsOf(Date.now()) };
+  emit(groupId);
+  return 0;
+}
+
 export async function cancelFocusSession(groupId) {
   stateOf(groupId).session = null;
   emit(groupId);

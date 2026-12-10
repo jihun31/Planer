@@ -228,6 +228,8 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
           <SubjectSwitch checked={mine.showSubject} disabled={Boolean(busy)} onChange={(value) => update({ showSubject: value })} />
           {lobby && (
             <div className="fs-row">
+              <button type="button" className="fs-btn is-warm" disabled={Boolean(busy)}
+                onClick={() => run('focus-start', () => focus.actions.startNow(groupId, session.sessionId), '세션을 바로 시작했어요.')}>바로 시작</button>
               <button type="button" className="fs-btn is-ghost" disabled={Boolean(busy)}
                 onClick={() => leave('참가를 취소했어요.')}>참가 취소</button>
               {session.hostUid === uid && (

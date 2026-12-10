@@ -12,6 +12,7 @@ import {
   leaveFocusSession,
   openFocusSession,
   sendFocusChat,
+  startFocusNow,
   subscribeFocusChat,
   throwFocusEmoji,
   subscribeFocusSession,
@@ -93,6 +94,7 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
   const actions = useMemo(() => ({
     open: (groupId, input) => openFocusSession(groupId, { ...input, uid, pet }).then(keepOffset),
     cancel: (groupId) => cancelFocusSession(groupId),
+    startNow: (groupId, sessionId) => startFocusNow(groupId, sessionId).then(keepOffset),
     join: (groupId, sessionId, showSubject) => joinFocusSession(groupId, { uid, sessionId, showSubject }).then(keepOffset),
     leave: (groupId, sessionId) => leaveFocusSession(groupId, uid, sessionId),
     update: (groupId, change) => updateMyFocus(groupId, uid, change),
