@@ -1,5 +1,6 @@
 // 같이 집중 세션 Firestore 보안 규칙 테스트 (focusSessions/current, focusParticipants/{uid})
 import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
@@ -103,6 +104,24 @@ test('세션 취소는 방장만, 읽기는 그룹 멤버만', async () => {
   await assertFails(getDocs(collection(db(STRANGER), 'friendGroups', GROUP_ID, 'focusParticipants')));
   await assertFails(deleteDoc(sessionRef(db(BOB))));
   await assertSucceeds(deleteDoc(sessionRef(db(ALICE))));
+});
+
+test('마지막 참가자는 나가면서 세션을 닫을 수 있다(내 참가 문서와 같은 쓰기에서만)', async () => {
+  await seedSession(20, { hostUid: ALICE });
+  await seedPart(BOB);
+  const leaveAndClose = (uid) => {
+    const store = db(uid);
+    const batch = writeBatch(store);
+    batch.delete(partRef(store, uid));
+    batch.delete(sessionRef(store));
+    return batch.commit();
+  };
+  await assertFails(deleteDoc(sessionRef(db(BOB))), '참가 문서를 지우지 않고 세션만 닫을 수 없다');
+  await assertFails(leaveAndClose(CAROL), '참가자가 아니면 닫을 수 없다');
+  await seedPart(CAROL, { sessionId: 'sess-old' });
+  await assertFails(leaveAndClose(CAROL), '지난 세션 참가자는 닫을 수 없다');
+  await assertSucceeds(leaveAndClose(BOB));
+  assert.equal((await getDoc(sessionRef(db(CAROL)))).exists(), false);
 });
 
 test('참가: 지금 세션에 본인 문서만, 끝나기 전까지(늦은 합류 허용), 빈 상태로 시작', async () => {

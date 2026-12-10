@@ -223,6 +223,25 @@ runDomTest(__filename, {
       click('지금 합류하기');
       await wait(() => seat('bob-uid'), 'Bob should be able to rejoin');
       out.leave = 'ok';
+
+      // 11. 남은 사람이 모두 나가면 세션이 닫힌다: 밥이 한 번 더 나가고, 마지막인 앨리스가 나가면 세션 열기 화면으로
+      await wait(() => button('세션 나가기'), 'Leave button missing');
+      click('세션 나가기');
+      await wait(() => button('나가기'), 'Leave confirm missing');
+      click('나가기');
+      await wait(() => !seat('bob-uid') && seat('alice-uid'), 'Bob left again, Alice remains');
+      assert(document.querySelector('.fs[data-phase="live"]'), 'Session stays while someone remains');
+      await switchTo('alice');
+      await openFocusTab();
+      await wait(() => button('세션 나가기'), 'Leave button missing');
+      click('세션 나가기');
+      await wait(() => button('나가기'), 'Leave confirm missing');
+      click('나가기');
+      await wait(() => body().includes('남은 사람이 없어 세션을 닫았어요.') && body().includes('같이 집중 세션 열기'), 'Last leave should close the session');
+      await switchTo('bob');
+      await openFocusTab();
+      await wait(() => body().includes('같이 집중 세션 열기') && !tab('focus').querySelector('.fs-live'), 'Bob should see the session closed');
+      out.closeEmpty = 'ok';
       return out;
     } catch (error) {
       return { error: error.message, body: document.body.textContent.slice(0, 1500) };

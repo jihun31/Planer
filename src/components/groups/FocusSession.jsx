@@ -143,6 +143,8 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
   };
   const join = () => run('focus-join', () => focus.actions.join(groupId, session.sessionId, showSubject),
     lobby ? '참가했어요. 시작하면 모닥불이 켜져요.' : `합류했어요 · 남은 ${Math.ceil((times.endMs - now) / 60000)}분 함께 집중해요`);
+  const leave = (okText) => run('focus-leave', () => focus.actions.leave(groupId, session.sessionId),
+    (closed) => (closed ? '남은 사람이 없어 세션을 닫았어요.' : okText));
   const update = (change) => run('focus-update', () => focus.actions.update(groupId, change));
   const myPresence = effectiveMemberPresence(presenceByUid[uid], today, now);
 
@@ -181,7 +183,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
           {lobby && (
             <div className="fs-row">
               <button type="button" className="fs-btn is-ghost" disabled={Boolean(busy)}
-                onClick={() => run('focus-leave', () => focus.actions.leave(groupId), '참가를 취소했어요.')}>참가 취소</button>
+                onClick={() => leave('참가를 취소했어요.')}>참가 취소</button>
               {session.hostUid === uid && (
                 <button type="button" className="fs-btn is-ghost" disabled={Boolean(busy)}
                   onClick={() => run('focus-cancel', () => focus.actions.cancel(groupId), '세션을 취소했어요.')}>세션 취소</button>
@@ -193,7 +195,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
               <p className="fs-muted">나가면 내 자리와 지금까지 쌓인 집중 막대가 사라져요. 다시 합류하면 그때부터 새로 쌓여요.</p>
               <div className="fs-row">
                 <button type="button" className="fs-btn is-danger" disabled={Boolean(busy)}
-                  onClick={() => run('focus-leave', () => focus.actions.leave(groupId), '세션에서 나왔어요.').finally(() => setConfirmLeave(false))}>나가기</button>
+                  onClick={() => leave('세션에서 나왔어요.').finally(() => setConfirmLeave(false))}>나가기</button>
                 <button type="button" className="fs-btn is-ghost" onClick={() => setConfirmLeave(false)}>계속 집중하기</button>
               </div>
             </div>

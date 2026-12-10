@@ -6,6 +6,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -70,9 +71,25 @@ export function joinFocusSession(groupId, { uid, sessionId, showSubject }) {
   return serverOffsetAfter(() => setDoc(ref, focusJoinDoc({ uid, sessionId, showSubject, ts: serverTimestamp() })), ref, 'joinedAt');
 }
 
-/** 시작 전 참가 취소 */
-export function leaveFocusSession(groupId, uid) {
-  return deleteDoc(participantRef(groupId, uid));
+/**
+ * 참가 취소(시작 전)·세션 나가기(진행 중). 내가 마지막 참가자면 세션 문서도 같이 지워 세션을 닫는다.
+ * 둘이 동시에 나가면 둘 다 상대가 남았다고 보고 세션이 빈 채로 남을 수 있다(끝 시각이 되면 저절로 끝난다).
+ * 세션을 닫았으면 true.
+ */
+export async function leaveFocusSession(groupId, uid, sessionId) {
+  const others = await getDocs(collection(db, 'friendGroups', groupId, 'focusParticipants'));
+  const someoneLeft = others.docs.some((d) => d.id !== uid && d.data().sessionId === sessionId);
+  if (someoneLeft) {
+    await deleteDoc(participantRef(groupId, uid));
+    return false;
+  }
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(sessionRef(groupId));
+    tx.delete(participantRef(groupId, uid));
+    if (!snap.exists() || snap.data().sessionId !== sessionId) return false;
+    tx.delete(sessionRef(groupId));
+    return true;
+  });
 }
 
 /**

@@ -93,7 +93,7 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
     open: (groupId, input) => openFocusSession(groupId, { ...input, uid, pet }).then(keepOffset),
     cancel: (groupId) => cancelFocusSession(groupId),
     join: (groupId, sessionId, showSubject) => joinFocusSession(groupId, { uid, sessionId, showSubject }).then(keepOffset),
-    leave: (groupId) => leaveFocusSession(groupId, uid),
+    leave: (groupId, sessionId) => leaveFocusSession(groupId, uid, sessionId),
     update: (groupId, change) => updateMyFocus(groupId, uid, change),
   }), [uid, pet, keepOffset]);
 

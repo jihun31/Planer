@@ -53,9 +53,13 @@ export async function joinFocusSession(groupId, { uid, sessionId, showSubject })
   return 0;
 }
 
-export async function leaveFocusSession(groupId, uid) {
-  stateOf(groupId).participants.delete(uid);
+export async function leaveFocusSession(groupId, uid, sessionId) {
+  const g = stateOf(groupId);
+  g.participants.delete(uid);
+  const closed = g.session?.sessionId === sessionId && ![...g.participants.values()].some((p) => p.sessionId === sessionId);
+  if (closed) g.session = null;
   emit(groupId);
+  return closed;
 }
 
 export async function updateMyFocus(groupId, uid, change) {

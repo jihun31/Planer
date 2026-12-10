@@ -1062,8 +1062,14 @@ service cloud.firestore {
           && request.resource.data.sessionId != resource.data.sessionId
           && request.time >= focusEnd(resource.data)
           && (hostedByMe() || rollover());
-        // 방장이 시작 전에 취소
-        allow delete: if isFriendGroupMember(groupId) && resource.data.hostUid == request.auth.uid;
+        // 마지막 참가자가 나가며 닫기: 이 세션 참가자였고, 같은 쓰기에서 내 참가 문서를 지운다(남은 사람이 없는지는 앱이 확인)
+        function leavingParticipant() {
+          let mine = /databases/$(database)/documents/friendGroups/$(groupId)/focusParticipants/$(request.auth.uid);
+          return exists(mine) && get(mine).data.sessionId == resource.data.sessionId && !existsAfter(mine);
+        }
+        // 방장이 시작 전에 취소, 또는 마지막 참가자가 나가며 닫기
+        allow delete: if isFriendGroupMember(groupId)
+          && (resource.data.hostUid == request.auth.uid || leavingParticipant());
       }
       // 참가자: 본인 문서만. sessionId가 지금 세션과 같아야 참가자로 보인다(지난 세션 문서는 다음 참가 때 덮어쓴다).
       // 참가(늦은 합류 포함)는 세션이 끝나기 전까지. focusSec은 본인 앱이 타이머를 끌 때 세션 안에서 집중한 초를 더한 값.

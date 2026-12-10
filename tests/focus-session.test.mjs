@@ -222,6 +222,7 @@ test('앱 전체 훅은 시작·종료·쉬는 시간 끝에만 깨고, 이어 �
 
 test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문서는 언제나 내 uid 경로', async () => {
   const writes = [];
+  let others = [['friend', 's1']];
   const pathOf = (ref) => ref.path;
   const service = await importService('src/features/groups/focusSessionService.js', {
     db: {},
@@ -233,7 +234,12 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
     updateDoc: async (ref, data) => { writes.push(['update', pathOf(ref), data]); },
     deleteDoc: async (ref) => { writes.push(['delete', pathOf(ref)]); },
     writeBatch: () => ({ set: (ref, data) => writes.push(['batch', pathOf(ref), data]), commit: async () => {} }),
-    runTransaction: async (_db, fn) => fn({ get: async () => ({ exists: () => true, data: () => session() }), set: (ref, data) => writes.push(['tx', pathOf(ref), data]) }),
+    getDocs: async () => ({ docs: others.map(([id, sessionId]) => ({ id, data: () => ({ sessionId }) })) }),
+    runTransaction: async (_db, fn) => fn({
+      get: async () => ({ exists: () => true, data: () => session() }),
+      set: (ref, data) => writes.push(['tx', pathOf(ref), data]),
+      delete: (ref) => writes.push(['tx-delete', pathOf(ref)]),
+    }),
     onSnapshot: () => () => {},
   });
   await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, showSubject: false, pet: null });
@@ -245,10 +251,14 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
   await service.joinFocusSession('g1', { uid: 'me', sessionId: 's1', showSubject: true });
   await service.updateMyFocus('g1', 'me', { emoji: '🔥' });
   await service.updateMyFocus('g1', 'me', { note: '  한 줄\n끝  ' });
-  await service.leaveFocusSession('g1', 'me');
+  assert.equal(await service.leaveFocusSession('g1', 'me', 's1'), false, '남은 사람이 있으면 세션은 그대로');
   assert.ok(writes.every(([, path]) => path === 'friendGroups/g1/focusParticipants/me'), JSON.stringify(writes));
   assert.equal(writes[1][2].emojiAt, 'SERVER_TS');
   assert.equal(writes[2][2].note, '한 줄 끝');
+  writes.length = 0;
+  others = [['me', 's1'], ['friend', 'old-session']];
+  assert.equal(await service.leaveFocusSession('g1', 'me', 's1'), true, '마지막 참가자가 나가면 세션을 닫는다');
+  assert.deepEqual(writes, [['tx-delete', 'friendGroups/g1/focusParticipants/me'], ['tx-delete', 'friendGroups/g1/focusSessions/current']]);
   writes.length = 0;
   assert.equal(await service.rolloverFocusSession('g1', 'other'), null, '이미 다른 세션이면 쓰지 않는다');
   assert.equal(writes.length, 0);
