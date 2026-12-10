@@ -42,9 +42,11 @@ before(async () => {
     firestore: { host: '127.0.0.1', port: 8088, rules: fs.readFileSync('firestore.rules', 'utf8') },
   });
 });
+// 규칙 테스트 파일들이 같은 에뮬레이터를 함께 쓰므로 clearFirestore 대신 이 그룹 문서만 지우고 다시 넣는다.
 beforeEach(async () => {
-  await env.clearFirestore();
   await seed(async (s) => {
+    await deleteDoc(sessionRef(s));
+    for (const uid of [ALICE, BOB, CAROL, STRANGER]) await deleteDoc(partRef(s, uid));
     await setDoc(doc(s, 'friendGroups', GROUP_ID), { name: '집중방', ownerUid: ALICE, memberUids: [ALICE, BOB, CAROL] });
     for (const uid of [ALICE, BOB, CAROL]) {
       await setDoc(doc(s, 'friendGroups', GROUP_ID, 'members', uid), { uid, displayName: NAMES[uid], status: 'active' });
