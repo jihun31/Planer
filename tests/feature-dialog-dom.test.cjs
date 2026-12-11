@@ -1,4 +1,4 @@
-// 새 계정은 기록 탭 하나로 시작하고, ＋ 기능 추가 창에서 기능과 하위 화면을 켜고 끈다.
+// 새 계정은 기록 탭 하나로 시작하고, ＋ 기능 추가 창에서 기능과 하위 화면을 켜고 끄고 탭 순서를 바꾼다.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
 runDomTest(__filename,{
@@ -46,6 +46,18 @@ runDomTest(__filename,{
     assert(views()==='planner,control,groups','Turning 할 일 off: '+views());
     saved=JSON.parse(localStorage.getItem('planer:tab-visibility:new-user'));
     assert(saved.today===false&&saved.calendar===false&&saved.control===true,'Saved after off: '+JSON.stringify(saved));
+
+    // 화살표로 탭 순서를 바꾸면 창의 목록과 탭 줄이 함께 바뀐다.
+    const names=()=>rows().map(item=>item.querySelector('strong').textContent).join();
+    const reset=dialog.querySelector('.feature-order-reset');
+    assert(reset.disabled&&dialog.querySelector('[aria-label="📋 할 일 앞으로"]').disabled,'Default order: nothing to reset or move up');
+    await toggle(dialog.querySelector('[aria-label="👥 친구 앞으로"]'));
+    assert(names()==='📋 할 일,🕐 기록,🔁 습관,📝 메모,👥 친구,🎈 여가','Moved 친구 up: '+names());
+    await toggle(dialog.querySelector('[aria-label="🕐 기록 앞으로"]'));
+    assert(tabLabels().join()==='🕐 기록,👥 친구','Tab bar order: '+tabLabels());
+    assert(!reset.disabled,'Reset should be available after moving');
+    await toggle(reset);
+    assert(names()==='📋 할 일,🕐 기록,🔁 습관,📝 메모,🎈 여가,👥 친구'&&localStorage.getItem('planer:tab-order:new-user')===null,'Reset order: '+names());
 
     dialog.querySelector('.help-dialog-close').click();
     await wait(()=>!document.querySelector('dialog.feature-dialog'),'Dialog did not close');

@@ -31,6 +31,7 @@ import FocusSessionPopup from './components/groups/FocusSessionPopup';
 import FocusBanner from './components/groups/FocusBanner';
 import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
+import { useOpenedViews } from './features/navigation/useOpenedViews';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
 import { availableViews, orderTabs, resolveView, stepSubView, tabAvailable, tabOfView, viewForTab, viewOrder, visibleTabs } from './features/navigation/appTabs.mjs';
@@ -109,7 +110,7 @@ function App() {
   const discord = useDiscordLink(user?.uid);
   const discordId = discord.link?.discordId || null;
   const tabContext = useMemo(() => ({ discord: Boolean(discordId) }), [discordId]);
-  const [tabOrder] = useTabOrder(user?.uid);
+  const [tabOrder, setTabOrder] = useTabOrder(user?.uid);
   const tabs = useMemo(() => visibleTabs(tabVisibility, tabContext, orderTabs(tabOrder)), [tabVisibility, tabContext, tabOrder]);
   const currentView = resolveView(tabs, activeView);
   const currentTab = tabOfView(tabs, currentView);
@@ -129,8 +130,7 @@ function App() {
   const runningActivityId = useRunningActivityId(user?.uid);
   const studying = Boolean(runningStudyTimer);
   const [scheduleHistory, settingsReady, settingsError] = useCollection(user?.uid, subscribeScheduleSettings);
-  // 한 번 연 화면은 숨겨도 계속 붙여 둔다(타이머 등 상태 유지).
-  const [openedViews, setOpenedViews] = useState({});
+  const [openedViews, openView] = useOpenedViews(user?.uid, currentView);
   const [lastViewByTab, setLastViewByTab] = useState({});
   // 인증 PC 알림을 켜 두면 인증 탭을 열지 않아도 내 인증 상태를 받아 둔다.
   const [checkInAlertTime] = useCheckInAlertTime(user?.uid);
@@ -198,8 +198,8 @@ function App() {
   const services = useMemo(() => availableServices(viewOrder(tabs)), [tabs]);
   const selectView = useCallback(viewId => {
     setActiveView(viewId);
-    setOpenedViews(opened => opened[viewId] ? opened : { ...opened, [viewId]: true });
-  }, []);
+    openView(viewId);
+  }, [openView]);
   // 알림·타이머 전환처럼 화면을 직접 여는 곳은 웹앱에서도 그 서비스 화면으로 옮긴다.
   const activateView = useCallback(viewId => {
     selectView(viewId);
@@ -227,7 +227,6 @@ function App() {
   useEffect(() => signedIn ? preloadLazyViews() : undefined, [signedIn]);
   // 계정이 바뀌면 이전 계정에서 열어 둔 탭·모달·선택 상태를 초기화한다.
   useEffect(() => {
-    setOpenedViews({});
     setLastViewByTab({});
     setHelpOpen(false);
     setFeaturesOpen(false);
@@ -269,7 +268,7 @@ function App() {
   const switchTimer = (view, activityId) => {
     setTimerSwitch({ uid: user.uid, view, activityId });
     if (viewShown === 'planner' || viewShown === 'control') activateView(view);
-    else setOpenedViews(opened => opened[view] ? opened : { ...opened, [view]: true });
+    else openView(view);
   };
   // 다음 활동 창은 정지한 타이머의 화면 안에 있으므로, 창이 뜰 때 그 화면(기록 타이머면 기록 탭)으로 옮긴다.
   // 창은 기록을 저장한 뒤에 뜨므로, 그사이 화면이 바뀌었을 수 있다(예: 같이 집중 화면). 그때의 화면이 아니라 지금 화면과 비교한다.
@@ -285,15 +284,15 @@ function App() {
   const startFlowRest = request => {
     setFlowRest({ uid: user.uid, ...request });
     if (viewShown === 'planner' || viewShown === 'control') activateView('control');
-    else setOpenedViews(opened => opened.control ? opened : { ...opened, control: true });
+    else openView('control');
   };
 
   // 같이 집중 세션 팝업의 '시작': 기록 타이머의 기존 시작 경로로 켠다(보던 화면은 그대로, 빈 시간 기록 창은 건너뜀).
   const startFromFocusPopup = useCallback(activityId => {
     if (!user?.uid) return;
     setTimerSwitch({ uid: user.uid, view: 'planner', activityId, quick: true });
-    setOpenedViews(opened => opened.planner ? opened : { ...opened, planner: true });
-  }, [user?.uid]);
+    openView('planner');
+  }, [user?.uid, openView]);
   // 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 세션이 끝난 뒤 정지할 때).
   const openFocusSession = useCallback(groupId => {
     setFocusRequest({ groupId });
@@ -446,7 +445,7 @@ function App() {
             push={isWebApp ? push : null} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
           {featuresOpen && <FeatureDialog tabs={orderTabs(tabOrder).filter(tab => tabAvailable(tab, tabContext))} visibility={tabVisibility}
-            onChange={setTabVisible} onClose={() => setFeaturesOpen(false)} />}
+            onChange={setTabVisible} order={tabOrder} onOrderChange={setTabOrder} onClose={() => setFeaturesOpen(false)} />}
           {petDialogOpen && <PetSettingsWindow uid={user.uid} showControl={controlVisible} prefs={petPrefs} onUpdate={updatePetPrefs}
             onClose={() => setPetDialogOpen(false)} />}
         </Suspense>
