@@ -64,7 +64,7 @@ async function serverOffsetAfter(write, ref, field, sessionId) {
  * replaceSessionId = 화면에서 보던 세션(없으면 null). 그사이 다른 친구가 먼저 새 세션을 열었으면 덮어쓰지 않고
  * code가 'focus-open-taken'인 오류를 낸다. again이면 '한 번 더'로 여는 세션(prevSessionId = 보던 세션).
  */
-export async function openFocusSession(groupId, { uid, hostName, title, durationMin, startOffsetSec, showSubject, pet, replaceSessionId = null, again = false }) {
+export async function openFocusSession(groupId, { uid, hostName, title, theme, durationMin, startOffsetSec, showSubject, pet, replaceSessionId = null, again = false }) {
   const sessionId = newSessionId();
   const ref = sessionRef(groupId);
   const offset = await serverOffsetAfter(() => runTransaction(db, async (tx) => {
@@ -74,7 +74,7 @@ export async function openFocusSession(groupId, { uid, hostName, title, duration
     }
     const ts = serverTimestamp();
     const prevSessionId = again ? replaceSessionId : null;
-    tx.set(ref, focusSessionDoc({ sessionId, title, hostUid: uid, hostName, durationMin, startOffsetSec, pet, prevSessionId, ts }));
+    tx.set(ref, focusSessionDoc({ sessionId, title, theme, hostUid: uid, hostName, durationMin, startOffsetSec, pet, prevSessionId, ts }));
     tx.set(participantRef(groupId, uid), focusJoinDoc({ uid, sessionId, showSubject, ts }));
   }), ref, 'createdAt', sessionId);
   clearOldFocusChat(groupId, sessionId).catch(() => {});

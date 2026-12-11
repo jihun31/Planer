@@ -6,21 +6,20 @@ import {
   focusAgain,
   focusFlame,
   focusFloatSpot,
-  focusLogCount,
   focusPhase,
   focusSessionTimes,
+  focusStage,
+  focusThemeOf,
   formatCountdown,
   participantFocus,
   seatStatus,
 } from '../../features/groups/focusSessionModel.mjs';
 import { effectiveMemberPresence, sharedPetOf } from '../../features/groups/presenceModel.mjs';
 import { useNow } from '../../features/groups/useFocusSessions';
-import FocusCampfire from './FocusCampfire';
+import FocusScene from './FocusScene';
 import FocusOpenForm, { SubjectSwitch } from './FocusOpenForm';
 import FocusEnd from './FocusEnd';
 
-// 테마 id → 장면 컴포넌트. 새 테마는 focusSessionModel.mjs의 FOCUS_THEMES와 여기에 더한다.
-const SCENES = { campfire: FocusCampfire };
 const NARROW_PX = 560;
 const ENTER_MS = 1500;
 const FLOAT_MS = 1900;
@@ -98,7 +97,7 @@ function barOf(focus, times, nowMs) {
 }
 
 /**
- * 친구 그룹 탭 "같이 집중": 세션 열기 → 로비(카운트다운) → 진행(모닥불 둘러앉기) → 완주(서로 한마디·한 번 더).
+ * 친구 그룹 탭 "같이 집중": 세션 열기 → 로비(카운트다운) → 진행(테마 장면에 둘러앉기) → 완주(서로 한마디·한 번 더).
  * 집중 여부와 펫 그림은 친구들의 presence(학습 타이머·펫 단계)를 읽는다. 쓰는 것은 세션·내 참가자 문서뿐이다.
  */
 export default function FocusSession({ groupId, uid, myName, detail, entry, focus, run, busy }) {
@@ -175,8 +174,8 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
   }
   const focusing = seats.filter((s) => s.bar && s.state === 'focus').length;
   const flame = done ? focusFlame(1, 1, true) : focusFlame(focusing, participants.length, !lobby);
-  const logs = focusLogCount(session, now);
-  const Scene = SCENES[session.theme] || FocusCampfire;
+  const stage = focusStage(session, now);
+  const theme = focusThemeOf(session.theme);
   const hostName = session.hostName || names[session.hostUid] || '친구';
   const hud = {
     title: session.title,
@@ -185,7 +184,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
     bigLabel: lobby ? '시작까지' : done ? '세션 종료' : '남은 시간',
   };
   const join = () => run('focus-join', () => focus.actions.join(groupId, session.sessionId, showSubject),
-    lobby ? '참가했어요. 시작하면 모닥불이 켜져요.' : `합류했어요 · 남은 ${Math.ceil((times.endMs - now) / 60000)}분 함께 집중해요`);
+    lobby ? `참가했어요. ${theme.startNote}` : `합류했어요 · 남은 ${Math.ceil((times.endMs - now) / 60000)}분 함께 집중해요`);
   const leave = (okText) => run('focus-leave', () => focus.actions.leave(groupId, session.sessionId),
     (closed) => (closed ? '남은 사람이 없어 세션을 닫았어요.' : okText));
   const update = (change) => run('focus-update', () => focus.actions.update(groupId, change));
@@ -213,13 +212,13 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
       {mine && phase === 'live' && !myPresence.studying && (
         <p className="fs-joined">학습 타이머를 켜면 &quot;집중 중&quot;으로 앉아요. 지금은 &quot;잠깐 쉬는 중&quot;으로 보여요.</p>
       )}
-      <Scene seats={seats} narrow={narrow} lit={!lobby} logs={logs} flame={flame} done={done} hud={hud} floats={floats} />
+      <FocusScene theme={theme} seats={seats} narrow={narrow} phase={phase} stage={stage} flame={flame}
+        focusing={focusing} joined={participants.length} hud={hud} floats={floats} />
       {lobby ? (
-        <p className="fs-caption"><span style={{ '--c': '#fb923c' }}>꺼진 장작 위에 불씨만 깜빡여요</span><span style={{ '--c': '#94a3b8' }}>점선 자리 = 아직 안 온 친구</span></p>
+        <p className="fs-caption"><span style={{ '--c': theme.liveCaptions[0].color }}>{theme.lobbyCaption}</span><span style={{ '--c': '#94a3b8' }}>점선 자리 = 아직 안 온 친구</span></p>
       ) : !done && (
         <p className="fs-caption">
-          <span style={{ '--c': '#92572a' }}>장작 = 지난 시간만큼 한 단씩 쌓여요</span>
-          <span style={{ '--c': '#f97316' }}>불꽃 = 지금 집중 중인 비율 (쉬어도 꺼지지 않아요)</span>
+          {theme.liveCaptions.map((c) => <span key={c.text} style={{ '--c': c.color }}>{c.text}</span>)}
           <span style={{ '--c': '#fbbf24' }}>막대 = 집중한 시간 (빗금은 합류 전)</span>
         </p>
       )}
@@ -259,7 +258,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
           key={session.sessionId}
           groupId={groupId}
           sessionId={session.sessionId}
-          summary={{ count: participants.length, durationMin: session.durationMin, totalMin: seats.reduce((sum, s) => sum + s.focusedMin, 0), logs }}
+          summary={{ count: participants.length, durationMin: session.durationMin, totalMin: seats.reduce((sum, s) => sum + s.focusedMin, 0), theme }}
           mine={mine}
           uid={uid}
           nameOf={(memberUid) => names[memberUid] || '친구'}
@@ -267,7 +266,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
           onSay={(text) => run('focus-chat', () => focus.actions.say(groupId, session.sessionId, text))}
           again={again}
           plannerName={again.planner ? names[again.planner.uid] || '친구' : ''}
-          preset={{ title: session.title, durationMin: session.durationMin }}
+          preset={{ title: session.title, durationMin: session.durationMin, theme: session.theme }}
           busy={Boolean(busy)}
           onUpdate={update}
           onOpenNext={(input) => open(input, true)}

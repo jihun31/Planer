@@ -13,7 +13,7 @@ export const FOCUS_EMOJI_BURST_MAX = 50;
 // 친구 화면에서 한 번에 띄우는 이모지 수 상한(참가자마다)
 export const EMOJI_FLOAT_TAIL = 30;
 const MAX_START_OFFSET_SEC = 24 * 60 * 60;
-const MAX_LOGS = 5;
+const FOCUS_STAGES = 5;
 export const FOCUS_EMOJIS = ['🔥', '👏', '☕', '✨', '💪', '😴'];
 export const FOCUS_START_CHOICES = [
   { id: 'now', label: '지금 바로', minutes: 0 },
@@ -21,12 +21,27 @@ export const FOCUS_START_CHOICES = [
   { id: '10', label: '10분 후', minutes: 10 },
   { id: 'custom', label: '직접 입력' },
 ];
-// 테마는 데이터로 둔다. ready=false는 "준비 중"으로 잠긴 자리만 보인다. 새 테마는 여기와 화면 컴포넌트 표에 더한다.
+// 테마는 데이터로 둔다. 그림은 FocusScene.jsx, 단계 연출은 focus-session.css, 저장할 수 있는 id는 firestore.rules에도 있다.
 export const FOCUS_THEMES = [
-  { id: 'campfire', label: '모닥불', hint: '장작이 쌓이고 불꽃이 커져요', icon: '🔥', ready: true },
-  { id: 'tower', label: '탑 쌓기', hint: '준비 중', icon: '🗼', ready: false },
-  { id: 'meteor', label: '별똥별', hint: '준비 중', icon: '🌠', ready: false },
+  {
+    id: 'campfire', label: '호숫가 모닥불', hint: '랜턴이 켜지고 불꽃이 커져요', icon: '🔥',
+    waiting: '점화 대기', unit: '랜턴', counter: '개', reward: '랜턴 5개 🏮', rewardNote: '모두 밝혔어요',
+    startNote: '시작하면 모닥불이 켜져요.', lobbyCaption: '꺼진 모닥불이 시작을 기다려요',
+    liveCaptions: [
+      { color: '#fbbf24', text: '랜턴 = 지난 시간만큼 하나씩 켜져요' },
+      { color: '#f97316', text: '불꽃 = 시간이 쌓이고 함께 집중할수록 커져요 (쉬어도 꺼지지 않아요)' },
+    ],
+  },
+  {
+    id: 'garden', label: '꽃피는 언덕', hint: '언덕에 꽃밭이 번져요', icon: '🌸',
+    waiting: '꽃이 피기 전', unit: '꽃밭', counter: '곳', reward: '꽃밭 5곳 🌸', rewardNote: '활짝 피었어요',
+    startNote: '시작하면 꽃이 피기 시작해요.', lobbyCaption: '언덕이 꽃필 때를 기다려요',
+    liveCaptions: [{ color: '#f472b6', text: '꽃밭 = 지난 시간만큼 한 곳씩 피어요' }],
+  },
 ];
+
+/** 저장된 테마 id → 테마. 모르는 id는 첫 테마(모닥불)로 보여 준다. */
+export const focusThemeOf = (id) => FOCUS_THEMES.find((t) => t.id === id) || FOCUS_THEMES[0];
 
 export function millisOf(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -78,11 +93,11 @@ function sharedPet(pet) {
 }
 
 /** 세션 문서. pet은 방장의 { type, stage }(알림 그림) 또는 null. */
-export function focusSessionDoc({ sessionId, title, hostUid, hostName, durationMin, startOffsetSec, pet = null, prevSessionId = null, ts }) {
+export function focusSessionDoc({ sessionId, title, theme, hostUid, hostName, durationMin, startOffsetSec, pet = null, prevSessionId = null, ts }) {
   return {
     sessionId,
     title: String(title).trim().slice(0, FOCUS_TITLE_MAX),
-    theme: 'campfire',
+    theme: focusThemeOf(theme).id,
     hostUid,
     hostName: String(hostName || '').trim().slice(0, 30),
     durationMin: Math.floor(durationMin),
@@ -174,12 +189,11 @@ export function formatCountdown(ms) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-/** 장작 단수(1~5): 지난 시간만큼 한 단씩. 시작 전에도 장작 한 단은 놓여 있다. */
-export function focusLogCount(session, nowMs) {
+/** 장면 단계(0~5): 지난 시간이 5분의 1씩 쌓일 때마다 하나(랜턴·꽃밭). 5는 완주. */
+export function focusStage(session, nowMs) {
   const t = focusSessionTimes(session);
-  if (!t || t.durationMs <= 0) return 1;
-  const elapsed = Math.max(0, Math.min(t.durationMs, nowMs - t.startMs));
-  return Math.max(1, Math.min(MAX_LOGS, Math.ceil((elapsed / t.durationMs) * MAX_LOGS)));
+  if (!t || t.durationMs <= 0) return 0;
+  return Math.max(0, Math.min(FOCUS_STAGES, Math.floor(((nowMs - t.startMs) / t.durationMs) * FOCUS_STAGES)));
 }
 
 /**
@@ -316,7 +330,7 @@ export function focusFloatSpot(id) {
   return { left: 6 + frac(0.5 + n * 0.7548776662466927) * 84, bottom: 6 + frac(0.5 + n * 0.5698402909980532) * 64 };
 }
 
-// ── 자리 배치(A: 모닥불 둘러앉기). x는 장면 가로 %, b는 아래에서 %. 앞줄 4자리 → 뒷줄 ──
+// ── 자리 배치(가운데 장면을 둘러앉기). x는 장면 가로 %, b는 아래에서 %. 앞줄 4자리 → 뒷줄 ──
 const FRONT = { wide: [{ x: 31, b: 5 }, { x: 69, b: 5 }, { x: 14, b: 22 }, { x: 86, b: 22 }],
   narrow: [{ x: 29, b: 3 }, { x: 71, b: 3 }, { x: 19, b: 38 }, { x: 81, b: 38 }] };
 const BACK = {

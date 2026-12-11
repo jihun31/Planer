@@ -76,7 +76,7 @@ export default function FocusEnd({ groupId, sessionId, summary, mine, uid, nameO
         <div className="fs-stat"><b>{summary.count}명</b><small>함께한 친구</small></div>
         <div className="fs-stat"><b>{summary.durationMin}분</b><small>세션 길이</small></div>
         <div className="fs-stat"><b>{formatStudyMinutes(summary.totalMin)}</b><small>그룹 집중 합계</small></div>
-        <div className="fs-stat"><b>장작 {summary.logs}단 🔥</b><small>활활 탔어요</small></div>
+        <div className="fs-stat"><b>{summary.theme.reward}</b><small>{summary.theme.rewardNote}</small></div>
       </div>
       <section className="fs-card" aria-label="서로 한마디">
         <h3>🎉 수고했어요 · 서로 한마디</h3>

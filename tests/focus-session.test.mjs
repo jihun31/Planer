@@ -12,7 +12,7 @@ import {
   focusFlame,
   focusJoinDoc,
   focusLengthError,
-  focusLogCount,
+  focusStage,
   focusPhase,
   focusSessionDoc,
   focusSessionTimes,
@@ -79,13 +79,14 @@ test('세션 시각은 서버 createdAt + 시작 초 + 길이, 단계는 로비 
   assert.equal(formatCountdown(-5), '00:00');
 });
 
-test('장작은 지난 시간만큼 1~5단, 불꽃은 집중 비율로 커지되 쉬어도 최소 불씨', () => {
+test('장면 단계는 지난 시간이 5분의 1씩 쌓일 때마다 0~5, 불꽃은 집중 비율로 커지되 쉬어도 최소 불씨', () => {
   const s = session();
-  assert.equal(focusLogCount(s, START - MIN), 1);
-  assert.equal(focusLogCount(s, START + 1), 1);
-  assert.equal(focusLogCount(s, START + 10 * MIN + 1), 2);
-  assert.equal(focusLogCount(s, START + 30 * MIN), 3);
-  assert.equal(focusLogCount(s, END + MIN), 5);
+  assert.equal(focusStage(s, START - MIN), 0);
+  assert.equal(focusStage(s, START + 10 * MIN - 1), 0);
+  assert.equal(focusStage(s, START + 10 * MIN), 1);
+  assert.equal(focusStage(s, START + 30 * MIN), 3);
+  assert.equal(focusStage(s, END - 1), 4);
+  assert.equal(focusStage(s, END + MIN), 5);
   assert.deepEqual(focusFlame(3, 4, false), { ratio: 0, scale: 0, glow: 0 });
   assert.equal(focusFlame(4, 4, true).scale, 1);
   const allAway = focusFlame(0, 4, true);
@@ -202,10 +203,11 @@ test('자리 배치: 넓은 폭 7자리·좁은 폭 6자리, 같은 줄 펫끼�
   assert.equal(seatSlots(9, true).overflow, 3);
 });
 
-test('테마는 모닥불만 열려 있고 나머지는 준비 중', () => {
-  assert.deepEqual(FOCUS_THEMES.filter((t) => t.ready).map((t) => t.id), ['campfire']);
-  assert.ok(FOCUS_THEMES.length >= 3);
+test('테마는 호숫가 모닥불·꽃피는 언덕 둘, 고른 테마를 세션에 저장한다', () => {
+  assert.deepEqual(FOCUS_THEMES.map((t) => t.label), ['호숫가 모닥불', '꽃피는 언덕']);
   assert.equal(session().theme, 'campfire');
+  assert.equal(focusSessionDoc({ ...session(), theme: 'garden' }).theme, 'garden');
+  assert.equal(focusSessionDoc({ ...session(), theme: 'tower' }).theme, 'campfire');
 });
 
 test('앱 전체 훅은 시작·종료 시각에만 깬다(끝난 세션은 저절로 닫히지 않으므로 그 뒤로는 깨지 않는다)', () => {

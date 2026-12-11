@@ -49,7 +49,9 @@ runDomTest(__filename, {
       };
       const seat = (uid) => document.querySelector('.fs-seat[data-uid="' + uid + '"]');
       const statusOf = (uid) => seat(uid)?.querySelector('.fs-status')?.textContent || '';
-      const flameScale = () => Number(document.querySelector('.fs-flames').style.getPropertyValue('--s'));
+      const flameScale = () => Number(document.querySelector('.fs-scene').style.getPropertyValue('--fire-scale'));
+      const stageNow = () => document.querySelector('.fs-scene').dataset.stage;
+      const themeNames = () => [...document.querySelectorAll('.fs-theme')].map((b) => b.querySelector('.fs-theme-name').firstChild.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : ''));
       const out = {};
 
       // 0. 그룹: 앨리스가 만들고 밥이 가입
@@ -66,14 +68,12 @@ runDomTest(__filename, {
       await wait(() => body().includes('멤버 2명'), 'Bob failed to join');
       window.__fgTest.setPet('bob', { type: 'maomao', stage: 2 });
 
-      // 1. 앨리스: 세션 열기 폼 — 테마는 모닥불만, 과목 공개 기본 켜짐, 길이 직접 입력 검사, "정각에" 없음
+      // 1. 앨리스: 세션 열기 폼 — 테마는 모닥불(기본)·꽃 언덕, 과목 공개 기본 켜짐, 길이 직접 입력 검사, "정각에" 없음
       await switchTo('alice');
       window.__fgTest.setPet('alice', { type: 'cat', stage: 3 });
       await openFocusTab();
       await wait(() => body().includes('같이 집중 세션 열기'), 'Open form missing');
-      const themes = [...document.querySelectorAll('.fs-theme')];
-      assert(themes.length === 3 && !themes[0].disabled && themes[1].disabled && themes[2].disabled, 'Only campfire theme should be open');
-      assert(themes[1].textContent.includes('준비 중') && themes[2].textContent.includes('준비 중'), 'Locked themes must say 준비 중');
+      assert(JSON.stringify(themeNames()) === JSON.stringify(['호숫가 모닥불*', '꽃피는 언덕']), 'Themes: ' + themeNames());
       assert(document.querySelector('.fs-switch').getAttribute('aria-checked') === 'true', 'Subject reveal must default to on');
       const startLabels = [...document.querySelectorAll('[aria-label="시작"] .fs-chip')].map((b) => b.textContent);
       assert(JSON.stringify(startLabels) === JSON.stringify(['지금 바로', '5분 후', '10분 후', '직접 입력']), 'Start choices: ' + startLabels);
@@ -165,9 +165,10 @@ runDomTest(__filename, {
       window.__fgTest.startStudyTimer('alice-uid');
       await wait(() => statusOf('alice-uid').startsWith('알고리즘 · '), 'Alice subject should show: ' + statusOf('alice-uid'));
       await wait(() => flameScale() === 1, 'Flame should be full');
-      assert(document.querySelector('.fs-fire').dataset.logs === '1', 'Logs at start should be 1');
+      assert(document.querySelector('.fs-scene.is-campfire .forest') && stageNow() === '0', 'Campfire scene at start');
       window.__fgTest.shiftFocus(14); // 30분 중 17분 남짓
-      await wait(() => document.querySelector('.fs-fire').dataset.logs === '3', 'Logs should stack with time');
+      await wait(() => stageNow() === '2', 'Lanterns should light with time');
+      assert(document.querySelector('.fs-measure').textContent.startsWith('랜턴 2/5개'), 'Measure: ' + document.querySelector('.fs-measure').textContent);
       out.live = 'ok';
 
       // 8. 끝: 완주 화면(펫은 완주 그림), 요약, 서로 한마디 — 이모지 연타·채팅. 쉬는 시간은 없고 저절로 닫히지 않는다
@@ -177,9 +178,9 @@ runDomTest(__filename, {
       assert(document.querySelector('.fs-hud-time b').textContent === '완주!', 'Done label');
       assert(statusOf('alice-uid').startsWith('완주 · ') && document.querySelector('.fs-confetti'), 'Done seats');
       assert(seat('bob-uid').querySelector('img')?.src.includes('maomao-5'), 'Done art should be stage 5');
-      assert(document.querySelector('.fs-fire').dataset.logs === '5', 'Logs full at end');
+      assert(stageNow() === '5', 'All lanterns at end');
       const stats = [...document.querySelectorAll('.fs-stat b')].map((b) => b.textContent);
-      assert(stats[0] === '2명' && stats[1] === '30분' && stats[3].startsWith('장작 5단'), 'Summary: ' + stats);
+      assert(stats[0] === '2명' && stats[1] === '30분' && stats[3].startsWith('랜턴 5개'), 'Summary: ' + stats);
       // 이모지 연타: 누를 때마다 바로 떠오른다(쿨다운 없음)
       for (let i = 0; i < 5; i += 1) click('🔥');
       await wait(() => [...document.querySelectorAll('.fs-float-emoji')].filter((f) => f.textContent === '🔥').length === 5, 'Every tap should float an emoji');
@@ -229,6 +230,8 @@ runDomTest(__filename, {
       await switchTo('alice');
       await openFocusTab();
       await wait(() => document.querySelector('form[aria-label="다음 세션 정하기"]'), 'Planner form missing after switch');
+      assert(themeNames()[0] === '호숫가 모닥불*', 'Next form keeps the theme: ' + themeNames());
+      [...document.querySelectorAll('.fs-theme')][1].click();
       click('25분');
       click('10분 후');
       await tick();
@@ -238,6 +241,7 @@ runDomTest(__filename, {
       click('바로 시작');
       await wait(() => document.querySelector('.fs[data-phase="live"]') && seat('alice-uid'), 'Start-now did not start the session');
       assert(/^2[45]:\\d\\d$/.test(document.querySelector('.fs-hud-time b').textContent), 'Full length should run from start-now: ' + document.querySelector('.fs-hud-time b').textContent);
+      assert(document.querySelector('.fs-scene.is-garden .flower-hill') && !document.querySelector('.forest') && document.querySelector('.fs-measure').textContent.startsWith('꽃밭 0/5곳'), 'Garden scene for the next session');
       assert(document.querySelector('.fs-hud-title small').textContent.includes('25분') && document.querySelector('.fs-hud-title small').textContent.includes('방장 앨리스'), 'Next session length and host');
       await switchTo('bob');
       await openFocusTab();

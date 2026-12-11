@@ -1,5 +1,5 @@
-/* 🔥 친구 그룹 · 같이 집중 세션 (previews/focus-session.html의 A 배치) */
-.fs { display: grid; gap: 12px; container-type: inline-size; --night-top: #0b1030; --night-mid: #1c1850; --night-low: #3a2350; --ground: #1a1226; }
+/* 🔥 친구 그룹 · 같이 집중 세션 */
+.fs { display: grid; gap: 12px; container-type: inline-size; }
 .fs-card { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: var(--radius, 14px); padding: 14px; display: grid; gap: 12px; }
 .fs-card h3 { margin: 0; font-size: 0.95rem; }
 .fs-muted { color: var(--text-muted, #64748b); font-size: 0.8rem; line-height: 1.55; margin: 0; }
@@ -25,14 +25,12 @@
 .fs-chip { border: 1px solid var(--border, #e2e8f0); background: var(--surface, #fff); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 0.82rem; color: var(--text, #0f172a); cursor: pointer; }
 .fs-chip[aria-pressed="true"] { background: var(--primary-light, #eef2ff); border-color: var(--primary, #6366f1); color: var(--primary-dark, #4f46e5); font-weight: 700; }
 .fs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-.fs-themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fs-themes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .fs-theme { border: 2px solid var(--border, #e2e8f0); border-radius: 12px; overflow: hidden; background: var(--surface, #fff); text-align: left; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .fs-theme[aria-pressed="true"] { border-color: var(--primary, #6366f1); }
-.fs-theme:disabled { opacity: 0.55; cursor: default; }
 .fs-theme-thumb { height: 62px; display: grid; place-items: center; font-size: 26px; }
-.fs-theme-thumb.is-campfire { background: linear-gradient(#1c1850, #5b2a4d 70%, #f97316 130%); }
-.fs-theme-thumb.is-tower { background: linear-gradient(#cfe2ff, #eaf1ff); }
-.fs-theme-thumb.is-meteor { background: linear-gradient(#0b1030, #2c2a7a); }
+.fs-theme-thumb.is-campfire { background: linear-gradient(#263a55, #55737f 62%, #1c2b2e 62%); }
+.fs-theme-thumb.is-garden { background: linear-gradient(#8fc3d8, #f3e3c4 58%, #6f9a63 58%); }
 .fs-theme-name { display: block; padding: 6px 9px 8px; font-size: 0.8rem; font-weight: 700; }
 .fs-theme-name small { display: block; color: var(--text-muted, #64748b); font-weight: 400; font-size: 0.72rem; }
 .fs-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.84rem; }
@@ -49,33 +47,58 @@
 .fs-joined { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 10px; padding: 8px 12px; font-size: 0.82rem; margin: 0; }
 @container (max-width: 480px) { .fs-join { grid-template-columns: 1fr; } }
 
-/* ===== 장면: 밤하늘 모닥불 ===== */
-.fs-scene { position: relative; overflow: hidden; border-radius: var(--radius, 14px); aspect-ratio: 2 / 1; background: linear-gradient(var(--night-top) 0%, var(--night-mid) 55%, var(--night-low) 82%); color: #fff; isolation: isolate; }
+/* ===== 장면: 호숫가 모닥불 · 꽃피는 언덕 =====
+   그림은 focus-art/*.svg. 지난 시간은 --m1~--m5(랜턴·꽃밭)와 --growth·--dawn·--sun, 집중 비율은 --glow·--fire-scale(FocusScene.jsx). */
+.fs-scene {
+  --dark-back: #121b28; --key: #ffcc91; --key-2: #ef9367; --hue-text: #edddcb; --tag: #121b29e8; --tag-border: #ad806760; --panel: #111923e8;
+  position: relative; overflow: hidden; border-radius: var(--radius, 14px); aspect-ratio: 2 / 1; background: var(--dark-back); color: #fdf6eb; isolation: isolate;
+}
+.fs-scene::before { content: ''; position: absolute; inset: 0; z-index: -2; pointer-events: none; background: linear-gradient(180deg, #0c17218c, transparent 26%, transparent 83%, #10192142); }
+.fs-scene.is-garden { --dark-back: #638d79; --key: #ffe5c4; --key-2: #dbc39a; --hue-text: #f4e5d3; --tag: #263e3aee; --tag-border: #9eae86a6; --panel: #263e3aee; }
+.fs-scene.is-garden::before { background: linear-gradient(180deg, #224c61a6, #2d5a5f35 17%, transparent 34%, transparent 80%, #23483d26); }
 @container (max-width: 560px) { .fs-scene { aspect-ratio: 5 / 7; } }
-.fs-stars { position: absolute; inset: 0 0 40% 0; background-image: radial-gradient(1.4px 1.4px at 8% 20%, #fff 50%, transparent 52%), radial-gradient(1px 1px at 22% 46%, #fff9 50%, transparent 52%), radial-gradient(1.6px 1.6px at 37% 12%, #fff 50%, transparent 52%), radial-gradient(1px 1px at 52% 34%, #fff8 50%, transparent 52%), radial-gradient(1.3px 1.3px at 66% 16%, #fff 50%, transparent 52%), radial-gradient(1px 1px at 78% 40%, #fff9 50%, transparent 52%), radial-gradient(1.5px 1.5px at 90% 14%, #fff 50%, transparent 52%), radial-gradient(1px 1px at 14% 70%, #fff7 50%, transparent 52%), radial-gradient(1px 1px at 44% 66%, #fff7 50%, transparent 52%), radial-gradient(1px 1px at 84% 68%, #fff7 50%, transparent 52%); animation: fs-twinkle 4s infinite alternate; }
-@keyframes fs-twinkle { to { opacity: 0.55; } }
-.fs-moon { position: absolute; top: 8%; right: 9%; width: 7cqw; min-width: 28px; max-width: 54px; aspect-ratio: 1; border-radius: 50%; background: #fef9c3; box-shadow: 0 0 22px #fef08a77, inset -6px -3px 0 #e8dc9a; }
-.fs-hills { position: absolute; left: 0; right: 0; bottom: 20%; height: 22%; background: radial-gradient(60% 100% at 18% 100%, #2b1f45 98%, transparent 100%), radial-gradient(55% 100% at 82% 100%, #241a3d 98%, transparent 100%); }
-.fs-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background: linear-gradient(#2a1d3d, var(--ground)); }
-.fs-glow { position: absolute; left: 50%; bottom: 6%; width: 78%; aspect-ratio: 1.6; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, #fb923ccc, #f9731630 55%, transparent 75%); opacity: var(--glow, 0); transition: opacity 0.8s; z-index: 0; pointer-events: none; }
-.fs-fire { position: absolute; left: 50%; bottom: 7%; width: 21cqw; min-width: 96px; max-width: 230px; transform: translateX(-50%); z-index: 1; }
-.fs-fire svg { display: block; width: 100%; height: auto; overflow: visible; }
-.fs-flames { transform-box: view-box; transform-origin: 60px 108px; transform: scale(var(--s, 0)); opacity: var(--fo, 0); transition: transform 0.9s cubic-bezier(0.3, 1.3, 0.5, 1), opacity 0.6s; }
-.fs-fl { transform-box: fill-box; transform-origin: 50% 100%; }
-.fs-fl.is-a { animation: fs-flick 1.15s ease-in-out infinite alternate; }
-.fs-fl.is-b { animation: fs-flick 0.85s ease-in-out infinite alternate-reverse; }
-.fs-fl.is-c { animation: fs-flick 0.65s ease-in-out infinite alternate; }
-@keyframes fs-flick { 0% { transform: scale(1, 1) skewX(-2deg); } 100% { transform: scale(0.93, 1.09) skewX(3deg); } }
-.fs-spark { position: absolute; bottom: 24%; width: 4px; height: 4px; border-radius: 50%; background: #fcd34d; opacity: 0; z-index: 2; box-shadow: 0 0 6px #fbbf24; animation: fs-rise 3.2s linear infinite; }
-@keyframes fs-rise { 0% { transform: translate(0, 0); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(var(--dx, 10px), -150px); opacity: 0; } }
+.fs-art { position: absolute; inset: 0; pointer-events: none; }
+.fs-art .artboard { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -3; }
+.fs-art .prop { position: absolute; z-index: 1; width: min(27%, 274px); height: auto; left: 50%; bottom: 6%; transform: translateX(-50%); overflow: visible; }
+.fs-art .milestone { opacity: var(--lit, 0); transition: opacity 0.65s; }
+.fs-art .dawn { opacity: var(--dawn); transition: opacity 0.75s; }
+.fs-art .dawn-sun { opacity: var(--sun); transition: opacity 0.75s; }
+.fs-art .night-stars { opacity: calc(1 - var(--dawn) * 0.9); transition: opacity 0.75s; }
+.fs-art .twinkle { animation: fs-shimmer 3.1s ease-in-out infinite alternate; }
+.fs-art .twinkle:nth-of-type(even) { animation-delay: -1.8s; }
+@keyframes fs-shimmer { to { opacity: 0.47; } }
+/* 모닥불: 불꽃은 시간(--growth)과 집중 비율(--fire-scale)로 커진다 */
+.fs-art .scene-light { opacity: calc(var(--glow) * (0.32 + var(--growth) * 0.68)); transition: opacity 0.6s; }
+.fs-art .prop-glow { opacity: calc(var(--glow) * (0.38 + var(--growth) * 0.62)); transition: opacity 0.6s; }
+.fs-art .fire-size { transform-box: view-box; transform-origin: 95px 134px; transform: scale(calc(var(--fire-scale) * (0.34 + var(--growth) * 0.95))); transition: transform 0.65s ease; }
+.fs-art .flame { transform-box: fill-box; transform-origin: 50% 100%; }
+.fs-art .outer-flame { animation: fs-flame 2.05s ease-in-out infinite alternate; }
+.fs-art .mid-flame { animation: fs-flame 1.62s ease-in-out infinite alternate-reverse; }
+.fs-art .inner-flame { animation: fs-flame 1.19s ease-in-out infinite alternate; }
+@keyframes fs-flame { from { transform: skewX(-3deg) scale(0.98, 1.02); } to { transform: skewX(4deg) scale(1.04, 0.94); } }
+.fs-art :is(.embers, .smoke, .coals) { opacity: min(1, calc(var(--glow) * var(--growth) * 1.45)); transition: opacity 0.65s; }
+.fs-art .smoke { animation: fs-smoke 4s ease-in-out infinite alternate; transform-origin: 102px 70px; }
+@keyframes fs-smoke { to { transform: translate(-8px, -5px) rotate(-7deg); opacity: 0.07; } }
+.fs-art .coals { animation: fs-shimmer 2s ease-in-out infinite alternate; }
+.fs-art .ember { animation: fs-ember 3.8s var(--delay) linear infinite; }
+@keyframes fs-ember { from { transform: translate(0, 15px); opacity: 0; } 22% { opacity: 0.95; } to { transform: translate(var(--drift), -61px); opacity: 0; } }
+/* 꽃 언덕 */
+.fs-art .meadow-warming { opacity: calc(0.24 + var(--growth) * 0.76); transition: opacity 0.7s; }
+.fs-art .garden-sprout { transform-box: fill-box; transform-origin: center bottom; transform: scale(calc(0.63 + var(--lit, 0) * 0.37)); transition: opacity 0.55s, transform 0.68s cubic-bezier(0.23, 0.84, 0.3, 1); }
+.fs-art .garden-mote { animation: fs-drift 6.8s var(--delay) ease-in-out infinite alternate; }
+@keyframes fs-drift { from { transform: translate(0, 7px); opacity: 0.33; } to { transform: translate(12px, -9px); opacity: 0.9; } }
+.fs-art .meadow-butterfly { animation: fs-flutter 5.5s var(--delay) ease-in-out infinite alternate; }
+@keyframes fs-flutter { from { transform: translate(-11px, 3px) rotate(-8deg); } to { transform: translate(16px, -14px) rotate(6deg); } }
+/* 장면 아래 한 줄: 랜턴·꽃밭 수와 집중 인원 */
+.fs-measure { position: absolute; z-index: 4; bottom: 5.4%; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--panel); border: 1px solid var(--tag-border); border-radius: 30px; color: var(--key); padding: 3px 8px 4px; font-size: clamp(9px, 1.39cqw, 12px); font-weight: 650; }
+.fs-measure b { color: #fff3dc; }
 .fs-hud { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; z-index: 6; pointer-events: none; }
 .fs-hud b { display: block; }
 .fs-hud-title { min-width: 0; }
 .fs-hud-title b { font-size: 15px; text-shadow: 0 1px 6px #0008; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fs-hud small { font-size: 12px; color: #cbd5ff; display: block; margin-top: 2px; }
-.fs-hud-time { text-align: right; flex: none; }
+.fs-hud small { font-size: 12px; color: var(--hue-text); display: block; margin-top: 2px; }
+.fs-hud-time { text-align: right; flex: none; background: var(--panel); border: 1px solid var(--tag-border); border-radius: 9px; padding: 6px 9px; }
 .fs-hud-time b { font-size: clamp(20px, 4.4cqw, 34px); font-variant-numeric: tabular-nums; letter-spacing: -0.5px; line-height: 1.05; text-shadow: 0 1px 8px #0009; }
-@container (max-width: 560px) { .fs-moon { top: 17%; } }
 
 /* 펫 자리 */
 .fs-seat { position: absolute; width: 16cqw; min-width: 76px; max-width: 160px; transform: translateX(-50%); z-index: 3; text-align: center; transition: left 0.6s, bottom 0.6s; }
@@ -89,25 +112,27 @@
 .fs-seat.is-away .fs-pimg .fs-initial { filter: grayscale(0.55) brightness(0.78) drop-shadow(0 4px 6px #0006); opacity: 0.8; }
 @keyframes fs-bob { 50% { transform: translateY(-3px); } }
 .fs-ghost { position: absolute; inset: 14%; border: 2px dashed #ffffff55; border-radius: 50%; display: grid; place-items: center; font-size: 24px; color: #ffffff77; }
-.fs-tag { margin-top: 2px; background: #0b1030b8; border: 1px solid #ffffff22; border-radius: 10px; padding: 4px 7px 6px; backdrop-filter: blur(3px); }
+.fs-tag { margin-top: 2px; background: var(--tag); border: 1px solid var(--tag-border); border-radius: 10px; padding: 4px 7px 6px; backdrop-filter: blur(3px); }
 .fs-name { font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
 .fs-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fs-name i { font-style: normal; font-size: 10px; font-weight: 600; background: #ffffff22; padding: 1px 6px; border-radius: 999px; flex: none; }
 .fs-name i.is-me { background: #6366f1; }
-.fs-status { font-size: 10.5px; color: #c7d2fe; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fs-tag.is-away .fs-status { color: #fcd34d; }
+.fs-status { font-size: 10.5px; color: var(--hue-text); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-tag.is-away .fs-status { color: #f0ca83; }
 .fs-bar { position: relative; height: 6px; background: #ffffff26; border-radius: 99px; margin-top: 4px; overflow: hidden; }
-.fs-fill { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, #fbbf24, #fb923c); border-radius: 99px; transition: width 0.4s linear; }
+.fs-fill { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, var(--key-2), var(--key)); border-radius: 99px; transition: width 0.4s linear; }
 .fs-miss { position: absolute; top: 0; bottom: 0; left: 0; background: repeating-linear-gradient(45deg, #ffffff10 0 3px, transparent 3px 6px); }
 .fs-now { position: absolute; top: -1px; bottom: -1px; width: 2px; background: #fff; opacity: 0.8; }
-.fs-bar.is-done .fs-fill { background: linear-gradient(90deg, #34d399, #a7f3d0); }
+.fs-bar.is-done .fs-fill { background: #aedcb5; }
 .fs-seat.is-enter { animation: fs-walk-in 1.4s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @keyframes fs-walk-in { from { transform: translateX(calc(-50% + 40cqw)); opacity: 0; } 25% { opacity: 1; } to { transform: translateX(-50%); } }
 @container (max-width: 560px) {
   .fs-seat { width: 25cqw; min-width: 0; }
   .fs-seat.is-back { width: 20cqw; min-width: 0; }
   .fs-seat.is-back .fs-status { white-space: normal; word-break: keep-all; }
-  .fs-fire { width: 24cqw; min-width: 0; }
+  .fs-art .prop { width: 35%; bottom: 6.5%; }
+  .fs-measure { bottom: 32%; }
+  .fs-hud-time { padding: 5px 7px; }
   .fs-tag { padding: 3px 4px 5px; }
   .fs-name { font-size: 11px; }
   .fs-status { font-size: 9.5px; }
@@ -122,6 +147,7 @@
 .fs-caption span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: var(--c, #f97316); vertical-align: -1px; }
 @media (prefers-reduced-motion: reduce) {
   .fs-scene *, .fs-scene { animation: none !important; transition: none !important; }
+  .fs-art .ember { opacity: 0.54; }
 }
 
 /* 마무리: 요약·서로 한마디·한 번 더 */

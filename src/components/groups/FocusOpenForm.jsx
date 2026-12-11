@@ -6,6 +6,7 @@ import {
   FOCUS_TITLE_MAX,
   focusLengthError,
   focusStartOffset,
+  focusThemeOf,
   focusTitleError,
 } from '../../features/groups/focusSessionModel.mjs';
 
@@ -25,7 +26,7 @@ export function SubjectSwitch({ checked, onChange, disabled = false }) {
 
 /**
  * 방장이 같이 집중 세션을 연다: 이름·길이·시작 시점·테마·과목 공개.
- * again이 있으면 끝난 세션의 '한 번 더': 그 세션의 이름·길이를 미리 채우고, 취소(onCancel)할 수 있다.
+ * again이 있으면 끝난 세션의 '한 번 더': 그 세션의 이름·길이·테마를 미리 채우고, 취소(onCancel)할 수 있다.
  */
 export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = null }) {
   const presetLength = again && FOCUS_LENGTHS.includes(again.durationMin) ? again.durationMin : again ? 'custom' : 50;
@@ -34,6 +35,7 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
   const [customLength, setCustomLength] = useState(presetLength === 'custom' ? String(again.durationMin) : '60');
   const [start, setStart] = useState('now');
   const [clock, setClock] = useState('');
+  const [theme, setTheme] = useState(() => focusThemeOf(again?.theme));
   const [showSubject, setShowSubject] = useState(true);
 
   const minutes = length === 'custom' ? customLength : String(length);
@@ -45,7 +47,7 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
     e.preventDefault();
     const fresh = focusStartOffset(start, clock); // 폼을 오래 열어 둔 경우를 위해 누른 때 다시 잰다
     if (error || fresh.error || busy) return;
-    onOpen({ title: title.trim(), durationMin: Number(minutes), startOffsetSec: fresh.sec, showSubject });
+    onOpen({ title: title.trim(), theme: theme.id, durationMin: Number(minutes), startOffsetSec: fresh.sec, showSubject });
   };
 
   return (
@@ -54,7 +56,7 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
       <p className="fs-muted">
         {again
           ? '길이와 시작 시간을 정해 열면, "한 번 더"를 누른 친구들은 자동으로 참여하고 다른 친구들에게는 알림이 가요.'
-          : '세션을 열면 그룹 친구들에게 알림이 가요. 각자 학습 타이머를 켜면 모닥불 앞에 "집중 중"으로 앉아요.'}
+          : '세션을 열면 그룹 친구들에게 알림이 가요. 각자 학습 타이머를 켜면 "집중 중"으로 앉아요.'}
       </p>
       <label className="fs-field">
         <span className="fs-lab">세션 이름</span>
@@ -95,17 +97,17 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
       <div className="fs-field" role="group" aria-label="테마">
         <span className="fs-lab">테마</span>
         <div className="fs-themes">
-          {FOCUS_THEMES.map((theme) => (
-            <button key={theme.id} type="button" className="fs-theme" aria-pressed={theme.id === 'campfire'} disabled={!theme.ready}>
-              <span className={`fs-theme-thumb is-${theme.id}`} aria-hidden="true">{theme.icon}</span>
-              <span className="fs-theme-name">{theme.label}<small>{theme.hint}</small></span>
+          {FOCUS_THEMES.map((t) => (
+            <button key={t.id} type="button" className="fs-theme" aria-pressed={t.id === theme.id} onClick={() => setTheme(t)}>
+              <span className={`fs-theme-thumb is-${t.id}`} aria-hidden="true">{t.icon}</span>
+              <span className="fs-theme-name">{t.label}<small>{t.hint}</small></span>
             </button>
           ))}
         </div>
       </div>
       <SubjectSwitch checked={showSubject} onChange={setShowSubject} />
       <p className="fs-muted" aria-live="polite">
-        {error || `"${title.trim()}" · ${minutes}분 · ${startText} · 모닥불 테마 · 과목 ${showSubject ? '공개' : '비공개'}`}
+        {error || `"${title.trim()}" · ${minutes}분 · ${startText} · ${theme.label} 테마 · 과목 ${showSubject ? '공개' : '비공개'}`}
       </p>
       <div className="fs-row">
         <button type="submit" className="fs-btn is-warm" disabled={Boolean(error) || busy}>
