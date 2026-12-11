@@ -63,7 +63,7 @@ test('useTonkatsu clears previous error state when a valid snapshot arrives', ()
     useMemo: fn => fn(),
     baseDate: () => '2026-11-28',
     buildViews: () => ({}),
-    subscribeTonkatsu: (_discordId, onData, onError) => {
+    subscribeTonkatsu: (_discordId, _today, onData, onError) => {
       subscribeCallbacks = { onData, onError };
       return () => {};
     },

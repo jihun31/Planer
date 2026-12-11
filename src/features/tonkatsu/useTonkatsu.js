@@ -24,11 +24,11 @@ export function useTonkatsu(discordId, enabled) {
   useEffect(() => {
     if (!key) return undefined;
     let active = true;
-    const stop = subscribeTonkatsu(discordId,
+    const stop = subscribeTonkatsu(discordId, today,
       (name, docs) => active && setState((s) => ({ key, data: { ...(s.key === key ? s.data : {}), [name]: docs }, error: null })),
       (error) => active && setState((s) => ({ ...s, key, error })));
     return () => { active = false; stop(); };
-  }, [key, discordId]);
+  }, [key, discordId, today]);
 
   const data = state.key === key ? state.data : EMPTY;
   const ready = !!key && NAMES.every((n) => data[n]);
