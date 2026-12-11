@@ -460,7 +460,7 @@ ipcMain.on('focus:popup', (event, raw) => {
   timerPet = null;
   buildTimerWindow(false, focusPopup.compact, focusPopup.position, focusPopup.compact ? 0 : currentTimerPetArt()?.width ?? 0, true);
 });
-// 세션 팝업의 버튼: start·pick(고른 활동), hide(✕, 창만 숨김), close(끝난 뒤 닫기). 메인 창이 처리한다.
+// 세션 팝업의 버튼: start·pick(고른 활동), hide(✕, 창만 숨김), close(끝난 뒤 닫기, 메인 창을 띄움). 메인 창이 처리한다.
 ipcMain.on('focus:popup-command', (event, command) => {
   if (!fromTimer(event) || !focusPopup || command?.key !== focusPopup.key) return;
   const { type } = command;
@@ -468,6 +468,8 @@ ipcMain.on('focus:popup-command', (event, command) => {
   const activityId = focusPopup.choices.some(item => item.id === command.activityId) ? command.activityId : null;
   if ((type === 'start' || type === 'pick') && !activityId) return;
   if (type === 'hide' || type === 'close') timerWindow.hide();
+  // 끝난 세션의 닫기는 메인 창(같이 집중 화면)을 띄운다.
+  if (type === 'close') revealMain();
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('focus:command', { type, key: focusPopup.key, ...(activityId ? { activityId } : {}) });
   }

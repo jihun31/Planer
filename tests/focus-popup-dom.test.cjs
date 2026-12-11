@@ -138,8 +138,10 @@ runDomTest(__filename, {
     assert(text('.ft-label')==='25분 세션 종료'&&text('.ft-stop')==='닫기','Idle end texts: '+text('.ft-label')+'/'+text('.ft-stop'));
     assert(!card().classList.contains('float-timer-waiting'),'Ended popup is still orange');
     await wait(()=>toast()?.textContent.endsWith('수고했어요. 잠시 쉬어요.'),'Idle end notice: '+toast()?.textContent);
-    card().querySelector('.ft-stop').click();await tick();
-    assert(!card()&&focusPopupOpened.length===3,'Close did not just close the popup');
+    card().querySelector('.ft-stop').click();
+    await wait(()=>focusPopupOpened.length===4,'Close after the end did not open the session screen');
+    await tick();
+    assert(!card()&&!toast(),'Popup or notice stayed after close');
 
     // 끝난 세션 정보가 사라진 뒤(다음 세션 로비) 정지해도 끝난 뒤의 정지다: 같이 집중 화면, 다음 활동 창 없음.
     focusTest.set(session('s5',{createdAt:Date.now()-25*MIN+2500}));
@@ -154,13 +156,38 @@ runDomTest(__filename, {
     const savesBeforeLobbyStop=focusPopupSaves.length;
     study.querySelector('.timer-btn-stop').click();
     await wait(()=>focusPopupSaves.length===savesBeforeLobbyStop+1,'Stop after the lobby did not save');
-    await wait(()=>focusPopupOpened.join()==='g1,g1,g1,g1,g1','Stop after the lobby did not open the session screen: '+focusPopupOpened.join());
+    await wait(()=>focusPopupOpened.join()==='g1,g1,g1,g1,g1,g1','Stop after the lobby did not open the session screen: '+focusPopupOpened.join());
     await tick();
     assert(!document.querySelector('dialog.timer-switch-dialog[open]'),'Next-activity dialog opened after the ended session went away');
 
     // 진행 중을 본 적 없이 이미 끝난 세션
     focusTest.set(session('s4',{createdAt:Date.now()-40*MIN}));await tick();
     assert(!card(),'An already-ended session showed a popup');
+
+    // 세션 중에는 통제 자동 기록·정지 후 다음 활동 창·휴식 타이머 연결이 동작하지 않는다(팝업 설정을 꺼도 같다).
+    pref('timer-switch-prompt',true);pref('flow-rest',true);pref('study-gap-control',true);
+    const pickMath=async()=>{setSelect(study.querySelector('select'),'math');await wait(()=>!study.querySelector('.timer-btn-start').disabled);study.querySelector('.timer-btn-start').click();};
+    const dialog=()=>document.querySelector('dialog.timer-switch-dialog[open]');
+    // 6분 일한 것처럼 정지(휴식 연결은 5분부터)
+    const stopAfterWork=async()=>{const saved=focusPopupSaves.length,real=Date.now;Date.now=()=>real()+6*MIN;
+      try{study.querySelector('.timer-btn-stop').click();}finally{Date.now=real;}
+      await wait(()=>focusPopupSaves.length===saved+1&&!studyRunning(),'Work stop did not save');await tick();};
+    for(const popupOn of [true,false]){
+      pref('timer-popup',popupOn);focusTest.set(session('s8-'+popupOn));await tick();
+      await pickMath();
+      await wait(()=>studyRunning(),'Gap record ran during the session (popup '+popupOn+')',2000);
+      await stopAfterWork();
+      assert(!dialog(),'Next-activity/rest dialog opened during the session (popup '+popupOn+')');
+      focusTest.set(null);await tick();
+    }
+    pref('timer-popup',true);pref('study-gap-control',false);
+    // 세션 전에 떠 있던 다음 활동 창은 세션이 시작되면 닫는다.
+    await pickMath();await wait(()=>studyRunning());
+    await stopAfterWork();
+    assert(dialog()&&dialog().querySelector('.timer-switch-rest'),'Dialog should open outside a session');
+    focusTest.set(session('s9'));
+    await wait(()=>!dialog(),'Dialog stayed open after the session started',2000);
+    focusTest.set(null);pref('flow-rest',false);await tick();
 
     // 휴대폰 웹앱: 세션 중에 타이머에서 직접 시작해도 같이 집중 화면. 집중 화면은 덮지 않고 세션 카드만.
     pref('timer-switch-prompt',false);pref('study-gap-control',false);

@@ -29,6 +29,12 @@ function joinedSessions(byGroup, nowMs) {
 /** 지금 진행 중이고 내가 참가한 세션의 키(팝업을 "진행 중에 본" 세션으로 남긴다) */
 export const liveFocusKeys = (byGroup, nowMs) => joinedSessions(byGroup, nowMs).filter((s) => s.phase === 'live').map((s) => s.key);
 
+/** 내가 참가해 진행 중인 세션 가운데 마지막으로 끝나는 시각(서버 시각). 없으면 null. */
+export function liveFocusEndMs(byGroup, nowMs) {
+  const ends = joinedSessions(byGroup, nowMs).filter((s) => s.phase === 'live').map((s) => s.times.endMs);
+  return ends.length ? Math.max(...ends) : null;
+}
+
 /**
  * 팝업에 올릴 세션 하나. 로비 중에는 띄우지 않는다.
  * - 진행 중이고 내가 참가했으면 띄운다(늦게 합류해도 합류 즉시). 여럿이면 먼저 끝나는 세션.

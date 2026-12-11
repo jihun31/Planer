@@ -15,7 +15,7 @@ import { publishRunningTimer } from '../../features/planner/runningTimer';
 import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
 import { petArtAt } from '../../features/pet/petModel.mjs';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
-import { useFocusPopup } from '../../features/groups/focusPopupStore';
+import { useFocusLiveEnd, useFocusPopup } from '../../features/groups/focusPopupStore';
 import { focusPopupClock, focusPopupView } from '../../features/groups/focusPopupModel.mjs';
 import FocusPopupCard from './FocusPopupCard';
 
@@ -87,6 +87,11 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   // 이 타이머가 도는 동안 본 마지막 세션의 끝 시각. 세션이 끝나며 팝업 정보가 사라져도(다음 세션 로비 등) 끝난 뒤의 정지로 본다.
   const runFocusEnd = useRef(null);
   useEffect(() => { if (running && focusPopup) runFocusEnd.current = focusPopup.endTs; }, [running, focusPopup]);
+  // 참가한 세션이 진행 중에는 통제 자동 기록·정지 후 다음 활동 창·휴식 타이머 연결을 쓰지 않는다.
+  const focusLiveEnd = useFocusLiveEnd();
+  const inFocusSession = ts => focusLiveEnd != null && ts < focusLiveEnd;
+  // 세션 전에 떠 있던 다음 활동 창은 닫는다. 남겨 두면 같이 집중 화면으로 옮길 때 숨은 탭에서 클릭을 막는다.
+  useEffect(() => { if (focusLiveEnd != null) setSwitchPrompt(null); }, [focusLiveEnd]);
   const popupOpening = useRef(false);
   // focusScreen(휴대폰 웹앱)일 때 집중 화면을 펼쳐 둘지. 시작하면 펼치고, 접기를 누르면 접는다.
   const [focusOpen, setFocusOpen] = useState(false);
@@ -246,8 +251,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     setActId(selectedActId);
     if (!selectedIsCustom) setCustomLearning(false);
     if (isRest) { rest.open(); return; }
-    if (control || !studyGapEnabled || skipGap) {beginTimer(Date.now(),selectedActId);return;}
     const ts = Date.now();
+    if (control || !studyGapEnabled || skipGap || inFocusSession(ts)) {beginTimer(ts,selectedActId);return;}
     const request = {startTs:ts,begin:() => beginTimer(ts,selectedActId),checking:false};
     startRequest.current = request;activeTimerOwner = timerOwner.current;
     setStarting(true);setDesktopError('');
@@ -308,7 +313,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     const sessionEnded = focusEnd != null && endTs >= focusEnd;
     const restMinutes = !control && flowRestEnabled && onFlowRest ? flowRestMinutes(endTs - session.startTs) : null;
     const showSwitch = switchEnabled && !!onSwitch;
-    promptAfterSave.current = !sessionEnded && (restMinutes || showSwitch) ? {
+    promptAfterSave.current = !sessionEnded && !inFocusSession(endTs) && (restMinutes || showSwitch) ? {
       name: session.metadata.activityName || session.metadata.customName || '',
       color: session.metadata.activityColor || session.metadata.customColor,
       seconds: Math.max(0, Math.floor((endTs - session.startTs) / 1000)),

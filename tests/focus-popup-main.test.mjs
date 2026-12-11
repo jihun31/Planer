@@ -147,6 +147,12 @@ test('세션 팝업 하나가 타이머 꺼짐 → 기록 타이머 → 정지(�
   handlers.get('timer:stop-from-popup')(eventFor(popup));
   assert.equal(main.minimized, false, 'Stopping after the end did not reveal the main window');
   assert.equal(main.sent.filter(x => x.name === 'timer:stopped').length, 2);
+  // 끝난 뒤 닫기: 팝업을 숨기고 메인 창을 띄운다(같이 집중 화면).
+  main.minimized = true;
+  handlers.get('focus:popup-command')(eventFor(popup), { type: 'close', key: 'g1/s1' });
+  assert.equal(popup.visible, false);
+  assert.equal(main.minimized, false, 'Closing after the end did not reveal the main window');
+  assert.equal(main.sent.filter(x => x.name === 'focus:command').at(-1).data.type, 'close');
   // 렌더러가 세션을 닫으면 창도 닫는다.
   handlers.get('focus:popup')(eventFor(main), null);
   assert.equal(popup.dead, true);

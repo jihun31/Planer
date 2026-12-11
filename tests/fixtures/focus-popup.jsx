@@ -23,7 +23,7 @@ function Harness(){
     mobile:()=>setMobile(true),
   };
   const focus=useMemo(()=>({...state,offsetMs:0}),[state]);
-  const props={uid:'popup-user',scheduleHistory:history,settingsReady:true,onTimerSwitch:(view,activityId)=>setTarget({view,activityId})};
+  const props={uid:'popup-user',scheduleHistory:history,settingsReady:true,onTimerSwitch:(view,activityId)=>setTarget({view,activityId}),onFlowRest:()=>{}};
   const onStart=useCallback(activityId=>setTarget({view:'planner',activityId,quick:true}),[]);
   const onOpen=useCallback(groupId=>opened.push(groupId),[]);
   return <main style={{maxWidth:1280,margin:'24px auto'}}>

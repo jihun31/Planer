@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  focusEndNotice, focusPopupChoice, focusPopupChoices, focusPopupView, lastStudyActivityId, liveFocusKeys, pickFocusPopup,
+  focusEndNotice, focusPopupChoice, focusPopupChoices, focusPopupView, lastStudyActivityId, liveFocusEndMs, liveFocusKeys, pickFocusPopup,
 } from '../../features/groups/focusPopupModel.mjs';
-import { setFocusPopup, useRestActive } from '../../features/groups/focusPopupStore';
+import { setFocusLiveEnd, setFocusPopup, useRestActive } from '../../features/groups/focusPopupStore';
 import { useNow } from '../../features/groups/useFocusSessions';
 import { useRunningStudyTimer, useRunningTimerStart } from '../../features/planner/runningTimer';
 import { useTimerCompactPreference, useTimerPopupPosition, useTimerPopupPreference } from '../../features/planner/timerPreferences';
@@ -21,7 +21,7 @@ const addKey = (key) => (list) => (list.includes(key) ? list : [...list, key]);
  * - 웹: 타이머가 꺼져 있을 때의 카드를 여기서 그린다. 켜져 있으면 기록·통제 타이머 카드가, 휴식 중이면 휴식 카드가 세션 모양이 된다.
  * focus: useFocusSessions 결과. activities·blocks: 학습 활동·최근 기록(활동 선택 칸과 마지막 활동).
  * onStart(activityId): 기존 학습 타이머 시작 경로로 켠다.
- * onOpenSession(groupId): 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 끝난 뒤 정지할 때).
+ * onOpenSession(groupId): 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 끝난 뒤 정지·닫기를 할 때).
  */
 export default function FocusSessionPopup({ uid, focus, activities, blocks, timerPet = null, onStart, onOpenSession }) {
   const api = typeof window !== 'undefined' ? window.electronAPI : null;
@@ -41,6 +41,9 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
   useEffect(() => {
     if (liveKeys) liveKeys.split('|').forEach((key) => setSeen(addKey(key)));
   }, [liveKeys]);
+  const liveEndMs = liveFocusEndMs(byGroup, now);
+  const liveEnd = liveEndMs == null ? null : Math.round(liveEndMs - offsetMs);
+  useEffect(() => { setFocusLiveEnd(liveEnd); }, [liveEnd]);
   const popup = popupEnabled ? pickFocusPopup({ byGroup, nowMs: now, seen, closed }) : null;
   const key = popup?.key ?? null;
   const groupId = popup?.groupId ?? null;
@@ -56,7 +59,6 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
   const isHidden = Boolean(key) && hidden === key;
   const hide = useCallback(() => setHidden(key), [key]);
   const show = useCallback(() => setHidden(null), []);
-  const close = useCallback(() => { if (key) setClosed(addKey(key)); }, [key]);
 
   const choices = useMemo(() => focusPopupChoices(activities), [activities]);
   const last = useMemo(() => lastStudyActivityId(blocks, choices), [blocks, choices]);
@@ -76,7 +78,7 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
   const shared = useMemo(() => (key ? { key, groupId, title, durationMin, endTs, hidden: isHidden, hide, show } : null),
     [key, groupId, title, durationMin, endTs, isHidden, hide, show]);
   useEffect(() => { setFocusPopup(shared); }, [shared]);
-  useEffect(() => () => setFocusPopup(null), []);
+  useEffect(() => () => { setFocusPopup(null); setFocusLiveEnd(null); }, []);
 
   // 세션이 끝나면 작은 알림 한 번(소리·창 전환 없음). 진행 중에 본 세션만 여기까지 온다.
   const noticed = useRef(new Set());
@@ -103,7 +105,16 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
     if (started && !isElectron && key && !ended) onOpenSession?.(groupId);
   }, [studying, isElectron, key, ended, groupId, onOpenSession]);
 
-  // 세션이 끝난 뒤 타이머를 정지하면 그 그룹의 같이 집중 화면(완주 화면)을 띄우고 팝업을 닫는다.
+  // 끝난 세션의 팝업을 닫고 그 그룹의 같이 집중 화면(완주 화면)을 띄운다.
+  const finish = useCallback((doneKey, doneGroupId) => {
+    setClosed(addKey(doneKey));
+    setNotice(null);
+    onOpenSession?.(doneGroupId);
+  }, [onOpenSession]);
+  // 타이머가 꺼진 채 끝난 팝업의 '닫기'·✕
+  const close = () => { if (key) finish(key, groupId); };
+
+  // 세션이 끝난 뒤 타이머를 정지해도 같다.
   // 타이머가 도는 동안 본 마지막 세션을 기억한다. 세션이 끝나며 팝업 정보가 사라져도(다음 세션 로비 등) 그 세션의 화면을 연다.
   const runFocus = useRef(null);
   useEffect(() => { if (running && key) runFocus.current = { key, groupId, endTs }; }, [running, key, groupId, endTs]);
@@ -115,10 +126,8 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
     const last = runFocus.current;
     runFocus.current = null;
     if (!was || !last || Date.now() < last.endTs) return;
-    setClosed(addKey(last.key));
-    setNotice(null);
-    onOpenSession?.(last.groupId);
-  }, [running, onOpenSession]);
+    finish(last.key, last.groupId);
+  }, [running, finish]);
 
   // Electron 항상 위 창
   const payload = isElectron && popup ? {

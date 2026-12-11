@@ -292,7 +292,7 @@ function App() {
     setTimerSwitch({ uid: user.uid, view: 'planner', activityId, quick: true });
     openView('planner');
   }, [user?.uid, openView]);
-  // 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 세션이 끝난 뒤 정지할 때).
+  // 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 세션이 끝난 뒤 정지·닫기를 할 때).
   const openFocusSession = useCallback(groupId => {
     setFocusRequest({ groupId });
     activateView('groups');
