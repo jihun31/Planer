@@ -218,7 +218,8 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
         <p className="fs-joined">학습 타이머를 켜면 &quot;집중 중&quot;으로 앉아요. 지금은 &quot;잠깐 쉬는 중&quot;으로 보여요.</p>
       )}
       <FocusScene theme={theme} seats={seats} narrow={narrow} phase={phase} stage={stage} flame={flame}
-        focusing={focusing} joined={participants.length} hud={hud} floats={floats} />
+        focusing={focusing} joined={participants.length} hud={hud} floats={floats}
+        trip={{ key: session.sessionId, durationMin: session.durationMin, endMs: times.endMs }} />
       {lobby ? (
         <p className="fs-caption"><span style={{ '--c': theme.liveCaptions[0].color }}>{theme.lobbyCaption}</span><span style={{ '--c': '#94a3b8' }}>점선 자리 = 아직 안 온 친구</span></p>
       ) : !done && (

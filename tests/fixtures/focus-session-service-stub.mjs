@@ -125,7 +125,7 @@ export async function updateMyFocus(groupId, uid, change) {
 export function __shiftFocus(groupId, minutes) {
   const g = stateOf(groupId);
   const back = (ts) => (ts ? tsOf(ts.toMillis() - minutes * 60 * 1000) : ts);
-  if (g.session) g.session = { ...g.session, createdAt: back(g.session.createdAt) };
+  if (g.session) g.session = { ...g.session, createdAt: back(g.session.createdAt), startedAt: back(g.session.startedAt) };
   for (const [uid, p] of g.participants) g.participants.set(uid, { ...p, joinedAt: back(p.joinedAt) });
   emit(groupId);
 }

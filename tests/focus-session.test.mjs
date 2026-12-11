@@ -203,10 +203,11 @@ test('자리 배치: 넓은 폭 7자리·좁은 폭 6자리, 같은 줄 펫끼�
   assert.equal(seatSlots(9, true).overflow, 3);
 });
 
-test('테마는 호숫가 모닥불·꽃피는 언덕 둘, 고른 테마를 세션에 저장한다', () => {
-  assert.deepEqual(FOCUS_THEMES.map((t) => t.label), ['호숫가 모닥불', '꽃피는 언덕']);
+test('테마는 호숫가 모닥불·꽃피는 언덕·새벽 기차 여행 셋, 고른 테마를 세션에 저장한다', () => {
+  assert.deepEqual(FOCUS_THEMES.map((t) => t.label), ['호숫가 모닥불', '꽃피는 언덕', '새벽 기차 여행']);
   assert.equal(session().theme, 'campfire');
   assert.equal(focusSessionDoc({ ...session(), theme: 'garden' }).theme, 'garden');
+  assert.equal(focusSessionDoc({ ...session(), theme: 'train' }).theme, 'train');
   assert.equal(focusSessionDoc({ ...session(), theme: 'tower' }).theme, 'campfire');
 });
 

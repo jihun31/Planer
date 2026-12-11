@@ -16,6 +16,7 @@ import './goals.css';
 import './tasks.css';
 import './friend-groups.css';
 import './focus-session.css';
+import './focus-train.css';
 import './media.css';
 import './music.css';
 import './web-app.css';

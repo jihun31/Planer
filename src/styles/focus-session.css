@@ -25,13 +25,14 @@
 .fs-chip { border: 1px solid var(--border, #e2e8f0); background: var(--surface, #fff); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 0.82rem; color: var(--text, #0f172a); cursor: pointer; }
 .fs-chip[aria-pressed="true"] { background: var(--primary-light, #eef2ff); border-color: var(--primary, #6366f1); color: var(--primary-dark, #4f46e5); font-weight: 700; }
 .fs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
-.fs-themes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.fs-themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .fs-theme { border: 2px solid var(--border, #e2e8f0); border-radius: 12px; overflow: hidden; background: var(--surface, #fff); text-align: left; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .fs-theme[aria-pressed="true"] { border-color: var(--primary, #6366f1); }
 .fs-theme-thumb { height: 62px; display: grid; place-items: center; font-size: 26px; }
 .fs-theme-thumb.is-campfire { background: linear-gradient(#263a55, #55737f 62%, #1c2b2e 62%); }
 .fs-theme-thumb.is-garden { background: linear-gradient(#8fc3d8, #f3e3c4 58%, #6f9a63 58%); }
-.fs-theme-name { display: block; padding: 6px 9px 8px; font-size: 0.8rem; font-weight: 700; }
+.fs-theme-thumb.is-train { background: linear-gradient(#1b1f4d, #e0679a 58%, #ffc07a 70%, #2d3a24 70%); }
+.fs-theme-name { display: block; padding: 6px 9px 8px; font-size: 0.8rem; font-weight: 700; word-break: keep-all; }
 .fs-theme-name small { display: block; color: var(--text-muted, #64748b); font-weight: 400; font-size: 0.72rem; }
 .fs-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.84rem; }
 .fs-switch { width: 40px; height: 23px; border-radius: 999px; background: #cbd5e1; position: relative; border: 0; flex: none; cursor: pointer; transition: background 0.15s; }
@@ -145,10 +146,8 @@
 @keyframes fs-float-up { from { transform: translate(-50%, 0) scale(0.6); opacity: 1; } to { transform: translate(-50%, -110px) scale(1.25); opacity: 0; } }
 .fs-caption { font-size: 0.76rem; color: var(--text-muted, #64748b); line-height: 1.55; display: flex; gap: 6px 14px; flex-wrap: wrap; margin: 0; }
 .fs-caption span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; background: var(--c, #f97316); vertical-align: -1px; }
-@media (prefers-reduced-motion: reduce) {
-  .fs-scene *, .fs-scene { animation: none !important; transition: none !important; }
-  .fs-art .ember { opacity: 0.54; }
-}
+/* 장면의 움직임은 Windows '애니메이션 효과' 설정이 꺼져 있어도 보여 준다(2026-12-12 사용자 결정).
+   창이 최소화되거나 완전히 가려지면 브라우저가 알아서 그리기를 멈춘다. */
 
 /* 마무리: 요약·서로 한마디·한 번 더 */
 .fs-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

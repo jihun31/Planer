@@ -18,6 +18,7 @@ import { addDays, baseDate } from '../../src/features/tonkatsu/tonkatsuCore.mjs'
 import { __getStoreSnapshot, __putNudge } from './friend-groups-service-stub.mjs';
 import '../../src/styles/friend-groups.css';
 import '../../src/styles/focus-session.css';
+import '../../src/styles/focus-train.css';
 import '../../src/styles/pet.css';
 
 // Windows 알림 대신 띄운 알림을 모아 둔다(useGroupNudgeAlerts가 window.electronAPI.showNudgeAlert를 부른다).

@@ -1,11 +1,12 @@
 import PetArt from '../pet/PetArt';
 import { seatSlots } from '../../features/groups/focusSessionModel.mjs';
+import FocusTrain from './FocusTrain';
 import campfire from './focus-art/campfire.svg?raw';
 import campfireProp from './focus-art/campfire-prop.svg?raw';
 import garden from './focus-art/garden.svg?raw';
 import gardenProp from './focus-art/garden-prop.svg?raw';
 
-// 테마 id → 배경 + 가운데 소품. 객체를 여기서 한 번만 만들어 다시 그릴 때 SVG가 새로 끼워지지 않게 한다(전환·움직임 유지).
+// 테마 id → 배경 + 가운데 소품(기차 테마는 FocusTrain이 그린다). 객체를 여기서 한 번만 만들어 다시 그릴 때 SVG가 새로 끼워지지 않게 한다(전환·움직임 유지).
 const ART = {
   campfire: { __html: campfire + campfireProp },
   garden: { __html: garden + gardenProp },
@@ -33,9 +34,9 @@ function Bar({ bar, done }) {
 }
 
 function Seat({ seat, slot, done }) {
-  const cls = ['fs-seat', `is-${seat.state}`, slot.back && 'is-back', seat.enter && 'is-enter'].filter(Boolean).join(' ');
+  const cls = ['fs-seat', `is-${seat.state}`, slot?.back && 'is-back', seat.enter && 'is-enter'].filter(Boolean).join(' ');
   return (
-    <div className={cls} style={{ left: `${slot.x}%`, bottom: `${slot.b}%` }} data-uid={seat.uid}>
+    <div className={cls} style={slot && { left: `${slot.x}%`, bottom: `${slot.b}%` }} data-uid={seat.uid}>
       <span className="fs-pimg">
         {seat.state === 'wait' ? <span className="fs-ghost">?</span>
           : seat.pet ? <PetArt pet={seat.pet.pet} stage={seat.pet.stage} size="100%" />
@@ -55,18 +56,27 @@ function Seat({ seat, slot, done }) {
 }
 
 /**
- * 테마 장면에 둘러앉은 펫들. 랜턴·꽃밭 = 지난 시간(stage 0~5), 모닥불 불꽃 = 지금 집중 중인 비율도 함께.
+ * 테마 장면에 둘러앉은(기차는 올라탄) 펫들. 랜턴·꽃밭·역 = 지난 시간(stage 0~5), 불꽃·기차 속도 = 지금 집중 중인 비율도 함께.
  * narrow는 좁은 폭(모바일) 자리 배치. 자리보다 많은 사람은 위 글자에 "외 N명"으로만 보인다.
  */
-export default function FocusScene({ theme, seats, narrow, phase, stage, flame, focusing, joined, hud, floats }) {
+export default function FocusScene({ theme, seats, narrow, phase, stage, flame, focusing, joined, hud, floats, trip }) {
   const { slots, overflow } = seatSlots(seats.length, narrow);
   const lit = phase !== 'lobby';
   const done = phase === 'done';
+  const train = theme.id === 'train';
+  const people = slots.map((slot, i) => <Seat key={seats[i].uid} seat={seats[i]} slot={train ? null : slot} done={done} />);
   return (
     <div className={`fs-scene is-${theme.id}`} data-stage={stage} style={sceneVars(stage, flame, lit)} role="group"
       aria-label={`${hud.title} · ${hud.sub} · ${hud.bigLabel} ${hud.big}`}>
-      <div className="fs-art" aria-hidden="true" dangerouslySetInnerHTML={ART[theme.id]} />
-      {slots.map((slot, i) => <Seat key={seats[i].uid} seat={seats[i]} slot={slot} done={done} />)}
+      {train ? (
+        <FocusTrain key={trip.key} trip={trip} phase={phase} stage={stage} ratio={joined ? focusing / joined : 0}
+          seats={seats} shown={slots.length} narrow={narrow}>{people}</FocusTrain>
+      ) : (
+        <>
+          <div className="fs-art" aria-hidden="true" dangerouslySetInnerHTML={ART[theme.id]} />
+          {people}
+        </>
+      )}
       <div className="fs-hud">
         <div className="fs-hud-title">
           <b>{theme.icon} {hud.title}</b>

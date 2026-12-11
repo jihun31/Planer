@@ -38,6 +38,15 @@ export const FOCUS_THEMES = [
     startNote: '시작하면 꽃이 피기 시작해요.', lobbyCaption: '언덕이 꽃필 때를 기다려요',
     liveCaptions: [{ color: '#f472b6', text: '꽃밭 = 지난 시간만큼 한 곳씩 피어요' }],
   },
+  {
+    id: 'train', label: '새벽 기차 여행', hint: '역마다 도장을 받아요', icon: '🚂',
+    waiting: '출발 대기', unit: '역', counter: '곳', reward: '도장 5개 🎫', rewardNote: '종착역에 도착했어요',
+    startNote: '시작하면 기차가 출발해요.', lobbyCaption: '기차가 출발을 기다려요',
+    liveCaptions: [
+      { color: '#38bdf8', text: '역 = 지난 시간만큼 한 곳씩 도착해요 (도착할 때마다 승차권에 도장)' },
+      { color: '#f59e0b', text: '속도 = 함께 집중할수록 빨라져요 (쉬어도 멈추지 않아요)' },
+    ],
+  },
 ];
 
 /** 저장된 테마 id → 테마. 모르는 id는 첫 테마(모닥불)로 보여 준다. */
@@ -189,7 +198,7 @@ export function formatCountdown(ms) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-/** 장면 단계(0~5): 지난 시간이 5분의 1씩 쌓일 때마다 하나(랜턴·꽃밭). 5는 완주. */
+/** 장면 단계(0~5): 지난 시간이 5분의 1씩 쌓일 때마다 하나(랜턴·꽃밭·역). 5는 완주. */
 export function focusStage(session, nowMs) {
   const t = focusSessionTimes(session);
   if (!t || t.durationMs <= 0) return 0;

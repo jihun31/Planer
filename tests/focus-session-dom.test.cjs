@@ -1,5 +1,6 @@
 // 같이 집중 세션 화면(DOM) 테스트: 두 계정(앨리스·밥)으로 세션 열기·알림(PC 알림·웹 배너)·로비·늦은 합류·
-// 자리 비움(잠자는 그림)·불꽃·과목 공개·완주(이모지 연타·채팅 로그, 저절로 닫히지 않음)·'한 번 더'(먼저 누른 사람이 정하고 나머지는 자동 참가)·세션 나가기까지 확인한다.
+// 자리 비움(잠자는 그림)·불꽃·과목 공개·완주(이모지 연타·채팅 로그, 저절로 닫히지 않음)·'한 번 더'(먼저 누른 사람이 정하고 나머지는 자동 참가)·세션 나가기,
+// 기차 테마(터널 지나 역 도착·승차권 도장·완주 승차권)까지 확인한다.
 // 시간은 스텁의 shiftFocus로 세션을 앞당겨 흐르게 한다.
 
 const { runDomTest } = require('./helpers/dom-harness.cjs');
@@ -11,7 +12,7 @@ runDomTest(__filename, {
     './groupService': 'tests/fixtures/friend-groups-service-stub.mjs',
     './focusSessionService': 'tests/fixtures/focus-session-service-stub.mjs',
   },
-  timeout: 90000,
+  timeout: 150000,
 }, async ({ win }) => {
   const result = await win.webContents.executeJavaScript(`(async () => {
     try {
@@ -68,12 +69,12 @@ runDomTest(__filename, {
       await wait(() => body().includes('멤버 2명'), 'Bob failed to join');
       window.__fgTest.setPet('bob', { type: 'maomao', stage: 2 });
 
-      // 1. 앨리스: 세션 열기 폼 — 테마는 모닥불(기본)·꽃 언덕, 과목 공개 기본 켜짐, 길이 직접 입력 검사, "정각에" 없음
+      // 1. 앨리스: 세션 열기 폼 — 테마는 모닥불(기본)·꽃 언덕·기차, 과목 공개 기본 켜짐, 길이 직접 입력 검사, "정각에" 없음
       await switchTo('alice');
       window.__fgTest.setPet('alice', { type: 'cat', stage: 3 });
       await openFocusTab();
       await wait(() => body().includes('같이 집중 세션 열기'), 'Open form missing');
-      assert(JSON.stringify(themeNames()) === JSON.stringify(['호숫가 모닥불*', '꽃피는 언덕']), 'Themes: ' + themeNames());
+      assert(JSON.stringify(themeNames()) === JSON.stringify(['호숫가 모닥불*', '꽃피는 언덕', '새벽 기차 여행']), 'Themes: ' + themeNames());
       assert(document.querySelector('.fs-switch').getAttribute('aria-checked') === 'true', 'Subject reveal must default to on');
       const startLabels = [...document.querySelectorAll('[aria-label="시작"] .fs-chip')].map((b) => b.textContent);
       assert(JSON.stringify(startLabels) === JSON.stringify(['지금 바로', '5분 후', '10분 후', '직접 입력']), 'Start choices: ' + startLabels);
@@ -285,6 +286,45 @@ runDomTest(__filename, {
       await openFocusTab();
       await wait(() => body().includes('같이 집중 세션 열기') && !tab('focus').querySelector('.fs-live'), 'Bob should see the session closed');
       out.closeEmpty = 'ok';
+
+      // 12. 기차 테마: 로비(출발역) → 바로 시작 → 시간이 지나면 터널을 지나 역에 도착해 도장 → 완주 승차권
+      const slowWait = async (pred, msg) => {
+        const start = Date.now();
+        while (!pred()) {
+          if (Date.now() - start > 20000) throw Error(msg);
+          await tick();
+        }
+      };
+      const stamps = () => document.querySelectorAll('.fst-stamp.is-on').length;
+      await switchTo('alice');
+      await openFocusTab();
+      setInput(document.querySelector('.fs-field input[type="text"]'), '기차 여행');
+      [...document.querySelectorAll('.fs-theme')][2].click();
+      click('25분');
+      click('5분 후');
+      await tick();
+      click('세션 열기');
+      await wait(() => document.querySelector('.fs-scene.is-train .fst.is-wait .fst-car .fs-seat[data-uid="alice-uid"]'), 'Train lobby should seat Alice in the car');
+      assert(seat('bob-uid').closest('.fst-car') && seat('bob-uid').querySelector('.fs-ghost'), 'Waiting friend gets an empty window');
+      click('바로 시작');
+      await slowWait(() => document.querySelector('.fst.is-cruise'), 'Train should leave the start station');
+      assert(stamps() === 0 && document.querySelector('.fs-measure').textContent.startsWith('역 0/5곳'), 'No stamps at departure');
+      window.__fgTest.shiftFocus(5.2); // 25분 중 5분 남짓 → 첫 역
+      await wait(() => document.querySelector('.fst.is-tunnel .fst-tunnel'), 'Next stop should start with a tunnel');
+      await slowWait(() => document.querySelector('.fst.is-dwell') && stamps() === 1, 'Lake station stamp');
+      assert(document.querySelector('.fst-banner').textContent.includes('호수역 도착'), 'Arrival banner');
+      window.__fgTest.shiftFocus(25);
+      await wait(() => document.querySelector('.fs[data-phase="done"]'), 'Train session did not finish');
+      await slowWait(() => document.querySelector('.fst-ticket'), 'Completion ticket should open at the terminal');
+      assert(stamps() === 5 && document.querySelector('.fst-ticket').textContent.includes('1명 함께'), 'Ticket content: ' + document.querySelector('.fst-ticket').textContent);
+      document.querySelector('.fst-ticket button').click();
+      await wait(() => !document.querySelector('.fst-ticket') && document.querySelector('.fst-reopen'), 'Ticket should close and stay reopenable');
+      // 다시 들어와도 이미 본 도착은 다시 재생하지 않는다
+      await switchTo('bob');
+      await switchTo('alice');
+      await openFocusTab();
+      await wait(() => document.querySelector('.fst.is-rest') && stamps() === 5 && !document.querySelector('.fst-ticket'), 'Seen arrival must not replay');
+      out.train = 'ok';
       return out;
     } catch (error) {
       return { error: error.message, body: document.body.textContent.slice(0, 1500) };

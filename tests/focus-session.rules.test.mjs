@@ -59,7 +59,7 @@ beforeEach(async () => {
 });
 after(async () => { await env?.cleanup(); });
 
-test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 1분 이상·시작 24시간 안·모닥불/꽃 언덕 테마만', async () => {
+test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 1분 이상·시작 24시간 안·모닥불/꽃 언덕/기차 테마만', async () => {
   await assertFails(setDoc(sessionRef(db(STRANGER)), newSession(STRANGER)));
   await assertFails(setDoc(sessionRef(db(BOB)), newSession(ALICE)), '남을 방장으로');
   await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, { hostName: '앨리스' })));
@@ -72,6 +72,8 @@ test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 1분 이상
     await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, bad)), JSON.stringify(bad));
   }
   await assertSucceeds(setDoc(sessionRef(db(BOB)), { ...newSession(BOB, { startOffsetSec: 86400, durationMin: 600 }), theme: 'garden' }));
+  await seedSession(51);
+  await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { theme: 'train' })));
 });
 
 test('세션 열기는 세션 문서와 방장 참가자 문서를 한 번에 쓴다(앱과 같은 batch)', async () => {
