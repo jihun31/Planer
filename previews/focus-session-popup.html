@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세션 팝업 타이머 미리보기</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothic', sans-serif; background: #f1f5f9; color: #1e293b; padding: 20px 16px 40px; }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 1.2rem; margin-bottom: 4px; }
+  h2 { font-size: 1rem; margin: 28px 0 8px; }
+  p.sub { font-size: .82rem; color: #64748b; margin-bottom: 14px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .bar > span { font-size: .75rem; font-weight: 700; color: #64748b; width: 76px; }
+  .bar button { font: 600 .78rem inherit; font-family: inherit; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+
+  .desk { position: relative; height: 340px; border-radius: 12px; background: linear-gradient(135deg, #334155, #1e293b); overflow: hidden; margin-top: 12px; }
+  .doc { position: absolute; left: 24px; top: 24px; width: 46%; color: #94a3b8; font-size: .75rem; line-height: 2; }
+  .slot { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; zoom: 1.5; }
+  .toast { width: 230px; background: #fff; border-radius: 8px; padding: 8px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.3); font-size: 11.5px; line-height: 1.5; }
+  .toast b { display: block; font-size: 12px; }
+  .log { font-size: .8rem; color: #475569; margin-top: 8px; min-height: 1.4em; }
+
+  /* ↓ electron/timer-popup.html의 값 그대로 */
+  .pop { --c: #6366f1; width: 176px; height: 128px; background: #fff; border: 2px solid var(--c); border-radius: 10px; overflow: hidden; user-select: none; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+  .header { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex-shrink: 0; animation: pulse 1.2s ease-in-out infinite; }
+  .dot.idle { animation: none; opacity: .35; }
+  .name { font-size: .75rem; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .close { background: none; border: none; cursor: pointer; font-size: .75rem; color: #94a3b8; padding: 0 2px; line-height: 1; }
+  .time { font-size: 1.55rem; font-weight: 800; text-align: center; letter-spacing: .03em; line-height: 1.1; color: var(--c); font-variant-numeric: tabular-nums; }
+  .label { font-size: .65rem; font-weight: 600; text-align: center; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 14px; }
+  .label select { font: inherit; color: inherit; border: none; background: transparent; cursor: pointer; }
+  .btn { align-self: center; padding: 4px 14px; line-height: 1.2; border-radius: 6px; font-family: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; background: none; border: 1.5px solid var(--c); color: var(--c); }
+  .btn.fill { background: var(--c); color: #fff; }
+  .pet-row { display: flex; align-items: center; gap: 8px; flex: 1; min-height: 0; }
+  .pet { height: 84px; width: 64px; object-fit: contain; object-position: left bottom; }
+  .col { width: 86px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .pop.petmode { width: 182px; }
+  .pop.petmode .time { font-size: 1.35rem; }
+  .pop.petmode .label { max-width: 86px; font-size: 10px; }
+  .pop.compact { width: 136px; height: 66px; padding: 6px 8px; justify-content: center; }
+  .pop.compact .header { gap: 4px; }
+  .pop.compact .dot { width: 6px; height: 6px; }
+  .pop.compact .name { font-size: 11.5px; }
+  .pop.compact .time { font-size: 13px; flex-shrink: 0; }
+  .pop.compact .btn { align-self: stretch; padding: 4px 0; font-size: 11.5px; }
+  .btn { white-space: nowrap; }
+  /* 타이머가 꺼져 있을 때: 주황 배경 + 두꺼운 테두리가 은은하게 깜빡인다 */
+  .pop.waiting { background: #fff7ed; border-width: 3px; animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 0%,100% { box-shadow: 0 0 0 0 rgba(234,88,12,.55), 0 6px 18px rgba(0,0,0,.28); } 50% { box-shadow: 0 0 0 5px rgba(234,88,12,.15), 0 6px 18px rgba(0,0,0,.28); } }
+  .app { position: absolute; inset: 14px; background: #fff; border-radius: 10px; padding: 14px; text-align: center; font-size: .8rem; line-height: 1.7; overflow: auto; }
+  .app nav { display: flex; gap: 14px; justify-content: center; font-weight: 700; color: #94a3b8; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-bottom: 12px; }
+  .app nav b { color: #4f46e5; }
+  .app strong { display: block; font-size: 1.3rem; }
+  .app .row { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+  .app button { font: 700 .78rem inherit; font-family: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .3; transform: scale(.6); } }
+
+  table { width: 100%; border-collapse: collapse; background: #fff; font-size: .8rem; }
+  td, th { border: 1px solid #e2e8f0; padding: 7px 9px; text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <h1>같이 집중 · 세션 팝업 타이머</h1>
+  <p class="sub">기존 팝업 타이머를 그대로 쓰고, 큰 숫자만 "세션 남은 시간"으로 바꿨어요. 25분 세션 '벼락치기'를 예로 듭니다.</p>
+
+  <div class="bar" data-key="mine"><span>시작할 때 나</span>
+    <button data-v="idle">타이머 없음</button><button data-v="running">이미 공부 중</button><button data-v="rest">휴식 중</button></div>
+  <div class="bar" data-key="size"><span>팝업 모양</span>
+    <button data-v="pet">펫</button><button data-v="compact">최소화</button></div>
+  <div class="bar"><span>시간 이동</span>
+    <button data-jump="start">세션 시작 순간</button><button data-jump="mid">10분 지남</button><button data-jump="end">끝나기 5초 전</button><button data-jump="over">끝나고 3분</button></div>
+
+  <div class="desk">
+    <div class="doc">▍작업 중인 화면<br>████████████████<br>███████████<br>██████████████<br>████████</div>
+    <div class="slot"><div id="toast"></div><div id="popup"></div></div>
+    <div id="screen"></div>
+  </div>
+  <p class="log" id="log" role="status"></p>
+
+  <h2>상황별 동작</h2>
+  <table>
+    <tr><th>상황</th><th>동작</th></tr>
+    <tr><td>세션 시작</td><td>팝업만 띄움. "시작"을 눌러야 타이머가 켜짐. 꺼져 있는 동안 팝업은 주황색</td></tr>
+    <tr><td>세션 중 정지</td><td>기록 저장, 주황 팝업으로 남아 "다시" (친구에게는 쉬는 중)</td></tr>
+    <tr><td>이미 공부 중에 시작</td><td>타이머는 그대로, 팝업만 세션 모양으로 (큰 숫자: 세션 남은 시간 / 작은 줄: 내 기록)</td></tr>
+    <tr><td>세션 중 ✕</td><td>팝업만 숨김. 타이머는 계속 (지금 기록 팝업의 ✕는 정지라서 다르게)</td></tr>
+    <tr><td>세션 종료, 공부 중</td><td>소리·창 전환 없이 작은 알림, <b>+00:00</b>부터 계속. 직접 정지하면 같이 집중 화면이 뜸</td></tr>
+    <tr><td>세션 종료, 타이머 꺼짐</td><td>+초 없이 "끝" 표시와 닫기 버튼</td></tr>
+    <tr><td>휴식 중에 시작</td><td>휴식 카운트다운은 유지, 작은 줄에 세션 남은 시간. 휴식이 끝나면 세션 팝업으로</td></tr>
+  </table>
+</main>
+
+<script>
+const LENGTH = 25 * 60;
+const PET = '../src/assets/pets/amy-3.webp';
+const view = { mine: 'idle', size: 'pet' };
+let s;
+
+const fmt = (sec) => {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`;
+};
+
+function reset(elapsed = 0) {
+  s = {
+    t: elapsed,                                   // 세션 시작 뒤 지난 초
+    running: view.mine === 'running',
+    study: view.mine === 'running' ? 52 * 60 + 10 + elapsed : 0,
+    rest: view.mine === 'rest' ? Math.max(0, 8 * 60 - elapsed) : 0,
+    subject: '수학',
+    hidden: false,
+    toast: 0,
+    ended: elapsed >= LENGTH,
+  };
+  // 중간·끝 장면은 시작 직후에 "공부 시작"을 누른 것으로 보여 준다.
+  if (elapsed > 0 && view.mine === 'idle') { s.running = true; s.study = elapsed; }
+  say('');
+  render();
+}
+
+const say = (text) => { document.getElementById('log').textContent = text; };
+
+function model() {
+  const over = s.t >= LENGTH;
+  const remain = over ? `+${fmt(s.t - LENGTH)}` : fmt(LENGTH - s.t);
+  if (s.rest > 0) return { name: '휴식', time: fmt(s.rest), label: over ? '🔥 세션 끝' : `🔥 세션 ${remain} 남음`, button: '휴식 마치기', act: 'endRest', color: '#6366f1', live: true };
+  if (s.running) return { name: '🔥 벼락치기', time: remain, label: `${s.subject} · ${fmt(s.study)} 기록 중`, button: '■ 정지', act: 'stop', color: over ? '#16a34a' : '#6366f1', live: true };
+  if (over) return { name: '🔥 벼락치기', time: '끝!', label: '25분 세션 종료', button: '닫기', act: 'close', color: '#16a34a' };
+  return { name: '🔥 벼락치기', time: remain, pick: true, button: s.study ? '다시' : '시작', act: 'start', color: '#ea580c', fill: true };
+}
+
+function render() {
+  const box = document.getElementById('popup');
+  document.getElementById('screen').innerHTML = s.screen
+    ? `<div class="app"><nav><span>친구들</span><span>내 계획</span><span>벌금</span><b>같이 집중</b></nav><strong>완주! 🔥</strong>'벼락치기' 25분 · 3명 참여<br>${s.subject} ${fmt(s.study)} 기록<div class="row"><button>👏</button><button>☕</button><button>👍 한 번 더</button><button data-act="closeScreen">닫기</button></div></div>` : '';
+  const m = model();
+  document.getElementById('toast').innerHTML = s.toast > 0
+    ? `<div class="toast"><b>🔥 25분 세션 끝!</b>${s.running ? '타이머는 계속 가요. 끊고 싶을 때 정지하세요.' : '수고했어요. 잠시 쉬어요.'}</div>` : '';
+  if (s.screen) { box.innerHTML = ''; return; }
+  if (s.hidden) { box.innerHTML = '<button class="btn" data-act="show" style="background:#fff">팝업 다시 보기</button>'; return; }
+  if (box.querySelector('select') === document.activeElement && document.activeElement) return;
+  const label = m.pick
+    ? `<div class="label"><select aria-label="공부할 활동">${['수학', '영어', '전공'].map((v) => `<option${v === s.subject ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`
+    : `<div class="label">${m.label.replace(' 기록 중', '').replace(' 남음', '')}</div>`;
+  const head = (extra = '') => `<div class="header"><span class="dot${m.live ? '' : ' idle'}"></span><span class="name">${view.size === 'compact' ? m.name.replace('🔥 ', '') : m.name}</span>${extra}<button class="close" data-act="hide" title="숨기기">✕</button></div>`;
+  const time = `<div class="time">${m.time}</div>`;
+  const btn = `<button class="btn${m.fill ? ' fill' : ''}" data-act="${m.act}">${m.button}</button>`;
+  const body = view.size === 'compact' ? head(time) + btn
+    : `${head()}<div class="pet-row"><img class="pet" src="${PET}" alt="펫"><div class="col">${time}${label}${btn}</div></div>`;
+  box.innerHTML = `<div class="pop ${view.size === 'pet' ? 'petmode' : 'compact'}${m.pick ? ' waiting' : ''}" style="--c:${m.color}">${body}</div>`;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const group = b.closest('[data-key]');
+  if (group) {
+    view[group.dataset.key] = b.dataset.v;
+    pressed();
+    if (group.dataset.key === 'mine') reset(); else render();
+    return;
+  }
+  const jump = b.dataset.jump;
+  if (jump) { reset({ start: 0, mid: 600, end: LENGTH - 5, over: LENGTH + 180 }[jump]); return; }
+  const act = b.dataset.act;
+  if (!act) return;
+  if (act === 'start') { s.running = true; s.study = 0; say(`'${s.subject}' 학습 타이머를 켰어요.`); }
+  if (act === 'stop') {
+    say(`'${s.subject}' ${fmt(s.study)} 기록했어요.`);
+    s.running = false;
+    if (s.t >= LENGTH) { s.hidden = true; s.toast = 0; s.screen = true; }
+  }
+  if (act === 'closeScreen') s.screen = false;
+  if (act === 'endRest') { s.rest = 0; say('휴식을 마쳤어요.'); }
+  if (act === 'hide' || act === 'close') { s.hidden = true; say(s.running ? '팝업만 숨겼어요. 타이머는 계속 돌아요.' : '팝업을 닫았어요.'); }
+  if (act === 'show') { s.hidden = false; say(''); }
+  render();
+});
+document.addEventListener('change', (e) => { if (e.target.matches('select')) { s.subject = e.target.value; e.target.blur(); } });
+
+function pressed() {
+  document.querySelectorAll('[data-key] button').forEach((b) => b.setAttribute('aria-pressed', String(view[b.parentElement.dataset.key] === b.dataset.v)));
+}
+
+setInterval(() => {
+  s.t += 1;
+  if (s.running) s.study += 1;
+  if (s.rest > 0) s.rest -= 1;
+  if (s.toast > 0) s.toast -= 1;
+  if (!s.ended && s.t >= LENGTH) { s.ended = true; s.toast = 7; }
+  render();
+}, 1000);
+
+pressed();
+reset();
+</script>
+</body>
+</html>
