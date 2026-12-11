@@ -145,7 +145,7 @@ function loadHook(file,name,globals) {
 }
 
 test('tab choices survive reopening, remain account-specific, and notify mounted navigation', () => {
-  const {hook,events} = loadHook('src/features/navigation/useTabVisibility.js','useTabVisibility',{readTabVisibility,HIDEABLE_VIEW_IDS});
+  const {hook,events} = loadHook('src/features/navigation/useTabVisibility.js','useTabVisibility',{readTabVisibility,HIDEABLE_VIEW_IDS,isWebApp:false});
   let [value,set] = hook('alice');
   assert.equal(value.notes,true);set('notes',false);set('control',false);set('calendar',false);
   assert.equal(hook('alice')[0].notes,false);
@@ -155,6 +155,19 @@ test('tab choices survive reopening, remain account-specific, and notify mounted
   assert.equal(hook('bob')[0].calendar,true);
   assert.throws(() => set('planner',false));
   assert.deepEqual(events,['planer:tab-visibility','planer:tab-visibility','planer:tab-visibility']);
+});
+
+test('the web app shows 매체 by default while the PC app keeps 여가 hidden', () => {
+  const load = isWebApp => loadHook('src/features/navigation/useTabVisibility.js','useTabVisibility',
+    {readTabVisibility,HIDEABLE_VIEW_IDS,isWebApp}).hook;
+  assert.equal(load(false)('alice')[0].media,false);
+  const web = load(true);
+  assert.equal(web('alice')[0].media,true);
+  // 다른 탭을 바꿔 저장해도 매체는 남고, 직접 끄면 꺼진다
+  web('alice')[1]('notes',false);
+  assert.equal(web('alice')[0].media,true);
+  web('alice')[1]('media',false);
+  assert.equal(web('alice')[0].media,false);
 });
 
 test('tab order survives reopening per account and can be reset to the default', () => {
