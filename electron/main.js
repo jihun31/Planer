@@ -7,9 +7,7 @@ const { readDesktopConfig, startGoogleLogin } = require('./google-auth.cjs');
 const isDev = !app.isPackaged;
 const mainUrl = isDev ? 'http://localhost:5173/' : pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
 const timerUrl = pathToFileURL(path.join(__dirname, 'timer-popup.html')).href;
-const galleryUrl = pathToFileURL(path.join(__dirname, 'gallery.html')).href;
-let mainWindow = null, timerWindow = null, galleryWindow = null, loginSession = null;
-let stopGalleryWatch = () => {};
+let mainWindow = null, timerWindow = null, galleryView = null, loginSession = null;
 let timerStopPending = false;
 let timerMode = 'elapsed';
 let timerState = null;
@@ -38,7 +36,7 @@ function sendRestCommand(type, key) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('rest:command', { type, key });
 }
 
-function fromWindow(event, win, expectedUrl) {
+function fromContents(event, contents, expectedUrl) {
   let samePage = false;
   try {
     const actual = new URL(event.senderFrame.url);
@@ -46,13 +44,27 @@ function fromWindow(event, win, expectedUrl) {
     samePage = actual.protocol === expected.protocol && actual.host === expected.host
       && actual.pathname === expected.pathname;
   } catch { /* Reject malformed sender URLs. */ }
-  return !!win && !win.isDestroyed() && event.sender === win.webContents
-    && event.senderFrame === win.webContents.mainFrame
+  return !!contents && event.sender === contents
+    && event.senderFrame === contents.mainFrame
     && samePage;
 }
+const fromWindow = (event, win, expectedUrl) => !!win && !win.isDestroyed()
+  && fromContents(event, win.webContents, expectedUrl);
 const fromMain = event => fromWindow(event, mainWindow, mainUrl);
 const fromTimer = event => fromWindow(event, timerWindow, timerUrl);
-const fromGallery = event => fromWindow(event, galleryWindow, galleryUrl);
+const fromGallery = event => fromContents(event, galleryView?.contents(), galleryView?.url);
+
+function zoomOnCtrlPlus(contents, target) {
+  contents.on('before-input-event', (event, input) => {
+    const zoomModifier = process.platform === 'darwin' ? input.meta : input.control;
+    if (input.type !== 'keyDown' || !zoomModifier || input.alt) return;
+    if (input.key !== '=' && input.key !== '+' && input.code !== 'NumpadAdd') return;
+
+    event.preventDefault();
+    // Match Electron's built-in zoom menu step.
+    target.setZoomLevel(target.getZoomLevel() + 0.5);
+  });
+}
 
 if (hasInstanceLock) {
 require('./note-image-store.cjs').registerNoteImages(ipcMain, fromMain, () => path.join(app.getPath('userData'), 'note-images'));
@@ -60,6 +72,8 @@ require('./note-image-store.cjs').registerNoteImages(ipcMain, fromMain, () => pa
 const { createGalleryStore, registerGalleryIpc } = require('./gallery-store.cjs');
 const galleryStore = createGalleryStore(() => process.env.PLANER_GALLERY_DIR || path.join(app.getPath('userData'), 'gallery'));
 registerGalleryIpc({ ipcMain, shell, fromGallery, store: galleryStore });
+galleryView = require('./gallery-view.cjs').createGalleryView(galleryStore);
+ipcMain.handle('gallery:page-url', event => (fromMain(event) ? galleryView.url : null));
 
 const musicDir = () => path.join(app.getPath('userData'), 'music');
 ipcMain.handle('music:read', async event => {
@@ -71,66 +85,6 @@ ipcMain.handle('music:open-folder', async event => {
   if (!fromMain(event)) return false;
   await fs.promises.mkdir(musicDir(), { recursive: true });
   return !(await shell.openPath(musicDir()));
-});
-
-function openGalleryWindow() {
-  if (galleryWindow && !galleryWindow.isDestroyed()) {
-    if (galleryWindow.isMinimized()) galleryWindow.restore();
-    if (!galleryWindow.isVisible()) galleryWindow.show();
-    galleryWindow.focus();
-    return;
-  }
-  const win = new BrowserWindow({
-    width: 1120,
-    height: 780,
-    minWidth: 640,
-    minHeight: 500,
-    show: false,
-    backgroundColor: '#14181c',
-    title: '작품 갤러리',
-    autoHideMenuBar: true,
-    icon: path.join(__dirname, 'icon.ico'),
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      preload: path.join(__dirname, 'gallery-preload.cjs'),
-    },
-  });
-  galleryWindow = win;
-  // 숨긴 창을 최대화하면 바로 최대화된 모습으로 나타난다.
-  win.maximize();
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (event, url) => {
-    if (url !== galleryUrl) event.preventDefault();
-  });
-  win.webContents.on('before-input-event', (event, input) => {
-    const zoomModifier = process.platform === 'darwin' ? input.meta : input.control;
-    if (input.type !== 'keyDown' || !zoomModifier || input.alt) return;
-    if (input.key !== '=' && input.key !== '+' && input.code !== 'NumpadAdd') return;
-    event.preventDefault();
-    win.webContents.setZoomLevel(win.webContents.getZoomLevel() + 0.5);
-  });
-  stopGalleryWatch();
-  stopGalleryWatch = galleryStore.watch(() => {
-    if (galleryWindow && !galleryWindow.isDestroyed()) {
-      galleryWindow.webContents.send('gallery:external-change');
-    }
-  });
-  win.on('closed', () => {
-    if (galleryWindow === win) {
-      galleryWindow = null;
-      stopGalleryWatch();
-      stopGalleryWatch = () => {};
-    }
-  });
-  win.loadURL(galleryUrl);
-}
-
-ipcMain.handle('gallery:open', event => {
-  if (!fromMain(event)) return { ok: false, code: 'desktop/forbidden' };
-  openGalleryWindow();
-  return { ok: true };
 });
 
 let uiTextStore;
@@ -169,21 +123,17 @@ function createMainWindow() {
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, sandbox: true,
       preload: path.join(__dirname, 'preload.cjs'),
+      webviewTag: true, // 여가 › 작품 화면(gallery-view.cjs가 갤러리 페이지만 붙인다)
     },
   });
   if (maximized) mainWindow.maximize();
   mainWindow.show();
   trackWindowState(mainWindow, windowStatePath());
   mainWindow.loadURL(mainUrl);
-  mainWindow.webContents.on('before-input-event', (event, input) => {
-    const zoomModifier = process.platform === 'darwin' ? input.meta : input.control;
-    if (input.type !== 'keyDown' || !zoomModifier || input.alt) return;
-    if (input.key !== '=' && input.key !== '+' && input.code !== 'NumpadAdd') return;
-
-    event.preventDefault();
-    // Match Electron's built-in zoom menu step.
-    mainWindow.webContents.setZoomLevel(mainWindow.webContents.getZoomLevel() + 0.5);
-  });
+  const contents = mainWindow.webContents;
+  zoomOnCtrlPlus(contents, contents);
+  galleryView.attach(mainWindow);
+  contents.on('did-attach-webview', (_event, guest) => zoomOnCtrlPlus(guest, contents));
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainUrl) event.preventDefault();
   });
@@ -523,7 +473,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 app.on('before-quit', () => {
   loginSession?.cancel();
   stopAutoUpdate();
-  stopGalleryWatch();
+  galleryView.stop();
   clearRestReminder();
   closeCheckInNotification();
   closeNudgeNotifications();

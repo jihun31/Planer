@@ -14,6 +14,8 @@ const later=()=>new Promise(resolve=>setTimeout(resolve,20));
 const write=async entry=>{await later();if(globalThis.failWrites)throw Error('offline');globalThis.writes.push(entry);};
 const params=new URLSearchParams(location.search);
 if(params.has('phone'))document.documentElement.classList.add('web-app');
+// 갤러리 화면 테스트만 PC 앱 통로를 흉내 낸다(gallery-dom.test.cjs).
+if(params.has('gallery'))window.electronAPI={galleryPageUrl:async()=>params.get('gallery')};
 
 function Preview(){
   const [items,setItems]=useState(()=>params.has('empty')?[]:readMediaItems([
@@ -35,13 +37,12 @@ function Preview(){
     remove:async id=>{await write(['remove',id]);setItems(list=>list.filter(item=>item.id!==id));},
     reorder:async change=>{await write(['reorder']);setItems(list=>change(list));},
   };
-  // 실제 앱과 같은 머리글·탭 바(메모 탭 › 매체) 안에 그린다.
+  // 실제 앱과 같은 머리글·탭 바(여가 탭) 안에 그린다.
   return <div className="app">
     <header className="header"><div className="header-brand"><span className="brand-icon">🗓</span><span className="brand-name">Planner</span></div>
       <div className="header-user"><button type="button" className="header-help">?</button><button className="btn-signout">⚙ 설정</button><button className="btn-signout">🐾 펫</button><button className="btn-signout">로그아웃</button></div></header>
     <nav className="tab-nav">
-      {['📋 오늘 할 일','🕐 시간 관리','📝 메모','👥 친구 그룹'].map(label=><button key={label} className={`tab-btn ${label.includes('메모')?'tab-active':''}`}>{label}</button>)}
-      <div className="subtab-nav" role="group">{['메모','매체','캘린더'].map(label=><button key={label} type="button" className={`subtab-btn ${label==='매체'?'subtab-active':''}`}>{label}</button>)}</div>
+      {['📋 오늘 할 일','🕐 시간 관리','📝 메모','🎈 여가','👥 친구 그룹'].map(label=><button key={label} className={`tab-btn ${label.includes('여가')?'tab-active':''}`}>{label}</button>)}
     </nav>
     <main className="main"><MediaPicker media={media} now={now} music={params.has('music') && <MusicFixture />}/></main>
   </div>;

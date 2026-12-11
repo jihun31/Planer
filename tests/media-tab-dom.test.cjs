@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path');
-// 메모 탭 › 매체(C안 · 동그라미 줄): 위쪽에서 배움·휴식을 전환하고(마지막 선택 기억),
+// 여가 탭 › 매체(C안 · 동그라미 줄): 배움 아래에 휴식을 이어 보여 주고, 매체·작품·음악 선택은 기억한다.
 // 매일·올라올 때만은 동그라미 줄(누르면 열리고 오늘 본 것으로, 되돌리기), 긴 과정은 진행 고리 격자(+1·다 봄·되살리기).
 // 링크 넣기, 추가·수정·삭제(대화 상자), 편집에서 같은 묶음 안 순서 바꾸기(‹ ›·끌기), 좁은 폭에서 넘침 없음.
 // PLANER_MEDIA_SHOT=폴더 를 주면 휴대폰 폭·PC 폭 화면을 PNG로 남긴다.
@@ -26,15 +26,16 @@ runDomTest(__filename,{
     const assert=(condition,message)=>{if(!condition)throw Error(message);};
     const wait=async(predicate,message)=>{const start=Date.now();while(!predicate()){if(Date.now()-start>5000)throw Error(message);await new Promise(resolve=>setTimeout(resolve,20));}};
     const button=(text,root=document)=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim()===text);
-    const stories=()=>[...document.querySelectorAll('.media-stories .media-story-name')].map(item=>item.textContent);
+    const block=(name='배움')=>document.querySelector('.media-block[aria-label="'+name+'"]');
+    const stories=name=>[...block(name).querySelectorAll('.media-stories .media-story-name')].map(item=>item.textContent);
     const story=name=>[...document.querySelectorAll('.media-story')].find(item=>item.querySelector('.media-story-name').textContent===name);
     // 줄 안의 순서(구분선은 '|')
-    const rowOrder=()=>[...document.querySelectorAll('.media-stories > li')].map(item=>item.classList.contains('media-story-divider')?'|':item.querySelector('.media-story-name').textContent);
-    const statuses=()=>[...document.querySelectorAll('.media-stories .media-story-status')].map(item=>item.textContent);
+    const rowOrder=()=>[...block().querySelectorAll('.media-stories > li')].map(item=>item.classList.contains('media-story-divider')?'|':item.querySelector('.media-story-name').textContent);
+    const statuses=()=>[...block().querySelectorAll('.media-stories .media-story-status')].map(item=>item.textContent);
     const statusOf=name=>story(name)?.querySelector('.media-story-status').textContent;
-    const courses=()=>[...document.querySelectorAll('.media-course')].map(item=>[item.querySelector('.media-course-name').textContent,item.querySelector('.media-ring > span').textContent,item.querySelector('.media-course-progress').textContent]);
+    const courses=name=>[...block(name).querySelectorAll('.media-course')].map(item=>[item.querySelector('.media-course-name').textContent,item.querySelector('.media-ring > span').textContent,item.querySelector('.media-course-progress').textContent]);
     const course=name=>[...document.querySelectorAll('.media-course')].find(item=>item.querySelector('.media-course-name').textContent===name);
-    const names=()=>[...document.querySelectorAll('.media-story-name,.media-course-name')].map(item=>item.textContent);
+    const names=()=>[...block().querySelectorAll('.media-story-name,.media-course-name')].map(item=>item.textContent);
     const oneLine=()=>{const boxes=['.media-mode','.media-toolbar-actions'].map(selector=>document.querySelector(selector).getBoundingClientRect());return Math.abs(boxes[0].top+boxes[0].height/2-(boxes[1].top+boxes[1].height/2))<2&&boxes[0].right<=boxes[1].left;};
     const dialog=()=>document.querySelector('dialog.media-dialog[open]');
     const input=name=>dialog().querySelector('input[name="'+name+'"]');
@@ -46,7 +47,7 @@ runDomTest(__filename,{
     ${code}
   })()`);
 
-  // 처음: 동그라미 줄(안 본 매일 → 올라올 때만), 긴 과정 고리. 종류 없던 매체(Valley 글매실)는 긴 과정. 종류 거르기는 없다
+  // 처음: 배움 아래에 휴식. 동그라미 줄(안 본 매일 → 올라올 때만), 긴 과정 고리. 종류 없던 매체(Valley 글매실)는 긴 과정. 종류 거르기는 없다
   await step(`
     assert(JSON.stringify(stories())===JSON.stringify(['Valley 스페이스','X (돈스 등)','엉드루','SixSigma']),'Stories: '+JSON.stringify(stories()));
     assert(JSON.stringify(rowOrder())===JSON.stringify(['Valley 스페이스','X (돈스 등)','|','엉드루','SixSigma']),'Divider between daily and upload: '+JSON.stringify(rowOrder()));
@@ -60,6 +61,11 @@ runDomTest(__filename,{
     assert(course('Valley 글매실').textContent.includes('다음: 13강 매매일지'),'Next spot on the card');
     assert(!document.querySelector('.media-filters')&&!document.body.textContent.includes('올라올 때만 한 번'),'No kind filter');
     assert(!names().includes('잔잔한 음악 채널')&&!JSON.stringify(courses()).includes('넷플릭스'),'Rest media stay out of learn');
+    assert(JSON.stringify(stories('휴식'))==='["잔잔한 음악 채널"]','Rest stories: '+JSON.stringify(stories('휴식')));
+    assert(JSON.stringify(courses('휴식'))==='[["넷플릭스 다큐","25%","2/8화"]]','Rest courses: '+JSON.stringify(courses('휴식')));
+    assert(!block('휴식').querySelector('.media-story-divider')&&!block('휴식').querySelector('.media-archive'),'Rest has no divider or archive of its own yet');
+    assert(block('휴식').getBoundingClientRect().top>=block().getBoundingClientRect().bottom,'Rest sits below learn');
+    assert([...document.querySelectorAll('.media-mode button')].map(item=>item.textContent).join()==='매체,작품,음악','Screen buttons');
     assert(document.querySelector('.media-archive summary').textContent==='다 본 것 1개','Archive count');
     assert(oneLine(),'Mode, edit and add sit on one line');
     assert(document.documentElement.scrollWidth<=window.innerWidth,'Phone width must not scroll sideways: '+document.documentElement.scrollWidth);
@@ -233,28 +239,29 @@ runDomTest(__filename,{
   await shot('after-phone-narrow.png');
   win.setSize(390,844);
 
-  // 휴식: 배움과 섞이지 않고, 마지막으로 고른 쪽을 기억한다
+  // 화면 선택(매체·작품·음악)은 기억한다. 브라우저에서는 작품 갤러리를 열 수 없다고 알린다
   await step(`
-    mode('휴식').click();
-    await wait(()=>JSON.stringify(stories())==='["잔잔한 음악 채널"]','Rest stories: '+JSON.stringify(stories()));
-    assert(!document.querySelector('.media-story-divider'),'No divider when one side is empty');
-    assert(JSON.stringify(courses())==='[["넷플릭스 다큐","25%","2/8화"]]','Rest courses: '+JSON.stringify(courses()));
-    assert(!document.querySelector('.media-archive'),'The learn archive is not shown in rest');
+    mode('작품').click();
+    await wait(()=>document.body.textContent.includes('데스크톱 Planner 앱에서'),'Works needs the desktop app');
+    assert(!button('＋ 추가')&&!document.querySelector('.media-block'),'Only the screen buttons stay on works');
+  `);
+  await win.loadURL(url+'?phone');
+  await step(`
+    await wait(()=>mode('작품')?.getAttribute('aria-pressed')==='true','The last choice should be remembered');
+    localStorage.setItem('planer.media.mode','rest');
   `);
   await load('?phone');
-  await step(`
-    assert(mode('휴식').getAttribute('aria-pressed')==='true','The last choice should be remembered');
-    assert(JSON.stringify(stories())==='["잔잔한 음악 채널"]','Rest after reopening');
-  `);
+  await step(`assert(mode('매체').getAttribute('aria-pressed')==='true','An old learn/rest choice opens 매체');`);
   await shot('after-phone-rest.png');
 
-  // 빈 목록: 그쪽 매체 추가 안내
+  // 빈 목록: 배움·휴식 각각 추가 안내, 그 칸으로 추가 창이 열린다
   await load('?phone&empty');
   await step(`
-    assert(button('휴식 매체 추가'),'Empty state offers adding to the shown side');
+    assert(button('배움 매체 추가')&&button('휴식 매체 추가'),'Each side offers adding');
     assert(!button('편집'),'Nothing to edit');
-    mode('배움').click();
-    await wait(()=>button('배움 매체 추가'),'Empty learn state');
+    button('휴식 매체 추가').click();
+    await wait(()=>dialog(),'Add dialog did not open');
+    assert(button('휴식',dialog().querySelector('[aria-label="구분"]')).getAttribute('aria-pressed')==='true','Starts on the side that asked');
   `);
 
   win.setSize(1200,800);

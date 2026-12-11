@@ -6,32 +6,20 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none';">
   <title>작품 갤러리</title>
   <link rel="stylesheet" href="./gallery.css">
-  <script src="./gallery-theme.js"></script>
 </head>
 <body>
   <div class="gallery-app">
-    <header class="gallery-header">
-      <div class="gallery-title-group">
-        <h1>작품 갤러리</h1>
-        <p class="gallery-subtitle" id="gallery-summary">책·영화·음악을 표지와 함께 모아 봅니다.</p>
-      </div>
+    <div class="gallery-bar">
+      <nav class="view-tabs" aria-label="화면 전환">
+        <button type="button" class="view-tab" id="gallery-tab" aria-pressed="true">갤러리 <span class="chip-count" id="gallery-tab-count">0</span></button>
+        <button type="button" class="view-tab" id="backlog-tab" aria-pressed="false">보관함 <span class="chip-count" id="backlog-tab-count">0</span></button>
+      </nav>
       <div class="gallery-header-actions">
-        <div class="theme-switch" id="theme-switch" role="group" aria-label="테마">
-          <button type="button" data-theme-choice="auto" aria-pressed="false" title="Windows 설정을 따라갑니다"><i class="theme-swatch swatch-auto" aria-hidden="true"></i>자동</button>
-          <button type="button" data-theme-choice="dark" aria-pressed="true"><i class="theme-swatch swatch-dark" aria-hidden="true"></i>다크</button>
-          <button type="button" data-theme-choice="light" aria-pressed="false"><i class="theme-swatch swatch-light" aria-hidden="true"></i>라이트</button>
-          <button type="button" data-theme-choice="sepia" aria-pressed="false"><i class="theme-swatch swatch-sepia" aria-hidden="true"></i>세피아</button>
-        </div>
         <button type="button" class="btn btn-secondary" id="refresh-btn" title="works.json과 backlog.json 다시 읽기">새로고침</button>
         <button type="button" class="btn btn-secondary" id="open-folder-btn" title="works.json, backlog.json, covers 폴더 열기">데이터 폴더</button>
         <button type="button" class="btn btn-primary" id="add-work-btn">＋ 작품 추가</button>
       </div>
-    </header>
-
-    <nav class="view-tabs" aria-label="화면 전환">
-      <button type="button" class="view-tab" id="gallery-tab" aria-pressed="true">갤러리 <span class="chip-count" id="gallery-tab-count">0</span></button>
-      <button type="button" class="view-tab" id="backlog-tab" aria-pressed="false">보관함 <span class="chip-count" id="backlog-tab-count">0</span></button>
-    </nav>
+    </div>
 
     <div class="gallery-banner is-error" id="error-banner" role="alert" hidden>
       <div class="gallery-banner-text" id="error-banner-text"></div>

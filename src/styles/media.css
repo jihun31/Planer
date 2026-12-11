@@ -1,12 +1,12 @@
-/* ===== 메모 탭 › 매체 (components/tabs/MediaTab.jsx) — C안 · 동그라미 줄 =====
+/* ===== 여가 탭 (components/tabs/MediaTab.jsx) — 매체는 C안 · 동그라미 줄 =====
    대화 상자는 같은 탭의 캘린더(calendar.css의 calendar-*, event-dialog)를 그대로 쓴다. */
 .media-tab { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .media-tab button:disabled, .media-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .media-tab button:focus-visible, .media-tab a:focus-visible, .media-dialog button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
-/* 맨 위 한 줄: 배움·휴식(왼쪽) + 편집·추가(오른쪽) */
+/* 맨 위 한 줄: 매체·작품·음악(왼쪽) + 편집·추가(오른쪽) */
 .media-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.media-toolbar-actions { display: flex; align-items: center; gap: 6px; }
+.media-toolbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .media-mode { display: inline-flex; flex-shrink: 0; padding: 3px; border-radius: 999px; background: var(--border); }
 .media-mode button {
   padding: 5px 12px; border: 0; border-radius: 999px; background: none;
@@ -21,6 +21,14 @@
 .media-edit { background: none; color: var(--text-muted); border: 1px solid var(--border); }
 .media-edit:hover { color: var(--primary); border-color: var(--primary); }
 .media-hint { margin: 0; color: var(--text-muted); font-size: .8rem; }
+
+/* 배움 아래에 휴식: 사이를 선으로 나눈다 */
+.media-block { display: flex; flex-direction: column; gap: 10px; }
+.media-block + .media-block { margin-top: 8px; padding-top: 16px; border-top: 2px solid var(--border); }
+.media-block-title { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 1.05rem; }
+.media-block-title small { color: var(--text-muted); font-size: .76rem; font-weight: 500; }
+/* 여가 › 작품: 남은 높이를 채우고 안에서 스크롤한다 */
+.media-works { width: 100%; height: calc(100vh - 230px); min-height: 460px; }
 
 .media-section-title { margin: 6px 0 10px; color: var(--text-muted); font-size: .8rem; font-weight: 600; }
 .media-section ol { list-style: none; margin: 0; padding: 0; }

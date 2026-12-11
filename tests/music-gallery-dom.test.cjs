@@ -171,9 +171,9 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 6000
           await waitFor(() => !document.querySelector('.music-card') && document.querySelector('.music-featured'));
         } finally { window.open = origOpen; }
       })()`);
-      await run("button('휴식').click(); waitFor(() => !document.querySelector('.music-gallery'))");
+      await run("button('매체').click(); waitFor(() => !document.querySelector('.music-gallery'))");
     } else {
-      await run("button('휴식').click(); waitFor(() => !document.querySelector('.music-gallery'))");
+      await run("button('매체').click(); waitFor(() => !document.querySelector('.music-gallery'))");
       await closedHistory;
     }
     win.destroy();

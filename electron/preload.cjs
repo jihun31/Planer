@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readUiText: () => ipcRenderer.invoke('ui-text:read'),
   saveUiText: (section,items) => ipcRenderer.invoke('ui-text:save',section,items),
   showUiTextFile: () => ipcRenderer.invoke('ui-text:show-file'),
-  openWorksGallery: () => ipcRenderer.invoke('gallery:open'),
+  galleryPageUrl: () => ipcRenderer.invoke('gallery:page-url'),
   readMusicFiles: () => ipcRenderer.invoke('music:read'),
   openMusicFolder: () => ipcRenderer.invoke('music:open-folder'),
   // 이미 도는 타이머를 팝업으로 옮긴다. 시작과 같은 통로를 쓰되 메인 창은 내리지 않는다.

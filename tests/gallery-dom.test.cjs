@@ -1,17 +1,19 @@
 'use strict';
 
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const { runDomTest } = require('./helpers/dom-harness.cjs');
 
-runDomTest(__filename, { fixture: 'tests/fixtures/notes-gallery-entry.html', timeout: 45000, load: false }, async ({ app, profile, url }) => {
+runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 45000, load: false }, async ({ app, profile, url }) => {
   const { BrowserWindow, ipcMain } = require('electron');
   const { createGalleryStore, registerGalleryIpc } = require('../electron/gallery-store.cjs');
 
   const galleryDir = path.join(profile, 'gallery');
   const galleryUrl = pathToFileURL(path.join(__dirname, '../electron/gallery.html')).href;
+  const { createGalleryView } = require('../electron/gallery-view.cjs');
 
   // 1x1 유효 PNG
   const SAMPLE_PNG = Buffer.from(
@@ -22,7 +24,9 @@ runDomTest(__filename, { fixture: 'tests/fixtures/notes-gallery-entry.html', tim
   app.on('window-all-closed', event => event.preventDefault());
   const store = createGalleryStore(galleryDir);
   let galleryWin = null;
-  const fromGallery = event => !!galleryWin && !galleryWin.isDestroyed() && event.sender === galleryWin.webContents;
+  const view = createGalleryView(store);
+  const fromGallery = event => event.sender === view.contents()
+    || (!!galleryWin && !galleryWin.isDestroyed() && event.sender === galleryWin.webContents);
   registerGalleryIpc({
     ipcMain,
     shell: { openPath: async () => '' },
@@ -30,34 +34,51 @@ runDomTest(__filename, { fixture: 'tests/fixtures/notes-gallery-entry.html', tim
     store,
   });
 
-  // 1) 메모 탭 버튼 테스트: 메모 오류가 있어도 "작품 갤러리" 버튼은 활성화되고 클릭 시 openWorksGallery 호출
-  const notesWin = new BrowserWindow({
+  // 1) 앱 화면의 여가 › 작품: webview에 갤러리가 갤러리 preload로 붙고, 앱과 같은 CSP에서도 목록이 뜬다.
+  assert.equal(view.url, galleryUrl);
+  const appWin = new BrowserWindow({
     show: false,
     width: 1100,
     height: 760,
-    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, webviewTag: true },
   });
-  await notesWin.loadURL(url);
-  const notesResult = await notesWin.webContents.executeJavaScript(`(async () => {
-    const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
-    const wait = async fn => {
-      const start = Date.now();
-      while (!fn()) {
-        if (Date.now() - start > 7000) throw new Error('Notes UI timed out');
-        await new Promise(r => setTimeout(r, 20));
-      }
-    };
-    await wait(() => document.querySelector('.notes-gallery-button'));
-    const btn = document.querySelector('.notes-gallery-button');
-    assert(btn.textContent.includes('작품 갤러리'), 'Gallery button label missing');
-    assert(btn.disabled === false, 'Gallery button must stay enabled even when notes have an error');
-    let opened = 0;
-    window.electronAPI = { openWorksGallery: async () => { opened += 1; return { ok: true }; } };
-    btn.click();
-    await wait(() => opened === 1);
-    return { opened };
-  })()`);
-  notesWin.destroy();
+  view.attach(appWin);
+  const waitFor = async (predicate, label) => {
+    const start = Date.now();
+    while (!(await predicate())) {
+      if (Date.now() - start > 10000) throw new Error(label + ' timed out');
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  };
+  const app$ = code => appWin.webContents.executeJavaScript(code);
+  const guest$ = code => view.contents().executeJavaScript(code);
+  await appWin.loadURL(url + '?gallery=' + encodeURIComponent(view.url));
+  await app$(`localStorage.removeItem('planer.media.mode')`);
+  await waitFor(() => app$(`!!document.querySelector('.media-mode')`), 'leisure screen');
+  // index.html과 같은 제한(frame-src·object-src 'none')을 걸어도 webview는 열려야 한다.
+  const csp = /(frame-src[^;]*; object-src[^;]*)/.exec(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'))[1];
+  await app$(`{const meta=document.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content=${JSON.stringify(csp)};document.head.append(meta);
+    [...document.querySelectorAll('.media-mode button')].find(item=>item.textContent==='작품').click();}`);
+  await waitFor(() => view.contents() && !view.contents().isLoading(), 'gallery webview');
+  const empty = () => guest$(`!!window.galleryAPI && !document.getElementById('gallery-empty').hidden`);
+  await waitFor(empty, 'empty gallery in the app');
+  const box = await app$(`(()=>{const r=document.querySelector('webview.media-works').getBoundingClientRect();return {width:r.width,height:r.height};})()`);
+  assert.ok(box.width > 600 && box.height >= 460, 'webview size: ' + JSON.stringify(box));
+  // 다른 탭에 갔다 오면(화면 숨김) 같은 갤러리가 그대로 남는다.
+  const first = view.contents();
+  await app$(`document.getElementById('root').style.display='none'`);
+  await app$(`document.getElementById('root').style.display=''`);
+  assert.equal(view.contents(), first);
+  await waitFor(empty, 'gallery after hiding the screen');
+  // 매체로 바꾸면 webview가 사라지고, 다시 작품을 누르면 새로 붙는다.
+  const press = label => app$(`[...document.querySelectorAll('.media-mode button')].find(item=>item.textContent==='${label}').click()`);
+  await press('매체');
+  await waitFor(() => view.contents() === null, 'webview detach');
+  await press('작품');
+  await waitFor(() => view.contents() && !view.contents().isLoading(), 'webview attaches again');
+  await waitFor(empty, 'gallery again');
+  appWin.destroy();
+  await waitFor(() => view.contents() === null, 'webview closes with the window');
 
   // 2) Claude가 JSON에 직접 샘플 작품과 표지 이미지를 넣어 둔 상태를 준비
   fs.mkdirSync(path.join(galleryDir, 'covers'), { recursive: true });
@@ -91,7 +112,7 @@ runDomTest(__filename, { fixture: 'tests/fixtures/notes-gallery-entry.html', tim
     'utf8',
   );
 
-  // 3) 독립 갤러리 HTML 창 열기
+  // 3) 갤러리 페이지의 동작은 창 하나에 직접 띄워 확인한다
   galleryWin = new BrowserWindow({
     show: false,
     width: 1120,
@@ -232,5 +253,5 @@ runDomTest(__filename, { fixture: 'tests/fixtures/notes-gallery-entry.html', tim
     await wait(() => cards().length === 3 && cards().some(c => c.textContent.includes('OK Computer')));
     return { afterExternalAdd: cards().length };
   })()`);
-  return { notesResult, firstPass, secondPass, thirdPass };
+  return { firstPass, secondPass, thirdPass };
 });

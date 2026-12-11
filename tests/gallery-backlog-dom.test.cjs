@@ -168,23 +168,9 @@ if (!process.versions.electron) {
         await wait(() => !row('kept'), 'delete kept');
       `);
 
-      // 2-2) 테마는 바로 바뀌고, 다시 열어도 기억한다.
-      await run(`
-        const root = document.documentElement;
-        assert(root.dataset.theme === 'dark', 'Dark should be the default theme');
-        $('[data-theme-choice="light"]').click();
-        assert(root.dataset.theme === 'light' && $('[data-theme-choice="light"]').getAttribute('aria-pressed') === 'true', 'Light theme did not apply');
-        assert(getComputedStyle(document.body).backgroundColor === 'rgb(243, 245, 248)', 'Light palette did not apply');
-        $('[data-theme-choice="sepia"]').click();
-        assert(root.dataset.theme === 'sepia', 'Sepia theme did not apply');
-      `);
       await win.loadURL(galleryUrl);
       await run(`
-        assert(document.documentElement.dataset.theme === 'sepia', 'Theme was not remembered');
-        $('[data-theme-choice="auto"]').click();
-        assert(['dark', 'light'].includes(document.documentElement.dataset.theme), 'Auto theme did not resolve');
-        $('[data-theme-choice="dark"]').click();
-        await wait(() => $('#backlog-tab-count').textContent === '5', 'reload after the theme test');
+        await wait(() => $('#backlog-tab-count').textContent === '5', 'reload');
         $('#backlog-tab').click();
       `);
 

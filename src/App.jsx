@@ -73,7 +73,7 @@ const CheckInTab = lazy(lazyViews.checkin);
 const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
 const PetSettingsWindow = lazy(lazyViews.petDialog);
-// 휴대폰 웹앱은 음악 갤러리를 매체와 따로 연다(PC는 메모 › 매체 › 음악).
+// 휴대폰 웹앱은 음악 갤러리를 매체와 따로 연다(PC는 여가 › 음악).
 const MusicGallery = isWebApp ? lazy(lazyViews.music) : null;
 
 function preloadLazyViews() {
@@ -366,7 +366,7 @@ function App() {
       groupPlans={groupPlans}
       habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
-    media: () => <MediaTab key={user.uid} uid={user.uid} visible={viewShown === 'media'} withMusic={!isWebApp} />,
+    media: () => <MediaTab key={user.uid} uid={user.uid} visible={viewShown === 'media'} desktop={!isWebApp} />,
     planner: () => <>
       {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
       {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={viewShown === 'planner'}

@@ -17,10 +17,10 @@ export const APP_TABS = [
   ] },
   { id: 'memo', label: '📝 메모', views: [
     { id: 'notes', label: '메모', hideable: true },
-    // 남는 시간에 볼 매체(채널)를 고른다(MediaTab.jsx).
-    { id: 'media', label: '매체', hideable: true },
     { id: 'calendar', label: '캘린더', hideable: true },
   ] },
+  // 남는 시간에 볼 것: 매체(채널)·작품·음악(MediaTab.jsx).
+  { id: 'media', label: '🎈 여가', hideable: true },
   { id: 'learning', label: '🌱 학습 기록', hideable: true, hiddenByDefault: true },
   { id: 'groups', label: '👥 친구 그룹', hideable: true },
   // 친구 그룹의 내 계획과(디스코드 연동 계정은) 돈까스 계획을 한 화면에서 인증한다(CheckInTab.jsx).
@@ -98,7 +98,7 @@ export function resolveView(tabs, viewId) {
   return tabs.find(tab => tab.id === owner?.id)?.views[0].id ?? HOME_VIEW;
 }
 
-// Tab / Shift+Tab: 같은 탭 안의 하위 화면(기록·통제, 습관·아침 도착, 메모·매체·캘린더)을 차례로 바꾼다.
+// Tab / Shift+Tab: 같은 탭 안의 하위 화면(기록·통제, 습관·아침 도착, 메모·캘린더)을 차례로 바꾼다.
 // 하위 화면이 하나뿐인 탭이면 null(키 기본 동작을 그대로 둔다).
 export function stepSubView(tabs, viewId, delta) {
   const views = tabOfView(tabs, viewId)?.views ?? [];

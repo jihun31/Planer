@@ -41,7 +41,6 @@
   const statusLabel = key => STATUS_META.find(item => item.key === key)?.label || '볼 예정';
 
   const els = {
-    summary: document.getElementById('gallery-summary'),
     galleryTab: document.getElementById('gallery-tab'),
     galleryTabCount: document.getElementById('gallery-tab-count'),
     backlogTab: document.getElementById('backlog-tab'),
@@ -60,7 +59,6 @@
     searchInput: document.getElementById('search-input'),
     sortSelect: document.getElementById('sort-select'),
     cardSize: document.getElementById('card-size'),
-    themeSwitch: document.getElementById('theme-switch'),
     grid: document.getElementById('gallery-grid'),
     empty: document.getElementById('gallery-empty'),
     dataDirLabel: document.getElementById('data-dir-label'),
@@ -375,14 +373,6 @@ ${metaParts.join(' · ')}`;
     const visible = filteredWorks();
     const total = state.works.length;
     els.galleryTabCount.textContent = String(total);
-    if (state.view === 'gallery') {
-      els.summary.textContent = total === 0
-        ? '책·영화·음악을 표지와 함께 모아 봅니다.'
-        : visible.length === total
-          ? `총 ${total}개의 작품`
-          : `${total}개 중 ${visible.length}개 표시`;
-    }
-
     els.grid.replaceChildren();
     if (visible.length === 0) {
       els.grid.hidden = true;
@@ -468,7 +458,6 @@ ${metaParts.join(' · ')}`;
     els.addWorkBtn.hidden = isBacklog;
     els.galleryTab.setAttribute('aria-pressed', String(!isBacklog));
     els.backlogTab.setAttribute('aria-pressed', String(isBacklog));
-    if (isBacklog) els.summary.textContent = '볼까 싶은 것을 적어 두고, 볼 것이 필요할 때 꺼냅니다.';
     renderAll();
     window.scrollTo(0, 0);
     if (isBacklog) backlog.focusAdd();
@@ -754,13 +743,6 @@ ${metaParts.join(' · ')}`;
   els.sortSelect.addEventListener('change', event => {
     state.sort = event.target.value;
     renderGrid();
-  });
-
-  els.themeSwitch.addEventListener('click', event => {
-    const btn = event.target.closest('[data-theme-choice]');
-    if (!btn) return;
-    const label = window.galleryTheme?.set(btn.dataset.themeChoice);
-    if (label) showToast(`테마: ${label}`);
   });
 
   const CARD_SIZE_KEY = 'planer-gallery-card-size';

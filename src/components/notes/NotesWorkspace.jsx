@@ -4,7 +4,6 @@ import { ALL_NOTES, MAX_FOLDER_DEPTH, folderDescendantIds, folderMove, folderTre
 import { notePlainText } from '../../features/notes/noteRichText.mjs';
 import { NotesHelp } from './NotesHelp.jsx';
 import { NoteEditorActiveProvider } from './NoteTextEditor.jsx';
-import { isWebApp } from '../../lib/platform';
 
 const MAX_MOUNTED_NOTES = 5;
 
@@ -117,19 +116,6 @@ export function NotesWorkspace({ library, renderEditor }) {
       remember(result.value); setSelectedId(result.value); setSearch('');
     }
   }
-  async function openWorksGallery() {
-    setFailure('');
-    if (!window.electronAPI?.openWorksGallery) {
-      setFailure('작품 갤러리는 데스크톱 Planner 앱에서 열 수 있습니다.');
-      return;
-    }
-    try {
-      const result = await window.electronAPI.openWorksGallery();
-      if (result && result.ok === false) setFailure('작품 갤러리를 열지 못했습니다.');
-    } catch {
-      setFailure('작품 갤러리를 열지 못했습니다.');
-    }
-  }
   async function saveFolder(event) {
     event.preventDefault();
     const result = await run(() => library.saveFolder(folderForm.id,folderForm.name,folderForm.parentId ?? null));
@@ -169,7 +155,6 @@ export function NotesWorkspace({ library, renderEditor }) {
   return <section className="notes-page" aria-labelledby="notes-title">
     <div className="notes-heading"><div><h1 id="notes-title">메모</h1><p>메모를 나누어 적고 폴더로 정리하세요.</p></div>
       <div className="notes-heading-actions">
-        {!isWebApp && <button type="button" className="notes-gallery-button" onClick={openWorksGallery}>작품 갤러리</button>}
         <button type="button" className="notes-primary-button" disabled={busy || loading || !!error} onClick={addNote}>＋ 새 메모</button>
       </div>
     </div>

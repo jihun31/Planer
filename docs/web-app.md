@@ -27,11 +27,11 @@ PC 앱과 같은 `src/` 코드로 휴대폰 웹앱을 만든다. 주소는 <http
 | 기능 | 웹앱에서 |
 |---|---|
 | 별도 타이머 창, 휴식 타이머 창 | 타이머는 화면 안에서 돈다. 시간 관리에서 타이머를 시작하면 바로 **집중 화면**(활동 이름·경과 시간·접기·정지 & 기록)이 열리고, 떠 있는 타이머 카드는 띄우지 않는다. 접어도 타이머는 계속 돌고 "집중 화면 열기"로 다시 연다. 정지하면 PC와 같은 저장 흐름(다음 활동 창 등)을 탄다. 설정의 "별도 타이머 창" 항목을 숨기고, 휴식 중에는 화면 안에 끝나는 시각과 "지금 끝내기"를 보여 준다 |
-| 음악 갤러리의 데이터 폴더·다시 불러오기 | 버튼이 없다. 음악 갤러리는 매체 안의 "음악" 버튼 대신 홈·전체 서비스에서 따로 연다 |
+| 음악 갤러리의 데이터 폴더·다시 불러오기 | 버튼이 없다. 음악 갤러리는 여가 탭의 "음악" 버튼 대신 홈·전체 서비스에서 따로 연다 |
 | Windows 인증·깨우기 알림 | 설정에 "인증 안 했을 때 PC 알림" 대신 "📱 휴대폰 알림" |
 | 메모 사진(이 PC에 저장) | 첨부하면 "Windows 앱에서 사진을 첨부할 수 있어요" 안내 (예전 브라우저 동작 그대로) |
 | 링크 미리보기·YouTube 제목 | 주소만 보인다 (예전 브라우저 동작 그대로) |
-| 작품 갤러리 | 버튼을 숨김 |
+| 작품 갤러리 | 여가에는 매체만 보인다(작품·음악 버튼 없음) |
 | 자동 업데이트 | 없음 (웹앱은 다시 열면 새 버전) |
 | 설정·도움말 문구 편집 | 수정 버튼을 숨김 |
 
@@ -54,7 +54,7 @@ PC 앱과 같은 `src/` 코드로 휴대폰 웹앱을 만든다. 주소는 <http
 | `musicGalleries/{uid}/days/{YYYY-MM-DD}` | `seriesName`, `number`, `track`(그날의 곡 내용), `liked`(이전 반응), 새 카드의 `seriesId`·`trackId`. 곡 ID를 찾을 수 없는 예전 카드의 `rating`·`note` | 본인만 접근한다. 하루 한 장의 곡 내용을 보관하고, 곡 ID가 있는 카드는 곡별 평가를 공유한다. [음악 갤러리 사용법](music-gallery.md) |
 | `pushUsers/{uid}` | `alertHour`(0~23 정수), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제 |
 | `pushUsers/{uid}/pushTokens/{토큰 SHA-256 16진수 64자}` | `token`(1~4096자), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제 |
-| `mediaLists/{uid}` | `items`(매체 목록, 100개까지, 사용자가 정한 순서. 항목마다 `kind`(daily·upload·once, 없으면 once)·`mode`(learn·rest, 없으면 예전 `focus`가 rest면 rest, 아니면 learn)·`lastSeen`·`prevSeen`(현지 날짜)·`done`·`total`·`unit`·`next`·`archived`), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제. 메모 탭의 매체 화면(동그라미 줄·진행 고리)이 PC 앱·웹앱에서 같은 모양으로 같이 쓴다 (`src/features/media/`) |
+| `mediaLists/{uid}` | `items`(매체 목록, 100개까지, 사용자가 정한 순서. 항목마다 `kind`(daily·upload·once, 없으면 once)·`mode`(learn·rest, 없으면 예전 `focus`가 rest면 rest, 아니면 learn)·`lastSeen`·`prevSeen`(현지 날짜)·`done`·`total`·`unit`·`next`·`archived`), `updatedAt`(서버 시각) | 본인만 읽기·쓰기·삭제. 여가의 매체 화면(동그라미 줄·진행 고리)이 PC 앱·웹앱에서 같은 모양으로 같이 쓴다 (`src/features/media/`) |
 
 봇은 서비스 계정으로 `collectionGroup('pushTokens')`와 `pushUsers`, `friendGroups`(내 `memberUids`)를 읽는다.
 

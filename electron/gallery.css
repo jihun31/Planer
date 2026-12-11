@@ -1,106 +1,38 @@
-/* 테마: gallery-theme.js가 <html data-theme>을 dark / light / sepia 중 하나로 정한다. */
+/* 앱(src/styles/app.css)과 같은 밝은 색. 앱의 여가 › 작품 화면 안에 그린다. */
 :root {
-  color-scheme: dark;
-  --primary: #40bcf4;
-  --primary-dark: #2aa6de;
-  --primary-light: rgba(64, 188, 244, 0.14);
-  --primary-ring: var(--primary-ring);
-  --on-primary: #0b1116;
-  --green: #00c030;
-  --green-bg: rgba(0, 192, 48, 0.14);
-  --amber: #fbbf24;
-  --amber-bg: rgba(251, 191, 36, 0.12);
-  --amber-border: rgba(251, 191, 36, 0.35);
-  --amber-text: #fcd34d;
-  --slate-bg: #263039;
-  --red: #f87171;
-  --red-bg: rgba(248, 113, 113, 0.12);
-  --red-bg-hover: rgba(248, 113, 113, 0.22);
-  --red-border: rgba(248, 113, 113, 0.35);
-  --red-text: #fca5a5;
-  --bg: #14181c;
-  --surface: #1f262d;
-  --surface-2: #283038;
-  --border: #2c3440;
-  --border-strong: #445060;
-  --text: #e3e8ed;
-  --text-muted: #8a96a3;
-  --text-light: #67727e;
-  --cover-edge: rgba(255, 255, 255, 0.1);
-  --backdrop: rgba(0, 0, 0, 0.62);
-  --radius: 10px;
-  --radius-sm: 7px;
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.6);
-}
-
-:root[data-theme="light"] {
   color-scheme: light;
-  --primary: #1479b0;
-  --primary-dark: #0f6591;
-  --primary-light: rgba(20, 121, 176, 0.11);
-  --primary-ring: rgba(20, 121, 176, 0.42);
+  --primary: #6366f1;
+  --primary-dark: #4f46e5;
+  --primary-light: #eef2ff;
+  --primary-ring: rgba(99, 102, 241, 0.4);
   --on-primary: #ffffff;
-  --green: #15803d;
-  --green-bg: rgba(21, 128, 61, 0.12);
-  --amber: #b45309;
-  --amber-bg: rgba(180, 83, 9, 0.1);
-  --amber-border: rgba(180, 83, 9, 0.35);
+  --green: #10b981;
+  --green-bg: #ecfdf5;
+  --amber: #d97706;
+  --amber-bg: rgba(245, 158, 11, 0.1);
+  --amber-border: rgba(245, 158, 11, 0.35);
   --amber-text: #92400e;
-  --slate-bg: #e6eaef;
-  --red: #c53030;
-  --red-bg: rgba(197, 48, 48, 0.08);
-  --red-bg-hover: rgba(197, 48, 48, 0.16);
-  --red-border: rgba(197, 48, 48, 0.35);
+  --slate-bg: #e2e8f0;
+  --red: #dc2626;
+  --red-bg: rgba(239, 68, 68, 0.08);
+  --red-bg-hover: rgba(239, 68, 68, 0.16);
+  --red-border: rgba(239, 68, 68, 0.35);
   --red-text: #b91c1c;
-  --bg: #f3f5f8;
+  --bg: #f1f5f9;
   --surface: #ffffff;
-  --surface-2: #eceff3;
-  --border: #dde2e8;
-  --border-strong: #bcc5cf;
-  --text: #19212a;
-  --text-muted: #566371;
-  --text-light: #6b7785;
-  --cover-edge: rgba(0, 0, 0, 0.14);
-  --backdrop: rgba(20, 30, 40, 0.45);
-  --shadow-sm: 0 1px 2px rgba(20, 30, 40, 0.14);
-  --shadow-md: 0 8px 24px rgba(20, 30, 40, 0.18);
-  --shadow-lg: 0 20px 50px rgba(20, 30, 40, 0.25);
-}
-
-:root[data-theme="sepia"] {
-  color-scheme: light;
-  --primary: #a8551a;
-  --primary-dark: #85410f;
-  --primary-light: rgba(168, 85, 26, 0.12);
-  --primary-ring: rgba(168, 85, 26, 0.42);
-  --on-primary: #fff8ec;
-  --green: #4d7c0f;
-  --green-bg: rgba(77, 124, 15, 0.13);
-  --amber: #b3450b;
-  --amber-bg: rgba(179, 69, 11, 0.1);
-  --amber-border: rgba(179, 69, 11, 0.35);
-  --amber-text: #8f3a0a;
-  --slate-bg: #e4d8be;
-  --red: #b42318;
-  --red-bg: rgba(180, 35, 24, 0.08);
-  --red-bg-hover: rgba(180, 35, 24, 0.16);
-  --red-border: rgba(180, 35, 24, 0.35);
-  --red-text: #9b1c12;
-  --bg: #f0e7d4;
-  --surface: #f9f2e2;
-  --surface-2: #ecdfc6;
-  --border: #dccfb2;
-  --border-strong: #b9a98a;
-  --text: #3a2e1d;
-  --text-muted: #6a5b42;
-  --text-light: #7f705a;
-  --cover-edge: rgba(60, 40, 10, 0.18);
-  --backdrop: rgba(50, 35, 10, 0.45);
-  --shadow-sm: 0 1px 2px rgba(60, 40, 10, 0.16);
-  --shadow-md: 0 8px 24px rgba(60, 40, 10, 0.2);
-  --shadow-lg: 0 20px 50px rgba(60, 40, 10, 0.28);
+  --surface-2: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --text-light: #94a3b8;
+  --cover-edge: rgba(0, 0, 0, 0.12);
+  --backdrop: rgba(15, 23, 42, 0.45);
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.22);
 }
 
 * {
@@ -131,32 +63,19 @@ textarea {
 
 .gallery-app {
   min-height: 100vh;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 26px 28px 20px;
+  padding: 0 2px 12px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
-.gallery-header {
+.gallery-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 12px;
   flex-wrap: wrap;
-}
-
-.gallery-title-group h1 {
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-}
-
-.gallery-subtitle {
-  margin-top: 3px;
-  font-size: 13px;
-  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
 }
 
 .gallery-header-actions {
@@ -164,68 +83,7 @@ textarea {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.theme-switch {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-}
-
-.theme-switch button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 9px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.theme-switch button:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.theme-switch button[aria-pressed="true"] {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.theme-switch button:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
-}
-
-.theme-swatch {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1px solid rgba(128, 128, 128, 0.6);
-}
-
-.swatch-auto {
-  background: linear-gradient(90deg, #14181c 50%, #f3f5f8 50%);
-}
-
-.swatch-dark {
-  background: #14181c;
-}
-
-.swatch-light {
-  background: #f3f5f8;
-}
-
-.swatch-sepia {
-  background: #f0e7d4;
+  padding-bottom: 8px;
 }
 
 .btn {
@@ -309,7 +167,6 @@ textarea {
 .view-tabs {
   display: flex;
   gap: 22px;
-  border-bottom: 1px solid var(--border);
 }
 
 .view-tab {
@@ -1394,10 +1251,6 @@ textarea {
 }
 
 @media (max-width: 700px) {
-  .gallery-app {
-    padding: 18px 16px;
-  }
-
   .backlog-add-top {
     flex-wrap: wrap;
     padding: 0 10px 8px 0;

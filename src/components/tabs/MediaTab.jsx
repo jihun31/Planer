@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMediaList } from '../../features/media/useMediaList';
 import MusicGallery from '../../features/music/MusicGallery';
+import { desktopApi } from '../../lib/platform';
 import { calendarToday } from '../../features/calendar/calendarDates.mjs';
 import {
   MEDIA_KINDS, MEDIA_LIMITS, MEDIA_MODES, archiveMedia, filterMedia, groupMedia, markMediaSeen, mediaColor,
@@ -8,7 +9,7 @@ import {
   seenToday, stepMediaProgress, storyStatus, undoMediaSeen,
 } from '../../features/media/mediaList.mjs';
 
-// 메모 탭의 '매체' 화면(C안 · 동그라미 줄). 위쪽에서 배움·휴식 중 한쪽을 고른다.
+// 여가 탭. 위쪽에서 매체·작품·음악을 고른다. 매체(C안 · 동그라미 줄)는 배움 아래에 휴식을 이어서 보여 준다.
 // 매일·올라올 때만은 인스타 스토리 같은 동그라미 줄(구분선으로 나눔, 누르면 링크가 열리고 오늘 본 것으로 기록),
 // 한 번(긴 과정)은 진행 고리 격자로 보여 준다. 고치기·순서 바꾸기는 머리글의 '편집'에서.
 // 추가·수정 대화 상자는 같은 탭의 캘린더와 같은 모양(event-dialog, calendar-button)을 쓴다.
@@ -16,12 +17,13 @@ import {
 const emptyForm = { name: '', url: '', kind: 'upload', mode: 'learn', memo: '', done: '', total: '', unit: '', next: '' };
 const NETWORK = '인터넷 연결을 확인해 주세요.';
 
-// 마지막으로 고른 배움·휴식은 이 기기에만 기억한다(저장소를 못 쓰면 배움부터).
+// 마지막으로 고른 화면은 이 기기에만 기억한다(저장소를 못 쓰거나 예전 값이면 매체).
 const MODE_KEY = 'planer.media.mode';
-const views = [...MEDIA_MODES, { id: 'music', label: '음악' }];
+const views = [{ id: 'media', label: '매체' }, { id: 'works', label: '작품' }, { id: 'music', label: '음악' }];
+const MODE_HINTS = { learn: '공부하려고 보는 것', rest: '쉬려고 보는 것' };
 const savedMode = () => {
-  try { return views.some(option => option.id === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'learn'; }
-  catch { return 'learn'; }
+  try { return views.some(option => option.id === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'media'; }
+  catch { return 'media'; }
 };
 const rememberMode = mode => { try { localStorage.setItem(MODE_KEY, mode); } catch { /* 저장소를 못 쓰는 창 */ } };
 
@@ -151,9 +153,22 @@ function useToday(now) {
 
 const realNow = () => new Date();
 
-// withMusic: 음악 화면 버튼을 둘지. 휴대폰 웹앱은 음악 갤러리를 별도 서비스로 열어서 끈다.
-export default function MediaTab({ uid, visible = true, withMusic = true }) {
-  return <MediaPicker media={useMediaList(uid)} withMusic={withMusic} music={withMusic && visible && <MusicGallery uid={uid} />} />;
+// 작품 갤러리(electron/gallery.html)는 PC 파일을 쓰므로 격리된 webview로 그대로 보여 준다(electron/gallery-view.cjs).
+function WorksGallery() {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(desktopApi()?.galleryPageUrl()).then(value => { if (active) setUrl(value || ''); });
+    return () => { active = false; };
+  }, []);
+  if (url === null) return null;
+  return url ? <webview className="media-works" src={url} />
+    : <div className="media-empty"><p>작품 갤러리는 데스크톱 Planner 앱에서 볼 수 있습니다.</p></div>;
+}
+
+// desktop: PC 앱의 화면(작품·음악)을 둘지. 휴대폰 웹앱은 매체만 보이고, 음악 갤러리는 별도 서비스로 연다.
+export default function MediaTab({ uid, visible = true, desktop = true }) {
+  return <MediaPicker media={useMediaList(uid)} desktop={desktop} music={desktop && visible && <MusicGallery uid={uid} />} />;
 }
 
 // 동그라미(매일·올라올 때만): 누르면 링크가 열리고 오늘 본 것으로 기록된다. 편집 중에는 누르면 수정 창.
@@ -204,13 +219,13 @@ function Course({ item, editing, busy, onEdit, onStep, onFinish, mover }) {
 
 // media: useMediaList의 결과 { items, loading, error, add, update, change, remove, reorder }
 // now: 지금 시각(테스트에서 날짜를 바꿔 보려고 받는다)
-export function MediaPicker({ media, music, withMusic = true, now = realNow }) {
+export function MediaPicker({ media, music, desktop = true, now = realNow }) {
   const today = useToday(now);
   const [savedChoice, setModeState] = useState(savedMode);
-  const mode = !withMusic && savedChoice === 'music' ? 'learn' : savedChoice;
+  const mode = desktop ? savedChoice : 'media';
   const setMode = value => { setModeState(value); rememberMode(value); };
   const [editing, setEditing] = useState(false);
-  const [dialog, setDialog] = useState(null); // null | { item } (item 없으면 추가)
+  const [dialog, setDialog] = useState(null); // null | { item } 수정 | { item: null, mode } 추가
   const [busy, setBusy] = useState(false);
   const [rowBusy, setRowBusy] = useState(() => new Set());
   const [failure, setFailure] = useState('');
@@ -229,19 +244,16 @@ export function MediaPicker({ media, music, withMusic = true, now = realNow }) {
   }, [undo]);
 
   const items = pending?.base === media.items ? pending.items : media.items;
-  // 배움·휴식은 섞지 않는다. 보관한 것(다 본 것)도 고른 쪽만.
-  const inMode = filterMedia(items, { mode });
-  const active = inMode.filter(item => !item.archived);
-  const archived = inMode.filter(item => item.archived);
-  const preview = drag && drag.overId !== drag.id ? moveMediaItemTo(active, drag.id, drag.overId) : active;
-  const groupsById = Object.fromEntries(groupMedia(preview, today).map(group => [group.id, group.items]));
-  // 동그라미 줄: 안 본 매일 → 오늘 본 매일(회색) | 구분선 | 올라올 때만. 한쪽이 비면 구분선은 없다
-  const dailyStories = [...(groupsById.daily ?? []), ...(groupsById.seen ?? [])];
-  const uploadStories = groupsById.upload ?? [];
-  const stories = [...dailyStories, ...uploadStories];
-  const courses = groupsById.once ?? [];
-  const groupOf = new Map(groupMedia(active, today).flatMap(group => group.items.map(item => [item.id, group])));
-  const modeLabel = views.find(option => option.id === mode).label;
+  const shownItems = drag && drag.overId !== drag.id ? moveMediaItemTo(items, drag.id, drag.overId) : items;
+  // 배움·휴식은 섞지 않고 위아래로 나눠 보여 준다. 보관한 것(다 본 것)도 각자 아래에.
+  const sections = MEDIA_MODES.map(option => {
+    const inMode = filterMedia(shownItems, { mode: option.id });
+    const active = inMode.filter(item => !item.archived);
+    return { ...option, inMode, active, archived: inMode.filter(item => item.archived), groups: groupMedia(active, today) };
+  });
+  // 순서를 바꿀 수 있는 묶음(같은 배움·휴식의 같은 종류). 끄는 중의 미리보기가 아니라 저장된 순서로 센다.
+  const groupOf = new Map(MEDIA_MODES.flatMap(option => groupMedia(filterMedia(items, { mode: option.id }).filter(item => !item.archived), today))
+    .flatMap(group => group.items.map(item => [item.id, group])));
 
   const saveOrder = async reorder => {
     if (busy) return;
@@ -312,22 +324,84 @@ export function MediaPicker({ media, music, withMusic = true, now = realNow }) {
     </span>;
   };
 
-  const modeButtons = <div className="media-mode" role="group" aria-label="매체 화면 선택">
-    {(withMusic ? views : MEDIA_MODES).map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
+  const modeButtons = desktop && <div className="media-mode" role="group" aria-label="여가 화면 선택">
+    {views.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
       disabled={busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
   </div>;
-  if (mode === 'music') return <section className="media-tab" aria-label="매체">
-    <header className="media-toolbar">{modeButtons}</header>{music}
+  if (mode !== 'media') return <section className="media-tab" aria-label="여가">
+    <header className="media-toolbar">{modeButtons}</header>{mode === 'works' ? <WorksGallery /> : music}
   </section>;
-  return <section className={`media-tab ${drag ? 'media-dragging' : ''}`} aria-label="매체">
+
+  const add = addMode => setDialog({ item: null, mode: addMode });
+  const renderSection = ({ id, label, inMode, active, archived, groups }) => {
+    const byId = Object.fromEntries(groups.map(group => [group.id, group.items]));
+    // 동그라미 줄: 안 본 매일 → 오늘 본 매일(회색) | 구분선 | 올라올 때만. 한쪽이 비면 구분선은 없다
+    const dailyStories = [...(byId.daily ?? []), ...(byId.seen ?? [])];
+    const uploadStories = byId.upload ?? [];
+    const stories = [...dailyStories, ...uploadStories];
+    const courses = byId.once ?? [];
+    return <section key={id} className="media-block" aria-label={label}>
+      <h2 className="media-block-title">{label}<small>{MODE_HINTS[id]}</small></h2>
+      {inMode.length === 0 ? <div className="media-empty">
+        <p>{id === 'learn'
+          ? '강의·공부 채널·책처럼 배우려고 보는 것을 담아 두면, 남는 시간에 여기서 바로 골라 열 수 있어요.'
+          : '넷플릭스·음악·편하게 보는 채널처럼 쉬려고 보는 것을 담아 두면, 여기서 바로 골라 열 수 있어요.'}</p>
+        <button type="button" className="calendar-button calendar-primary" onClick={() => add(id)}>{label} 매체 추가</button>
+      </div>
+        : active.length === 0 ? <div className="media-empty"><p>지금 볼 매체를 모두 다 봤어요. 아래 다 본 것에서 되살릴 수 있어요.</p></div>
+        : <>
+          {stories.length > 0 && <section className="media-section" aria-label="매일 · 올라올 때만">
+            <h3 className="media-section-title">매일 · 올라올 때만</h3>
+            <ol className="media-stories">
+              {[...dailyStories, ...(dailyStories.length && uploadStories.length ? ['divider'] : []), ...uploadStories].map(item =>
+                item === 'divider' ? <li key="divider" className="media-story-divider" aria-hidden="true" />
+                  : <Story key={item.id} item={item} today={today} editing={editing} busy={rowBusy.has(item.id)}
+                    onOpen={openStory(item)} onEdit={editItem(item)} mover={editing && mover(item, stories)} />)}
+            </ol>
+            {undo && stories.some(item => item.id === undo.id) && <div className="media-undo" role="status">
+              <span>‘{undo.name}’ 오늘 본 것으로 표시했어요.</span>
+              <button type="button" onClick={undoSeen}>되돌리기</button>
+            </div>}
+          </section>}
+          {courses.length > 0 && <section className="media-section" aria-label="긴 과정">
+            <h3 className="media-section-title">긴 과정</h3>
+            <ol className="media-courses">
+              {courses.map(item => <Course key={item.id} item={item} editing={editing} busy={rowBusy.has(item.id)}
+                onEdit={editItem(item)} onStep={() => changeItem(item.id, stepMediaProgress(1))}
+                onFinish={() => changeItem(item.id, archiveMedia)} mover={editing && mover(item, courses)} />)}
+            </ol>
+          </section>}
+        </>}
+
+      {!editing && archived.length > 0 && <details className="media-archive">
+        <summary>다 본 것 {archived.length}개</summary>
+        <ol className="media-list">
+          {archived.map(item => <li key={item.id} data-media-id={item.id} className="media-row media-row-seen">
+            <div className="media-row-main">
+              <span className="media-row-name">{item.name}</span>
+              {progressLabel(item) && <span className="media-progress-text">{progressLabel(item)}</span>}
+            </div>
+            <div className="media-row-actions">
+              <button type="button" className="media-quick" disabled={rowBusy.has(item.id)} aria-label={`${item.name} 되살리기`}
+                onClick={() => changeItem(item.id, restoreMedia)}>되살리기</button>
+              <button type="button" className="media-icon-btn" aria-label={`${item.name} 수정`} title="수정" onClick={editItem(item)}>✎</button>
+            </div>
+          </li>)}
+        </ol>
+      </details>}
+    </section>;
+  };
+
+  return <section className={`media-tab ${drag ? 'media-dragging' : ''}`} aria-label="여가">
     <header className="media-toolbar">
       {modeButtons}
       <div className="media-toolbar-actions">
         {editing
           ? <button type="button" className="media-add" onClick={() => { setEditing(false); setDrag(null); }}>완료</button>
           : <>
-            {active.length > 0 && <button type="button" className="media-edit" onClick={() => { setEditing(true); setUndo(null); }}>편집</button>}
-            <button type="button" className="media-add" disabled={media.loading} onClick={() => setDialog({ item: null })}>＋ 추가</button>
+            {sections.some(section => section.active.length > 0)
+              && <button type="button" className="media-edit" onClick={() => { setEditing(true); setUndo(null); }}>편집</button>}
+            <button type="button" className="media-add" disabled={media.loading} onClick={() => add('learn')}>＋ 추가</button>
           </>}
       </div>
     </header>
@@ -336,56 +410,9 @@ export function MediaPicker({ media, music, withMusic = true, now = realNow }) {
     {failure && <p className="calendar-error" role="alert">{failure}</p>}
     {editing && <p className="media-hint">누르면 고칠 수 있어요. ‹ ›를 누르거나 ⠿를 끌면 순서가 바로 저장돼요(같은 묶음 안에서만).</p>}
 
-    {media.loading ? null
-      : inMode.length === 0 ? <div className="media-empty">
-        <p>{mode === 'learn'
-          ? '강의·공부 채널·책처럼 배우려고 보는 것을 담아 두면, 남는 시간에 여기서 바로 골라 열 수 있어요.'
-          : '넷플릭스·음악·편하게 보는 채널처럼 쉬려고 보는 것을 담아 두면, 여기서 바로 골라 열 수 있어요.'}</p>
-        <button type="button" className="calendar-button calendar-primary" onClick={() => setDialog({ item: null })}>{modeLabel} 매체 추가</button>
-      </div>
-      : active.length === 0 ? <div className="media-empty"><p>지금 볼 매체를 모두 다 봤어요. 아래 다 본 것에서 되살릴 수 있어요.</p></div>
-      : <>
-        {stories.length > 0 && <section className="media-section" aria-label="매일 · 올라올 때만">
-          <h2 className="media-section-title">매일 · 올라올 때만</h2>
-          <ol className="media-stories">
-            {[...dailyStories, ...(dailyStories.length && uploadStories.length ? ['divider'] : []), ...uploadStories].map(item =>
-              item === 'divider' ? <li key="divider" className="media-story-divider" aria-hidden="true" />
-                : <Story key={item.id} item={item} today={today} editing={editing} busy={rowBusy.has(item.id)}
-                  onOpen={openStory(item)} onEdit={editItem(item)} mover={editing && mover(item, stories)} />)}
-          </ol>
-          {undo && <div className="media-undo" role="status">
-            <span>‘{undo.name}’ 오늘 본 것으로 표시했어요.</span>
-            <button type="button" onClick={undoSeen}>되돌리기</button>
-          </div>}
-        </section>}
-        {courses.length > 0 && <section className="media-section" aria-label="긴 과정">
-          <h2 className="media-section-title">긴 과정</h2>
-          <ol className="media-courses">
-            {courses.map(item => <Course key={item.id} item={item} editing={editing} busy={rowBusy.has(item.id)}
-              onEdit={editItem(item)} onStep={() => changeItem(item.id, stepMediaProgress(1))}
-              onFinish={() => changeItem(item.id, archiveMedia)} mover={editing && mover(item, courses)} />)}
-          </ol>
-        </section>}
-      </>}
+    {!media.loading && sections.map(renderSection)}
 
-    {!editing && archived.length > 0 && <details className="media-archive">
-      <summary>다 본 것 {archived.length}개</summary>
-      <ol className="media-list">
-        {archived.map(item => <li key={item.id} data-media-id={item.id} className="media-row media-row-seen">
-          <div className="media-row-main">
-            <span className="media-row-name">{item.name}</span>
-            {progressLabel(item) && <span className="media-progress-text">{progressLabel(item)}</span>}
-          </div>
-          <div className="media-row-actions">
-            <button type="button" className="media-quick" disabled={rowBusy.has(item.id)} aria-label={`${item.name} 되살리기`}
-              onClick={() => changeItem(item.id, restoreMedia)}>되살리기</button>
-            <button type="button" className="media-icon-btn" aria-label={`${item.name} 수정`} title="수정" onClick={editItem(item)}>✎</button>
-          </div>
-        </li>)}
-      </ol>
-    </details>}
-
-    {dialog && <MediaDialog item={dialog.item} onClose={closeDialog} defaults={{ mode }} today={today}
+    {dialog && <MediaDialog item={dialog.item} onClose={closeDialog} defaults={{ mode: dialog.mode }} today={today}
       onSave={async value => { await (dialog.item ? media.update(dialog.item.id, value) : media.add(value)); closeDialog(); }}
       onArchive={async () => { await media.change(dialog.item.id, dialog.item.archived ? restoreMedia : archiveMedia); closeDialog(); }}
       onUndoSeen={async () => { await media.change(dialog.item.id, undoMediaSeen); closeDialog(); }}

@@ -95,9 +95,10 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
     constructor({ width, height }) {
       this.events = new Map(); this.loadEvents = new Map(); this.dead = false; this.sent = [];
       this.size = [width, height];
+      this.contentEvents = new Map();
       this.webContents = {
         mainFrame: { url: '' },
-        on() {}, once: (name, cb) => this.loadEvents.set(name, cb), setWindowOpenHandler() {}, isLoading: () => false,
+        on: (name, cb) => this.contentEvents.set(name, [...(this.contentEvents.get(name) || []), cb]), once: (name, cb) => this.loadEvents.set(name, cb), setWindowOpenHandler() {}, isLoading: () => false,
         send: (name, data) => this.sent.push({ name, data }),
       };
       windows.push(this);
@@ -164,6 +165,7 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
         createGalleryStore: () => ({ watch: () => () => {} }),
         registerGalleryIpc: ({ fromGallery }) => { galleryAllowed = fromGallery; },
       };
+      if (name === './gallery-view.cjs') return createRequire(import.meta.url)('../electron/gallery-view.cjs');
       throw Error('Unexpected require ' + name);
     },
     URL, AbortSignal, encodeURIComponent, setTimeout, clearTimeout, process: { platform: 'win32' },
@@ -304,20 +306,33 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   assert.deepEqual(windows.at(-1).position, [1000 + 1200 - 176 - 28, 900 - 128 - 16]);
   handlers.get('timer:close')(eventFor(main));
   delete main.bounds;
-  // 작품 갤러리 열기는 메인 창만, 갤러리 IPC는 갤러리 창만 허용한다.
-  assert.equal((await invokes.get('gallery:open')(maliciousFrame)).code, 'desktop/forbidden');
-  assert.equal((await invokes.get('gallery:open')(eventFor(timer))).code, 'desktop/forbidden');
+  // 작품 갤러리는 메인 창 안의 webview로만 붙는다. 갤러리 IPC는 그 webview만 허용한다.
+  assert.equal(await invokes.get('gallery:page-url')(maliciousFrame), null);
+  assert.equal(await invokes.get('gallery:page-url')(eventFor(timer)), null);
+  const galleryPage = await invokes.get('gallery:page-url')(eventFor(main));
+  assert.match(galleryPage, /electron\/gallery\.html$/);
+  const [willAttach] = main.contentEvents.get('will-attach-webview');
+  let blocked = 0;
+  const attach = src => {
+    const preferences = { nodeIntegration: true, sandbox: false };
+    willAttach({ preventDefault: () => { blocked++; } }, preferences, { src });
+    return preferences;
+  };
+  attach('https://evil.example/');
+  assert.equal(blocked, 1);
+  const preferences = attach(galleryPage);
+  assert.equal(blocked, 1);
+  assert.equal(preferences.nodeIntegration, false);
+  assert.equal(preferences.sandbox, true);
+  assert.match(preferences.preload, /gallery-preload\.cjs$/);
   assert.equal(galleryAllowed(eventFor(main)), false);
-  const windowCountBeforeGallery = windows.length;
-  assert.equal((await invokes.get('gallery:open')(eventFor(main))).ok, true);
-  assert.equal(windows.length, windowCountBeforeGallery + 1);
-  const gallery = windows[windowCountBeforeGallery];
-  assert.equal(galleryAllowed(eventFor(gallery)), true);
+  const gallery = { mainFrame: { url: galleryPage }, setWindowOpenHandler() {}, on() {}, once() {}, send() {}, isDestroyed: () => false };
+  for (const listener of main.contentEvents.get('did-attach-webview')) listener({}, gallery);
+  const fromGuest = { sender: gallery, senderFrame: gallery.mainFrame };
+  assert.equal(galleryAllowed(fromGuest), true);
+  assert.equal(galleryAllowed({ sender: gallery, senderFrame: { url: galleryPage } }), false);
   assert.equal(galleryAllowed(eventFor(main)), false);
   assert.equal(galleryAllowed(eventFor(timer)), false);
-  assert.equal((await invokes.get('gallery:open')(eventFor(main))).ok, true);
-  assert.equal(windows.length, windowCountBeforeGallery + 1);
-  gallery.close();
   // A second launch brings the existing window forward instead of opening another app.
   assert.equal(typeof appEvents.get('second-instance'), 'function');
   const rest = { ...data, endTs: 60100 };

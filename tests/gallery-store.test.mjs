@@ -252,7 +252,7 @@ test('gallery preload, main preload, and gallery.html enforce minimal API and st
       ipcRenderer: { invoke: channel => channel, send: () => {}, on: () => {}, removeListener: () => {} },
     }),
   });
-  assert.equal(mainApi.openWorksGallery(), 'gallery:open');
+  assert.equal(mainApi.galleryPageUrl(), 'gallery:page-url');
 
   const html = fsSync.readFileSync(path.join(root, 'electron/gallery.html'), 'utf8');
   assert.match(
