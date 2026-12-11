@@ -1,6 +1,6 @@
 /* ===== 여가 탭 (components/tabs/MediaTab.jsx) — 매체는 C안 · 동그라미 줄 =====
    대화 상자는 같은 탭의 캘린더(calendar.css의 calendar-*, event-dialog)를 그대로 쓴다. */
-.media-tab { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.media-tab { display: flex; flex-direction: column; gap: 12px; }
 .media-tab button:disabled, .media-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .media-tab button:focus-visible, .media-tab a:focus-visible, .media-dialog button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
