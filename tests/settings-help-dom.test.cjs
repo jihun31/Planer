@@ -72,5 +72,24 @@ runDomTest(__filename,{
     return {hiddenByDefault:true,toggleShowsOne:true,checkboxUnchanged:true,editShowsAll:true,devModeSevenTaps:true};
   }catch(error){return {failure:String(error&&error.stack||error)};}})()`);
   if(result.failure)throw Error(result.failure);
+  // 드롭다운을 누르면 Chromium이 :focus-visible 강조 테두리(Windows 강조색, 주황 등)를 그린다. 그 상태를 강제로 만들어 테두리가 없는지 본다.
+  await win.webContents.executeJavaScript(`(async()=>{const dialog=document.querySelector('dialog.schedule-settings');
+    [...dialog.querySelectorAll('.settings-dialog-heading button')].find(button=>button.textContent==='취소').click();
+    await new Promise(resolve=>setTimeout(resolve,100));
+    dialog.querySelector('select[aria-label="팝업 기본 위치"]').focus();})()`);
+  const cdp=win.webContents.debugger;cdp.attach('1.3');
+  try{
+    await cdp.sendCommand('DOM.enable');await cdp.sendCommand('CSS.enable');
+    const {root}=await cdp.sendCommand('DOM.getDocument',{depth:-1,pierce:true});
+    const {nodeIds}=await cdp.sendCommand('DOM.querySelectorAll',{nodeId:root.nodeId,selector:'dialog.schedule-settings select'});
+    if(nodeIds.length<4)throw Error('Expected 4+ selects, got '+nodeIds.length);
+    for(const nodeId of nodeIds){
+      await cdp.sendCommand('CSS.forcePseudoState',{nodeId,forcedPseudoClasses:['focus','focus-visible']});
+      const {computedStyle}=await cdp.sendCommand('CSS.getComputedStyleForNode',{nodeId});
+      const outline=computedStyle.find(item=>item.name==='outline-style').value;
+      if(outline!=='none')throw Error('Select focus outline shown: '+outline);
+    }
+  }finally{cdp.detach();}
+  result.noSelectOutline=true;
   return result;
 });

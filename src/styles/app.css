@@ -392,6 +392,8 @@ body {
 .schedule-settings-calendar { border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 20px; }
 .schedule-settings-display label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: .85rem; margin: 10px 0; }
 .schedule-settings-display select,.schedule-settings-timer select { min-width: 112px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+/* 드롭다운을 고를 때 브라우저 기본 강조 테두리(주황)를 띄우지 않는다 */
+.schedule-settings select:focus, .schedule-settings select:focus-visible { outline: none; }
 .schedule-settings-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
 .dev-mode-notice { margin: -8px 0 12px; font-size: 0.8rem; color: #7c3aed; font-weight: 700; }
 .settings-dialog-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
