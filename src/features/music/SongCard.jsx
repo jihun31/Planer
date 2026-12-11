@@ -3,28 +3,33 @@ import { useLiveData } from '../../lib/useCollection';
 import { musicUrl, reviewNoteLimit } from './musicModel.mjs';
 import { musicStoryParts } from './musicTheory.mjs';
 
-function SongStory({ story, onStudy }) {
-  return <p className="music-story">{musicStoryParts(story).map(({ text, lesson }, i) => lesson
+function SongStory({ story, cards, onStudy }) {
+  return <p className="music-story">{musicStoryParts(story, cards).map(({ text, lesson }, i) => lesson
     ? <button type="button" className="music-term" key={i} onClick={() => onStudy(text)}>{text}</button>
     : <span key={i}>{text}</span>)}</p>;
 }
 
-function SongDetails({ current, onStudy }) {
+// format 2는 곡 소개와 감상 이야기를 합쳐 '곡 이야기'로 보여준다. 그 전 설명은 그대로 둔다.
+function detailSections({ artist, artistIntro, background, interpretation, format }) {
+  if (format !== 2) return [
+    ['아티스트 소개', artist.text],
+    ['곡 소개', background.text],
+    ['감상 이야기', interpretation.text],
+  ];
+  return [
+    ...(artist.text === artistIntro ? [] : [['아티스트 소개', artist.text]]),
+    ['곡 이야기', `${background.text}\n\n${interpretation.text}`],
+  ];
+}
+
+function SongDetails({ current, cards, onStudy }) {
   const { details, story } = current;
-  const sections = details ? [
-    ['아티스트 소개', details.artist],
-    ['곡 소개', details.background],
-    ['감상 이야기', details.interpretation],
-  ] : [];
+  const sections = [...(details ? detailSections(details) : []), ['귀로 따라 듣기', story]];
   return <div className="music-details">
-    {sections.map(([title, section]) => <section className="music-detail-section" key={title}>
+    {sections.map(([title, text]) => <section className="music-detail-section" key={title}>
       <h2>{title}</h2>
-      <SongStory story={section.text} onStudy={onStudy} />
+      <SongStory story={text} cards={cards} onStudy={onStudy} />
     </section>)}
-    <section className="music-detail-section">
-      <h2>귀로 따라 듣기</h2>
-      <SongStory story={story} onStudy={onStudy} />
-    </section>
   </div>;
 }
 
@@ -123,7 +128,7 @@ function SongReview({ card, uid, store, lookup, needsLookup, retry, onRetry }) {
   </div>;
 }
 
-export default function SongCard({ card, uid, store, onStudy, isMorningCard, tone }) {
+export default function SongCard({ card, uid, store, lessons, onStudy, isMorningCard, tone }) {
   const [retry, setRetry] = useState(0);
   const needsLookup = !card.seriesId && card.rating === undefined && card.note === undefined;
   const fetchDetails = isMorningCard && !card.track.details;
@@ -135,6 +140,9 @@ export default function SongCard({ card, uid, store, onStudy, isMorningCard, ton
   const track = useLiveData(fetchDetails && seriesId ? uid : '', subscribe, subscribe, retry);
   const current = track.data?.details ? track.data : card.track;
   const onRetry = () => setRetry(n => n + 1);
+  // 시리즈 공부 카드는 새 형식 설명에만 잇는다. 전에 쓴 설명의 링크는 그대로 둔다.
+  const cards = current.details?.format === 2 ? lessons : undefined;
+  const lyrics = current.details?.lyrics;
 
   return <article className="music-card">
     <div className="music-detail-header">
@@ -142,12 +150,13 @@ export default function SongCard({ card, uid, store, onStudy, isMorningCard, ton
         <span className="music-series">{card.seriesName} · {card.number}번째 곡</span>
         <h1>{card.track.title}</h1>
         <p className="music-artist">{[card.track.artist, card.track.album].filter(Boolean).join(' · ')}</p>
-        {current.details && <SongStory story={current.details.songIntro} onStudy={onStudy} />}
+        {current.details && <SongStory story={current.details.songIntro} cards={cards} onStudy={onStudy} />}
         <a className="media-add" href={musicUrl(card.track)} target="_blank" rel="noopener noreferrer">YouTube Music에서 듣기</a>
+        {lyrics && <a className="media-edit" href={lyrics.url} target="_blank" rel="noopener noreferrer">가사 보기 ({lyrics.label})</a>}
       </div>
       <div className="music-art" data-tone={tone} aria-hidden="true" />
     </div>
-    <SongDetails current={current} onStudy={onStudy} />
+    <SongDetails current={current} cards={cards} onStudy={onStudy} />
     <div className="music-copy">
       {(track.error || (!needsLookup && lookup?.error)) && <p className="media-hint" role="status">
         새 곡 설명을 불러오지 못했어요. <button className="media-edit" type="button" onClick={onRetry}>다시 시도</button>

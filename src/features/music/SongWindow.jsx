@@ -4,7 +4,7 @@ import { createMusicPlayer } from './musicAudio.mjs';
 import MusicStudy from './MusicStudy';
 import SongCard from './SongCard';
 
-export default function SongWindow({ detail, uid, store, onClose }) {
+export default function SongWindow({ detail, uid, store, lessons, onClose }) {
   const [study, setStudy] = useState('');
   const [player] = useState(createMusicPlayer);
   const focus = useRef();
@@ -50,8 +50,8 @@ export default function SongWindow({ detail, uid, store, onClose }) {
       </button>
     </div>
     {study
-      ? <MusicStudy initialTitle={study} player={player} />
-      : <SongCard card={detail.card} uid={uid} store={store} onStudy={openStudy}
+      ? <MusicStudy initialTitle={study} lessons={lessons} player={player} />
+      : <SongCard card={detail.card} uid={uid} store={store} lessons={lessons} onStudy={openStudy}
         isMorningCard={detail.isMorningCard} tone={detail.tone} />}
   </main>;
   return detail.child ? createPortal(content, detail.child.document.body) : content;

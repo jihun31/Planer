@@ -249,9 +249,9 @@ const chordTypes = {
   maj9: ['장9화음', [0, 4, 7, 11, 14]], m9: ['단9화음', [0, 3, 7, 10, 14]],
   sus4: ['서스4 화음', [0, 5, 7]], sus2: ['서스2 화음', [0, 2, 7]],
   dim: ['감화음', [0, 3, 6]], aug: ['증화음', [0, 4, 8]],
+  5: ['파워 코드', [0, 7]],
 };
-const chordPattern = `([A-G])([#♯b♭]?)(maj9|maj7|m9|m7|sus4|sus2|dim|aug|9|7|m)?`;
-const termPattern = Object.keys(terms).join('|');
+const chordPattern = `([A-G])([#♯b♭]?)(maj9|maj7|m9|m7|sus4|sus2|dim|aug|9|7|5|m)?`;
 const rootPitch = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const noteNames = ['도', '레', '미', '파', '솔', '라', '시'];
@@ -270,6 +270,7 @@ const chordSummary = {
   sus2: (s, base) => `${s}는 ${base}의 가운데 음을 한 칸 아래 음으로 바꿔, 맑고 트인 여운을 남기는 코드예요.`,
   dim: (s) => `${s}는 음 사이를 좁게 쌓아 팽팽한 긴장감을 만들고, 두 코드 사이를 매끄럽게 이어 주는 다리 역할 코드예요.`,
   aug: (s, base) => `${s}는 ${base}의 맨 위 음을 반음 올려, 신비롭고 다음 코드로 미끄러질 듯한 느낌을 주는 코드예요.`,
+  5: (s, base) => `${s}는 ${base} 화음에서 가운데 음을 빼고 뿌리음과 5번째 음만 울리는 파워 코드예요. 밝지도 어둡지도 않고 단단하게 들려요.`,
 };
 
 const chordRoles = {
@@ -285,6 +286,7 @@ const chordRoles = {
   sus2: () => `밝지도 어둡지도 않은 열린 느낌이라, 잔잔한 도입부나 여운을 길게 남길 때 잘 쓰여요.`,
   dim: () => `짧게 거쳐 가며 다음 코드로 극적인 연결을 만들어 줘요.`,
   aug: () => `맨 위 음이 반음 더 올라가며 다음 코드로 부드럽게 이어지는 다리가 돼요.`,
+  5: () => `찌그러뜨린 일렉트릭 기타로 쳐도 소리가 덜 탁해져서 록 반주에서 자주 써요.`,
 };
 
 const chordListening = {
@@ -298,14 +300,26 @@ const chordListening = {
 
 export const studyBasics = Object.keys(basics);
 export const studyTerms = Object.keys(terms);
-export const studyChords = ['E9', 'A7', 'Dmaj7', 'Dm7', 'G7', 'Em7', 'C'];
+export const studyChords = ['C', 'Cm', 'D', 'E', 'F#', 'A', 'B', 'Bm', 'C#m', 'Em', 'G#m',
+  'A7', 'G7', 'Dm7', 'Em7', 'C#m7', 'Amaj7', 'Cmaj7', 'Dmaj7', 'E9', 'Cmaj9', 'Am9',
+  'Esus4', 'Dsus2', 'Bdim', 'Caug', 'E5'];
+const exactChord = new RegExp(`^${chordPattern}$`);
+export const chordGroups = [
+  ['장·단화음', ['', 'm']], ['7화음', ['maj7', '7', 'm7']], ['9화음', ['9', 'maj9', 'm9']],
+  ['기타', ['sus4', 'sus2', 'dim', 'aug', '5']],
+].map(([label, qualities]) => [label, studyChords.filter(symbol => qualities.includes(exactChord.exec(symbol)[3] ?? ''))]);
 
-function chordLesson(symbol, root, accidental, quality = '') {
-  const [, intervals] = chordTypes[quality];
+const chordNotes = ([, root, accidental, quality = '']) => {
   const offset = accidental === '#' || accidental === '♯' ? 1 : accidental ? -1 : 0;
-  const pitch = 48 + rootPitch[root] + offset;
+  return chordTypes[quality][1].map(interval => 48 + rootPitch[root] + offset + interval);
+};
+
+function chordLesson(match) {
+  const [symbol, root, accidental, quality = ''] = match;
+  const [, intervals] = chordTypes[quality];
+  const chord = chordNotes(match);
+  const pitch = chord[0];
   const baseName = root + (accidental || '');
-  const chord = intervals.map(interval => pitch + interval);
   const notes = intervals.map(interval => {
     const letter = (letters.indexOf(root) + degreeOffsets[interval]) % letters.length;
     const difference = (pitch + interval - rootPitch[letters[letter]] + 6) % 12 - 6;
@@ -357,7 +371,7 @@ function chordLesson(symbol, root, accidental, quality = '') {
     ];
   }
 
-  const basicRef = quality === '' || quality === 'm'
+  const basicRef = quality === '' || quality === 'm' || quality === '5'
     ? '2. 기본 화음 (장·단화음)'
     : quality === '7' || quality === '9'
       ? '4. 도미넌트와 해결'
@@ -376,19 +390,34 @@ function chordLesson(symbol, root, accidental, quality = '') {
   };
 }
 
-export function getMusicLesson(title) {
-  if (Object.hasOwn(basics, title)) return basics[title];
-  const match = new RegExp(`^${chordPattern}$`).exec(title);
-  if (match) return chordLesson(...match);
-  if (Object.hasOwn(terms, title)) return terms[title];
-  return null;
+// 시리즈 파일에 담긴 공부 카드. 코드를 적은 카드만 소리 예시를 만든다.
+function seriesLesson({ description, role, listening, chords }) {
+  if (!chords?.length) return { description, role, listening };
+  const events = progression(...chords.map(symbol => chordNotes(exactChord.exec(symbol))));
+  const example = chords.join(' → ');
+  return { description, role, listening, example, events, examples: [{ label: example, events }] };
 }
 
-export function musicStoryParts(story) {
+export const isChordSymbol = symbol => exactChord.test(symbol);
+
+// cards는 시리즈 파일의 공부 카드다. 앱에 있는 용어와 코드가 먼저다.
+export function getMusicLesson(title, cards = []) {
+  if (Object.hasOwn(basics, title)) return basics[title];
+  const match = exactChord.exec(title);
+  if (match) return chordLesson(match);
+  if (Object.hasOwn(terms, title)) return terms[title];
+  const card = cards.find(item => item.title === title);
+  return card ? seriesLesson(card) : null;
+}
+
+export function musicStoryParts(story, cards = []) {
   const parts = [];
   let end = 0;
   // 〈...〉·《...》 안의 곡·작품 제목은 그대로 두고, 영문 구문 속 단일 알파벳(예: Take the A Train의 A)은 코드로 보지 않는다.
   const titleSpan = `〈[^〉]+〉|《[^》]+》`;
+  const termPattern = [...studyTerms, ...cards.map(card => card.title)]
+    .sort((a, b) => b.length - a.length)
+    .map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   const pattern = new RegExp(`${titleSpan}|${termPattern}|(?<![A-Za-z0-9])${chordPattern}(?![A-Za-z0-9#♯♭])`, 'g');
   for (const match of story.matchAll(pattern)) {
     const [text] = match;
@@ -401,7 +430,7 @@ export function musicStoryParts(story) {
       if (/[A-Za-z]\s+$/.test(before) || /^\s+[A-Za-z]/.test(after)) continue;
     }
     if (index > end) parts.push({ text: story.slice(end, index) });
-    parts.push({ text, lesson: getMusicLesson(text) });
+    parts.push({ text, lesson: getMusicLesson(text, cards) });
     end = index + text.length;
   }
   if (end < story.length) parts.push({ text: story.slice(end) });

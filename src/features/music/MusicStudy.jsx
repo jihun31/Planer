@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { getMusicLesson, studyBasics, studyChords, studyTerms } from './musicTheory.mjs';
+import { chordGroups, getMusicLesson, isChordSymbol, studyBasics, studyChords, studyTerms } from './musicTheory.mjs';
 
-const lessons = titles => titles.map(title => [title, getMusicLesson(title)]);
+const chordIndex = '코드';
+const chordIndexIntro = '장·단화음, 7화음, 9화음처럼 비슷한 코드끼리 모아 봤어요.';
+
+function ChordIndex({ headingRef, onOpen }) {
+  return <section className="music-lesson" aria-label="코드 모아보기">
+    <h3 ref={headingRef} tabIndex={-1}>{chordIndex}</h3>
+    <p className="music-story">{chordIndexIntro}</p>
+    {chordGroups.map(([label, symbols]) => <section key={label} aria-label={label}>
+      <h4>{label}</h4>
+      <div className="music-chords">{symbols.map(symbol =>
+        <button type="button" className="media-quick" key={symbol} onClick={() => onOpen(symbol)}>{symbol}</button>)}
+      </div>
+    </section>)}
+  </section>;
+}
 
 function Lesson({ title, lesson, player, headingRef, onOpen }) {
   const [playingIndex, setPlayingIndex] = useState(-1);
@@ -9,9 +23,7 @@ function Lesson({ title, lesson, player, headingRef, onOpen }) {
   const stop = useRef();
   useEffect(() => () => stop.current?.(), []);
 
-  const examples = lesson.examples?.length
-    ? lesson.examples
-    : [{ label: lesson.example, events: lesson.events }];
+  const examples = lesson.examples ?? [];
 
   const listen = (index, events) => {
     if (playingIndex === index) {
@@ -35,10 +47,10 @@ function Lesson({ title, lesson, player, headingRef, onOpen }) {
     <h3 ref={headingRef} tabIndex={-1}>{title}</h3>
     <dl>
       <dt>쉽게 말하면</dt><dd>{lesson.description}</dd>
-      <dt>어떻게 쓰이나요</dt><dd>{lesson.role}</dd>
-      <dt>귀로 비교해 보기</dt><dd>{lesson.listening}</dd>
+      {lesson.role && <><dt>어떻게 쓰이나요</dt><dd>{lesson.role}</dd></>}
+      {lesson.listening && <><dt>귀로 비교해 보기</dt><dd>{lesson.listening}</dd></>}
     </dl>
-    <div className="music-examples" role="group" aria-label="소리 비교 예시">
+    {examples.length > 0 && <div className="music-examples" role="group" aria-label="소리 비교 예시">
       {examples.map((item, index) => <div className="music-example-row" key={item.label}>
         <div className="music-example-copy">
           <strong>{item.label}</strong>
@@ -48,12 +60,15 @@ function Lesson({ title, lesson, player, headingRef, onOpen }) {
           {playingIndex === index ? '재생 멈추기' : '예시 듣기'}
         </button>
       </div>)}
-    </div>
+    </div>}
     {audioError && <p className="calendar-error" role="alert">{audioError}</p>}
     {lesson.basicRef && <div className="music-lesson-nav">
       <button type="button" className="media-edit" onClick={() => onOpen(lesson.basicRef)}>
         기초부터 이해하기: {lesson.basicRef} →
       </button>
+      {isChordSymbol(title) && <button type="button" className="media-edit" onClick={() => onOpen(chordIndex)}>
+        다른 코드 보기 →
+      </button>}
     </div>}
     {(prevBasic || nextBasic) && <div className="music-lesson-nav">
       {prevBasic && <button type="button" className="media-edit" onClick={() => onOpen(prevBasic)}>
@@ -66,7 +81,7 @@ function Lesson({ title, lesson, player, headingRef, onOpen }) {
   </section>;
 }
 
-export default function MusicStudy({ initialTitle = '', player }) {
+export default function MusicStudy({ initialTitle = '', lessons: cards = [], player }) {
   const lessonHeading = useRef();
   const [title, setTitle] = useState(initialTitle);
   const [query, setQuery] = useState('');
@@ -105,22 +120,29 @@ export default function MusicStudy({ initialTitle = '', player }) {
     return () => window.removeEventListener('popstate', onPopState);
   }, [standalone]);
 
-  const selected = title && getMusicLesson(title);
+  const selected = title === chordIndex ? true : title && getMusicLesson(title, cards);
   if (selected) return <section className="music-study" aria-label="음악 공부">
     <button className="media-edit music-back" type="button" onClick={closeLesson}>← 음악 공부 목록</button>
-    <Lesson key={title} title={title} lesson={selected} player={player} headingRef={lessonHeading} onOpen={openLesson} />
+    {title === chordIndex
+      ? <ChordIndex headingRef={lessonHeading} onOpen={openLesson} />
+      : <Lesson key={title} title={title} lesson={selected} player={player} headingRef={lessonHeading} onOpen={openLesson} />}
   </section>;
 
   const term = query.trim();
-  const exactChord = !studyTerms.includes(term) && !studyBasics.includes(term) && getMusicLesson(term);
-  const chordNames = exactChord && !studyChords.includes(term) ? [...studyChords, term] : studyChords;
   const filter = term.toLocaleLowerCase();
-  const matches = titles => lessons(titles).filter(([name, lesson]) =>
+  const matches = titles => titles.map(name => [name, getMusicLesson(name, cards)]).filter(([name, lesson]) =>
     `${name} ${lesson.description}`.toLocaleLowerCase().includes(filter));
+  // 검색할 때만 코드를 하나씩 보여준다. 목록에 없는 코드도 이름을 정확히 쓰면 나온다.
+  const chordNames = isChordSymbol(term) && !studyChords.includes(term) ? [...studyChords, term] : studyChords;
+  const chords = [
+    ...(`${chordIndex} ${chordIndexIntro}`.toLocaleLowerCase().includes(filter)
+      ? [[chordIndex, { description: chordIndexIntro }]] : []),
+    ...(term ? matches(chordNames) : []),
+  ];
   const groups = [
     ['처음부터 차근차근', matches(studyBasics)],
-    ['용어', matches(studyTerms)],
-    ['코드', matches(chordNames)],
+    ['용어', matches([...studyTerms, ...cards.map(card => card.title)])],
+    ['코드', chords],
   ];
 
   return <section className="music-study" aria-label="음악 공부">

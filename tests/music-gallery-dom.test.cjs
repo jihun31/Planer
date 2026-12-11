@@ -60,6 +60,22 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 6000
       if (!study.querySelector('[aria-label="처음부터 차근차근"]')
           || !study.querySelector('[aria-label="용어"]') || !study.querySelector('[aria-label="코드"]'))
         throw Error('기초 커리큘럼, 용어, 코드 카드가 각각 있어야 해요.');
+      const chordTiles = () => [...study.querySelectorAll('[aria-label="코드"] .music-study-tile strong')].map(t => t.textContent);
+      if (chordTiles().join() !== '코드') throw Error('목록에는 코드 카드 하나만 있어야 해요: ' + chordTiles());
+      study.querySelector('[aria-label="코드"] .music-study-tile').click();
+      await waitFor(() => study.querySelector('h4'), '코드 모아보기');
+      const groups = [...study.querySelectorAll('h4')].map(h => h.textContent).join();
+      if (groups !== '장·단화음,7화음,9화음,기타') throw Error('코드 갈래가 달라요: ' + groups);
+      button('Dmaj7').click();
+      await waitFor(() => study.querySelector('h3')?.textContent === 'Dmaj7', '코드 설명');
+      button('다른 코드 보기 →').click();
+      await waitFor(() => study.querySelector('h4'));
+      button('← 음악 공부 목록').click();
+      await waitFor(() => study.querySelector('input'));
+      fill(study.querySelector('input'), 'Dmaj7');
+      await waitFor(() => chordTiles().includes('Dmaj7'), '코드 검색');
+      fill(study.querySelector('input'), '파워 코드');
+      await waitFor(() => study.querySelector('[aria-label="용어"] strong')?.textContent === '파워 코드', '시리즈 공부 카드');
       for (const removed of ['샘플링', '즉흥연주', '바탕음', '리프']) {
         fill(study.querySelector('input'), removed);
         await waitFor(() => study.querySelector('[role=status]') && !study.querySelector('.music-study-tile'));
@@ -142,6 +158,33 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 6000
     const closedSong = once(song.child, 'closed');
     await song.childRun("button('닫기').click()").catch(error => { if (!song.child.isDestroyed()) throw error; });
     await closedSong;
+
+    const merged = await detailWindow(
+      "[...document.querySelectorAll('.music-preview .music-song-tile')].find(tile => tile.textContent.includes('리라이트'))");
+    external = '';
+    await merged.childRun(`(async () => {
+      const headings = () => [...document.querySelectorAll('.music-detail-section h2')].map(h => h.textContent).join();
+      if (headings() !== '아티스트 소개,곡 이야기,귀로 따라 듣기') throw Error('새 형식 구역이 달라요: ' + headings());
+      const story = document.querySelectorAll('.music-detail-section .music-story')[1].textContent;
+      if (story !== '녹음과 발매를 설명하는 예시예요.\\n\\n반주가 같은 자리로 돌아오는 듯하다는 감상이에요.')
+        throw Error('곡 이야기가 합쳐지지 않았어요: ' + story);
+      button('파워 코드').click();
+      await waitFor(() => document.querySelector('.music-lesson h3')?.textContent === '파워 코드', '시리즈 카드 열기');
+      if (document.querySelectorAll('.music-lesson dt').length !== 1) throw Error('적은 항목만 보여야 해요.');
+      if (!document.querySelector('.music-example-row')?.textContent.includes('E → E5')) throw Error('코드 예시가 없어요.');
+      button('← 곡 상세').click();
+      await waitFor(() => button('C#m'));
+      button('C#m').click();
+      await waitFor(() => document.querySelector('.music-lesson h3')?.textContent === 'C#m', '코드 바로 열기');
+      button('← 곡 상세').click();
+      await waitFor(() => document.querySelector('.music-detail-header'));
+      [...document.querySelectorAll('.music-detail-header a')].find(a => a.textContent.startsWith('가사 보기')).click();
+    })()`);
+    assert.equal(external, 'https://namu.wiki/w/Re:Re:#s-5');
+    assert.equal(await merged.childRun('document.documentElement.scrollWidth <= innerWidth'), true);
+    const closedMerged = once(merged.child, 'closed');
+    await merged.childRun("button('닫기').click()").catch(error => { if (!merged.child.isDestroyed()) throw error; });
+    await closedMerged;
 
     const history = await detailWindow("document.querySelector('.music-history .music-song-tile')");
     await history.childRun(`waitFor(() => document.querySelector('[aria-label="4점"]')?.getAttribute('aria-pressed') === 'true')`);

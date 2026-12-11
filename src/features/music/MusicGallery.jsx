@@ -39,6 +39,9 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
   const songWindow = useSongWindow();
   const [player] = useState(createMusicPlayer);
   const selected = series.data.find(s => s.id === active.data);
+  // 같은 이름의 공부 카드를 여러 시리즈가 담으면 하나만 보여준다.
+  const lessons = useMemo(() => [...new Map(series.data.flatMap(s => s.lessons ?? [])
+    .map(lesson => [lesson.title, lesson])).values()], [series.data]);
   const selectedId = selected?.id;
   const watchTracks = useMemo(() => (owner, cb, fail) => store.watchTracks(owner, selectedId, cb, fail), [store, selectedId]);
   const watchReviews = useMemo(() => (owner, cb, fail) => store.watchReviews(owner, selectedId, cb, fail), [store, selectedId]);
@@ -128,7 +131,7 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
   const liveDay = opened?.isMorningCard && days.data.find(day => day.id === opened.card.id);
   const detail = liveDay ? { ...opened, card: liveDay } : opened;
   const detailView = detail && <SongWindow key={`${detail.card.seriesId}/${detail.card.id}/${detail.isMorningCard}`}
-    detail={detail} uid={uid} store={store} onClose={songWindow.close} />;
+    detail={detail} uid={uid} store={store} lessons={lessons} onClose={songWindow.close} />;
   if (detail && !detail.child) return detailView;
 
   return <section className="music-gallery" aria-label="음악 갤러리">
@@ -138,7 +141,7 @@ function GallerySession({ uid, store = liveStore, clock = now }) {
       <button type="button" aria-current={view === 'study' ? 'page' : undefined}
         onClick={() => setView('study')}>음악 공부</button>
     </nav>
-    {view === 'study' ? <MusicStudy player={player} /> : <>
+    {view === 'study' ? <MusicStudy lessons={lessons} player={player} /> : <>
       <div className="music-tools">
         {series.data.length > 1 && <label>시리즈 <select value={selected?.id ?? ''} disabled={saving}
           onChange={event => action(() => store.selectSeries(uid, event.target.value))}>

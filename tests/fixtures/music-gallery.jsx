@@ -6,7 +6,10 @@ import details from './music-details.json';
 
 const file = readMusicSeries({ filename: 'jazz.json', data: {
   ...example, tracks: [...example.tracks, { id: 'bremen', title: '브레멘', artist: '요루시카', album: '환등',
-    story: 'E9에서 A7로, Dmaj7로 이어지는 도미넌트의 연쇄예요.', details }],
+    story: 'E9에서 A7로, Dmaj7로 이어지는 도미넌트의 연쇄예요.', details },
+  { id: 'rewrite', title: '리라이트', artist: '아지캉', album: '솔파', story: '파워 코드로 C#m을 단단하게 짚어요.',
+    details: { ...details, format: 2, lyrics: { label: '나무위키', url: 'https://namu.wiki/w/Re:Re:#s-5' } } }],
+  lessons: [{ title: '파워 코드', description: '두 음만 울리는 코드예요.', chords: ['E', 'E5'] }],
 } });
 const clock = () => new Date(2026, 11, 9, 8);
 function feed(initial) {
@@ -19,7 +22,8 @@ function feed(initial) {
   };
 }
 const phone = new URLSearchParams(location.search).has('phone');
-const previewSeries = f => ({ id: f.id, name: f.name, order: f.tracks.map(track => track.id), seen: [f.tracks[0].id] });
+const previewSeries = f => ({ id: f.id, name: f.name, order: f.tracks.map(track => track.id), seen: [f.tracks[0].id],
+  lessons: f.lessons });
 const series = feed(phone ? [previewSeries(file)] : []);
 const card = (id, number) => ({ id, seriesName: file.name, seriesId: file.id, trackId: file.tracks[number - 1].id,
   number, track: file.tracks[number - 1], liked: false });

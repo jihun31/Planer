@@ -1211,10 +1211,13 @@ service cloud.firestore {
         return s is map && s.keys().hasOnly(['text', 'sources']) && isText(s.text, 1, 1600) && musicSources(s.sources);
       }
       function musicDetails(d) {
-        return d is map && d.keys().hasOnly(['artistIntro', 'songIntro', 'artist', 'background', 'interpretation', 'listeningSources'])
+        return d is map && d.keys().hasOnly(['artistIntro', 'songIntro', 'artist', 'background', 'interpretation', 'listeningSources',
+            'format', 'lyrics'])
           && isText(d.artistIntro, 1, 200) && isText(d.songIntro, 1, 240)
           && musicSection(d.artist) && musicSection(d.background) && musicSection(d.interpretation)
-          && musicSources(d.listeningSources);
+          && musicSources(d.listeningSources)
+          && (!d.keys().hasAny(['format']) || d.format == 2)
+          && (!d.keys().hasAny(['lyrics']) || musicSource(d.lyrics));
       }
       function track(t) {
         return t is map && t.keys().hasOnly(['title', 'artist', 'album', 'story', 'videoId', 'details'])
@@ -1235,7 +1238,9 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/musicGalleries/$(uid)/series/$(request.resource.data.activeSeries));
       match /series/{id} {
         function validSeries(s) {
-          return s.keys().hasOnly(['name', 'order', 'seen', 'digest', 'detailsReady'])
+          return s.keys().hasOnly(['name', 'order', 'seen', 'digest', 'detailsReady', 'lessons'])
+            // 공부 카드의 속 모양은 앱이 파일을 읽을 때 검사한다. 본인만 쓰고 읽는다.
+            && (!s.keys().hasAny(['lessons']) || (s.lessons is list && s.lessons.size() <= 60))
             && isText(s.name, 1, 100) && s.order is list && s.order.size() >= 1 && s.order.size() <= 100
             && s.order.size() == s.order.toSet().size()
             && s.order.join(',').matches('^[A-Za-z0-9_-]{1,48}(,[A-Za-z0-9_-]{1,48})*$')

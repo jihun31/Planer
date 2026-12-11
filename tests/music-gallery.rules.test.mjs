@@ -221,3 +221,30 @@ test('오늘과 지난 아침 음악을 날짜 최신순으로 구독한다', { 
     stop?.();
   }
 });
+
+test('format 2 설명·가사 링크·공부 카드를 올리고 아침 카드와 옛 설명을 함께 지킨다', async () => {
+  const owner = 'music-format-owner';
+  const db = env.authenticatedContext(owner).firestore();
+  const store = createMusicStore(db);
+  const ref = (...parts) => doc(db, 'musicGalleries', owner, ...parts);
+  const source = { label: '자료', url: 'https://example.com/source' };
+  const full = { ...details, format: 2, lyrics: source };
+  for (const key of ['artist', 'background', 'interpretation']) full[key] = { ...full[key], sources: [source, source, source] };
+  full.listeningSources = [source, source, source];
+  const lessons = [{ title: '파워 코드', description: '두 음 코드예요.', chords: ['E5'] }];
+  const next = readMusicSeries({ filename: 'format.json', digest: 'd'.repeat(64), data: { series: '새 형식', lessons,
+    tracks: [{ ...sample.tracks[0], details: full }, { ...sample.tracks[1], details }] } });
+  await store.importSeries(owner, next);
+  const series = (await getDoc(ref('series', 'format'))).data();
+  assert.deepEqual(series.lessons, lessons);
+  assert.equal(series.detailsReady, true);
+  assert.deepEqual((await getDoc(ref('series', 'format', 'tracks', 'peace-piece'))).data().details, full);
+  assert.deepEqual((await getDoc(ref('series', 'format', 'tracks', 'blue-in-green'))).data().details, details);
+  await store.openDay(owner, '2026-12-09');
+  assert.deepEqual((await getDoc(ref('days', '2026-12-09'))).data().track.details, full);
+  assert.deepEqual((await getDoc(ref('series', 'format'))).data().seen, ['peace-piece']);
+  await assertFails(updateDoc(ref('series', 'format', 'tracks', 'peace-piece'), { 'details.format': 3 }));
+  await assertFails(updateDoc(ref('series', 'format', 'tracks', 'peace-piece'),
+    { 'details.lyrics': { label: '가사', url: 'http://example.com/x' } }));
+  await assertFails(updateDoc(ref('series', 'format'), { lessons: Array(61).fill(lessons[0]) }));
+});

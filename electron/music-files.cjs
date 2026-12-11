@@ -15,7 +15,8 @@ async function readMusicFiles(folder) {
     try { data = JSON.parse(content); }
     catch { throw new Error(entry.name + ' 파일의 JSON 형식을 확인해 주세요.'); }
     files.push({ filename: entry.name, data, modified: stat.mtimeMs,
-      digest: createHash('sha256').update(content).digest('hex') });
+      // 옛 앱이 format·가사·공부 카드를 빼고 올린 파일도 다시 올리도록, 읽는 형식이 바뀌면 앞의 표시를 바꾼다.
+      digest: createHash('sha256').update('format2\n').update(content).digest('hex') });
   }
   return files.sort((a, b) => b.modified - a.modified || a.filename.localeCompare(b.filename));
 }

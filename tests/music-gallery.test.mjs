@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readMusicFiles } from '../electron/music-files.cjs';
 import { nextMorningTrack, readMusicSeries, musicUrl } from '../src/features/music/musicModel.mjs';
-import { getMusicLesson, musicStoryParts, studyBasics, studyChords, studyTerms } from '../src/features/music/musicTheory.mjs';
+import { chordGroups, getMusicLesson, musicStoryParts, studyBasics, studyChords, studyTerms } from '../src/features/music/musicTheory.mjs';
 import { plannerDate } from '../src/features/planner/scheduleTime.mjs';
 
 test('새벽 5시에 날짜가 바뀌고 별점 없이 먼저 본 곡과 한 줄 평만 남긴 곡은 아침 카드 후보에 남는다', () => {
@@ -111,4 +111,50 @@ test('폴더의 예시 JSON과 BOM을 읽으며 중복 ID·잘못된 내용은 �
   }
   await fs.writeFile(path.join(dir, 'broken.json'), '{');
   await assert.rejects(readMusicFiles(dir), /broken\.json/);
+});
+
+test('format 2 설명은 옛 앱이 읽는 세 칸을 남기고 아티스트 소개를 생략할 수 있으며 가사 링크를 담는다', async () => {
+  const data = JSON.parse(await fs.readFile(new URL('./fixtures/jazz.json', import.meta.url), 'utf8'));
+  const old = JSON.parse(await fs.readFile(new URL('./fixtures/music-details.json', import.meta.url), 'utf8'));
+  const lyrics = { label: '나무위키', url: 'https://namu.wiki/w/Re:Re:#s-5' };
+  const read = details => {
+    data.tracks[0].details = details;
+    return readMusicSeries({ filename: 'jazz.json', data }).tracks[0].details;
+  };
+  assert.deepEqual(read({ ...old, format: 2, lyrics }), { ...old, format: 2, lyrics });
+  const { artist: _artist, ...withoutArtist } = old;
+  assert.deepEqual(read({ ...withoutArtist, format: 2 }).artist, { text: old.artistIntro, sources: old.background.sources });
+  assert.throws(() => read(withoutArtist), /아티스트 배경/);
+  assert.throws(() => read({ ...old, format: 3 }), /format/);
+  assert.throws(() => read({ ...old, format: 2, lyrics: { label: '가사', url: 'javascript:alert(1)' } }), /출처/);
+  // 형식을 올리지 않은 설명의 모양은 전과 같다.
+  assert.deepEqual(read({ ...old, lyrics }), old);
+});
+
+test('시리즈 파일의 공부 카드는 새 설명에서 링크되고 코드가 있을 때만 소리 예시가 생긴다', async () => {
+  const data = JSON.parse(await fs.readFile(new URL('./fixtures/jazz.json', import.meta.url), 'utf8'));
+  const read = lessons => readMusicSeries({ filename: 'jazz.json', data: { ...data, lessons } });
+  assert.equal(readMusicSeries({ filename: 'jazz.json', data }).lessons, undefined);
+  const cards = read([
+    { title: '파워 팝', description: '힘찬 팝이에요.' },
+    { title: '파워 코드', description: '두 음 코드예요.', role: '록 반주에 써요.', chords: ['E', 'E5', 'G#m7'] },
+  ]).lessons;
+  const story = '파워 팝의 파워 코드 E5를 들어요. 《파워 팝》은 제목이에요.';
+  assert.deepEqual(musicStoryParts(story, cards).filter(part => part.lesson).map(part => part.text), ['파워 팝', '파워 코드', 'E5']);
+  assert.deepEqual(musicStoryParts(story).filter(part => part.lesson).map(part => part.text), ['E5']);
+  assert.equal(getMusicLesson('파워 팝', cards).examples, undefined);
+  const power = getMusicLesson('파워 코드', cards);
+  assert.equal(power.example, 'E → E5 → G#m7');
+  assert.deepEqual(power.events.map(event => event.notes), [[52, 56, 59], [52, 59], [56, 59, 63, 66]]);
+  assert.deepEqual(getMusicLesson('E5').events.at(-1).notes, [52, 59]);
+  for (const lessons of [
+    [{ title: '도미넌트', description: '겹쳐요.' }], [{ title: 'Am7', description: '겹쳐요.' }], [{ title: '코드', description: '겹쳐요.' }],
+    [cards[0], cards[0]], [{ title: '설명 없음' }], [{ title: '틀린 코드', description: '예시', chords: ['H7'] }],
+  ]) assert.throws(() => read(lessons), /jazz\.json.*공부 카드/);
+});
+
+test('코드 모아보기는 목록의 모든 코드를 네 갈래로 나눈다', () => {
+  assert.deepEqual(chordGroups.map(([label]) => label), ['장·단화음', '7화음', '9화음', '기타']);
+  assert.deepEqual(chordGroups.flatMap(([, symbols]) => symbols).sort(), [...studyChords].sort());
+  assert.ok(chordGroups.every(([, symbols]) => symbols.length > 1));
 });

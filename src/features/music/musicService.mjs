@@ -31,7 +31,8 @@ export function createMusicStore(db) {
           tx.set(gallery(uid), { activeSeries: file.id, selected: false });
         // 기본 정보와 순서를 함께 교체하고, 곡 ID와 사용자의 선택은 유지한다.
         const order = file.tracks.map(track => track.id);
-        tx.set(ref, { name: file.name, order, seen: current?.seen ?? [], digest: file.digest });
+        tx.set(ref, { name: file.name, order, seen: current?.seen ?? [], digest: file.digest,
+          ...(file.lessons?.length ? { lessons: file.lessons } : {}) });
         for (const { id, details: _details, ...track } of file.tracks) tx.set(doc(ref, 'tracks', id), track);
         for (const id of current?.order ?? []) {
           if (!order.includes(id)) tx.delete(doc(ref, 'tracks', id));

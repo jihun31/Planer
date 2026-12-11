@@ -58,7 +58,7 @@
   padding: clamp(12px, 3vw, 22px); background: var(--primary-light); border: 1px solid var(--border); border-radius: var(--radius); }
 .music-detail-header h1 { margin: 4px 0; font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.25; }
 .music-detail-header .music-art { border-radius: var(--radius-sm); }
-.music-detail-header a { display: inline-flex; margin-top: 10px; text-decoration: none; }
+.music-detail-header a { display: inline-flex; margin: 10px 8px 0 0; text-decoration: none; }
 .music-copy { min-width: 0; overflow-wrap: anywhere; }
 .music-story { line-height: 1.7; font-size: .92rem; white-space: pre-line; margin: 6px 0; }
 .music-details { display: grid; gap: 12px; }
@@ -94,6 +94,8 @@
 .music-study-tile .music-open-label { margin-top: auto; }
 .music-back { justify-self: start; }
 .music-lesson h3 { margin: 0; }
+.music-lesson h4 { margin: 14px 0 8px; font-size: .9rem; }
+.music-chords { display: flex; flex-wrap: wrap; gap: 8px; }
 .music-lesson { font-size: .9rem; }
 .music-lesson dl { margin: 8px 0 12px; }
 .music-lesson dt { font-weight: 600; }
