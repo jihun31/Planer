@@ -165,7 +165,7 @@ friendGroupInvites/{code}
 
 ### 2.10 `friendGroups/{groupId}/focusSessions/current`·`focusParticipants/{uid}` (같이 집중 세션)
 
-의도: `docs/intent/2026-12-10_같이-집중-세션.md`, 테마 장면: `src/components/groups/FocusScene.jsx`(기준은 `docs/focus-theme-implementation.md`). 순수 로직은 `src/features/groups/focusSessionModel.mjs`.
+의도: `docs/intent/2026-12-10_같이-집중-세션.md`, 테마 장면: `src/components/groups/FocusScene.jsx`. 순수 로직은 `src/features/groups/focusSessionModel.mjs`.
 
 - **세션 문서 하나를 덮어쓴다**(`focusSessions/current`) → 그룹당 진행 중인 세션은 1개. 필드: `sessionId`, `title`(1~20자), `theme`(`'campfire'` 호숫가 모닥불 | `'garden'` 꽃피는 언덕, 예전 앱은 `'garden'` 세션도 예전 모닥불 화면으로 보여 준다), `hostUid`, `hostName`(방장의 그룹 표시 이름), `durationMin`(1분 이상 정수, 입력칸 4자리라 9999분까지), `startOffsetSec`(0~86400), `petType`·`petStage`(알림 그림), `prevSessionId`('한 번 더'로 연 세션이면 이전 세션 ID), `createdAt`(서버 시각), `startedAt`('바로 시작'을 누른 서버 시각, 없을 수 있음).
 - 시작 = `startedAt`(있으면) 또는 `createdAt + startOffsetSec`, 종료 = 시작 + `durationMin`. 끝난 세션은 저절로 닫히지 않고 완주 화면(요약·이모지·채팅·'한 번 더')으로 남는다 — 누가 새 세션으로 덮어쓰거나 참가자가 모두 나가야 사라진다. 모두 서버 시각 기준이라 방장이 앱을 닫아도 그대로 흘러가고, 경과 시간은 각자 화면에서 계산한다(초 단위 쓰기 없음). 기기 시계 차이는 내가 쓴 서버 시각(`createdAt`·`joinedAt`·`startedAt`)을 서버에서 바로 읽어(`getDocFromServer`) 재고, 읽은 문서가 방금 쓴 세션일 때만 쓴다(구독 중인 캐시의 지난 세션 `createdAt`으로 재면 화면 시계가 그만큼 뒤로 밀려 '바로' 연 세션이 한참 뒤에 시작하는 것처럼 보였다).
