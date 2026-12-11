@@ -161,6 +161,8 @@ class Settlement(commands.Cog):
         # 각 단계를 따로 감싸서, 한 곳에서 오류가 나도 반복 작업 자체는 멈추지 않게 함
         try:
             restarted = shared.store.ensure_watching()
+            if shared.friend_push is not None:
+                restarted += shared.friend_push.ensure_watching()
             if restarted:
                 print(f"🔁 Firestore 실시간 연결 재시작: {', '.join(restarted)}")
         except Exception:

@@ -67,6 +67,9 @@ class TonkatsuBot(commands.Bot):
         shared.bot_state = await shared.load_state()
         shared.push_sender = push.make_sender()
         print("📱 휴대폰 알림(FCM) 사용" if shared.push_sender else "📱 휴대폰 알림(FCM) 꺼짐: 서비스 계정 키가 없습니다")
+        if shared.push_sender:
+            shared.friend_push = push.FriendPush(shared.store, shared.push_sender, shared.bot_state, shared.save_state)
+            shared.friend_push.start()
         for extension in EXTENSIONS:
             await self.load_extension(extension)
 
@@ -82,6 +85,8 @@ class TonkatsuBot(commands.Bot):
         print(f'로그인 성공! {self.user} 봇이 준비되었습니다.')
 
     async def close(self):
+        if shared.friend_push is not None:
+            shared.friend_push.stop()
         if shared.store is not None:
             try:
                 shared.store.stop()

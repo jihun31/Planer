@@ -14,7 +14,7 @@ function readAlerted(uid) {
 /**
  * 친구가 같이 집중 세션을 열면 한 번 알린다(세션마다 한 번, 이 기기에 기록).
  * PC 앱은 깨우기와 같은 Windows 알림(누르면 친구 그룹 탭), 웹앱은 앱 안 배너(banners)로 보여 준다.
- * 탭을 닫은 웹앱에 보내는 푸시는 하지 않는다.
+ * 앱을 닫은 휴대폰에는 봇이 푸시로 알린다(bot/push.py의 FriendPush).
  */
 export function useFocusSessionAlerts({ uid, focus }) {
   const canToast = typeof window !== 'undefined' && Boolean(window.electronAPI?.showNudgeAlert);

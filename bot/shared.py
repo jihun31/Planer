@@ -59,6 +59,7 @@ store: Store = None
 bot_state = {}
 # 휴대폰 웹앱 푸시 발송 (push.py). 서비스 계정 키가 없거나 테스트(에뮬레이터)면 None → 푸시를 건너뜀
 push_sender = None
+friend_push = None   # 깨우기·같이 집중 실시간 푸시 (push.FriendPush, 보낼 수 있을 때만)
 
 #정산·백업 기록 (Firestore botState/state)
 async def load_state():

@@ -178,7 +178,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     setStartTs(ts);
     setElapsed(Math.max(0,Math.floor((Date.now() - ts) / 1000)));
     setSessionPopupEnabled(popupEnabled && !focusScreen);
-    setFocusOpen(focusScreen);
+    // 같이 집중 세션 중에 공부를 시작하면 같이 집중 화면으로 옮기므로(FocusSessionPopup) 집중 화면으로 덮지 않는다.
+    setFocusOpen(focusScreen && !(!control && focusPopup && ts < focusPopup.endTs));
     setRunning(true);
 
     if (focusScreen) return;

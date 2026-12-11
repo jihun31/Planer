@@ -17,8 +17,8 @@ export function PushPrompt({ push }) {
   if (hidden || !(push.status === 'default' || push.status === 'install')) return null;
   return <div className="push-prompt" role="status">
     <span>📱 {push.status === 'install'
-      ? '홈 화면에 추가하면 인증 안 한 계획을 휴대폰 알림으로 알려 드려요.'
-      : '인증 안 한 계획이 있으면 알림 시각에 휴대폰으로 알려 드려요.'}</span>
+      ? '홈 화면에 추가하면 깨우기·같이 집중·인증 안 한 계획을 휴대폰 알림으로 알려 드려요.'
+      : '깨우기·같이 집중은 바로, 인증 안 한 계획은 알림 시각에 휴대폰으로 알려 드려요.'}</span>
     {push.status === 'default' && <button type="button" className="btn btn-login" disabled={push.busy} onClick={push.enable}>
       {push.busy ? '켜는 중…' : '알림 켜기'}</button>}
     {push.status === 'install' && <span className="push-prompt-note">{STATUS_NOTES.install}</span>}
@@ -61,6 +61,7 @@ export function PushSettingsSection({ uid, discordId, push }) {
       </select>
     </label>
     <p className="push-settings-note">이 시각까지 인증하지 않은 계획(돈까스·친구 그룹)이 있으면 알려 드려요. 새벽 5시 전은 그날 밤으로 쳐요.
+      친구가 깨우거나 같이 집중을 열면 시각과 상관없이 바로 알려 드려요.
       {discordId && ' 디스코드 알림 시간과 같은 값이라, 여기서 바꾸면 디스코드 알림도 같이 바뀌어요.'}</p>
     {push.error && <p role="alert">{push.error}</p>}
     {failure && <p role="alert">{failure}</p>}

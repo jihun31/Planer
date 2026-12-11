@@ -1,7 +1,8 @@
 // 같이 집중 · 세션 팝업 타이머 화면(DOM) 테스트 (docs/intent/2026-12-11_같이-집중-세션-팝업.md)
-// 1) 웹 떠 있는 카드: 로비·미참가·팝업 설정 끔이면 안 뜸 → 주황 카드(시작, 마지막 활동) → 시작(빈 시간 창 없이 기존 학습 타이머) →
+// 1) 웹 떠 있는 카드: 로비·미참가·팝업 설정 끔이면 안 뜸 → 주황 카드(시작, 마지막 활동) → 시작(빈 시간 창 없이 기존 학습 타이머, 같이 집중 화면) →
 //    세션 모양(남은 시간·내 기록) → ✕는 숨기기만 → 정지하면 주황 '다시' → 휴식 중에는 휴식 카드 작은 줄 → 최소화 →
-//    끝날 때 작은 알림·+초·초록 → 끝난 뒤 정지하면 같이 집중 화면(다음 활동 창 없이) → 타이머 꺼진 채 끝나면 끝!·닫기 → 본 적 없이 끝난 세션은 안 뜸.
+//    끝날 때 작은 알림·+초·초록 → 끝난 뒤 정지하면 같이 집중 화면(다음 활동 창 없이) → 타이머 꺼진 채 끝나면 끝!·닫기 → 본 적 없이 끝난 세션은 안 뜸 →
+//    휴대폰 웹앱: 세션 중에 시작하면 집중 화면으로 덮지 않고 같이 집중 화면, 세션이 없으면 집중 화면.
 // 2) Electron 항상 위 창(timer-popup.html): 세션 데이터로 같은 모양과 버튼 명령(start·pick·hide·close·정지)을 확인한다.
 const path = require('node:path');
 const { runDomTest } = require('./helpers/dom-harness.cjs');
@@ -59,6 +60,7 @@ runDomTest(__filename, {
     card().querySelector('.ft-stop').click();
     await wait(()=>studyRunning()&&study.querySelector('.timer-activity')?.textContent==='강의','Start did not run the study timer');
     await wait(()=>text('.ft-stop')==='■ 정지','Running popup did not switch');
+    await wait(()=>focusPopupOpened.join()==='g1','Starting during the session did not open the session screen');
     assert(!card().classList.contains('float-timer-waiting'),'Running popup is still orange');
     assert(/^강의 · 00:0\\d$/.test(text('.ft-label')),'Running label: '+text('.ft-label'));
     assert(/^2[34]:\\d\\d$/.test(text('.ft-time')),'Running big number is not the session: '+text('.ft-time'));
@@ -74,7 +76,7 @@ runDomTest(__filename, {
     await wait(()=>card()?.classList.contains('float-timer-waiting'),'Popup did not return after stopping');
     assert(text('.ft-stop')==='다시','Restart button: '+text('.ft-stop'));
     assert(card().querySelector('select').value==='lecture','Picker lost the last pick');
-    assert(focusPopupOpened.length===0,'Stopping during the session opened the session screen');
+    assert(focusPopupOpened.length===1,'Stopping during the session opened the session screen');
 
     // 휴식 중: 휴식 카운트다운 유지, 작은 줄에 세션 남은 시간. 휴식이 끝나면 세션 팝업으로.
     [...control.querySelectorAll('.act-chip-start')].find(b=>b.textContent==='휴식').click();
@@ -86,6 +88,7 @@ runDomTest(__filename, {
     const rest=()=>document.querySelector('.float-timer-rest');
     await wait(()=>rest(),'Rest card did not appear');
     assert(!card(),'Session card overlaps the rest card');
+    assert(focusPopupOpened.length===1,'Starting a rest opened the session screen');
     assert(/^0?[45]:\\d\\d$/.test(rest().querySelector('.ft-time').textContent),'Rest countdown: '+rest().querySelector('.ft-time').textContent);
     assert(/^🔥 세션 2[34]:\\d\\d 남음$/.test(rest().querySelector('.ft-label')?.textContent),'Rest session line: '+rest().querySelector('.ft-label')?.textContent);
     rest().querySelector('.ft-stop').click();
@@ -100,6 +103,7 @@ runDomTest(__filename, {
     card().querySelector('.ft-stop').click();
     await wait(()=>studyRunning()&&text('.ft-stop')==='■ 정지','Compact start did not run the timer: '+[...document.querySelectorAll('[role=alert]')].map(e=>e.textContent).join('|')+' running='+!!studyRunning()+' btn='+text('.ft-stop'));
     assert(study.querySelector('.timer-activity').textContent==='강의','Compact start used the wrong activity');
+    await wait(()=>focusPopupOpened.length===2,'Restarting did not open the session screen');
     pref('timer-compact',false);await wait(()=>!card().classList.contains('float-timer-compact'));
 
     // 세션 끝(타이머 켜짐): 작은 알림, +초, 초록. 타이머는 멈추지 않는다.
@@ -118,7 +122,7 @@ runDomTest(__filename, {
     const savesBeforeEnd=focusPopupSaves.length;
     card().querySelector('.ft-stop').click();
     await wait(()=>focusPopupSaves.length===savesBeforeEnd+1,'Stop after the end did not save');
-    await wait(()=>focusPopupOpened.join()==='g1','Stop after the end did not open the session screen');
+    await wait(()=>focusPopupOpened.length===3,'Stop after the end did not open the session screen');
     await tick();
     assert(!card()&&!toast(),'Popup or notice stayed after the end stop');
     assert(!document.querySelector('dialog.timer-switch-dialog[open]'),'Next-activity dialog overlapped the session screen');
@@ -135,7 +139,7 @@ runDomTest(__filename, {
     assert(!card().classList.contains('float-timer-waiting'),'Ended popup is still orange');
     await wait(()=>toast()?.textContent.endsWith('수고했어요. 잠시 쉬어요.'),'Idle end notice: '+toast()?.textContent);
     card().querySelector('.ft-stop').click();await tick();
-    assert(!card()&&focusPopupOpened.length===1,'Close did not just close the popup');
+    assert(!card()&&focusPopupOpened.length===3,'Close did not just close the popup');
 
     // 끝난 세션 정보가 사라진 뒤(다음 세션 로비) 정지해도 끝난 뒤의 정지다: 같이 집중 화면, 다음 활동 창 없음.
     focusTest.set(session('s5',{createdAt:Date.now()-25*MIN+2500}));
@@ -150,13 +154,30 @@ runDomTest(__filename, {
     const savesBeforeLobbyStop=focusPopupSaves.length;
     study.querySelector('.timer-btn-stop').click();
     await wait(()=>focusPopupSaves.length===savesBeforeLobbyStop+1,'Stop after the lobby did not save');
-    await wait(()=>focusPopupOpened.join()==='g1,g1','Stop after the lobby did not open the session screen: '+focusPopupOpened.join());
+    await wait(()=>focusPopupOpened.join()==='g1,g1,g1,g1,g1','Stop after the lobby did not open the session screen: '+focusPopupOpened.join());
     await tick();
     assert(!document.querySelector('dialog.timer-switch-dialog[open]'),'Next-activity dialog opened after the ended session went away');
 
     // 진행 중을 본 적 없이 이미 끝난 세션
     focusTest.set(session('s4',{createdAt:Date.now()-40*MIN}));await tick();
     assert(!card(),'An already-ended session showed a popup');
+
+    // 휴대폰 웹앱: 세션 중에 타이머에서 직접 시작해도 같이 집중 화면. 집중 화면은 덮지 않고 세션 카드만.
+    pref('timer-switch-prompt',false);pref('study-gap-control',false);
+    focusTest.mobile();focusTest.set(session('s7'));
+    await wait(()=>card(),'s7 popup did not appear');
+    const opensBefore=focusPopupOpened.length;
+    const pickStudy=async()=>{setSelect(study.querySelector('select'),'math');await wait(()=>!study.querySelector('.timer-btn-start').disabled);study.querySelector('.timer-btn-start').click();};
+    await pickStudy();
+    await wait(()=>focusPopupOpened.length===opensBefore+1&&text('.ft-stop')==='■ 정지','Mobile start did not open the session screen');
+    assert(!document.querySelector('.timer-focus'),'Focus screen covered the session screen');
+    study.querySelector('.timer-btn-stop').click();
+    await wait(()=>!studyRunning()&&study.querySelector('.timer-btn-start'),'Mobile stop did not finish');
+    // 세션이 없으면 예전처럼 집중 화면
+    focusTest.set(null);await wait(()=>!card());
+    await pickStudy();
+    await wait(()=>document.querySelector('.timer-focus'),'Focus screen did not open without a session');
+    assert(focusPopupOpened.length===opensBefore+1,'Starting without a session opened the session screen');
     return {web:true,saves:focusPopupSaves.length};
   })()`);
 

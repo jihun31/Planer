@@ -5,7 +5,7 @@ import {
 } from '../../features/groups/focusPopupModel.mjs';
 import { setFocusPopup, useRestActive } from '../../features/groups/focusPopupStore';
 import { useNow } from '../../features/groups/useFocusSessions';
-import { useRunningTimerStart } from '../../features/planner/runningTimer';
+import { useRunningStudyTimer, useRunningTimerStart } from '../../features/planner/runningTimer';
 import { useTimerCompactPreference, useTimerPopupPosition, useTimerPopupPreference } from '../../features/planner/timerPreferences';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
 import { petArtAt } from '../../features/pet/petModel.mjs';
@@ -20,7 +20,8 @@ const addKey = (key) => (list) => (list.includes(key) ? list : [...list, key]);
  * - Electron: 항상 위 타이머 창에 세션 정보를 보내고(setFocusPopup), 창의 버튼(시작·활동 선택·숨기기·닫기)을 받는다.
  * - 웹: 타이머가 꺼져 있을 때의 카드를 여기서 그린다. 켜져 있으면 기록·통제 타이머 카드가, 휴식 중이면 휴식 카드가 세션 모양이 된다.
  * focus: useFocusSessions 결과. activities·blocks: 학습 활동·최근 기록(활동 선택 칸과 마지막 활동).
- * onStart(activityId): 기존 학습 타이머 시작 경로로 켠다. onOpenSession(groupId): 끝난 뒤 정지하면 그 그룹의 같이 집중 화면을 연다.
+ * onStart(activityId): 기존 학습 타이머 시작 경로로 켠다.
+ * onOpenSession(groupId): 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 끝난 뒤 정지할 때).
  */
 export default function FocusSessionPopup({ uid, focus, activities, blocks, timerPet = null, onStart, onOpenSession }) {
   const api = typeof window !== 'undefined' ? window.electronAPI : null;
@@ -92,6 +93,15 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  // 웹: 세션 팝업이 떠 있을 때 공부(기록 타이머)를 시작하면 그 그룹의 같이 집중 화면으로 옮긴다.
+  const studying = useRunningStudyTimer(uid) != null;
+  const wasStudying = useRef(studying);
+  useEffect(() => {
+    const started = studying && !wasStudying.current;
+    wasStudying.current = studying;
+    if (started && !isElectron && key && !ended) onOpenSession?.(groupId);
+  }, [studying, isElectron, key, ended, groupId, onOpenSession]);
 
   // 세션이 끝난 뒤 타이머를 정지하면 그 그룹의 같이 집중 화면(완주 화면)을 띄우고 팝업을 닫는다.
   // 타이머가 도는 동안 본 마지막 세션을 기억한다. 세션이 끝나며 팝업 정보가 사라져도(다음 세션 로비 등) 그 세션의 화면을 연다.

@@ -1,5 +1,5 @@
 """휴대폰 웹앱 푸시 (push.py): 대상·시각·묶음·토큰 정리"""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from google.cloud import firestore
 
@@ -20,10 +20,11 @@ class FakeSender:
     def __init__(self, invalid=()):
         self.sent = []
         self.invalid = set(invalid)
-    async def send(self, token, message):
+    async def send(self, token, message, ttl=None):
         if token in self.invalid:
             return "invalid"
         self.sent.append((token, message))
+        self.ttl = ttl
         return "ok"
 
 def add_device(raw, uid, token_id, token, hour=None):
@@ -170,3 +171,90 @@ async def test_fcm_sender_classifies_responses():
     assert await sender_with(FakeResponse(400, bad_token)).send("tok", {}) == "invalid"
     assert await sender_with(FakeResponse(403, {"status": "PERMISSION_DENIED"})).send("tok", {}) == "error"
     assert await sender_with(FakeResponse(500)).send("tok", {}) == "error"
+
+
+# ---------- 깨우기·같이 집중 (실시간) ----------
+
+def friend_push(store, sender, now, state=None):
+    state = {} if state is None else state
+
+    async def save():
+        pass
+
+    return push.FriendPush(store, sender, state, save, now=lambda: now)
+
+def add_nudge(raw, from_uid, to_uid, date="2026-11-12", message="", seen=None):
+    ref = raw.collection("friendGroups").document("g1").collection("nudges").document(f"{from_uid}_{to_uid}")
+    ref.set({"fromUid": from_uid, "toUid": to_uid, "fromName": "앨리스", "message": message, "petType": None,
+             "petStage": None, "sentDate": date, "sentAt": firestore.SERVER_TIMESTAMP, "seenAt": seen})
+    return ref
+
+def add_session(raw, session_id, created, **extra):
+    ref = raw.collection("friendGroups").document("g1").collection("focusSessions").document("current")
+    ref.set({"sessionId": session_id, "title": "벼락치기", "hostUid": ALICE_UID, "hostName": "앨리스",
+             "durationMin": 25, "startOffsetSec": 0, "prevSessionId": None, "createdAt": created, **extra})
+    return ref
+
+async def test_nudges_are_pushed_right_away_and_marked_seen(store, raw):
+    from conftest import until
+    add_device(raw, FRIEND_UID, TOKEN_A, "phone")
+    old = add_nudge(raw, "yesterday-sender", FRIEND_UID, date="2026-11-11")
+    waiting = add_nudge(raw, ALICE_UID, FRIEND_UID)              # 봇을 켜기 전에 온 오늘의 깨우기
+    no_device = add_nudge(raw, FRIEND_UID, "no-device-uid")
+    sender = FakeSender()
+    watcher = friend_push(store, sender, DAWN)                    # 새벽 2시 → 11-12가 오늘
+    watcher.start()
+    try:
+        await until(lambda: waiting.get().to_dict()["seenAt"] is not None)
+        assert sender.sent == [("phone", {"title": "⏰ 앨리스님이 깨웠어요", "body": "", "view": "groups",
+                                          "tag": f"planer-nudge-g1-{ALICE_UID}"})]
+        add_nudge(raw, ALICE_UID, FRIEND_UID, message="일어나")      # 같은 쌍을 다시 깨우면 또 보냄
+        await until(lambda: len(sender.sent) == 2 and waiting.get().to_dict()["seenAt"] is not None)
+        assert sender.sent[1][1]["title"] == "⏰ 앨리스: 일어나"
+        assert old.get().to_dict()["seenAt"] is None
+        assert no_device.get().to_dict()["seenAt"] is None        # PC 앱이 알리도록 그대로 둠
+        assert watcher.ensure_watching() == []
+    finally:
+        watcher.stop()
+
+async def test_nudge_changed_while_sending_is_not_marked(store, raw):
+    add_device(raw, FRIEND_UID, TOKEN_A, "phone")
+    ref = add_nudge(raw, ALICE_UID, FRIEND_UID)
+    snap = ref.get()
+    ref.update({"message": "그사이 다시 깨움"})
+    watcher = friend_push(store, FakeSender(), NIGHT)
+    assert await watcher.deliver_nudge(snap) is True
+    assert ref.get().to_dict()["seenAt"] is None
+    assert await watcher.deliver_nudge(snap) is False             # 같은 깨우기는 한 번만
+
+async def test_new_focus_session_is_pushed_once_to_the_others(store, raw):
+    from conftest import until
+    add_group(raw, "g1", "스터디", [ALICE_UID, FRIEND_UID, "joined-uid", "again-uid"], {})
+    for i, uid in enumerate([ALICE_UID, FRIEND_UID, "joined-uid", "again-uid"]):
+        add_device(raw, uid, str(i) * 64, f"phone-{uid}")
+    participants = raw.collection("friendGroups").document("g1").collection("focusParticipants")
+    participants.document("joined-uid").set({"sessionId": "s2", "vote": ""})
+    participants.document("again-uid").set({"sessionId": "s1", "vote": "again"})
+    ref = add_session(raw, "s2", NIGHT, startOffsetSec=300, prevSessionId="s1")
+    sender, state = FakeSender(), {}
+    watcher = friend_push(store, sender, NIGHT, state)
+    watcher.start()
+    try:
+        await until(lambda: sender.sent)
+        assert sender.sent == [(f"phone-{FRIEND_UID}", {
+            "title": "🔥 앨리스님이 같이 집중을 열었어요", "body": "벼락치기 · 25분 · 23:05 시작", "view": "groups",
+            "tag": "planer-focus-g1"})]
+        assert sender.ttl == 30 * 60                              # 세션이 끝날 때까지만 들고 있음
+        assert state == {"pushed_focus": {"g1": "s2"}}
+    finally:
+        watcher.stop()
+    # '바로 시작'으로 문서가 바뀌거나 봇을 다시 켜도 같은 세션은 또 보내지 않음
+    ref.update({"startedAt": NIGHT})
+    again = friend_push(store, sender, NIGHT, state)
+    assert await again.deliver_focus(ref.get()) == 0
+    # 이미 끝난 세션은 보내지 않고, 새 세션은 보냄 ('한 번 더'가 아니면 지난 참가자도 받음)
+    ended = add_session(raw, "s3", NIGHT - timedelta(hours=1))
+    assert await again.deliver_focus(ended.get()) == 0
+    fresh = add_session(raw, "s4", NIGHT)
+    assert await again.deliver_focus(fresh.get()) == 3
+    assert sender.sent[-1][1]["body"] == "벼락치기 · 25분 · 지금 시작"
