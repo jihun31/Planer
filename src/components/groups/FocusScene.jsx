@@ -1,6 +1,7 @@
 import PetArt from '../pet/PetArt';
 import { seatSlots } from '../../features/groups/focusSessionModel.mjs';
 import FocusTrain from './FocusTrain';
+import { flattenGarden } from './focus-art/gardenLayers';
 import campfire from './focus-art/campfire.svg?raw';
 import campfireProp from './focus-art/campfire-prop.svg?raw';
 import garden from './focus-art/garden.svg?raw';
@@ -9,7 +10,7 @@ import gardenProp from './focus-art/garden-prop.svg?raw';
 // 테마 id → 배경 + 가운데 소품(기차 테마는 FocusTrain이 그린다). 객체를 여기서 한 번만 만들어 다시 그릴 때 SVG가 새로 끼워지지 않게 한다(전환·움직임 유지).
 const ART = {
   campfire: { __html: campfire + campfireProp },
-  garden: { __html: garden + gardenProp },
+  garden: { __html: flattenGarden(garden) + gardenProp },
 };
 // 단계(0~5)마다 동트는 정도와 해
 const DAWN = [0, 0.04, 0.24, 0.52, 0.8, 1];

@@ -243,6 +243,22 @@ runDomTest(__filename, {
       await wait(() => document.querySelector('.fs[data-phase="live"]') && seat('alice-uid'), 'Start-now did not start the session');
       assert(/^2[45]:\\d\\d$/.test(document.querySelector('.fs-hud-time b').textContent), 'Full length should run from start-now: ' + document.querySelector('.fs-hud-time b').textContent);
       assert(document.querySelector('.fs-scene.is-garden .flower-hill') && !document.querySelector('.forest') && document.querySelector('.fs-measure').textContent.startsWith('꽃밭 0/5곳'), 'Garden scene for the next session');
+      // 언덕의 풀·꽃밭은 그림 한 장씩(<use>를 그대로 끼우면 채팅 입력이 밀린다). 꽃밭 5곳은 지난 시간에 따라 하나씩 보인다.
+      const hill = document.querySelector('.fs-scene.is-garden .flower-hill');
+      assert(hill.querySelectorAll('use').length === 0, 'Garden still renders ' + hill.querySelectorAll('use').length + ' <use> shapes');
+      const pictures = [...hill.querySelectorAll('image')];
+      const fields = pictures.filter((p) => p.classList.contains('milestone'));
+      assert(pictures.length === 6 && fields.length === 5, 'Garden pictures: ' + pictures.length + '/' + fields.length);
+      assert(fields.every((f, i) => f.getAttribute('style').startsWith('--lit:var(--m' + (i + 1) + ')') && getComputedStyle(f).opacity === '0'), 'Flower fields should be hidden before they bloom');
+      for (const picture of pictures) {
+        const img = new Image();
+        img.src = picture.getAttribute('href');
+        await img.decode();
+        const canvas = Object.assign(document.createElement('canvas'), { width: 300, height: 150 });
+        const context = canvas.getContext('2d');
+        context.drawImage(img, 0, 0, 300, 150);
+        assert(img.naturalWidth === 1200 && context.getImageData(0, 0, 300, 150).data.some((v, i) => i % 4 === 3 && v > 0), 'Garden picture is empty');
+      }
       assert(document.querySelector('.fs-hud-title small').textContent.includes('25분') && document.querySelector('.fs-hud-title small').textContent.includes('방장 앨리스'), 'Next session length and host');
       await switchTo('bob');
       await openFocusTab();
