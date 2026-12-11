@@ -20,7 +20,7 @@ export const APP_TABS = [
     { id: 'calendar', label: '캘린더', hideable: true },
   ] },
   // 남는 시간에 볼 것: 매체(채널)·작품·음악(MediaTab.jsx).
-  { id: 'media', label: '🎈 여가', hideable: true },
+  { id: 'media', label: '🎈 여가', hideable: true, hiddenByDefault: true },
   { id: 'learning', label: '🌱 학습 기록', hideable: true, hiddenByDefault: true },
   { id: 'groups', label: '👥 친구 그룹', hideable: true },
   // 친구 그룹의 내 계획과(디스코드 연동 계정은) 돈까스 계획을 한 화면에서 인증한다(CheckInTab.jsx).
