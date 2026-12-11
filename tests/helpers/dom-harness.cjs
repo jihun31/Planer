@@ -59,6 +59,8 @@ function runInElectron({ window = {}, load = true }, check) {
   const profile = process.env[PROFILE_ENV], url = process.env[URL_ENV];
   app.setPath('userData', profile);
   app.disableHardwareAcceleration();
+  // 재생 동작은 그대로 검사하되 PC 스피커로는 소리를 내지 않는다.
+  app.on('web-contents-created', (_event, contents) => contents.setAudioMuted(true));
   app.whenReady().then(async () => {
     try {
       let win = null;

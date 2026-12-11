@@ -74,6 +74,18 @@ test('affected-tests reports uncovered src, electron, and scripts files', () => 
   assert.deepEqual(fakeScript.uncovered, ['scripts/uncovered-example.mjs']);
 });
 
+test('affected-tests runs only the screen tests that use a changed stylesheet', () => {
+  const screens = sheet => selectTests([['src', 'styles', sheet].join('/')]).selected
+    .map(file => path.basename(file)).filter(name => name.endsWith('-dom.test.cjs'));
+
+  const friends = screens('friend-groups.css');
+  assert.ok(friends.includes('friend-groups-dom.test.cjs'));
+  assert.ok(!friends.includes('music-gallery-dom.test.cjs'), 'the style index alone must not select a screen test');
+  assert.ok(screens('music.css').includes('music-gallery-dom.test.cjs'));
+  // :root·body처럼 화면 전체에 닿는 규칙이 있는 CSS는 좁히지 않는다.
+  assert.ok(screens('app.css').includes('music-gallery-dom.test.cjs'));
+});
+
 test('install-local setupRunning regex matches Planner-Setup and Planer-Setup executables', () => {
   assert.equal(hasRunningSetup('"Planner-Setup-1.2.100.exe","1234","Console","1","12,000 K"'), true);
   assert.equal(hasRunningSetup('"Planer-Setup-1.2.100.exe","1234","Console","1","12,000 K"'), true);

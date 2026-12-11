@@ -138,27 +138,65 @@ function testFiles() {
   return listTests().map(name => path.join(root, name));
 }
 
+// 모든 화면 fixture가 스타일 모음(src/styles/index.js)을 불러와서, 의존 관계만 보면 CSS 한 줄에도 화면 테스트가 거의 다 걸린다.
+// 그래서 그 CSS의 클래스를 하나도 쓰지 않는 화면 테스트는 뺀다. 클래스 없는 선택자(:root, body, * 등)가 있으면 빼지 않는다.
+// 돌려주는 null = 좁힐 수 없음. 지운 규칙도 놓치지 않게 고치기 전 내용(previous)의 클래스도 본다.
+function sheetClasses(file, previous) {
+  const css = `${fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''}\n${previous}`.replace(/\/\*[\s\S]*?\*\//g, '');
+  const classes = new Set();
+  for (const [, prelude] of css.matchAll(/([^{};]+)\{/g)) {
+    if (prelude.trim().startsWith('@')) continue;
+    // 괄호 안의 쉼표(:is(a, b))에서는 나누지 않는다.
+    for (const selector of prelude.split(/,(?![^()]*\))/).map(part => part.trim())) {
+      if (/^(from|to|[\d.]+%)$/.test(selector)) continue;
+      const names = [...selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(match => match[1]);
+      if (!names.length) return null;
+      for (const name of names) classes.add(name);
+    }
+  }
+  return classes;
+}
+
+// 테스트가 그리는 코드의 문자열 안에 나오는 단어 (className="a b", `a ${b}`, classList.add('a'))
+function literalWords(files) {
+  const words = new Set();
+  for (const file of files) {
+    if (!/\.(jsx?|mjs|html)$/.test(file) || !fs.existsSync(file)) continue;
+    for (const [literal] of fs.readFileSync(file, 'utf8').matchAll(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/g)) {
+      for (const word of literal.match(/[A-Za-z_][\w-]*/g) ?? []) words.add(word);
+    }
+  }
+  return words;
+}
+
+function previousContent(file, base) {
+  try {
+    return execFileSync('git', ['show', `${base || 'HEAD'}:${file}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return ''; }
+}
+
 // package.json scripts를 보고 테스트 파일 하나를 실행하는 방법을 정한다.
 function runPlan(tests) {
   const scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts || {};
   const npmScripts = new Set();
   const nodeTest = [];
-  const plainNode = [];
+  const domTests = [];
   const unscripted = [];
   for (const test of tests) {
     const name = rel(test);
+    // 화면 테스트는 전용 npm 스크립트가 있어도 한 번에 묶어 동시에 돌린다.
+    if (isDomTest(name.slice('tests/'.length))) { domTests.push(name); continue; }
     const owners = Object.entries(scripts).filter(([, command]) => command.split(/\s+/).some(token => token.replace(/^["']|["']$/g, '') === name));
     const dedicated = owners.find(([key]) => key !== 'test');
     // 전용 스크립트가 없으면 이름 규칙으로 정한다 (scripts/test-files.mjs와 같은 규칙: npm test·test:dom·test:rules)
     if (dedicated) npmScripts.add(`npm run ${dedicated[0]}`);
     else if (isUnitTest(name.slice('tests/'.length))) nodeTest.push(name);
-    else if (isDomTest(name.slice('tests/'.length))) plainNode.push(name);
     else if (isRulesTest(name.slice('tests/'.length))) npmScripts.add('npm run test:rules');
     else unscripted.push(name);
   }
   const commands = [];
   if (nodeTest.length) commands.push(`node --test ${nodeTest.join(' ')}`);
-  for (const name of plainNode) commands.push(`node ${name}`);
+  if (domTests.length) commands.push(`node scripts/test-files.mjs --dom ${domTests.sort().join(' ')}`);
   commands.push(...npmScripts);
   return { commands, unscripted };
 }
@@ -176,19 +214,24 @@ function changedFiles(base) {
   return [...files].map(toPosix);
 }
 
-export function selectTests(changed) {
+export function selectTests(changed, base) {
   const tests = testFiles();
   const closures = new Map(tests.map(test => [test, dependencyClosure(test)]));
   const selected = new Set();
   const extra = new Map();
   const uncovered = [];
   const broad = [];
+  const words = new Map();
+  const wordsOf = test => words.get(test) ?? words.set(test, literalWords(closures.get(test))).get(test);
 
   for (const file of changed) {
     const absolute = path.join(root, file);
+    const classes = /^src\/styles\/.+\.css$/.test(file) ? sheetClasses(absolute, previousContent(file, base)) : null;
     let covered = false;
     for (const [test, closure] of closures) {
-      if (closure.has(absolute)) { selected.add(test); covered = true; }
+      if (!closure.has(absolute)) continue;
+      if (classes && isDomTest(path.basename(test)) && ![...classes].some(name => wordsOf(test).has(name))) continue;
+      selected.add(test); covered = true;
     }
     for (const rule of EXTRA_RULES) {
       if (rule.match(file)) { extra.set(rule.command, rule.reason); covered = true; }
@@ -211,7 +254,7 @@ function main() {
     console.log('바뀐 파일이 없습니다.');
     return;
   }
-  const { selected, extra, uncovered, broad } = selectTests(changed);
+  const { selected, extra, uncovered, broad } = selectTests(changed, base);
   const { commands, unscripted } = runPlan(selected);
   commands.push(...extra.keys());
 

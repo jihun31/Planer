@@ -21,7 +21,8 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 6000
         preload: phone ? undefined : path.resolve(__dirname, '../electron/preload.cjs') } });
     let external;
     win.webContents.setWindowOpenHandler(({ url, frameName }) =>
-      ({ action: url === 'about:blank' && frameName === 'planner-music-detail' ? 'allow' : 'deny' }));
+      ({ action: url === 'about:blank' && frameName === 'planner-music-detail' ? 'allow' : 'deny',
+        overrideBrowserWindowOptions: { show: false } }));
     win.webContents.on('did-create-window', child => {
       child.webContents.setWindowOpenHandler(({ url }) => { external = url; return { action: 'deny' }; });
     });
