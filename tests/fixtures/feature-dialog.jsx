@@ -9,7 +9,7 @@ import '../../src/styles/index.js';
 // 새 계정의 탭 줄(켠 기능만)과 ＋ 기능 추가 창을 App.jsx와 같은 방식으로 잇는다.
 function Harness(){
   const [visibility,setVisible]=useTabVisibility('new-user',true);
-  const [order,setOrder]=useTabOrder('new-user');
+  const [order,setOrder]=useTabOrder('new-user',true);
   const [open,setOpen]=useState(false);
   const tabs=visibleTabs(visibility,{},orderTabs(order));
   return <div className="app">

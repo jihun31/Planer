@@ -9,7 +9,7 @@ function subscribe(onChange) {
   return () => {window.removeEventListener(changeEvent,onChange);window.removeEventListener('storage',onChange);};
 }
 
-export function useTabOrder(uid) {
+export function useTabOrder(uid, newAccount = false) {
   const key = uid ? `planer:tab-order:${uid}` : null;
   const read = () => {try {return key ? window.localStorage.getItem(key) : null;} catch {return null;}};
   const value = useSyncExternalStore(subscribe,read,() => null);
@@ -17,8 +17,8 @@ export function useTabOrder(uid) {
   const setOrder = order => {
     if (!key || (order !== null && !Array.isArray(order))) throw new Error('Invalid tab order');
     if (order === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key,JSON.stringify(readTabOrder(JSON.stringify(order))));
+    else window.localStorage.setItem(key,JSON.stringify(readTabOrder(JSON.stringify(order), newAccount)));
     window.dispatchEvent(new Event(changeEvent));
   };
-  return [useMemo(() => readTabOrder(value),[value]),setOrder];
+  return [useMemo(() => readTabOrder(value, newAccount),[value, newAccount]),setOrder];
 }

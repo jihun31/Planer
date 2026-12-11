@@ -30,22 +30,24 @@ export const APP_TABS = [
   ] },
 ];
 
-export const DEFAULT_TAB_ORDER = APP_TABS.map(tab => tab.id);
+// 기본 탭 순서. 순서를 저장한 적 없는 예전 계정은 예전 기본 순서(APP_TABS 순서)를 그대로 쓴다.
+export const DEFAULT_TAB_ORDER = ['time', 'today', 'habits', 'memo', 'media', 'groups'];
+export const LEGACY_TAB_ORDER = APP_TABS.map(tab => tab.id);
 
 // 하나의 탭으로 합쳐진 예전 탭 id. 저장된 순서에서 먼저 나온 자리를 합친 탭이 이어받는다.
 const MERGED_TAB_IDS = { notes: 'memo', calendar: 'today', learning: 'time', checkin: 'groups' };
 
 // 저장된 순서를 정리한다. 모르는 id·중복은 버리고, 빠진 탭(나중에 추가된 탭 등)은
-// 기본 순서에서 바로 앞에 있던 탭 뒤에 끼운다.
-export function normalizeTabOrder(order) {
+// base(기본 순서)에서 바로 앞에 있던 탭 뒤에 끼운다.
+export function normalizeTabOrder(order, base = DEFAULT_TAB_ORDER) {
   const result = [];
   for (const saved of Array.isArray(order) ? order : []) {
     const id = MERGED_TAB_IDS[saved] ?? saved;
-    if (DEFAULT_TAB_ORDER.includes(id) && !result.includes(id)) result.push(id);
+    if (base.includes(id) && !result.includes(id)) result.push(id);
   }
-  DEFAULT_TAB_ORDER.forEach((id, index) => {
+  base.forEach((id, index) => {
     if (result.includes(id)) return;
-    const before = DEFAULT_TAB_ORDER.slice(0, index).reverse().find(prev => result.includes(prev));
+    const before = base.slice(0, index).reverse().find(prev => result.includes(prev));
     result.splice(before ? result.indexOf(before) + 1 : 0, 0, id);
   });
   return result;
@@ -53,15 +55,15 @@ export function normalizeTabOrder(order) {
 
 export const orderTabs = order => normalizeTabOrder(order).map(id => APP_TABS.find(tab => tab.id === id));
 
-// candidates(설정 화면에 보이는 탭) 안에서 이웃한 탭과 자리를 바꾼다. 보이지 않는 탭은 건너뛴다.
-export function moveTab(order, tabId, delta, candidates = DEFAULT_TAB_ORDER) {
+// candidates(기능 추가 창에 보이는 탭) 안에서 tabId를 to번째 자리로 옮긴다. 보이지 않는 탭은 제자리에 둔다.
+export function placeTab(order, tabId, to, candidates = DEFAULT_TAB_ORDER) {
   const list = normalizeTabOrder(order);
   const shown = list.filter(id => candidates.includes(id));
-  const from = shown.indexOf(tabId), to = from + delta;
-  if (from < 0 || to < 0 || to >= shown.length) return list;
-  const a = list.indexOf(shown[from]), b = list.indexOf(shown[to]);
-  [list[a], list[b]] = [list[b], list[a]];
-  return list;
+  if (!shown.includes(tabId) || to < 0 || to >= shown.length) return list;
+  const next = shown.filter(id => id !== tabId);
+  next.splice(to, 0, tabId);
+  let index = 0;
+  return list.map(id => candidates.includes(id) ? next[index++] : id);
 }
 
 export const tabAvailable = (tab, context) => !tab.requires || Boolean(context?.[tab.requires]);

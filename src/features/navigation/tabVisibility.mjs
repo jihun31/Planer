@@ -1,4 +1,4 @@
-import { HIDEABLE_IDS, LEGACY_HIDDEN_IDS, normalizeTabOrder } from './appTabs.mjs';
+import { DEFAULT_TAB_ORDER, HIDEABLE_IDS, LEGACY_HIDDEN_IDS, LEGACY_TAB_ORDER, normalizeTabOrder } from './appTabs.mjs';
 
 // 이 시각 이후에 만든 계정은 기록만 켠 채로 시작한다. 그 전 계정은 저장한 설정이 없어도 예전 기본값을 그대로 쓴다.
 const NEW_ACCOUNT_SINCE = Date.parse('2026-12-12T00:00:00+09:00');
@@ -18,8 +18,9 @@ export function readTabVisibility(value, { webApp = false, newAccount = false } 
 }
 
 // 저장된 탭 순서(탭 id 배열)를 읽는다. 값이 없거나 깨졌으면 기본 순서다.
-export function readTabOrder(value) {
+// 저장한 순서가 없으면 새 계정은 기본 순서, 예전 계정은 예전 기본 순서를 쓴다.
+export function readTabOrder(value, newAccount = false) {
   let data = null;
   try { data = JSON.parse(value); } catch { /* 기본값 사용 */ }
-  return normalizeTabOrder(data);
+  return normalizeTabOrder(data, newAccount ? DEFAULT_TAB_ORDER : LEGACY_TAB_ORDER);
 }

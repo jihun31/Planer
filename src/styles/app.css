@@ -428,10 +428,10 @@ body {
 .feature-dialog-note { margin-top: 8px; color: var(--text-muted); font-size: .82rem; }
 .feature-list { list-style: none; margin: 12px 0 4px; padding: 0; }
 .feature-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
-.feature-move { flex: none; display: flex; flex-direction: column; }
-.feature-move button { width: 26px; height: 22px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--text-muted); font: inherit; font-size: .8rem; line-height: 1; cursor: pointer; }
-.feature-move button:hover:not(:disabled) { background: var(--primary-light); color: var(--primary-dark); }
-.feature-move button:disabled { opacity: .25; cursor: default; }
+.feature-handle { flex: none; width: 24px; height: 32px; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 1.1rem; line-height: 1; cursor: grab; touch-action: none; user-select: none; }
+.feature-handle:hover, .feature-handle:focus-visible { background: var(--primary-light); color: var(--primary-dark); }
+.feature-row.dragging { background: var(--primary-light); border-radius: 8px; box-shadow: 0 2px 10px rgba(79,70,229,.18); }
+.feature-row.dragging .feature-handle { cursor: grabbing; }
 .feature-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .feature-order-reset { flex: none; margin-top: 8px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-muted); font: inherit; font-size: .78rem; cursor: pointer; }
 .feature-order-reset:disabled { opacity: .45; cursor: default; }

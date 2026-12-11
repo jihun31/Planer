@@ -22,7 +22,7 @@ runDomTest(__filename,{
     const row=name=>rows().find(item=>item.querySelector('strong').textContent===name);
     const option=(name,label)=>[...row(name).querySelectorAll('.feature-option')].find(item=>item.textContent===label).querySelector('input');
     const toggle=async input=>{input.click();await tick();};
-    assert(rows().map(item=>item.querySelector('strong').textContent).join()==='📋 할 일,🕐 기록,🔁 습관,📝 메모,🎈 여가,👥 친구','Feature list: '+dialog.textContent);
+    assert(rows().map(item=>item.querySelector('strong').textContent).join()==='🕐 기록,📋 할 일,🔁 습관,📝 메모,🎈 여가,👥 친구','Feature list: '+dialog.textContent);
     assert(rows().every(item=>item.querySelector('small').textContent.length>5),'Every feature needs a one-line description');
     assert(row('🕐 기록').textContent.includes('항상 켜짐')&&!row('🕐 기록').querySelector('[role=switch]'),'기록 cannot be turned off');
     assert(!option('🕐 기록','통제').checked&&!option('🕐 기록','통제').disabled,'통제 should be off but available');
@@ -32,12 +32,12 @@ runDomTest(__filename,{
 
     // 할 일을 켜면 탭이 생기고 하위 칸(캘린더)을 고를 수 있다.
     await toggle(row('📋 할 일').querySelector('[role=switch]'));
-    assert(views()==='today,planner'&&tabLabels().join()==='📋 할 일,🕐 기록','Turning on 할 일: '+views());
+    assert(views()==='planner,today'&&tabLabels().join()==='🕐 기록,📋 할 일','Turning on 할 일: '+views());
     assert(!option('📋 할 일','캘린더').disabled&&!option('📋 할 일','캘린더').checked,'캘린더 should be selectable');
     await toggle(option('📋 할 일','캘린더'));
     await toggle(option('🕐 기록','통제'));
     await toggle(row('👥 친구').querySelector('[role=switch]'));
-    assert(views()==='today,calendar,planner,control,groups','Sub views: '+views());
+    assert(views()==='planner,control,today,calendar,groups','Sub views: '+views());
     let saved=JSON.parse(localStorage.getItem('planer:tab-visibility:new-user'));
     assert(saved.calendar===true&&saved.checkin===false&&saved.learning===false,'Saved: '+JSON.stringify(saved));
 
@@ -47,17 +47,32 @@ runDomTest(__filename,{
     saved=JSON.parse(localStorage.getItem('planer:tab-visibility:new-user'));
     assert(saved.today===false&&saved.calendar===false&&saved.control===true,'Saved after off: '+JSON.stringify(saved));
 
-    // 화살표로 탭 순서를 바꾸면 창의 목록과 탭 줄이 함께 바뀐다.
+    // 왼쪽 손잡이를 끌어 놓으면 창의 목록과 탭 줄이 함께 바뀐다. 놓기 전에는 저장하지 않는다.
     const names=()=>rows().map(item=>item.querySelector('strong').textContent).join();
     const reset=dialog.querySelector('.feature-order-reset');
-    assert(reset.disabled&&dialog.querySelector('[aria-label="📋 할 일 앞으로"]').disabled,'Default order: nothing to reset or move up');
-    await toggle(dialog.querySelector('[aria-label="👥 친구 앞으로"]'));
-    assert(names()==='📋 할 일,🕐 기록,🔁 습관,📝 메모,👥 친구,🎈 여가','Moved 친구 up: '+names());
-    await toggle(dialog.querySelector('[aria-label="🕐 기록 앞으로"]'));
-    assert(tabLabels().join()==='🕐 기록,👥 친구','Tab bar order: '+tabLabels());
+    const handle=name=>row(name).querySelector('.feature-handle');
+    const pointer=(target,type,y)=>target.dispatchEvent(new PointerEvent(type,{bubbles:true,button:0,pointerId:1,clientX:40,clientY:y}));
+    const drag=async(name,targetName,below)=>{
+      const from=handle(name).getBoundingClientRect(),box=row(targetName).getBoundingClientRect();
+      pointer(handle(name),'pointerdown',from.top+5);await tick();
+      pointer(window,'pointermove',below?box.bottom-4:box.top+4);await tick();
+    };
+    assert(reset.disabled,'Default order: nothing to reset');
+    await drag('👥 친구','🔁 습관',false);
+    assert(row('👥 친구').classList.contains('dragging')&&names()==='🕐 기록,📋 할 일,👥 친구,🔁 습관,📝 메모,🎈 여가','Drag preview: '+names());
+    assert(localStorage.getItem('planer:tab-order:new-user')===null,'Order saved before dropping');
+    pointer(window,'pointerup',0);await tick();
+    assert(!dialog.querySelector('.dragging')&&names()==='🕐 기록,📋 할 일,👥 친구,🔁 습관,📝 메모,🎈 여가','Dropped order: '+names());
+    assert(document.querySelector('dialog.feature-dialog[open]'),'Dropping closed the dialog');
+    await drag('🕐 기록','👥 친구',true);pointer(window,'pointerup',0);await tick();
+    assert(names()==='📋 할 일,👥 친구,🕐 기록,🔁 습관,📝 메모,🎈 여가','Dragged down: '+names());
+    assert(tabLabels().join()==='👥 친구,🕐 기록','Tab bar order: '+tabLabels());
+    // 키보드: 손잡이에서 ↑↓
+    handle('🕐 기록').focus();handle('🕐 기록').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));await tick();
+    assert(names()==='📋 할 일,🕐 기록,👥 친구,🔁 습관,📝 메모,🎈 여가','Keyboard move: '+names());
     assert(!reset.disabled,'Reset should be available after moving');
     await toggle(reset);
-    assert(names()==='📋 할 일,🕐 기록,🔁 습관,📝 메모,🎈 여가,👥 친구'&&localStorage.getItem('planer:tab-order:new-user')===null,'Reset order: '+names());
+    assert(names()==='🕐 기록,📋 할 일,🔁 습관,📝 메모,🎈 여가,👥 친구'&&reset.disabled,'Reset order: '+names());
 
     dialog.querySelector('.help-dialog-close').click();
     await wait(()=>!document.querySelector('dialog.feature-dialog'),'Dialog did not close');

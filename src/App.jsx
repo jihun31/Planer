@@ -110,7 +110,7 @@ function App() {
   const discord = useDiscordLink(user?.uid);
   const discordId = discord.link?.discordId || null;
   const tabContext = useMemo(() => ({ discord: Boolean(discordId) }), [discordId]);
-  const [tabOrder, setTabOrder] = useTabOrder(user?.uid);
+  const [tabOrder, setTabOrder] = useTabOrder(user?.uid, newAccount);
   const tabs = useMemo(() => visibleTabs(tabVisibility, tabContext, orderTabs(tabOrder)), [tabVisibility, tabContext, tabOrder]);
   const currentView = resolveView(tabs, activeView);
   const currentTab = tabOfView(tabs, currentView);

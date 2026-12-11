@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { isNewAccount, readTabOrder, readTabVisibility } from '../src/features/navigation/tabVisibility.mjs';
-import { APP_TABS, DEFAULT_TAB_ORDER, HIDEABLE_IDS, availableViews, moveTab, normalizeTabOrder, orderTabs,
+import { APP_TABS, DEFAULT_TAB_ORDER, HIDEABLE_IDS, LEGACY_TAB_ORDER, availableViews, normalizeTabOrder, orderTabs, placeTab,
   resolveView, stepSubView, tabAvailable, viewForTab, viewOrder, visibleTabs } from '../src/features/navigation/appTabs.mjs';
 
 const allShown = {today:true,calendar:true,control:true,learning:true,habits:true,arrival:true,notes:true,media:true,groups:true,checkin:true};
@@ -86,34 +86,41 @@ test('Tab toggles sub-views inside a tab only, remembers the last one per tab, a
   assert.equal(resolveView(visibleTabs({...allShown,media:false},{}),'media'),'today');
   assert.equal(resolveView(visibleTabs(allHidden,{}),null),'planner');
   assert.equal(resolveView(visibleTabs(allHidden,{}),'today'),'planner');
-  assert.equal(resolveView(visibleTabs(allShown,{},orderTabs(['memo'])),null),'today');
-  assert.equal(resolveView(visibleTabs(allShown,{},orderTabs(['memo','today'])),null),'notes');
+  assert.equal(resolveView(visibleTabs(allShown,{},orderTabs(['memo'])),null),'planner');
+  assert.equal(resolveView(visibleTabs(allShown,{},orderTabs(['memo','today','time'])),null),'notes');
 });
 
 test('a saved tab order reorders navigation, survives bad data, and folds old tabs into their new home', () => {
-  assert.deepEqual(DEFAULT_TAB_ORDER,['today','time','habits','memo','media','groups']);
-  assert.deepEqual(readTabOrder(null),DEFAULT_TAB_ORDER);
-  assert.deepEqual(readTabOrder('not-json'),DEFAULT_TAB_ORDER);
-  assert.deepEqual(readTabOrder('{"a":1}'),DEFAULT_TAB_ORDER);
+  // 기본 순서는 기록부터. 순서를 저장한 적 없는 예전 계정은 예전 기본 순서(할 일부터)를 그대로 쓴다
+  assert.deepEqual(DEFAULT_TAB_ORDER,['time','today','habits','memo','media','groups']);
+  assert.deepEqual(LEGACY_TAB_ORDER,['today','time','habits','memo','media','groups']);
+  assert.deepEqual(readTabOrder(null,true),DEFAULT_TAB_ORDER);
+  assert.deepEqual(readTabOrder(null),LEGACY_TAB_ORDER);
+  assert.deepEqual(readTabOrder('not-json'),LEGACY_TAB_ORDER);
+  assert.deepEqual(readTabOrder('{"a":1}',true),DEFAULT_TAB_ORDER);
+  assert.deepEqual(readTabOrder('["groups","time"]',true),['groups','time','today','habits','memo','media']);
+  assert.deepEqual(readTabOrder(JSON.stringify(DEFAULT_TAB_ORDER)),DEFAULT_TAB_ORDER);
+  const legacy = order => normalizeTabOrder(order,LEGACY_TAB_ORDER);
   // 모르는 id·중복은 버리고 빠진 탭은 기본 순서상 앞 탭 뒤에 끼운다
-  assert.deepEqual(normalizeTabOrder(['memo','today','ghost','memo']),['memo','media','groups','today','time','habits']);
+  assert.deepEqual(legacy(['memo','today','ghost','memo']),['memo','media','groups','today','time','habits']);
   // 합친 탭: 학습 기록 → 기록, 인증 → 친구, 캘린더 → 할 일, 메모 → 메모. 먼저 나온 자리를 이어받는다
-  assert.deepEqual(normalizeTabOrder(['today','time','habits','memo','media','learning','groups','checkin']),DEFAULT_TAB_ORDER);
-  assert.deepEqual(normalizeTabOrder(['learning','today','time','checkin','groups']),['time','habits','memo','media','today','groups']);
-  assert.deepEqual(normalizeTabOrder(['calendar','time','notes']),['today','time','habits','memo','media','groups']);
+  assert.deepEqual(legacy(['today','time','habits','memo','media','learning','groups','checkin']),LEGACY_TAB_ORDER);
+  assert.deepEqual(legacy(['learning','today','time','checkin','groups']),['time','habits','memo','media','today','groups']);
+  assert.deepEqual(legacy(['calendar','time','notes']),['today','time','habits','memo','media','groups']);
   const tabs = visibleTabs(allShown,{},orderTabs(['groups','time']));
-  assert.deepEqual(topIds(tabs),['today','groups','time','habits','memo','media']);
+  assert.deepEqual(topIds(tabs),['groups','time','today','habits','memo','media']);
 });
 
-test('moving a tab swaps it with the neighbour shown in settings and stops at the ends', () => {
-  assert.deepEqual(moveTab(null,'groups',-1),['today','time','habits','memo','groups','media']);
-  assert.deepEqual(moveTab(null,'time',-1),['time','today','habits','memo','media','groups']);
-  assert.deepEqual(moveTab(null,'today',-1),DEFAULT_TAB_ORDER);
-  assert.deepEqual(moveTab(null,'groups',1),DEFAULT_TAB_ORDER);
-  assert.deepEqual(moveTab(null,'ghost',1),DEFAULT_TAB_ORDER);
-  // 목록에 없는 탭은 건너뛰고 보이는 이웃과 자리를 바꾼다
+test('dragging a tab places it at the drop slot among the tabs shown in the feature dialog', () => {
+  assert.deepEqual(placeTab(null,'groups',0),['groups','time','today','habits','memo','media']);
+  assert.deepEqual(placeTab(null,'time',2),['today','habits','time','memo','media','groups']);
+  assert.deepEqual(placeTab(LEGACY_TAB_ORDER,'time',0),DEFAULT_TAB_ORDER);
+  assert.deepEqual(placeTab(null,'time',0),DEFAULT_TAB_ORDER);
+  assert.deepEqual(placeTab(null,'groups',6),DEFAULT_TAB_ORDER);
+  assert.deepEqual(placeTab(null,'ghost',1),DEFAULT_TAB_ORDER);
+  // 창에 없는 탭(조건이 안 맞는 탭 등)은 제자리에 두고 보이는 탭끼리만 자리를 바꾼다
   const shown = DEFAULT_TAB_ORDER.filter(id => id !== 'media');
-  assert.deepEqual(moveTab(null,'groups',-1,shown),['today','time','habits','groups','media','memo']);
+  assert.deepEqual(placeTab(null,'groups',3,shown),['time','today','habits','groups','media','memo']);
 });
 
 function loadHook(file,name,globals) {
@@ -158,15 +165,16 @@ test('feature choices survive reopening, remain account-specific, and notify mou
 test('tab order survives reopening per account and can be reset to the default', () => {
   const {hook,events,storage} = loadHook('src/features/navigation/useTabOrder.js','useTabOrder',{readTabOrder});
   const [order,set] = hook('alice');
-  assert.deepEqual(order,DEFAULT_TAB_ORDER);
-  set(moveTab(order,'groups',-1));
+  assert.deepEqual(order,LEGACY_TAB_ORDER);
+  set(placeTab(order,'groups',4));
   assert.deepEqual(hook('alice')[0],['today','time','habits','memo','groups','media']);
-  assert.deepEqual(hook('bob')[0],DEFAULT_TAB_ORDER);
+  assert.deepEqual(hook('bob')[0],LEGACY_TAB_ORDER);
+  assert.deepEqual(hook('carol',true)[0],DEFAULT_TAB_ORDER);
   set(['ghost','checkin']);
-  assert.deepEqual(JSON.parse(storage.get('planer:tab-order:alice')),normalizeTabOrder(['groups']));
+  assert.deepEqual(JSON.parse(storage.get('planer:tab-order:alice')),normalizeTabOrder(['groups'],LEGACY_TAB_ORDER));
   set(null);
   assert.equal(storage.has('planer:tab-order:alice'),false);
-  assert.deepEqual(hook('alice')[0],DEFAULT_TAB_ORDER);
+  assert.deepEqual(hook('alice')[0],LEGACY_TAB_ORDER);
   assert.throws(() => set('today'));
   assert.throws(() => hook(null)[1]([]));
   assert.deepEqual(events,['planer:tab-order','planer:tab-order','planer:tab-order']);
