@@ -16,6 +16,8 @@ import {
 } from '../../features/groups/focusSessionModel.mjs';
 import { effectiveMemberPresence, sharedPetOf } from '../../features/groups/presenceModel.mjs';
 import { useNow } from '../../features/groups/useFocusSessions';
+import { useFocusPopup } from '../../features/groups/focusPopupStore';
+import { focusPopupKey } from '../../features/groups/focusPopupModel.mjs';
 import FocusScene from './FocusScene';
 import FocusOpenForm, { SubjectSwitch } from './FocusOpenForm';
 import FocusEnd from './FocusEnd';
@@ -116,6 +118,9 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
   const friendFloats = useFreshKeys(session?.sessionId, emojiFloatKeys(participants, uid), FLOAT_MS);
   const sendEmoji = useCallback((emoji, count) => focus.actions.throwEmoji(groupId, emoji, count), [focus.actions, groupId]);
   const [myFloats, throwEmoji] = useEmojiBurst(sendEmoji);
+  // 세션 팝업을 ✕로 숨겼으면 여기서 다시 띄운다.
+  const popup = useFocusPopup();
+  const popupHidden = Boolean(session && popup?.hidden && popup.key === focusPopupKey(groupId, session.sessionId));
   const emojiOf = Object.fromEntries(participants.map((p) => [p.uid, p.emoji]));
   const floats = [...friendFloats.map((key) => ({ id: key, emoji: emojiOf[key.split(':')[0]] })), ...myFloats]
     .filter((f) => f.emoji)
@@ -225,6 +230,11 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
       {mine && !done && (
         <div className="fs-card">
           <SubjectSwitch checked={mine.showSubject} disabled={Boolean(busy)} onChange={(value) => update({ showSubject: value })} />
+          {popupHidden && (
+            <div className="fs-row">
+              <button type="button" className="fs-btn is-ghost" onClick={popup.show}>세션 팝업 다시 보기</button>
+            </div>
+          )}
           {lobby && (
             <div className="fs-row">
               <button type="button" className="fs-btn is-warm" disabled={Boolean(busy)}

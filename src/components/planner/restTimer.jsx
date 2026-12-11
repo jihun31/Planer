@@ -9,6 +9,7 @@ import { RestDialog, RestFloat, RestReview, RestSetup, Shortcut } from './RestTi
 import '../../styles/rest-timer.css';
 import { isWebApp } from '../../lib/platform';
 import { timerPetSignature } from '../../features/pet/useTimerPet';
+import { publishRestActive } from '../../features/groups/focusPopupStore';
 
 const clockTime = ts => new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
@@ -121,6 +122,10 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   useEffect(() => {
     if (session && !reviewing) void showPopup(false);
   }, [session, reviewing, showPopup, popupPetSignature]);
+
+  // 휴식 중에는 같이 집중 세션 팝업을 휴식 카드 안의 작은 줄로 보인다(세션 카드를 겹쳐 띄우지 않게 알린다).
+  const resting = Boolean(enabled && session && !reviewing);
+  useEffect(() => (resting ? publishRestActive() : undefined), [resting]);
 
   const hasSession = Boolean(session);
   useEffect(() => {

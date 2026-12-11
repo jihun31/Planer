@@ -9,8 +9,12 @@ const mainUrl = isDev ? 'http://localhost:5173/' : pathToFileURL(path.join(__dir
 const timerUrl = pathToFileURL(path.join(__dirname, 'timer-popup.html')).href;
 let mainWindow = null, timerWindow = null, galleryView = null, loginSession = null;
 let timerStopPending = false;
+// 'elapsed' 기록·통제 타이머 | 'rest' 휴식 | 'session' 타이머 없이 같이 집중 세션 팝업만
 let timerMode = 'elapsed';
 let timerState = null;
+// 같이 집중 세션 팝업(readFocusPopup 결과). 있으면 타이머 창이 세션 모양으로 뜬다. focusPet은 타이머가 꺼져 있을 때의 펫 그림.
+let focusPopup = null;
+let focusPet = null;
 // 타이머 팝업 펫: { arts: 그림 번호별 { src, ratio, width } | null, schedule: [{ at, art }] }. 펫이 없으면 null.
 let timerPet = null;
 let timerPetTimeout = null;
@@ -187,10 +191,28 @@ function readTimerPet(raw) {
 
 // 지금 보여 줄 그림: 일정에서 시각이 지난 마지막 항목(아직 시작 전이면 첫 항목).
 function currentTimerPetArt(now = Date.now()) {
-  if (!timerPet) return null;
-  let entry = timerPet.schedule[0];
-  for (const next of timerPet.schedule) if (next.at <= now) entry = next;
-  return timerPet.arts[entry.art];
+  const pet = timerMode === 'session' ? focusPet : timerPet;
+  if (!pet) return null;
+  let entry = pet.schedule[0];
+  for (const next of pet.schedule) if (next.at <= now) entry = next;
+  return pet.arts[entry.art];
+}
+
+// 같이 집중 세션 팝업 요청 검사. 시각(endTs)은 렌더러가 서버 시각을 이 기기 시각으로 바꿔 보낸다.
+function readFocusPopup(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.key !== 'string' || !raw.key || raw.key.length > 300
+    || typeof raw.title !== 'string' || raw.title.length > 100 || !Number.isSafeInteger(raw.durationMin)
+    || raw.durationMin < 1 || raw.durationMin > 9999 || !Number.isSafeInteger(raw.endTs)) return null;
+  const choices = (Array.isArray(raw.choices) ? raw.choices.slice(0, 200) : [])
+    .filter(item => item && typeof item.id === 'string' && item.id && item.id.length <= 200
+      && typeof item.name === 'string' && item.name.length <= 200)
+    .map(item => ({ id: item.id, name: item.name }));
+  return {
+    key: raw.key, title: raw.title, durationMin: raw.durationMin, endTs: raw.endTs, choices,
+    choice: choices.some(item => item.id === raw.choice) ? raw.choice : choices[0]?.id ?? null,
+    again: raw.again === true, hidden: raw.hidden === true, compact: raw.compact === true,
+    position: raw.position === 'left' ? 'left' : 'right',
+  };
 }
 
 function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0) {
@@ -200,7 +222,8 @@ function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0) {
   const { x, y, width, height } = display.workArea;
   const popupWidth = isCompact ? 136 : petWidth ? TIMER_PET_CHROME_WIDTH + petWidth : 176;
   // 휴식 팝업도 펫 그림이 있으면 기록 타이머와 같은 높이(그림 84px)를 쓴다.
-  const popupHeight = isCompact ? 66 : (isRest && !petWidth ? 112 : 128);
+  // 세션 중 휴식 팝업은 세션 남은 시간 줄이 붙어 기록 타이머와 같은 높이를 쓴다.
+  const popupHeight = isCompact ? 66 : (isRest && !petWidth && !focusPopup ? 112 : 128);
   // Keep the center fixed by trimming both sides of each popup equally.
   // 펫 그림 팝업은 그림 폭에 따라 창 폭이 바뀌므로 화면 가장자리 쪽 끝을 일반 팝업과 같은 자리에 고정한다.
   const previousWidth = isRest ? 184 : 200;
@@ -215,16 +238,28 @@ function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0) {
 function showTimerState(win, focus) {
   clearTimeout(timerPetTimeout);
   timerPetTimeout = null;
-  const { mode, compact, position } = timerState;
+  // 타이머가 없으면(세션 팝업만) 세션 설정의 모양·자리를 쓴다.
+  const state = timerState ?? (focusPopup ? { mode: 'session', compact: focusPopup.compact, position: focusPopup.position } : null);
+  if (!state) return;
+  const { mode, compact, position } = state;
   const isRest = mode === 'rest';
   // 펫 그림은 최소화가 아닐 때만(휴식 팝업도 같다).
   const art = compact ? null : currentTimerPetArt();
   placeTimerWindow(win, isRest, compact, position, art?.width ?? 0);
+  // 세션 팝업의 ✕는 창만 숨긴다(휴식 팝업은 휴식 쪽 숨기기를 따른다).
+  if (focusPopup && !isRest) {
+    if (focusPopup.hidden) win.hide();
+    else if (!win.isVisible() && !win.webContents.isLoading()) win.showInactive();
+  }
   if (focus) win.focus();
-  const { position: _position, ...data } = timerState;
-  win.webContents.send('timer:data', { ...data, pet: art ? { src: art.src, width: art.width } : null });
+  const { position: _position, ...data } = state;
+  const session = focusPopup ? {
+    key: focusPopup.key, title: focusPopup.title, durationMin: focusPopup.durationMin, endTs: focusPopup.endTs,
+    choices: focusPopup.choices, choice: focusPopup.choice, again: focusPopup.again,
+  } : null;
+  win.webContents.send('timer:data', { ...data, session, pet: art ? { src: art.src, width: art.width } : null });
   if (!art) return;
-  const next = timerPet.schedule.find(entry => entry.at > Date.now());
+  const next = (timerMode === 'session' ? focusPet : timerPet).schedule.find(entry => entry.at > Date.now());
   if (!next) return;
   timerPetTimeout = setTimeout(() => {
     if (timerWindow === win && !win.isDestroyed() && timerMode !== 'rest') showTimerState(win, false);
@@ -240,7 +275,8 @@ function createTimerWindow(data) {
   const position = data.position === 'left' ? 'left' : 'right';
   if (isRest && (!Number.isSafeInteger(data.startTs) || (data.endTs !== null &&
       (!Number.isSafeInteger(data.endTs) || data.endTs < data.startTs)))) return false;
-  if (timerWindow && !timerWindow.isDestroyed() && isRest !== (timerMode === 'rest')) return false;
+  if (timerWindow && !timerWindow.isDestroyed() && timerMode !== 'session' && isRest !== (timerMode === 'rest')) return false;
+  const wasSession = timerMode === 'session';
   timerMode = isRest ? 'rest' : 'elapsed';
   const safeData = {
     ...(isRest ? { mode: 'rest', endTs: data.endTs, key: data.startTs + ':' + data.endTs } : {}),
@@ -252,11 +288,19 @@ function createTimerWindow(data) {
   timerPet = readTimerPet(data.pet);
   if (timerWindow && !timerWindow.isDestroyed()) {
     if (isRest && data.reveal && !timerWindow.webContents.isLoading()) timerWindow.show();
+    // 세션 팝업 창에서 휴식을 시작하면 숨겨 둔 창도 휴식 팝업으로 다시 보인다.
+    else if (isRest && wasSession && !timerWindow.webContents.isLoading()) timerWindow.showInactive();
     showTimerState(timerWindow, !isRest);
     return true;
   }
+  buildTimerWindow(isRest, isCompact, position, isCompact ? 0 : currentTimerPetArt()?.width ?? 0, isRest);
+  return true;
+}
+
+// 타이머 창을 만든다. inactive면 포커스를 뺏지 않고 준비되면 보인다(휴식·세션 팝업).
+function buildTimerWindow(isRest, isCompact, position, petWidth, inactive) {
   const win = new BrowserWindow({
-    width: isCompact ? 136 : 176, height: isCompact ? 66 : (isRest ? 112 : 128), resizable: false, show: !isRest,
+    width: isCompact ? 136 : 176, height: isCompact ? 66 : (isRest ? 112 : 128), resizable: false, show: !inactive,
     alwaysOnTop: true, frame: false, backgroundColor: '#ffffff', skipTaskbar: true,
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, sandbox: true,
@@ -269,7 +313,7 @@ function createTimerWindow(data) {
   win.webContents.once('did-finish-load', () => {
     if (!win.isDestroyed()) showTimerState(win, false);
   });
-  if (isRest) win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); });
+  if (inactive) win.once('ready-to-show', () => { if (!win.isDestroyed() && !(timerMode !== 'rest' && focusPopup?.hidden)) win.showInactive(); });
   win.loadURL(timerUrl);
   win.on('close', () => {
     if (timerStopPending && mainWindow && !mainWindow.isDestroyed()) {
@@ -284,8 +328,16 @@ function createTimerWindow(data) {
     timerPet = null;
     clearTimeout(timerPetTimeout);
   });
-  placeTimerWindow(win, isRest, isCompact, position, isCompact ? 0 : currentTimerPetArt()?.width ?? 0);
-  return true;
+  placeTimerWindow(win, isRest, isCompact, position, petWidth);
+  return win;
+}
+
+// 타이머를 끄거나 휴식이 끝났는데 세션 팝업이 있으면 창을 닫지 않고 세션 팝업(타이머 꺼짐)으로 바꾼다.
+function showSessionOnly() {
+  timerMode = 'session';
+  timerState = null;
+  timerPet = null;
+  if (timerWindow && !timerWindow.isDestroyed() && !timerWindow.webContents.isLoading()) showTimerState(timerWindow, false);
 }
 
 ipcMain.handle('auth:google', async event => {
@@ -339,7 +391,12 @@ ipcMain.handle('timer:start', (event, data, options) => {
 ipcMain.on('timer:close', event => {
   if (!fromMain(event)) return;
   timerStopPending = false;
-  if (timerWindow && !timerWindow.isDestroyed()) timerWindow.close();
+  if (!timerWindow || timerWindow.isDestroyed()) return;
+  if (focusPopup && timerMode !== 'rest') {
+    if (timerMode === 'elapsed') showSessionOnly();
+    return;
+  }
+  timerWindow.close();
 });
 ipcMain.on('timer:pet', (event, pet) => {
   if (!fromMain(event) || timerMode === 'rest' || !timerState || !timerWindow || timerWindow.isDestroyed()) return;
@@ -354,6 +411,7 @@ ipcMain.on('rest:close-popup', (event, restore) => {
   if (!fromMain(event)) return;
   if (restore === true) revealMain();
   if (timerMode === 'rest' && timerWindow && !timerWindow.isDestroyed()) {
+    if (focusPopup) { showSessionOnly(); return; }
     timerWindow.destroy();
     timerWindow = null;
   }
@@ -367,9 +425,52 @@ ipcMain.on('rest:popup-command', (event, command) => {
   }
 });
 ipcMain.on('timer:stop-from-popup', event => {
-  if (!fromTimer(event) || timerMode === 'rest') return;
+  if (!fromTimer(event) || timerMode !== 'elapsed') return;
+  // 세션 팝업은 닫지 않고 타이머 꺼짐 모양으로 남는다. 세션이 끝난 뒤의 정지만 메인 창(같이 집중 화면)을 띄운다.
+  if (focusPopup) {
+    const ended = focusPopup.endTs <= Date.now();
+    showSessionOnly();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (ended) revealMain();
+      mainWindow.webContents.send('timer:stopped');
+    }
+    return;
+  }
   timerStopPending = true;
   timerWindow.close();
+});
+// 같이 집중 세션 팝업: 렌더러가 참가한 세션이 진행 중(또는 끝난 뒤 아직 닫지 않음)이면 보내고, 없으면 null.
+ipcMain.on('focus:popup', (event, raw) => {
+  if (!fromMain(event)) return;
+  focusPopup = readFocusPopup(raw);
+  focusPet = focusPopup ? readTimerPet(raw.pet) : null;
+  const alive = timerWindow && !timerWindow.isDestroyed();
+  if (!focusPopup) {
+    if (alive && timerMode === 'session') timerWindow.close();
+    else if (alive && !timerWindow.webContents.isLoading()) showTimerState(timerWindow, false);
+    return;
+  }
+  if (alive) {
+    if (!timerWindow.webContents.isLoading()) showTimerState(timerWindow, false);
+    return;
+  }
+  if (focusPopup.hidden) return;
+  timerMode = 'session';
+  timerState = null;
+  timerPet = null;
+  buildTimerWindow(false, focusPopup.compact, focusPopup.position, focusPopup.compact ? 0 : currentTimerPetArt()?.width ?? 0, true);
+});
+// 세션 팝업의 버튼: start·pick(고른 활동), hide(✕, 창만 숨김), close(끝난 뒤 닫기). 메인 창이 처리한다.
+ipcMain.on('focus:popup-command', (event, command) => {
+  if (!fromTimer(event) || !focusPopup || command?.key !== focusPopup.key) return;
+  const { type } = command;
+  if (!['start', 'pick', 'hide', 'close'].includes(type)) return;
+  const activityId = focusPopup.choices.some(item => item.id === command.activityId) ? command.activityId : null;
+  if ((type === 'start' || type === 'pick') && !activityId) return;
+  if (type === 'hide' || type === 'close') timerWindow.hide();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('focus:command', { type, key: focusPopup.key, ...(activityId ? { activityId } : {}) });
+  }
 });
 // 돈까스 인증을 안 했을 때 렌더러가 요청하는 Windows 알림. 닫을 때까지 화면에 남고, 누르면 인증 탭을 연다.
 // 앱을 끌 때 지운다: 남겨 두면 누르거나 닫을 때 Windows가 꺼진 앱을 다시 켠다. 못 본 알림은 앱을 다시 켤 때 렌더러가 다시 띄운다.
@@ -432,6 +533,21 @@ ipcMain.on('groups:nudge-alert', (event, data) => {
   nudgeNotifications.set(alert.id, notification);
   if (process.platform !== 'win32') notification.on('click', openFriends);
   notification.on('close', () => { if (nudgeNotifications.get(alert.id) === notification) nudgeNotifications.delete(alert.id); });
+  notification.show();
+});
+// 같이 집중 세션이 끝났을 때의 작은 알림. 소리 없이 띄우고 창을 바꾸지 않는다(누르면 친구 그룹 탭).
+ipcMain.on('focus:end-alert', (event, data) => {
+  if (!fromMain(event) || !Notification.isSupported()) return;
+  const { readFocusEndAlert, focusEndToastXml } = require('./nudge-toast.cjs');
+  const alert = readFocusEndAlert(data);
+  if (!alert) return;
+  nudgeNotifications.get('focus-end')?.close();
+  const options = { id: 'focus-end', groupId: 'focus', title: alert.title, body: alert.body, silent: true };
+  if (process.platform === 'win32') options.toastXml = focusEndToastXml(alert.title, alert.body);
+  const notification = new Notification(options);
+  nudgeNotifications.set('focus-end', notification);
+  if (process.platform !== 'win32') notification.on('click', openFriends);
+  notification.on('close', () => { if (nudgeNotifications.get('focus-end') === notification) nudgeNotifications.delete('focus-end'); });
   notification.show();
 });
 app.on('second-instance', (_event, argv) => {

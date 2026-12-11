@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { color, isDuration, isMinutes, presets, restName } from './restTimerCore.mjs';
 import { fmtElapsed } from './plannerDisplay.mjs';
 import { petArtAt } from '../../features/pet/petModel.mjs';
+import { useFocusPopup } from '../../features/groups/focusPopupStore';
+import { focusPopupClock, focusRestLine } from '../../features/groups/focusPopupModel.mjs';
 
 export function Shortcut({ onClick }) {
   return <span className="act-chip planer-rest-shortcut">
@@ -186,8 +188,10 @@ export function RestDialog({ title, mode, error, onCancel, children }) {
 
 // 휴식 중 앱 안 떠 있는 카드(Electron이 아닐 때. Electron은 항상 위 팝업 창을 쓴다).
 // 기록·통제 타이머의 떠 있는 카드와 같은 모양이고, 최소화가 아니면 펫 그림을 붙인다.
+// 같이 집중 세션 중이면 휴식 카운트다운은 그대로 두고 작은 줄(최소화는 이름 자리)에 세션 남은 시간을 보인다.
 export function RestFloat({ session, position, compact, pet, onEnd }) {
   const [now, setNow] = useState(Date.now);
+  const focus = useFocusPopup();
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -196,22 +200,27 @@ export function RestFloat({ session, position, compact, pet, onEnd }) {
   const time = fmtElapsed(Math.max(0, seconds));
   const art = !compact && pet ? pet.arts[petArtAt(pet.schedule, now).art] : null;
   const stop = <button type="button" className="ft-stop" style={{ borderColor: color, color }} onClick={onEnd}>휴식 마치기</button>;
+  const focusClock = focus ? focusPopupClock(focus.endTs, now) : null;
+  const focusLine = focusClock ? <div className="ft-label" style={{ color }}>{focusRestLine(focusClock)}</div> : null;
+  const name = focusClock && compact ? `🔥 ${focusClock.ended ? '끝' : focusClock.text}` : session.name;
   return createPortal(
     <div className={`float-timer float-timer-rest${position === 'left' ? ' float-timer-left' : ''}${compact ? ' float-timer-compact' : ''}${art ? ' float-timer-pet' : ''}`}
       style={{ '--ft-color': color }}>
       <div className="ft-header">
         <span className="ft-dot" style={{ background: color }} />
-        <span className="ft-name">{session.name}</span>
+        <span className="ft-name">{name}</span>
         {compact && <span className="ft-time" style={{ color }}>{time}</span>}
       </div>
       {art ? <div className="ft-pet-row">
         <span className="ft-pet" style={{ width: art.width }}><img src={art.src} alt="" draggable={false} /></span>
         <div className="ft-pet-col">
           <div className="ft-time" style={{ color }}>{time}</div>
+          {focusLine}
           {stop}
         </div>
       </div> : <>
         {!compact && <div className="ft-time" style={{ color }}>{time}</div>}
+        {!compact && focusLine}
         {stop}
       </>}
     </div>,

@@ -1,0 +1,180 @@
+// 같이 집중 세션 팝업의 Electron 메인 프로세스 동작: electron/main.js를 가짜 electron 모듈로 실행해 창 하나가
+// 세션 팝업 ↔ 기록 타이머 ↔ 휴식 팝업으로 바뀌는지, 정지·숨기기·닫기·종료 알림이 의도대로인지 확인한다.
+// (docs/intent/2026-12-11_같이-집중-세션-팝업.md)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import * as url from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+
+function launchMain() {
+  const handlers = new Map(), invokes = new Map(), windows = [], notifications = [];
+  class FakeWindow {
+    constructor({ width, height, show = true }) {
+      this.events = new Map(); this.loadEvents = new Map(); this.dead = false; this.sent = []; this.visible = show;
+      this.size = [width, height];
+      this.webContents = {
+        mainFrame: { url: '' },
+        on() {}, once: (name, cb) => this.loadEvents.set(name, cb), setWindowOpenHandler() {}, isLoading: () => false,
+        send: (name, data) => this.sent.push({ name, data }),
+      };
+      windows.push(this);
+    }
+    on(name, cb) { this.events.set(name, cb); }
+    once(name, cb) { this.events.set(name, cb); }
+    loadURL(address) { this.webContents.mainFrame.url = address; }
+    setSize(w, h) { this.size = [w, h]; }
+    setResizable() {}
+    isDestroyed() { return this.dead; }
+    isMinimized() { return !!this.minimized; }
+    isVisible() { return this.visible; }
+    close() { this.events.get('close')?.(); this.dead = true; this.events.get('closed')?.(); }
+    destroy() { this.dead = true; this.events.get('closed')?.(); }
+    hide() { this.visible = false; }
+    show() { this.visible = true; }
+    showInactive() { this.visible = true; }
+    focus() {} restore() { this.minimized = false; } maximize() {} minimize() { this.minimized = true; } setPosition(x, y) { this.position = [x, y]; }
+    getNormalBounds() { return { x: 0, y: 0, width: 1280, height: 800 }; }
+    // 창이 준비됐다고 알린다(did-finish-load·ready-to-show)
+    ready() { this.events.get('ready-to-show')?.(); this.loadEvents.get('did-finish-load')?.(); }
+    last() { return this.sent.filter(x => x.name === 'timer:data').at(-1)?.data; }
+  }
+  class FakeNotification {
+    static isSupported() { return true; }
+    constructor(options) { this.options = options; notifications.push(this); }
+    on() {}
+    show() { this.shown = true; }
+    close() { this.closed = true; }
+  }
+  const display = { workArea: { x: 0, y: 0, width: 1000, height: 800 } };
+  const context = {
+    __dirname: path.resolve('electron'),
+    require(name) {
+      if (name === 'electron') return {
+        app: { isPackaged: false, whenReady: () => ({ then: fn => fn() }), on() {}, setAppUserModelId() {}, requestSingleInstanceLock: () => true, quit() {} },
+        BrowserWindow: FakeWindow, shell: { openExternal: () => Promise.resolve() },
+        ipcMain: { on: (key, cb) => handlers.set(key, cb), handle: (key, cb) => invokes.set(key, cb) },
+        powerMonitor: { on() {} }, Notification: FakeNotification,
+        session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
+        screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayMatching: () => display },
+      };
+      if (name === 'node:path') return path;
+      if (name === 'node:url') return url;
+      if (name === 'node:fs') return { readFileSync() { throw Error('No OAuth config'); } };
+      if (name === './google-auth.cjs') return {};
+      if (name === './window-state.cjs') return { loadWindowState: () => ({ bounds: { width: 1280, height: 800 }, maximized: false }), trackWindowState() {} };
+      if (name === './note-image-store.cjs') return { registerNoteImages() {} };
+      if (name === './gallery-store.cjs') return { createGalleryStore: () => ({ watch: () => () => {} }), registerGalleryIpc() {} };
+      if (['./rest-reminder.cjs', './checkin-toast.cjs', './nudge-toast.cjs', './gallery-view.cjs'].includes(name)) return require(`../electron/${name.slice(2)}`);
+      throw Error('Unexpected require ' + name);
+    },
+    URL, AbortSignal, encodeURIComponent, setTimeout, clearTimeout, process: { platform: 'win32' }, fetch: async () => ({ ok: false }),
+  };
+  vm.runInNewContext(fs.readFileSync('electron/main.js', 'utf8'), context);
+  const main = windows[0];
+  const eventFor = win => ({ sender: win.webContents, senderFrame: win.webContents.mainFrame });
+  return { handlers, invokes, windows, notifications, main, eventFor };
+}
+
+const SESSION = { key: 'g1/s1', title: '벼락치기', durationMin: 25, choices: [{ id: 'lecture', name: '강의' }, { id: 'math', name: '수학' }], choice: 'math',
+  again: false, hidden: false, compact: false, position: 'right' };
+
+test('세션 팝업 하나가 타이머 꺼짐 → 기록 타이머 → 정지(창 유지) → 휴식 → 끝난 뒤 정지(메인 창)로 이어진다', async () => {
+  const { handlers, invokes, windows, notifications, main, eventFor } = launchMain();
+  const live = { ...SESSION, endTs: Date.now() + 10 * 60000 };
+
+  // 메인 창만 보낼 수 있다. 받으면 포커스를 뺏지 않는 세션 팝업 창을 연다.
+  handlers.get('focus:popup')({ sender: main.webContents, senderFrame: { url: main.webContents.mainFrame.url } }, live);
+  assert.equal(windows.length, 1, 'A child frame opened the session popup');
+  handlers.get('focus:popup')(eventFor(main), live);
+  assert.equal(windows.length, 2);
+  const popup = windows[1];
+  assert.equal(popup.visible, false, 'Session popup stole focus');
+  popup.ready();
+  assert.equal(popup.visible, true);
+  assert.deepEqual([...popup.size], [176, 128]);
+  assert.equal(popup.last().mode, 'session');
+  assert.deepEqual(JSON.parse(JSON.stringify(popup.last().session)), { key: 'g1/s1', title: '벼락치기', durationMin: 25, endTs: live.endTs, choices: SESSION.choices, choice: 'math', again: false });
+
+  // 팝업 버튼: 고른 활동만 메인 창으로 넘긴다. 숨기기는 창만 숨긴다.
+  handlers.get('focus:popup-command')(eventFor(popup), { type: 'start', key: 'g1/s1', activityId: 'nope' });
+  handlers.get('focus:popup-command')(eventFor(popup), { type: 'start', key: 'other', activityId: 'math' });
+  handlers.get('focus:popup-command')(eventFor(main), { type: 'start', key: 'g1/s1', activityId: 'math' });
+  assert.equal(main.sent.filter(x => x.name === 'focus:command').length, 0);
+  handlers.get('focus:popup-command')(eventFor(popup), { type: 'start', key: 'g1/s1', activityId: 'math' });
+  assert.deepEqual({ ...main.sent.filter(x => x.name === 'focus:command').at(-1).data }, { type: 'start', key: 'g1/s1', activityId: 'math' });
+
+  // 기록 타이머를 켜면 같은 창이 세션 모양 + 타이머 정보
+  assert.equal((await invokes.get('timer:start')(eventFor(main), { actName: '수학', color: '#8b5cf6', startTs: Date.now(), startLabel: '13:00' })).ok, true);
+  assert.equal(windows.length, 2, 'Starting the timer opened a second popup');
+  assert.equal(popup.last().actName, '수학');
+  assert.equal(popup.last().session.key, 'g1/s1');
+  // ✕: 숨기기만
+  handlers.get('focus:popup-command')(eventFor(popup), { type: 'hide', key: 'g1/s1' });
+  assert.equal(popup.visible, false);
+  assert.equal(popup.dead, false);
+  handlers.get('focus:popup')(eventFor(main), { ...live, hidden: false });
+  assert.equal(popup.visible, true);
+
+  // 세션 중 정지: 창은 남아 타이머 꺼짐 모양, 메인 창은 띄우지 않는다.
+  main.minimized = true;
+  handlers.get('timer:stop-from-popup')(eventFor(popup));
+  assert.equal(popup.dead, false);
+  assert.equal(main.minimized, true, 'Stopping during the session revealed the main window');
+  assert.equal(main.sent.filter(x => x.name === 'timer:stopped').length, 1);
+  assert.equal(popup.last().mode, 'session');
+  handlers.get('timer:close')(eventFor(main));
+  assert.equal(popup.dead, false, 'Closing the timer popup closed the session popup');
+
+  // 휴식: 같은 창이 휴식 팝업(세션 줄 때문에 128 높이), 휴식이 끝나면 세션 팝업으로
+  const restStart = Date.now();
+  assert.equal((await invokes.get('rest:open-popup')(eventFor(main), { actName: '휴식', color: '#6366f1', startTs: restStart, endTs: restStart + 300000 })).ok, true);
+  assert.equal(popup.last().mode, 'rest');
+  assert.equal(popup.last().session.key, 'g1/s1');
+  assert.deepEqual([...popup.size], [176, 128]);
+  handlers.get('rest:close-popup')(eventFor(main), true);
+  assert.equal(popup.dead, false);
+  assert.equal(popup.last().mode, 'session');
+
+  // 끝난 뒤 정지: 메인 창을 띄운다(같이 집중 화면).
+  handlers.get('focus:popup')(eventFor(main), { ...live, endTs: Date.now() - 1000, again: true });
+  await invokes.get('timer:start')(eventFor(main), { actName: '수학', color: '#8b5cf6', startTs: Date.now(), startLabel: '13:00' });
+  main.minimized = true;
+  handlers.get('timer:stop-from-popup')(eventFor(popup));
+  assert.equal(main.minimized, false, 'Stopping after the end did not reveal the main window');
+  assert.equal(main.sent.filter(x => x.name === 'timer:stopped').length, 2);
+  // 렌더러가 세션을 닫으면 창도 닫는다.
+  handlers.get('focus:popup')(eventFor(main), null);
+  assert.equal(popup.dead, true);
+
+  // 종료 알림: 소리 없이
+  handlers.get('focus:end-alert')(eventFor(popup), { title: '🔥 25분 세션 끝!', body: '수고했어요. 잠시 쉬어요.' });
+  assert.equal(notifications.length, 0);
+  handlers.get('focus:end-alert')(eventFor(main), { title: '🔥 25분 세션 끝!', body: '수고했어요. 잠시 쉬어요.' });
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].options.silent, true);
+  assert.match(notifications[0].options.toastXml, /<audio silent="true"\/>/);
+});
+
+test('세션이 사라져도 켜 둔 타이머 팝업은 남고, 숨긴 세션은 창을 새로 열지 않는다', async () => {
+  const { handlers, invokes, windows, main, eventFor } = launchMain();
+  handlers.get('focus:popup')(eventFor(main), { ...SESSION, endTs: Date.now() + 60000, hidden: true });
+  assert.equal(windows.length, 1, 'A hidden session opened a window');
+  await invokes.get('timer:start')(eventFor(main), { actName: '강의', color: '#ef4444', startTs: Date.now(), startLabel: '13:00', compact: true });
+  const popup = windows[1];
+  popup.ready();
+  handlers.get('focus:popup')(eventFor(main), { ...SESSION, endTs: Date.now() + 60000, compact: true });
+  assert.equal(popup.last().session.key, 'g1/s1');
+  assert.deepEqual([...popup.size], [136, 66]);
+  handlers.get('focus:popup')(eventFor(main), null);
+  assert.equal(popup.dead, false);
+  assert.equal(popup.last().session, null);
+  // 세션이 없으면 기존대로: 팝업의 정지는 창을 닫고 메인 창에 알린다.
+  handlers.get('timer:stop-from-popup')(eventFor(popup));
+  assert.equal(popup.dead, true);
+  assert.equal(main.sent.filter(x => x.name === 'timer:stopped').length, 1);
+});

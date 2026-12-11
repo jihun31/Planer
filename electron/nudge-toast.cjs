@@ -33,6 +33,27 @@ function readNudgeAlert(data) {
   return { id: data.id, text: data.text.replace(/\s+/g, ' ').trim(), icon };
 }
 
+// 같이 집중 세션이 끝났을 때의 알림: 제목·한 줄, 소리 없음. 누르면 친구 그룹 탭을 연다.
+function focusEndToastXml(title, body) {
+  return `<toast launch="${FRIENDS_URL}" activationType="protocol">
+  <visual>
+    <binding template="ToastGeneric">
+      <text>${escapeXml(title)}</text>
+      <text>${escapeXml(body)}</text>
+    </binding>
+  </visual>
+  <audio silent="true"/>
+</toast>`;
+}
+
+// 렌더러가 보낸 세션 종료 알림 검사: { title, body }
+function readFocusEndAlert(data) {
+  const clean = value => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+  const title = clean(data?.title), body = clean(data?.body);
+  if (!title || title.length > 120 || !body || body.length > 200) return null;
+  return { title, body };
+}
+
 // 실행 인자에 친구 그룹 열기 주소가 있는지. Windows는 알림 주소 끝에 '/'를 붙여 넘긴다 (planer://friends/)
 function isFriendsUrl(arg) {
   try {
@@ -41,4 +62,4 @@ function isFriendsUrl(arg) {
   } catch { return false; }
 }
 
-module.exports = { FRIENDS_URL, escapeXml, nudgeToastXml, readNudgeAlert, isFriendsUrl };
+module.exports = { FRIENDS_URL, escapeXml, nudgeToastXml, readNudgeAlert, isFriendsUrl, focusEndToastXml, readFocusEndAlert };

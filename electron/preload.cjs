@@ -35,6 +35,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onCheckInAlertClick: cb => listen('checkin:open', cb),
   showNudgeAlert: data => ipcRenderer.send('groups:nudge-alert', data),
   onNudgeAlertClick: cb => listen('groups:open', cb),
+  // 같이 집중 세션 팝업: 세션 정보(없으면 null)를 타이머 창에 보내고, 팝업 버튼(start·pick·hide·close)을 받는다.
+  setFocusPopup: data => ipcRenderer.send('focus:popup', data),
+  onFocusPopupCommand: cb => listen('focus:command', cb),
+  showFocusEndAlert: data => ipcRenderer.send('focus:end-alert', data),
   onTimerStopped: (cb) => listen('timer:stopped', cb),
   onTimerData: (cb) => listen('timer:data', cb),
   minimizeMain: () => ipcRenderer.send('window:minimize-main'),

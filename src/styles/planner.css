@@ -1099,6 +1099,69 @@
 }
 .float-timer-pet .ft-time { font-size: 1.35rem; }
 
+/* 같이 집중 세션 카드(FocusPopupCard): 큰 숫자 = 세션 남은 시간, 작은 줄 = 내 활동·기록 시간 또는 활동 선택 칸 */
+.ft-label {
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 14px;
+  max-width: 100%;
+}
+.ft-label select {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  max-width: 100%;
+}
+.float-timer-pet .ft-label { max-width: 86px; font-size: 10px; }
+.ft-close {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: #94a3b8;
+  padding: 0 2px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.ft-close:hover { color: #ef4444; }
+.ft-dot-idle { animation: none; opacity: 0.35; }
+.float-timer-session .ft-stop { white-space: nowrap; }
+/* 타이머가 꺼져 있을 때: 주황 배경 + 두꺼운 테두리가 은은하게 깜빡인다 */
+.float-timer-waiting {
+  background: #fff7ed;
+  border-width: 3px;
+  animation: ftSlideIn 0.2s ease, ftNudge 1.6s ease-in-out infinite;
+}
+@keyframes ftNudge {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.55), 0 4px 20px rgba(0, 0, 0, 0.18); }
+  50%      { box-shadow: 0 0 0 5px rgba(234, 88, 12, 0.15), 0 4px 20px rgba(0, 0, 0, 0.18); }
+}
+/* 세션이 끝났을 때 카드 위에 잠깐 뜨는 작은 알림(소리 없음) */
+.focus-end-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 160px;
+  z-index: 9999;
+  width: 230px;
+  background: var(--surface, #fff);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  font-size: 11.5px;
+  line-height: 1.5;
+  animation: ftSlideIn 0.2s ease;
+}
+.focus-end-toast b { display: block; font-size: 12px; }
+.focus-end-toast-left { left: 16px; right: auto; }
+.focus-end-toast-low { bottom: 92px; }
+
 /* ===== 로딩 ===== */
 .planner-loading {
   padding: 60px 20px;

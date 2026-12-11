@@ -15,11 +15,14 @@ import { publishRunningTimer } from '../../features/planner/runningTimer';
 import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
 import { petArtAt } from '../../features/pet/petModel.mjs';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
+import { useFocusPopup } from '../../features/groups/focusPopupStore';
+import { focusPopupClock, focusPopupView } from '../../features/groups/focusPopupModel.mjs';
+import FocusPopupCard from './FocusPopupCard';
 
 let activeTimerOwner = null;
 
 // 휴대폰 웹앱의 집중 화면: 타이머를 시작하면 화면 전체로 열린다. 접어도 타이머는 계속 돌고, 정지하면 기존 저장 흐름을 탄다.
-function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse, onStop }) {
+function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse, onStop, session = null }) {
   const collapse = useRef(null);
   const latestCollapse = useRef(onCollapse);
   latestCollapse.current = onCollapse;
@@ -41,6 +44,7 @@ function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse
         <time className={`timer-focus-time${elapsed >= 3600 ? ' is-long' : ''}`}>{fmtElapsed(elapsed)}</time>
       </div>
       {startLabel && <p className="timer-focus-start">{startLabel} 시작</p>}
+      {session && <p className="timer-focus-start">{session}</p>}
     </div>
     <button type="button" className="timer-btn timer-btn-stop timer-focus-stop" disabled={saving} onClick={onStop}>
       {saving ? '저장 중...' : '■ 정지 & 기록'}
@@ -78,6 +82,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const [elapsed, setElapsed]         = useState(0);
   const [saving, setSaving]           = useState(false);
   const [electronPopupOpen, setElectronPopupOpen] = useState(false);
+  // 같이 집중 세션 팝업(App의 FocusSessionPopup이 올린다). 있으면 떠 있는 카드·항상 위 창이 세션 모양이 된다.
+  const focusPopup = useFocusPopup();
+  const popupOpening = useRef(false);
   // focusScreen(휴대폰 웹앱)일 때 집중 화면을 펼쳐 둘지. 시작하면 펼치고, 접기를 누르면 접는다.
   const [focusOpen, setFocusOpen] = useState(false);
   const handleStopRef = useRef(null);
@@ -179,7 +186,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       const data = { actName, color: selectedColor, startTs: ts, startLabel: clockLabel(ts), position: popupPosition, compact: compactEnabled, pet };
       const api = window.electronAPI;
       if (typeof api.startTimerPopup === 'function') {
-        Promise.resolve().then(() => api.startTimerPopup(data)).then(result => {
+        popupOpening.current = true;
+        Promise.resolve().then(() => api.startTimerPopup(data)).finally(() => { popupOpening.current = false; }).then(result => {
           if (!result?.ok) {
             setDesktopError('별도 타이머 창을 열지 못했습니다. 앱을 다시 시작해 주세요.');
             return;
@@ -220,7 +228,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       if (startRequest.current === request) setGap({error:true,startTs:request.startTs});
     } finally {request.checking = false;}
   };
-  const handleStart = (selectedActId = actId) => {
+  // skipGap: 같이 집중 세션 팝업의 '시작'. 빈 시간 기록 창은 숨은 메인 창에 떠서 시작을 막으므로 건너뛴다.
+  const handleStart = (selectedActId = actId, { skipGap = false } = {}) => {
     const selectedIsCustom = selectedActId === CUSTOM_ID;
     const isRest = control && ((defaultRest && selectedActId === restTimer.optionId) || restTimer.isRestName(actMap[selectedActId]?.name));
     if (rest.active && isRest) { rest.open(); return; }
@@ -233,7 +242,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     setActId(selectedActId);
     if (!selectedIsCustom) setCustomLearning(false);
     if (isRest) { rest.open(); return; }
-    if (control || !studyGapEnabled) {beginTimer(Date.now(),selectedActId);return;}
+    if (control || !studyGapEnabled || skipGap) {beginTimer(Date.now(),selectedActId);return;}
     const ts = Date.now();
     const request = {startTs:ts,begin:() => beginTimer(ts,selectedActId),checking:false};
     startRequest.current = request;activeTimerOwner = timerOwner.current;
@@ -252,6 +261,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     const actName = isCustom ? customName : (curAct?.name ?? '');
     const activeStartTs = startTs;
     setDesktopError('');
+    popupOpening.current = true;
     try {
       const pet = buildPopupPet(activeStartTs, sessionRef.current?.metadata);
       sentPopupPet.current = timerPetSignature(pet);
@@ -267,6 +277,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       setElectronPopupOpen(true);
     } catch {
       setDesktopError('별도 타이머 창을 열지 못했습니다. 앱을 다시 시작해 주세요.');
+    } finally {
+      popupOpening.current = false;
     }
   };
 
@@ -286,9 +298,11 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
 
     const session = sessionRef.current;
     // 정지 후 창 하나에서 휴식(기록 타이머만, 작업 종료 시 휴식 연결)·다음 활동 배지·종료 중 하나를 고른다.
+    // 같이 집중 세션이 끝난 뒤의 정지는 그 그룹의 같이 집중 화면이 뜨므로 이 창을 겹쳐 띄우지 않는다.
+    const sessionEnded = Boolean(focusPopup) && endTs >= focusPopup.endTs;
     const restMinutes = !control && flowRestEnabled && onFlowRest ? flowRestMinutes(endTs - session.startTs) : null;
     const showSwitch = switchEnabled && !!onSwitch;
-    promptAfterSave.current = restMinutes || showSwitch ? {
+    promptAfterSave.current = !sessionEnded && (restMinutes || showSwitch) ? {
       name: session.metadata.activityName || session.metadata.customName || '',
       color: session.metadata.activityColor || session.metadata.customColor,
       seconds: Math.max(0, Math.floor((endTs - session.startTs) / 1000)),
@@ -339,7 +353,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     const ownRest = builtinRest ? restTimer.findRest(activities) : null;
     if (builtinRest ? !(ownRest || defaultRest) : !activities.some(activity => activity.id === switchTarget.activityId)) return;
     switchApplied.current = switchTarget;
-    handleStartRef.current(ownRest ? ownRest.id : switchTarget.activityId);
+    handleStartRef.current(ownRest ? ownRest.id : switchTarget.activityId, { skipGap: switchTarget.quick === true });
   }, [switchTarget, activities, defaultRest, saving]);
 
   // 기록 타이머에서 넘어온 휴식 요청을 받아 바로 시작한다. 다른 타이머가 돌고 있으면 건너뛴다.
@@ -363,6 +377,22 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     window.electronAPI?.updateTimerPet?.(popupPet);
   }, [electronPopupOpen, popupPetSignature, popupPet]);
   const floatArt = !compactEnabled && popupPet ? popupPet.arts[petArtAt(popupPet.schedule, startTs + elapsed * 1000).art] : null;
+  // 같이 집중 세션 중에는 타이머 하나만 세션 모양으로 띄운다: Electron은 항상 위 창을 열어 두고(📌를 풀어도 다시 연다),
+  // 웹은 떠 있는 카드를 세션 카드로 그린다(휴대폰 웹앱은 집중 화면을 접었을 때).
+  const handlePopupRef = useRef(handlePopup);
+  handlePopupRef.current = handlePopup;
+  const sessionShown = Boolean(focusPopup) && running && startTs !== null;
+  useEffect(() => {
+    if (!isElectron || !sessionShown || !sessionPopupEnabled || electronPopupOpen || popupOpening.current || stoppingRef.current) return;
+    void handlePopupRef.current();
+  }, [isElectron, sessionShown, sessionPopupEnabled, electronPopupOpen]);
+  const sessionNow = startTs + elapsed * 1000;
+  const sessionView = sessionShown && !isElectron && (focusScreen ? popupEnabled && !focusOpen : sessionPopupEnabled)
+    && !focusPopup.hidden ? focusPopupView({ ...focusPopup, now: sessionNow, timer: { name: runningName, color: timerColor, startTs } }) : null;
+  const sessionLine = sessionShown ? (() => {
+    const clock = focusPopupClock(focusPopup.endTs, sessionNow);
+    return `🔥 ${focusPopup.title} · ${clock.ended ? `세션 끝 ${clock.text}` : `${clock.text} 남음`}`;
+  })() : null;
   restTimer.useReturnTimer(restTarget, activities, activityId => {
     setActId(activityId);
     setCustomLearning(false);
@@ -436,7 +466,10 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       {gap && <StudyGapDialog key={`${gap.startTs}-${gap.error ? 'error' : 'ready'}`} uid={uid} gap={gap}
         onContinue={continueStart} onRetry={() => checkGap(startRequest.current)} onCancel={cancelStart} />}
 
-      {running && sessionPopupEnabled && !electronPopupOpen && createPortal(
+      {sessionView && <FocusPopupCard view={sessionView} position={popupPosition} compact={compactEnabled} art={floatArt}
+        saving={saving} onAction={handleStop} onHide={focusPopup.hide} />}
+
+      {running && sessionPopupEnabled && !electronPopupOpen && !sessionShown && createPortal(
         <div className={`float-timer${popupPosition === 'left' ? ' float-timer-left' : ''}${compactEnabled ? ' float-timer-compact' : ''}${floatArt ? ' float-timer-pet' : ''}`} style={{ '--ft-color': timerColor }}>
           <div className="ft-header">
             <span className="ft-dot" style={{ background: timerColor }} />
@@ -466,7 +499,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       )}
 
       {focusScreen && running && focusOpen && createPortal(<TimerFocusScreen name={runningName} color={timerColor} elapsed={elapsed}
-        startLabel={startLabel} saving={saving} onCollapse={() => setFocusOpen(false)} onStop={handleStop} />, document.body)}
+        startLabel={startLabel} saving={saving} onCollapse={() => setFocusOpen(false)} onStop={handleStop} session={sessionLine} />, document.body)}
 
       {switchPrompt && <TimerSwitchDialog finished={switchPrompt} groups={switchPrompt.showSwitch ? switchGroups ?? [] : []}
         rest={switchPrompt.rest} onClose={() => setSwitchPrompt(null)}

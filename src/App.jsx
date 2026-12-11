@@ -27,6 +27,7 @@ import { toggleFriendDayPlan } from './features/groups/groupService';
 import { useGroupNudgeAlerts } from './features/groups/useGroupNudgeAlerts';
 import { useFocusSessions } from './features/groups/useFocusSessions';
 import { useFocusSessionAlerts } from './features/groups/useFocusSessionAlerts';
+import FocusSessionPopup from './components/groups/FocusSessionPopup';
 import FocusBanner from './components/groups/FocusBanner';
 import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
@@ -276,6 +277,18 @@ function App() {
     else setOpenedViews(opened => opened.control ? opened : { ...opened, control: true });
   };
 
+  // 같이 집중 세션 팝업의 '시작': 기록 타이머의 기존 시작 경로로 켠다(보던 화면은 그대로, 빈 시간 기록 창은 건너뜀).
+  const startFromFocusPopup = useCallback(activityId => {
+    if (!user?.uid) return;
+    setTimerSwitch({ uid: user.uid, view: 'planner', activityId, quick: true });
+    setOpenedViews(opened => opened.planner ? opened : { ...opened, planner: true });
+  }, [user?.uid]);
+  // 세션이 끝난 뒤 타이머를 정지하면 그 그룹의 같이 집중(완주) 화면을 연다.
+  const openFocusSession = useCallback(groupId => {
+    setFocusRequest({ groupId });
+    activateView('groups');
+  }, [activateView]);
+
   const resumeAfterRest = activityId => {
     setRestTarget({ uid: user.uid, activityId });
     activateView('planner');
@@ -411,6 +424,8 @@ function App() {
       <UpdateBanner />
       {isWebApp && <PushPrompt push={push} />}
       <FocusBanner banners={focusAlerts.banners} onOpen={openFocusAlert} onDismiss={dismissFocusAlert} />
+      <FocusSessionPopup key={user.uid} uid={user.uid} focus={focus} activities={learning.activities} blocks={learning.blocks}
+        timerPet={timerPet} onStart={startFromFocusPopup} onOpenSession={openFocusSession} />
 
       <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}-${petDialogOpen}`}
         onReset={() => { setSettingsUser(null); setHelpOpen(false); setPetDialogOpen(false); }}>
