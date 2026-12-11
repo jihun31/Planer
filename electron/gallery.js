@@ -7,14 +7,10 @@
   const TYPE_META = [
     { key: 'all', label: '전체', icon: '' },
     { key: 'book', label: '책', icon: '📚', creatorLabel: '저자', creatorPlaceholder: '예: 프랭크 허버트' },
-    { key: 'webnovel', label: '웹소설', icon: '📱', creatorLabel: '작가', creatorPlaceholder: '작가 또는 연재처' },
     { key: 'movie', label: '영화', icon: '🎬', creatorLabel: '감독', creatorPlaceholder: '예: 드니 빌뇌브' },
     { key: 'drama', label: '드라마', icon: '📺', creatorLabel: '연출', creatorPlaceholder: '연출, 극본 또는 방송사' },
     { key: 'anime', label: '애니', icon: '🌸', creatorLabel: '감독', creatorPlaceholder: '감독 또는 제작사' },
     { key: 'comic', label: '만화', icon: '💬', creatorLabel: '작가', creatorPlaceholder: '글·그림 작가' },
-    { key: 'game', label: '게임', icon: '🎮', creatorLabel: '개발사', creatorPlaceholder: '개발사 또는 디렉터' },
-    { key: 'music', label: '음악', icon: '🎵', creatorLabel: '아티스트', creatorPlaceholder: '예: 라디오헤드' },
-    { key: 'other', label: '기타', icon: '✨', creatorLabel: '만든 이', creatorPlaceholder: '만든 이 또는 제작사' },
   ];
 
   const STATUS_META = [
@@ -27,6 +23,7 @@
   // 책에만 붙는 분류
   const GENRES = [
     { key: 'literature', label: '문학' },
+    { key: 'webnovel', label: '웹소설' },
     { key: 'essay', label: '에세이' },
     { key: 'investing', label: '투자·경제' },
     { key: 'humanities', label: '심리·인문' },
@@ -35,8 +32,8 @@
   ];
 
   const genreLabel = key => (key && GENRES.find(item => item.key === key)?.label) || '';
-  const typeLabel = key => TYPE_META.find(item => item.key === key)?.label || '기타';
-  const typeIcon = key => TYPE_META.find(item => item.key === key)?.icon || '✨';
+  const typeLabel = key => TYPE_META.find(item => item.key === key)?.label || '';
+  const typeIcon = key => TYPE_META.find(item => item.key === key)?.icon || '';
   const STATUS_ORDER = { planned: 0, in_progress: 1, done: 2 };
   const statusLabel = key => STATUS_META.find(item => item.key === key)?.label || '볼 예정';
 
@@ -469,9 +466,9 @@ ${metaParts.join(' · ')}`;
 
   function updateCreatorHints() {
     els.genreField.hidden = els.fieldType.value !== 'book';
-    const meta = TYPE_META.find(item => item.key === els.fieldType.value) || TYPE_META[TYPE_META.length - 1];
-    els.creatorLabel.textContent = meta.creatorLabel || '만든 이';
-    els.fieldCreator.placeholder = meta.creatorPlaceholder || '저자, 감독, 아티스트';
+    const meta = TYPE_META.find(item => item.key === els.fieldType.value) || TYPE_META[1];
+    els.creatorLabel.textContent = meta.creatorLabel;
+    els.fieldCreator.placeholder = meta.creatorPlaceholder;
   }
 
   function setDraftStatus(status) {

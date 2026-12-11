@@ -9,7 +9,9 @@ const SCHEMA_VERSION = 1;
 const MAX_COVER_BYTES = 20 * 1024 * 1024;
 const MAX_WORKS = 5000;
 
-const VALID_TYPES = new Set(['book', 'webnovel', 'movie', 'drama', 'anime', 'comic', 'game', 'music', 'other']);
+const VALID_TYPES = new Set(['book', 'movie', 'drama', 'anime', 'comic']);
+// 예전에 따로 있던 종류. 지금은 책의 'webnovel' 분류로 읽는다.
+const WEBNOVEL_NAMES = new Set(['webnovel', 'web novel', '웹소설', '웹 소설', '인터넷소설', '인터넷 소설']);
 const VALID_STATUSES = new Set(['planned', 'in_progress', 'done']);
 
 const TYPE_ALIASES = {
@@ -18,12 +20,6 @@ const TYPE_ALIASES = {
   책: 'book',
   도서: 'book',
   소설: 'book',
-  webnovel: 'webnovel',
-  'web novel': 'webnovel',
-  웹소설: 'webnovel',
-  '웹 소설': 'webnovel',
-  인터넷소설: 'webnovel',
-  '인터넷 소설': 'webnovel',
   movie: 'movie',
   movies: 'movie',
   film: 'movie',
@@ -39,18 +35,6 @@ const TYPE_ALIASES = {
   manga: 'comic',
   만화: 'comic',
   웹툰: 'comic',
-  game: 'game',
-  games: 'game',
-  게임: 'game',
-  music: 'music',
-  album: 'music',
-  song: 'music',
-  음악: 'music',
-  앨범: 'music',
-  음반: 'music',
-  other: 'other',
-  etc: 'other',
-  기타: 'other',
 };
 
 const STATUS_ALIASES = {
@@ -111,6 +95,8 @@ const GENRE_ALIASES = {
   '심리·인문': 'humanities',
   심리: 'humanities',
   인문: 'humanities',
+  webnovel: 'webnovel',
+  웹소설: 'webnovel',
   science: 'science',
   '과학·기술': 'science',
   과학: 'science',
@@ -187,8 +173,8 @@ const README_CONTENT = `${README_HEADING}
 | 필드 | 필수 | 형식 / 허용 값 | 설명 |
 | --- | --- | --- | --- |
 | \`id\` | 권장 | 문자열 (예: \`"dune-1"\`) | 고유 식별자. 비워 두면 앱이 자동 부여합니다. |
-| \`type\` | 필수 | \`"book"\` \\| \`"webnovel"\` \\| \`"movie"\` \\| \`"drama"\` \\| \`"anime"\` \\| \`"comic"\` \\| \`"game"\` \\| \`"music"\` \\| \`"other"\` | 작품 종류 (책·웹소설·영화·드라마·애니·만화·게임·음악·기타). 한글 이름도 인식합니다. |
-| \`genre\` | 선택 | \`"literature"\` \\| \`"essay"\` \\| \`"investing"\` \\| \`"humanities"\` \\| \`"science"\` \\| \`""\` | 책 분류 (문학 / 에세이 / 투자·경제 / 심리·인문 / 과학·기술). 책에만 쓰고, 비워 두면 "분류 없음"입니다. 한글도 인식합니다. |
+| \`type\` | 필수 | \`"book"\` \\| \`"movie"\` \\| \`"drama"\` \\| \`"anime"\` \\| \`"comic"\` | 작품 종류 (책·영화·드라마·애니·만화). 한글 이름도 인식합니다. 웹소설은 \`type\`을 \`"book"\`, \`genre\`를 \`"webnovel"\`로 적습니다. |
+| \`genre\` | 선택 | \`"literature"\` \\| \`"webnovel"\` \\| \`"essay"\` \\| \`"investing"\` \\| \`"humanities"\` \\| \`"science"\` \\| \`""\` | 책 분류 (문학 / 웹소설 / 에세이 / 투자·경제 / 심리·인문 / 과학·기술). 책에만 쓰고, 비워 두면 "분류 없음"입니다. 한글도 인식합니다. |
 | \`title\` | 필수 | 문자열 | 작품 제목 |
 | \`creator\` | 선택 | 문자열 | 저자, 감독, 아티스트 등 |
 | \`year\` | 선택 | 숫자 또는 \`null\` | 출간·개봉·발매 연도 (예: \`1965\`) |
@@ -259,21 +245,13 @@ function detectImageMime(bytes) {
   return null;
 }
 
-function normalizeType(value) {
-  if (typeof value !== 'string') return 'other';
-  const key = value.trim().toLowerCase();
-  return TYPE_ALIASES[key] || (VALID_TYPES.has(key) ? key : 'other');
-}
-
-// 보관함은 종류를 비워 둘 수 있다. 빈 문자열이 "종류 없음"이다.
-function normalizeBacklogType(value) {
-  const key = typeof value === 'string' ? value.trim() : '';
-  return !key || key === 'none' || key === '없음' || key === '종류 없음' ? '' : normalizeType(key);
-}
-
-function normalizeGenre(value, type) {
-  if (type !== 'book' || typeof value !== 'string') return '';
-  return GENRE_ALIASES[value.trim().toLowerCase()] || '';
+// 종류와 책 분류. 모르는 종류는 fallback이 된다(작품은 책, 보관함은 빈 문자열 "종류 없음").
+function normalizeKind(rawType, rawGenre, fallback) {
+  const key = typeof rawType === 'string' ? rawType.trim().toLowerCase() : '';
+  if (WEBNOVEL_NAMES.has(key)) return { type: 'book', genre: 'webnovel' };
+  const type = TYPE_ALIASES[key] || (VALID_TYPES.has(key) ? key : fallback);
+  const genre = type === 'book' && typeof rawGenre === 'string' ? GENRE_ALIASES[rawGenre.trim().toLowerCase()] || '' : '';
+  return { type, genre };
 }
 
 function normalizePriority(value) {
@@ -336,7 +314,7 @@ function normalizeWork(raw, { index = 0, now = new Date().toISOString(), preserv
   const createdAt = typeof raw.createdAt === 'string' && raw.createdAt.trim() ? raw.createdAt.trim() : now;
   const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt.trim() ? raw.updatedAt.trim() : createdAt;
 
-  const type = normalizeType(raw.type);
+  const { type, genre } = normalizeKind(raw.type, raw.genre, 'book');
 
   const extra = {};
   if (preserveUnknown) {
@@ -349,7 +327,7 @@ function normalizeWork(raw, { index = 0, now = new Date().toISOString(), preserv
     ...extra,
     id,
     type,
-    genre: normalizeGenre(raw.genre, type),
+    genre,
     title,
     creator: typeof raw.creator === 'string' ? raw.creator.trim().slice(0, 300) : '',
     year: normalizeYear(raw.year),
@@ -398,12 +376,12 @@ function normalizeBacklogItem(raw, { index = 0, now = new Date().toISOString() }
   if (!title) return null;
   const createdAt = typeof raw.createdAt === 'string' && raw.createdAt.trim() ? raw.createdAt.trim() : now;
   const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt.trim() ? raw.updatedAt.trim() : createdAt;
-  const type = normalizeBacklogType(raw.type);
+  const { type, genre } = normalizeKind(raw.type, raw.genre, '');
   return {
     ...raw,
     id: sanitizeId(raw.id) || fallbackWorkId(raw, index),
     type,
-    genre: normalizeGenre(raw.genre, type),
+    genre,
     title,
     priority: normalizePriority(raw.priority),
     memo: typeof raw.memo === 'string' ? raw.memo.slice(0, 20000) : '',

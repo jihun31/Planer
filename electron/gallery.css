@@ -420,16 +420,8 @@ textarea {
   background: linear-gradient(150deg, #8a5a2e, #3a210d);
 }
 
-.work-cover-fallback.type-webnovel {
-  background: linear-gradient(150deg, #8a4038, #351411);
-}
-
 .work-cover-fallback.type-movie {
   background: linear-gradient(150deg, #2f5f73, #0e1f2a);
-}
-
-.work-cover-fallback.type-music {
-  background: linear-gradient(150deg, #6b5a8f, #251c3a);
 }
 
 .work-cover-fallback.type-drama {
@@ -442,14 +434,6 @@ textarea {
 
 .work-cover-fallback.type-comic {
   background: linear-gradient(150deg, #86733a, #332a10);
-}
-
-.work-cover-fallback.type-game {
-  background: linear-gradient(150deg, #45702f, #18290f);
-}
-
-.work-cover-fallback.type-other {
-  background: linear-gradient(150deg, #4b5866, #1d242c);
 }
 
 .work-cover-fallback-icon {

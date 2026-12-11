@@ -231,7 +231,7 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 4500
   const disk = JSON.parse(fs.readFileSync(path.join(galleryDir, 'works.json'), 'utf8'));
   disk.works.push({
     id: 'ok-computer',
-    type: 'music',
+    type: 'anime',
     title: 'OK Computer',
     creator: '라디오헤드',
     year: 1997,

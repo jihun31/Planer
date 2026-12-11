@@ -43,11 +43,11 @@ test('제목만 적어도 종류 없음·보통으로 저장되고, 메모·우�
     assert.deepEqual([item.title, item.type, item.priority, item.memo], ['산나비', '', 'normal', '']);
 
     await store.updateBacklogItem(item.id, { priority: 'high' });
-    await store.updateBacklogItem(item.id, { memo: '친구 추천', type: 'game' });
+    await store.updateBacklogItem(item.id, { memo: '친구 추천', type: 'comic' });
     const [reloaded] = (await createGalleryStore(dir).loadBacklog()).items;
     assert.deepEqual(
       [reloaded.id, reloaded.title, reloaded.type, reloaded.priority, reloaded.memo],
-      [item.id, '산나비', 'game', 'high', '친구 추천'],
+      [item.id, '산나비', 'comic', 'high', '친구 추천'],
     );
 
     await assert.rejects(store.addBacklogItem({ title: '  ' }), { code: 'invalid-item' });
@@ -75,24 +75,26 @@ test('보관함은 works.json과 분리되어 갤러리에 보이지 않고, 한
   });
 });
 
-test('새 종류와 한글 이름을 알아듣고, 예전 works.json도 그대로 읽는다', async () => {
+test('종류의 한글 이름을 알아듣고, 없어진 종류와 예전 웹소설도 읽는다', async () => {
   await withStore(async ({ store, writeJson }) => {
     await writeJson('works.json', {
       version: 1,
-      works: ['book', 'movie', 'music', 'other', 'drama', 'anime', 'comic', 'game', '애니', '드라마', '만화', '게임', 'webnovel', '웹소설', '인터넷 소설', '소설']
+      works: ['book', 'movie', 'drama', 'anime', 'comic', '애니', '드라마', '만화', '소설', 'game', '음악', '기타', 'webnovel', '웹소설', '인터넷 소설']
         .map(type => ({ id: `w-${type}`, type, title: type, status: 'done' })),
     });
+    const { works } = await store.load();
     assert.deepEqual(
-      (await store.load()).works.map(work => work.type),
-      ['book', 'movie', 'music', 'other', 'drama', 'anime', 'comic', 'game', 'anime', 'drama', 'comic', 'game', 'webnovel', 'webnovel', 'webnovel', 'book'],
+      works.map(work => work.type),
+      ['book', 'movie', 'drama', 'anime', 'comic', 'anime', 'drama', 'comic', 'book', 'book', 'book', 'book', 'book', 'book', 'book'],
     );
+    assert.deepEqual(works.slice(-3).map(work => work.genre), ['webnovel', 'webnovel', 'webnovel']);
 
     await writeJson('backlog.json', {
-      items: [{ title: 'ㄱ', type: '만화', priority: '낮음' }, { title: 'ㄴ', type: '종류 없음' }, { title: 'ㄷ' }, { title: 'ㄹ', type: '책', priority: '본 것' }],
+      items: [{ title: 'ㄱ', type: '만화', priority: '낮음' }, { title: 'ㄴ', type: '종류 없음' }, { title: 'ㄷ' }, { title: 'ㄹ', type: '책', priority: '본 것' }, { title: 'ㅁ', type: 'game' }, { title: 'ㅂ', type: 'webnovel' }],
     });
     assert.deepEqual(
-      (await store.loadBacklog()).items.map(item => [item.type, item.priority]),
-      [['comic', 'low'], ['', 'normal'], ['', 'normal'], ['book', 'seen']],
+      (await store.loadBacklog()).items.map(item => [item.type, item.genre, item.priority]),
+      [['comic', '', 'low'], ['', '', 'normal'], ['', '', 'normal'], ['book', '', 'seen'], ['', '', 'normal'], ['book', 'webnovel', 'normal']],
     );
   });
 });
@@ -118,7 +120,7 @@ test('책 분류는 책에만 붙고, 꺼낼 때 갤러리로 함께 옮겨진�
     const moved = await reopened.moveBacklogItem('d', 'planned');
     assert.equal(moved.works[0].genre, 'investing');
     const [work] = (await reopened.load()).works;
-    const changed = await reopened.upsertWork({ id: work.id, title: work.title, type: 'webnovel', genre: 'investing' });
+    const changed = await reopened.upsertWork({ id: work.id, title: work.title, type: 'movie', genre: 'investing' });
     assert.equal(changed.work.genre, '');
 
     const added = await reopened.addBacklogItem({ title: '이기적 유전자', type: 'book', genre: 'science' });
@@ -199,8 +201,8 @@ test('꺼내면 메모와 함께 고른 상태로 갤러리에 들어가고 보�
     assert.equal('priority' in works[0] || 'backlogMove' in works[0], false);
     assert.equal(works[1].memo, '기존');
 
-    // 종류가 없던 항목은 갤러리에서 "기타"가 된다.
-    assert.equal((await store.moveBacklogItem('none', 'done')).works[0].type, 'other');
+    // 종류가 없던 항목은 갤러리에서 "책"이 된다.
+    assert.equal((await store.moveBacklogItem('none', 'done')).works[0].type, 'book');
     await assert.rejects(store.moveBacklogItem('none', 'done'), { code: 'not-found' });
     await assert.rejects(store.updateBacklogItem('none', { title: '되살리기' }), { code: 'not-found' });
     assert.equal((await readJson('works.json')).works.length, 3);
