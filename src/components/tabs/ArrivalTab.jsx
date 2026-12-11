@@ -3,6 +3,7 @@ import { useArrival } from '../../features/habits/useArrival';
 import { formatClock, parseTargetTime } from '../../features/habits/arrivalCore.mjs';
 import { plannerDate } from '../../features/planner/scheduleTime.mjs';
 import { useSettingHelp } from '../SettingHelp';
+import ArrivalTargetSetting from '../habits/ArrivalTargetSetting';
 import '../../styles/habits.css';
 
 const STATUS_LABEL = {
@@ -93,8 +94,9 @@ export default function ArrivalTab({ uid }) {
       <div>
         <h2 className="habits-title setting-help-label">☀️ 아침 도착 기록{help.button('arrival', '아침 도착 기록')}</h2>
         {help.shown('arrival') && <p className="habits-intro">새벽 5시 이후 처음 시작한 활동(기록·통제 타이머나 시간표 기록)의 시각이 그날의 도착 시각이에요.
-          목표 시각 안에 시작하면 성공이고, 목표 시각은 ⚙ 설정에서 바꿀 수 있고, 바꾸면 지난 기록도 새 목표로 다시 판정해요.</p>}
+          목표 시각 안에 시작하면 성공이고, 목표 시각은 오른쪽에서 바꿀 수 있고(24시간제, 05:00~23:59), 바꾸면 지난 기록도 새 목표로 다시 판정해요.</p>}
       </div>
+      <ArrivalTargetSetting uid={uid} />
     </div>
 
     {data.error && <p role="alert">활동 기록을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.

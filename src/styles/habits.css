@@ -347,3 +347,8 @@
 .arrival-cell-day { font-weight: 600; color: var(--text); }
 .arrival-cell-time { font-size: 0.85rem; font-weight: 700; color: var(--text); min-height: 1.2em; }
 .arrival-cell-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 아침 도착 제목 오른쪽의 목표 시각 */
+.arrival-target { align-self: center; }
+.arrival-target .checkin-alert-time-row { gap: 8px; }
+.arrival-target input.checkin-alert-time { width: 2.4em; padding: 3px 4px; margin: 0 3px; text-align: center; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.arrival-target [role="alert"] { font-size: .8rem; margin: 4px 0 0; }

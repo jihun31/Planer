@@ -29,9 +29,11 @@ runDomTest(__filename,{
     if(sameMonth(day(1))&&sameMonth(day(3)))assert(document.querySelectorAll('.arrival-chart-point').length>=4,'Chart points missing');
     assert(!document.querySelector('.arrival-chart-point title')||document.querySelector('.arrival-chart-point title').textContent.includes('도착'),'Point tooltip missing');
 
-    // 설정에서 목표를 06:00으로 당기면 지난 날까지 모두 새 목표로 다시 판정한다
+    // 제목 오른쪽 목표 시각에서 목표를 06:00으로 당기면 지난 날까지 모두 새 목표로 다시 판정한다
     const hour=document.querySelector('[aria-label="아침 도착 목표 시"]'),minute=document.querySelector('[aria-label="아침 도착 목표 분"]');
     assert(hour.value==='08'&&minute.value==='00','Setting does not show default 08:00');
+    assert(hour.closest('.habits-hdr')&&hour.closest('.habits-hdr').textContent.includes('☀️ 아침 도착 기록'),'Target is not on the title row');
+    assert(Math.abs(hour.closest('.arrival-target').getBoundingClientRect().top-document.querySelector('.habits-title').getBoundingClientRect().top)<30,'Target is not beside the title');
     type(hour,'06');await tick();
     const saved=()=>localStorage.getItem('planer:arrival-target:v1:arrival-user');
     assert(saved()==='06:00','Target not saved: '+saved());

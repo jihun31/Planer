@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { saveScheduleSettings } from '../features/planner/scheduleSettings';
 import { plannerDate, rangeForDate } from '../features/planner/scheduleTime.mjs';
 import { oppositeDisplayFromHistory } from '../features/planner/oppositeDisplay.mjs';
@@ -6,7 +6,6 @@ import { useTimerPopupPreference, useTimerCompactPreference, useStudyGapPreferen
   useFlowRestPreference } from '../features/planner/timerPreferences';
 import { useEditableCopy } from '../features/copy/useEditableCopy';
 import DiscordLinkSection from './DiscordLinkSection';
-import ArrivalTargetSetting from './habits/ArrivalTargetSetting';
 import { useSettingHelp } from './SettingHelp';
 import { PushSettingsSection } from './push/PushSettings';
 import { isWebApp } from '../lib/platform';
@@ -37,6 +36,8 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState('');
   const dialog = useRef(null);
+  const formId = useId();
+  const popupId = useId();
   useEffect(() => {
     const node = dialog.current;
     if (!node) return;
@@ -58,21 +59,25 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
     <div className="settings-dialog-heading"><h2 onClick={copy.editing ? undefined : devTaps.tap}>{copy.field('title')}</h2><div inert={saving ? true : undefined}>{copy.actions}</div></div>
     {devTaps.notice && <p role="status" className="dev-mode-notice">{devTaps.notice}</p>}
     {copy.status}
-    {push && <PushSettingsSection uid={uid} discordId={discord?.link?.discordId || null} push={push} />}
-    {discord && <DiscordLinkSection uid={uid} discord={discord} serverInfo={serverInfo} />}
     <section className="schedule-settings-timer">
       <h3>{copy.field('timerHeading')}</h3>
       {/* 별도 타이머 창은 PC 앱에만 있다 */}
       {!isWebApp && <>
-      <label>{copy.field('timerPopup')}<input type="checkbox" disabled={copy.editing} checked={timerPopupEnabled}
-        onChange={e => saveTimerPreference(() => setTimerPopupEnabled(e.target.checked))} /></label>
+      {/* 팝업 기본 위치는 줄을 늘리지 않게 팝업 표시 체크칸 왼쪽의 작은 선택 칸으로 */}
+      <div className="schedule-settings-row">
+        <label htmlFor={popupId}>{copy.field('timerPopup')}</label>
+        <span className="schedule-settings-row-controls">
+          <select className="schedule-settings-mini-select" aria-label={copy.value('timerPopupPosition')} title={copy.value('timerPopupPosition')}
+            value={timerPopupPosition} disabled={copy.editing} onChange={e => saveTimerPreference(() => setTimerPopupPosition(e.target.value))}>
+            <option value="left">{copy.value('timerPopupLeft')}</option>
+            <option value="right">{copy.value('timerPopupRight')}</option>
+          </select>
+          <input id={popupId} type="checkbox" disabled={copy.editing} checked={timerPopupEnabled}
+            onChange={e => saveTimerPreference(() => setTimerPopupEnabled(e.target.checked))} />
+        </span>
+      </div>
       <label>{copy.field('timerCompact')}<input type="checkbox" disabled={copy.editing} checked={timerCompactEnabled}
         onChange={e => saveTimerPreference(() => setTimerCompactEnabled(e.target.checked))} /></label>
-      <label>{copy.field('timerPopupPosition')}<select value={timerPopupPosition} disabled={copy.editing}
-        onChange={e => saveTimerPreference(() => setTimerPopupPosition(e.target.value))}>
-        <option value="left">{copy.value('timerPopupLeft')}</option>
-        <option value="right">{copy.value('timerPopupRight')}</option>
-      </select></label>
       </>}
       <label>{labelWithHelp('studyGap','studyGapNote')}<input type="checkbox" disabled={copy.editing} checked={studyGapEnabled}
         onChange={e => saveTimerPreference(() => setStudyGapEnabled(e.target.checked))} /></label>
@@ -85,8 +90,8 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
       {help.shown('flowRestNote') && <p>{copy.field('flowRestNote')}</p>}
       {timerFailure && <p role="alert">{timerFailure}</p>}
     </section>
-    <ArrivalTargetSetting uid={uid} copy={copy} help={help} />
-    <form onSubmit={save}>
+    {/* 기록 캘린더(하루 시간 범위·반대편 블록 표시) → 디스코드 연동 → 휴대폰 알림 순. 저장·닫기는 맨 아래에 두고 form 속성으로 이 폼을 보낸다. */}
+    <form id={formId} className="schedule-settings-calendar" onSubmit={save}>
       <h3 className="schedule-settings-calendar-title setting-help-label">{copy.field('calendarHeading')}{help.button('range', copy.value('calendarHeading'))}</h3>
       {help.shown('range') && <p>{copy.field('rangeNote')}</p>}
       <div className="schedule-settings-hours">
@@ -96,7 +101,6 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
       {help.shown('range') && <p>{copy.field('rangeHistory')}</p>}
       {help.shown('range') && (copy.editing || copy.value('dayBoundary')) && <p>{copy.field('dayBoundary')}</p>}
       <div className="schedule-settings-display">
-        <h3>{copy.field('oppositeHeading')}</h3>
         <label>{copy.field('plannerOpposite')}
           <select value={plannerOppositeDisplay} onChange={e => setPlannerOppositeDisplay(e.target.value)} disabled={saving || copy.editing}>{displayOptions}</select>
         </label>
@@ -105,13 +109,15 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
         </label>
       </div>
       {copy.editing && <div className="copy-option-editor"><p>선택 항목·버튼 문구</p>
-        {['timerPopupLeft','timerPopupRight','displayAll','displayFaded','displayHidden','displayBlind','close','save','saving'].map(key => <div key={key}>{copy.field(key)}</div>)}
+        {['timerPopupPosition','timerPopupLeft','timerPopupRight','displayAll','displayFaded','displayHidden','displayBlind','close','save','saving'].map(key => <div key={key}>{copy.field(key)}</div>)}
       </div>}
-      {(!ready || error || failure) && <p role="alert">{failure || (error ? '설정을 불러오지 못했습니다. Firebase 규칙에 plannerSettings 접근 허용이 필요합니다.' : '설정을 불러오는 중…')}</p>}
-      <div className="schedule-settings-actions">
-        <button type="button" className="btn-signout" onClick={close} disabled={saving || copy.busy}>{copy.value('close')}</button>
-        <button type="submit" className="btn btn-login" disabled={saving || copy.editing || !ready || !!error}>{copy.value(saving ? 'saving' : 'save')}</button>
-      </div>
     </form>
+    {discord && <DiscordLinkSection uid={uid} discord={discord} serverInfo={serverInfo} />}
+    {push && <PushSettingsSection uid={uid} discordId={discord?.link?.discordId || null} push={push} />}
+    {(!ready || error || failure) && <p role="alert">{failure || (error ? '설정을 불러오지 못했습니다. Firebase 규칙에 plannerSettings 접근 허용이 필요합니다.' : '설정을 불러오는 중…')}</p>}
+    <div className="schedule-settings-actions">
+      <button type="button" className="btn-signout" onClick={close} disabled={saving || copy.busy}>{copy.value('close')}</button>
+      <button type="submit" form={formId} className="btn btn-login" disabled={saving || copy.editing || !ready || !!error}>{copy.value(saving ? 'saving' : 'save')}</button>
+    </div>
   </dialog>;
 }

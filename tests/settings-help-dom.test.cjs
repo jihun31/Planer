@@ -12,10 +12,30 @@ runDomTest(__filename,{
     const dialog=()=>document.querySelector('dialog.schedule-settings');
     const text=()=>dialog().textContent;
     const toggles=()=>[...dialog().querySelectorAll('.setting-help-toggle')];
-    const notes=['직전 기록 이후의 빈 시간','배지를 누르면','하던 활동으로 돌아갑니다','처음 시작한 활동','달력에 표시할','오늘부터 적용'];
+    const notes=['직전 기록 이후의 빈 시간','배지를 누르면','하던 활동으로 돌아갑니다','달력에 표시할','오늘부터 적용'];
     await wait(()=>dialog()&&toggles().length>0,'Settings dialog did not render');
-    assert(toggles().length===5,'Expected 5 help buttons, got '+toggles().length);
+    assert(toggles().length===4,'Expected 4 help buttons, got '+toggles().length);
     assert(notes.every(note=>!text().includes(note)),'A description is visible before pressing ?');
+
+    // 순서: 타이머 → 기록 캘린더(반대편 블록 표시는 제목 없이 같은 구역). 아침 도착 목표는 설정 창에 없다.
+    const headings=[...dialog().querySelectorAll('h3')].map(h=>h.textContent);
+    assert(headings.join('|')==='타이머|기록 캘린더?','Unexpected section order: '+headings.join('|'));
+    assert(!text().includes('아침 도착')&&!text().includes('반대편 화면'),'Arrival or opposite heading still in settings');
+    assert(dialog().querySelector('form.schedule-settings-calendar select[aria-label="팝업 기본 위치"]')===null,'Popup position in calendar form');
+    // 팝업 기본 위치는 팝업 표시 체크칸 왼쪽, 같은 줄이고 줄 높이는 다른 체크 줄과 같다.
+    const position=dialog().querySelector('select[aria-label="팝업 기본 위치"]'),row=position.closest('.schedule-settings-row');
+    const popup=row&&row.querySelector('input[type="checkbox"]');
+    assert(row&&row.textContent.includes('타이머 팝업 표시')&&popup,'Popup position not on the popup row');
+    assert(position.getBoundingClientRect().right<=popup.getBoundingClientRect().left,'Position select is not left of the checkbox');
+    const compact=[...dialog().querySelectorAll('label')].find(label=>label.textContent.includes('타이머 팝업 최소화'));
+    assert(Math.abs(row.getBoundingClientRect().height-compact.getBoundingClientRect().height)<1,'Popup row height '+row.getBoundingClientRect().height+' vs '+compact.getBoundingClientRect().height);
+    const popupBefore=popup.checked;
+    dialog().querySelector('label[for="'+popup.id+'"]').click();await tick();
+    assert(popup.checked!==popupBefore,'Popup label does not toggle the checkbox');
+    dialog().querySelector('label[for="'+popup.id+'"]').click();await tick();
+    // 저장 버튼은 폼 밖 맨 아래에 있어도 이 폼을 보낸다.
+    const submit=dialog().querySelector('.schedule-settings-actions button[type="submit"]');
+    assert(submit.form===dialog().querySelector('form.schedule-settings-calendar'),'Save button not linked to the form');
 
     // 체크박스 label 안의 ? 버튼은 설명만 펼치고 체크 상태를 바꾸지 않는다.
     const label=toggles()[0].closest('label'),checkbox=label.querySelector('input[type="checkbox"]'),before=checkbox.checked;
@@ -28,8 +48,8 @@ runDomTest(__filename,{
     assert(!text().includes(notes[0]),'Second ? click did not hide the description');
 
     // 시간 범위 ? 는 범위 설명 두 줄을 함께 펼친다.
-    toggles()[4].click();await tick();
-    assert(text().includes(notes[4])&&text().includes(notes[5]),'Calendar ? did not show range descriptions');
+    toggles()[3].click();await tick();
+    assert(text().includes(notes[3])&&text().includes(notes[4]),'Calendar ? did not show range descriptions');
 
     // 설정 창 제목을 7번 연달아 누르면 숨은 개발자 모드가 켜지고, 다시 7번 누르면 꺼진다(이 기기 저장).
     const tapVersion=async n=>{for(let i=0;i<n;i++){dialog().querySelector('.settings-dialog-heading h2').click();await new Promise(r=>setTimeout(r,20));}};
