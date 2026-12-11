@@ -249,9 +249,9 @@ const chordTypes = {
   maj9: ['장9화음', [0, 4, 7, 11, 14]], m9: ['단9화음', [0, 3, 7, 10, 14]],
   sus4: ['서스4 화음', [0, 5, 7]], sus2: ['서스2 화음', [0, 2, 7]],
   dim: ['감화음', [0, 3, 6]], aug: ['증화음', [0, 4, 8]],
-  5: ['파워 코드', [0, 7]],
+  add9: ['애드9 화음', [0, 4, 7, 14]], 5: ['파워 코드', [0, 7]],
 };
-const chordPattern = `([A-G])([#♯b♭]?)(maj9|maj7|m9|m7|sus4|sus2|dim|aug|9|7|5|m)?`;
+const chordPattern = `([A-G])([#♯b♭]?)(maj9|maj7|add9|m9|m7|sus4|sus2|dim|aug|9|7|5|m)?`;
 const rootPitch = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const noteNames = ['도', '레', '미', '파', '솔', '라', '시'];
@@ -270,6 +270,7 @@ const chordSummary = {
   sus2: (s, base) => `${s}는 ${base}의 가운데 음을 한 칸 아래 음으로 바꿔, 맑고 트인 여운을 남기는 코드예요.`,
   dim: (s) => `${s}는 음 사이를 좁게 쌓아 팽팽한 긴장감을 만들고, 두 코드 사이를 매끄럽게 이어 주는 다리 역할 코드예요.`,
   aug: (s, base) => `${s}는 ${base}의 맨 위 음을 반음 올려, 신비롭고 다음 코드로 미끄러질 듯한 느낌을 주는 코드예요.`,
+  add9: (s, base) => `${s}는 밝은 ${base} 화음에 9번째 음만 하나 더 얹은 코드예요. 7번째 음이 없어서 맑고 산뜻한 여운이 나요.`,
   5: (s, base) => `${s}는 ${base} 화음에서 가운데 음을 빼고 뿌리음과 5번째 음만 울리는 파워 코드예요. 밝지도 어둡지도 않고 단단하게 들려요.`,
 };
 
@@ -286,6 +287,7 @@ const chordRoles = {
   sus2: () => `밝지도 어둡지도 않은 열린 느낌이라, 잔잔한 도입부나 여운을 길게 남길 때 잘 쓰여요.`,
   dim: () => `짧게 거쳐 가며 다음 코드로 극적인 연결을 만들어 줘요.`,
   aug: () => `맨 위 음이 반음 더 올라가며 다음 코드로 부드럽게 이어지는 다리가 돼요.`,
+  add9: (base) => `기본 ${base}의 뼈대는 그대로 두고 반짝이는 색만 더해요. 팝과 록의 기타 반주에서 자주 들려요.`,
   5: () => `찌그러뜨린 일렉트릭 기타로 쳐도 소리가 덜 탁해져서 록 반주에서 자주 써요.`,
 };
 
@@ -302,11 +304,11 @@ export const studyBasics = Object.keys(basics);
 export const studyTerms = Object.keys(terms);
 export const studyChords = ['C', 'Cm', 'D', 'E', 'F#', 'A', 'B', 'Bm', 'C#m', 'Em', 'G#m',
   'A7', 'G7', 'Dm7', 'Em7', 'C#m7', 'Amaj7', 'Cmaj7', 'Dmaj7', 'E9', 'Cmaj9', 'Am9',
-  'Esus4', 'Dsus2', 'Bdim', 'Caug', 'E5'];
+  'Esus4', 'Dsus2', 'Eadd9', 'Bdim', 'Caug', 'E5'];
 const exactChord = new RegExp(`^${chordPattern}$`);
 export const chordGroups = [
   ['장·단화음', ['', 'm']], ['7화음', ['maj7', '7', 'm7']], ['9화음', ['9', 'maj9', 'm9']],
-  ['기타', ['sus4', 'sus2', 'dim', 'aug', '5']],
+  ['기타', ['sus4', 'sus2', 'add9', 'dim', 'aug', '5']],
 ].map(([label, qualities]) => [label, studyChords.filter(symbol => qualities.includes(exactChord.exec(symbol)[3] ?? ''))]);
 
 const chordNotes = ([, root, accidental, quality = '']) => {
@@ -371,7 +373,7 @@ function chordLesson(match) {
     ];
   }
 
-  const basicRef = quality === '' || quality === 'm' || quality === '5'
+  const basicRef = ['', 'm', 'add9', '5'].includes(quality)
     ? '2. 기본 화음 (장·단화음)'
     : quality === '7' || quality === '9'
       ? '4. 도미넌트와 해결'

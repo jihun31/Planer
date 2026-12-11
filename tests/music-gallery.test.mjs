@@ -153,6 +153,13 @@ test('시리즈 파일의 공부 카드는 새 설명에서 링크되고 코드�
   ]) assert.throws(() => read(lessons), /jazz\.json.*공부 카드/);
 });
 
+test('add9 코드는 용어 카드 없이 코드로 알아보고 기타 갈래에 모은다', () => {
+  assert.deepEqual(musicStoryParts('Eadd9에서 B로 가요.').filter(part => part.lesson).map(part => part.text), ['Eadd9', 'B']);
+  assert.deepEqual(getMusicLesson('Eadd9').events.at(-1).notes, [52, 56, 59, 66]);
+  assert.equal(getMusicLesson('Eadd9').basicRef, '2. 기본 화음 (장·단화음)');
+  assert.ok(chordGroups.find(([label]) => label === '기타')[1].includes('Eadd9'));
+});
+
 test('코드 모아보기는 목록의 모든 코드를 네 갈래로 나눈다', () => {
   assert.deepEqual(chordGroups.map(([label]) => label), ['장·단화음', '7화음', '9화음', '기타']);
   assert.deepEqual(chordGroups.flatMap(([, symbols]) => symbols).sort(), [...studyChords].sort());
