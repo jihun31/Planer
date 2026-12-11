@@ -137,6 +137,23 @@ runDomTest(__filename, {
     card().querySelector('.ft-stop').click();await tick();
     assert(!card()&&focusPopupOpened.length===1,'Close did not just close the popup');
 
+    // 끝난 세션 정보가 사라진 뒤(다음 세션 로비) 정지해도 끝난 뒤의 정지다: 같이 집중 화면, 다음 활동 창 없음.
+    focusTest.set(session('s5',{createdAt:Date.now()-25*MIN+2500}));
+    await wait(()=>card()?.classList.contains('float-timer-waiting'),'s5 popup did not appear');
+    card().querySelector('.ft-stop').click();
+    await wait(()=>studyRunning()&&text('.ft-stop')==='■ 정지','s5 start did not run the timer');
+    await new Promise(resolve=>setTimeout(resolve,2700));
+    focusTest.refresh();
+    await wait(()=>/^\\+00:0\\d$/.test(text('.ft-time')),'s5 overtime: '+text('.ft-time'));
+    focusTest.set(session('s6',{createdAt:Date.now(),startOffsetSec:300}));
+    await wait(()=>!card(),'Ended session popup stayed after the next lobby');
+    const savesBeforeLobbyStop=focusPopupSaves.length;
+    study.querySelector('.timer-btn-stop').click();
+    await wait(()=>focusPopupSaves.length===savesBeforeLobbyStop+1,'Stop after the lobby did not save');
+    await wait(()=>focusPopupOpened.join()==='g1,g1','Stop after the lobby did not open the session screen: '+focusPopupOpened.join());
+    await tick();
+    assert(!document.querySelector('dialog.timer-switch-dialog[open]'),'Next-activity dialog opened after the ended session went away');
+
     // 진행 중을 본 적 없이 이미 끝난 세션
     focusTest.set(session('s4',{createdAt:Date.now()-40*MIN}));await tick();
     assert(!card(),'An already-ended session showed a popup');

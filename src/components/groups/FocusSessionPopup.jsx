@@ -94,15 +94,21 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
   }, [notice]);
 
   // 세션이 끝난 뒤 타이머를 정지하면 그 그룹의 같이 집중 화면(완주 화면)을 띄우고 팝업을 닫는다.
+  // 타이머가 도는 동안 본 마지막 세션을 기억한다. 세션이 끝나며 팝업 정보가 사라져도(다음 세션 로비 등) 그 세션의 화면을 연다.
+  const runFocus = useRef(null);
+  useEffect(() => { if (running && key) runFocus.current = { key, groupId, endTs }; }, [running, key, groupId, endTs]);
   const wasRunning = useRef(running);
   useEffect(() => {
     const was = wasRunning.current;
     wasRunning.current = running;
-    if (!was || running || !key || Date.now() < endTs) return;
-    setClosed(addKey(key));
+    if (running) return;
+    const last = runFocus.current;
+    runFocus.current = null;
+    if (!was || !last || Date.now() < last.endTs) return;
+    setClosed(addKey(last.key));
     setNotice(null);
-    onOpenSession?.(groupId);
-  }, [running, key, endTs, groupId, onOpenSession]);
+    onOpenSession?.(last.groupId);
+  }, [running, onOpenSession]);
 
   // Electron 항상 위 창
   const payload = isElectron && popup ? {

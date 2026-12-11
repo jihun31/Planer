@@ -84,6 +84,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const [electronPopupOpen, setElectronPopupOpen] = useState(false);
   // 같이 집중 세션 팝업(App의 FocusSessionPopup이 올린다). 있으면 떠 있는 카드·항상 위 창이 세션 모양이 된다.
   const focusPopup = useFocusPopup();
+  // 이 타이머가 도는 동안 본 마지막 세션의 끝 시각. 세션이 끝나며 팝업 정보가 사라져도(다음 세션 로비 등) 끝난 뒤의 정지로 본다.
+  const runFocusEnd = useRef(null);
+  useEffect(() => { if (running && focusPopup) runFocusEnd.current = focusPopup.endTs; }, [running, focusPopup]);
   const popupOpening = useRef(false);
   // focusScreen(휴대폰 웹앱)일 때 집중 화면을 펼쳐 둘지. 시작하면 펼치고, 접기를 누르면 접는다.
   const [focusOpen, setFocusOpen] = useState(false);
@@ -299,7 +302,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     const session = sessionRef.current;
     // 정지 후 창 하나에서 휴식(기록 타이머만, 작업 종료 시 휴식 연결)·다음 활동 배지·종료 중 하나를 고른다.
     // 같이 집중 세션이 끝난 뒤의 정지는 그 그룹의 같이 집중 화면이 뜨므로 이 창을 겹쳐 띄우지 않는다.
-    const sessionEnded = Boolean(focusPopup) && endTs >= focusPopup.endTs;
+    const focusEnd = focusPopup?.endTs ?? runFocusEnd.current;
+    runFocusEnd.current = null;
+    const sessionEnded = focusEnd != null && endTs >= focusEnd;
     const restMinutes = !control && flowRestEnabled && onFlowRest ? flowRestMinutes(endTs - session.startTs) : null;
     const showSwitch = switchEnabled && !!onSwitch;
     promptAfterSave.current = !sessionEnded && (restMinutes || showSwitch) ? {

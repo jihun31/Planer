@@ -1,6 +1,6 @@
 import { useCollection } from './lib/useCollection';
 import { subscribeScheduleSettings } from './features/planner/scheduleSettings';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./features/auth/useAuth";
 import { useGoals } from "./features/goals/useGoals";
 import { useTasks } from "./features/tasks/useTasks";
@@ -265,7 +265,11 @@ function App() {
     else setOpenedViews(opened => opened[view] ? opened : { ...opened, [view]: true });
   };
   // 다음 활동 창은 정지한 타이머의 화면 안에 있으므로, 창이 뜰 때 그 화면(기록 타이머면 기록 탭)으로 옮긴다.
-  const showTimerPrompt = view => { if (viewShown !== view) activateView(view); };
+  // 창은 기록을 저장한 뒤에 뜨므로, 그사이 화면이 바뀌었을 수 있다(예: 같이 집중 화면). 그때의 화면이 아니라 지금 화면과 비교한다.
+  // 숨은 탭 안에 모달 창이 열리면 보이지 않은 채 앱 전체 클릭을 막는다.
+  const viewShownRef = useRef(viewShown);
+  useEffect(() => { viewShownRef.current = viewShown; }, [viewShown]);
+  const showTimerPrompt = view => { if (viewShownRef.current !== view) activateView(view); };
   const switchTargetFor = view => timerSwitch?.uid === user?.uid && timerSwitch?.view === view ? timerSwitch : null;
 
   // 기록 타이머를 정지한 뒤 다음 활동 창에서 "휴식 시작 (N분)"을 누르면 통제 화면의 휴식 타이머에서 시작한다(Flowtime 연결).
