@@ -45,7 +45,6 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 6000
     `;
     await run(helpers);
     await run(`(async () => {
-      await waitFor(() => button('음악')); button('음악').click();
       await waitFor(() => document.querySelector('.music-featured strong')?.textContent === 'Blue in Green');
     })()`);
     assert.equal(await run("document.querySelector('.music-featured .music-series').textContent"), '재즈 탐구');
@@ -215,9 +214,9 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 6000
           await waitFor(() => !document.querySelector('.music-card') && document.querySelector('.music-featured'));
         } finally { window.open = origOpen; }
       })()`);
-      await run("button('매체').click(); waitFor(() => !document.querySelector('.music-gallery'))");
+      await run("showScreen(false); waitFor(() => !document.querySelector('.music-gallery'))");
     } else {
-      await run("button('매체').click(); waitFor(() => !document.querySelector('.music-gallery'))");
+      await run("showScreen(false); waitFor(() => !document.querySelector('.music-gallery'))");
       await closedHistory;
     }
     win.destroy();

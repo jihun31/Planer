@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {MediaPicker} from '../../src/components/tabs/MediaTab.jsx';
+import {MediaPicker,WorksGallery} from '../../src/components/tabs/MediaTab.jsx';
 import {changeMediaItem,readMediaItems} from '../../src/features/media/mediaList.mjs';
 import '../../src/styles/index.js';
 import { MusicFixture } from './music-gallery.jsx';
@@ -16,6 +16,13 @@ const params=new URLSearchParams(location.search);
 if(params.has('phone'))document.documentElement.classList.add('web-app');
 // 갤러리 화면 테스트만 PC 앱 통로를 흉내 낸다(gallery-dom.test.cjs).
 if(params.has('gallery'))window.electronAPI={galleryPageUrl:async()=>params.get('gallery')};
+
+// 여가 › 작품·음악. 테스트가 showScreen(false)로 다른 화면으로 옮긴 것처럼 떼어 본다.
+function Removable({children}){
+  const [shown,setShown]=useState(true);
+  globalThis.showScreen=setShown;
+  return shown&&children;
+}
 
 function Preview(){
   const [items,setItems]=useState(()=>params.has('empty')?[]:readMediaItems([
@@ -44,7 +51,8 @@ function Preview(){
     <nav className="tab-nav">
       {['📋 오늘 할 일','🕐 시간 관리','📝 메모','🎈 여가','👥 친구 그룹'].map(label=><button key={label} className={`tab-btn ${label.includes('여가')?'tab-active':''}`}>{label}</button>)}
     </nav>
-    <main className="main"><MediaPicker media={media} now={now} music={params.has('music') && <MusicFixture />}/></main>
+    <main className="main">{params.has('music') ? <Removable><MusicFixture /></Removable>
+      : params.has('gallery')||params.has('works') ? <Removable><WorksGallery /></Removable> : <MediaPicker media={media} now={now}/>}</main>
   </div>;
 }
 createRoot(document.getElementById('root')).render(<Preview/>);

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMediaList } from '../../features/media/useMediaList';
-import MusicGallery from '../../features/music/MusicGallery';
 import { desktopApi } from '../../lib/platform';
 import { calendarToday } from '../../features/calendar/calendarDates.mjs';
 import {
@@ -9,7 +8,8 @@ import {
   seenToday, stepMediaProgress, storyStatus, undoMediaSeen,
 } from '../../features/media/mediaList.mjs';
 
-// 여가 탭. 위쪽에서 매체·작품·음악을 고른다. 매체(C안 · 동그라미 줄)는 배움 아래에 휴식을 이어서 보여 준다.
+// 여가 탭의 화면들. 매체·작품·음악은 다른 탭의 하위 화면처럼 탭 바 오른쪽에서 고른다(appTabs.mjs).
+// 매체(C안 · 동그라미 줄)는 배움 아래에 휴식을 이어서 보여 준다.
 // 매일·올라올 때만은 인스타 스토리 같은 동그라미 줄(구분선으로 나눔, 누르면 링크가 열리고 오늘 본 것으로 기록),
 // 한 번(긴 과정)은 진행 고리 격자로 보여 준다. 고치기·순서 바꾸기는 머리글의 '편집'에서.
 // 추가·수정 대화 상자는 같은 탭의 캘린더와 같은 모양(event-dialog, calendar-button)을 쓴다.
@@ -17,15 +17,7 @@ import {
 const emptyForm = { name: '', url: '', kind: 'upload', mode: 'learn', memo: '', done: '', total: '', unit: '', next: '' };
 const NETWORK = '인터넷 연결을 확인해 주세요.';
 
-// 마지막으로 고른 화면은 이 기기에만 기억한다(저장소를 못 쓰거나 예전 값이면 매체).
-const MODE_KEY = 'planer.media.mode';
-const views = [{ id: 'media', label: '매체' }, { id: 'works', label: '작품' }, { id: 'music', label: '음악' }];
 const MODE_HINTS = { learn: '공부하려고 보는 것', rest: '쉬려고 보는 것' };
-const savedMode = () => {
-  try { return views.some(option => option.id === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'media'; }
-  catch { return 'media'; }
-};
-const rememberMode = mode => { try { localStorage.setItem(MODE_KEY, mode); } catch { /* 저장소를 못 쓰는 창 */ } };
 
 function Segment({ label, options, value, onChange }) {
   return <div className="media-segment-field">
@@ -153,8 +145,8 @@ function useToday(now) {
 
 const realNow = () => new Date();
 
-// 작품 갤러리(electron/gallery.html)는 PC 파일을 쓰므로 격리된 webview로 그대로 보여 준다(electron/gallery-view.cjs).
-function WorksGallery() {
+// 여가 › 작품. 작품 갤러리(electron/gallery.html)는 PC 파일을 쓰므로 격리된 webview로 그대로 보여 준다(electron/gallery-view.cjs).
+export function WorksGallery() {
   const [url, setUrl] = useState(null);
   useEffect(() => {
     let active = true;
@@ -162,13 +154,15 @@ function WorksGallery() {
     return () => { active = false; };
   }, []);
   if (url === null) return null;
-  return url ? <webview className="media-works" src={url} />
-    : <div className="media-empty"><p>작품 갤러리는 데스크톱 Planner 앱에서 볼 수 있습니다.</p></div>;
+  return <section className="media-tab" aria-label="작품">
+    {url ? <webview className="media-works" src={url} />
+      : <div className="media-empty"><p>작품 갤러리는 데스크톱 Planner 앱에서 볼 수 있습니다.</p></div>}
+  </section>;
 }
 
-// desktop: PC 앱의 화면(작품·음악)을 둘지. 휴대폰 웹앱은 매체만 보이고, 음악 갤러리는 별도 서비스로 연다.
-export default function MediaTab({ uid, visible = true, desktop = true }) {
-  return <MediaPicker media={useMediaList(uid)} desktop={desktop} music={desktop && visible && <MusicGallery uid={uid} />} />;
+// 여가 › 매체
+export default function MediaTab({ uid }) {
+  return <MediaPicker media={useMediaList(uid)} />;
 }
 
 // 동그라미(매일·올라올 때만): 누르면 링크가 열리고 오늘 본 것으로 기록된다. 편집 중에는 누르면 수정 창.
@@ -219,11 +213,8 @@ function Course({ item, editing, busy, onEdit, onStep, onFinish, mover }) {
 
 // media: useMediaList의 결과 { items, loading, error, add, update, change, remove, reorder }
 // now: 지금 시각(테스트에서 날짜를 바꿔 보려고 받는다)
-export function MediaPicker({ media, music, desktop = true, now = realNow }) {
+export function MediaPicker({ media, now = realNow }) {
   const today = useToday(now);
-  const [savedChoice, setModeState] = useState(savedMode);
-  const mode = desktop ? savedChoice : 'media';
-  const setMode = value => { setModeState(value); rememberMode(value); };
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState(null); // null | { item } 수정 | { item: null, mode } 추가
   const [busy, setBusy] = useState(false);
@@ -324,14 +315,6 @@ export function MediaPicker({ media, music, desktop = true, now = realNow }) {
     </span>;
   };
 
-  const modeButtons = desktop && <div className="media-mode" role="group" aria-label="여가 화면 선택">
-    {views.map(option => <button key={option.id} type="button" aria-pressed={mode === option.id}
-      disabled={busy} onClick={() => setMode(option.id)}>{option.label}</button>)}
-  </div>;
-  if (mode !== 'media') return <section className="media-tab" aria-label="여가">
-    <header className="media-toolbar">{modeButtons}</header>{mode === 'works' ? <WorksGallery /> : music}
-  </section>;
-
   const add = addMode => setDialog({ item: null, mode: addMode });
   const renderSection = ({ id, label, inMode, active, archived, groups }) => {
     const byId = Object.fromEntries(groups.map(group => [group.id, group.items]));
@@ -392,9 +375,8 @@ export function MediaPicker({ media, music, desktop = true, now = realNow }) {
     </section>;
   };
 
-  return <section className={`media-tab ${drag ? 'media-dragging' : ''}`} aria-label="여가">
+  return <section className={`media-tab ${drag ? 'media-dragging' : ''}`} aria-label="매체">
     <header className="media-toolbar">
-      {modeButtons}
       <div className="media-toolbar-actions">
         {editing
           ? <button type="button" className="media-add" onClick={() => { setEditing(false); setDrag(null); }}>완료</button>

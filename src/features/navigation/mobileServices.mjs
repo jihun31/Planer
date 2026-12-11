@@ -1,6 +1,6 @@
 // 휴대폰 웹앱의 서비스 목록(홈 바로가기·전체 서비스). PC 앱의 탭(appTabs.mjs)과 달리 자주 쓰는 화면을 하나씩 따로 연다.
 // - views: 서비스가 여는 보기 id(appTabs.mjs). 둘 이상이면 서비스 화면 위에서 바꾼다(시간 관리 › 기록·통제).
-// - 'music'은 탭에 없는 웹앱 전용 보기다(PC는 여가 › 음악으로 연다). 여가를 켜야 보인다.
+// - 여가 › 작품은 PC 앱에서만 열 수 있어서 서비스가 없다.
 // 배열 순서가 전체 서비스 격자의 순서다.
 export const MOBILE_SERVICES = [
   { id: 'media', label: '매체', icon: '📺', hint: '빈 시간에 볼 매체 고르기', views: ['media'] },
@@ -15,7 +15,6 @@ export const MOBILE_SERVICES = [
   { id: 'learning', label: '학습 기록', icon: '🌱', hint: '공부한 시간', views: ['learning'] },
 ];
 
-export const MUSIC_VIEW = 'music';
 // 예전 계정의 기본 바로가기. 새 계정(기록만 켠 채 시작)은 기록 하나다.
 export const DEFAULT_SHORTCUTS = ['media', 'music', 'checkin'];
 const NEW_ACCOUNT_SHORTCUTS = ['time'];
@@ -32,7 +31,6 @@ export function readShortcuts(value, newAccount = false) {
 /** 지금 볼 수 있는 서비스(탭 숨김·디스코드 연동 조건을 적용한 보기 id 목록 기준). views는 보이는 것만 남긴다. */
 export function availableServices(visibleViewIds) {
   const shown = new Set(visibleViewIds);
-  if (shown.has('media')) shown.add(MUSIC_VIEW);
   return MOBILE_SERVICES.map(service => ({ ...service, views: service.views.filter(view => shown.has(view)) }))
     .filter(service => service.views.length > 0);
 }

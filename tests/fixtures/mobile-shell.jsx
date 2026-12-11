@@ -8,7 +8,7 @@ import '../../src/styles/index.js';
 
 // 휴대폰 웹앱의 홈·편집·전체 서비스·프로필 메뉴와 시간 관리 집중 화면을 한 화면에 그린다(App.jsx 연결 없이 조각만 검사).
 const calls=[];globalThis.mobileCalls=calls;
-const services=availableServices(['today','planner','control','media','notes','calendar','groups','checkin']);
+const services=availableServices(['today','planner','control','media','music','notes','calendar','groups','checkin']);
 const history=[{effectiveDate:'1000-01-01',startHour:8,endHour:3}];
 function Harness(){
   const [shortcuts,save]=useMobileShortcuts('phone-user');

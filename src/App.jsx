@@ -36,7 +36,7 @@ import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
 import { availableViews, orderTabs, resolveView, stepSubView, tabAvailable, tabOfView, viewForTab, viewOrder, visibleTabs } from './features/navigation/appTabs.mjs';
 import { isNewAccount } from './features/navigation/tabVisibility.mjs';
-import { MUSIC_VIEW, availableServices, serviceOfView } from './features/navigation/mobileServices.mjs';
+import { availableServices, serviceOfView } from './features/navigation/mobileServices.mjs';
 import { useMobileShortcuts } from './features/navigation/useMobileShortcuts';
 import { MobileHeader, MobileNav } from './components/mobile/MobileChrome';
 import { MobileHome, MobileServiceHeading, MobileServices } from './components/mobile/MobileHome';
@@ -63,9 +63,10 @@ const lazyViews = {
   help: () => import('./components/HelpDialog'),
   features: () => import('./components/FeatureDialog'),
   petDialog: () => import('./components/pet/PetSettingsWindow'),
-  ...(isWebApp ? { music: () => import('./features/music/MusicGallery') } : {}),
+  music: () => import('./features/music/MusicGallery'),
 };
 const MediaTab = lazy(lazyViews.media);
+const WorksGallery = lazy(() => lazyViews.media().then(module => ({ default: module.WorksGallery })));
 const PlannerTab = lazy(lazyViews.planner);
 const LearningTab = lazy(lazyViews.learning);
 const HabitsTab = lazy(lazyViews.habits);
@@ -78,8 +79,7 @@ const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
 const FeatureDialog = lazy(lazyViews.features);
 const PetSettingsWindow = lazy(lazyViews.petDialog);
-// 휴대폰 웹앱은 음악 갤러리를 매체와 따로 연다(PC는 여가 › 음악).
-const MusicGallery = isWebApp ? lazy(lazyViews.music) : null;
+const MusicGallery = lazy(lazyViews.music);
 
 function preloadLazyViews() {
   const load = () => Object.values(lazyViews).forEach(loader => loader().catch(() => {}));
@@ -109,7 +109,7 @@ function App() {
   const [tabVisibility, setTabVisible] = useTabVisibility(user?.uid, newAccount);
   const discord = useDiscordLink(user?.uid);
   const discordId = discord.link?.discordId || null;
-  const tabContext = useMemo(() => ({ discord: Boolean(discordId) }), [discordId]);
+  const tabContext = useMemo(() => ({ discord: Boolean(discordId), desktop: !isWebApp }), [discordId]);
   const [tabOrder, setTabOrder] = useTabOrder(user?.uid, newAccount);
   const tabs = useMemo(() => visibleTabs(tabVisibility, tabContext, orderTabs(tabOrder)), [tabVisibility, tabContext, tabOrder]);
   const currentView = resolveView(tabs, activeView);
@@ -245,12 +245,11 @@ function App() {
   const routeService = mobileRoute.page === 'service' ? services.find(service => service.id === mobileRoute.service) : null;
   const mobilePage = mobileRoute.page === 'service' && !routeService ? 'home' : mobileRoute.page;
   const viewShown = !isWebApp ? currentView
-    : routeService?.id === 'music' ? MUSIC_VIEW
-      : routeService?.views.includes(currentView) ? currentView : null;
+    : routeService?.views.includes(currentView) ? currentView : null;
   const openService = id => {
     const service = services.find(item => item.id === id);
     if (!service) return;
-    if (id !== 'music') selectView(service.views.includes(currentView) ? currentView
+    selectView(service.views.includes(currentView) ? currentView
       : service.views.find(view => view === lastViewByTab[tabOfView(tabs, view)?.id]) ?? service.views[0]);
     setMobileRoute(route => ({ page: 'service', service: id, back: route.page === 'service' ? route.back : route.page }));
   };
@@ -389,7 +388,10 @@ function App() {
       groupPlans={groupPlans}
       habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
-    media: () => <MediaTab key={user.uid} uid={user.uid} visible={viewShown === 'media'} desktop={!isWebApp} />,
+    media: () => <MediaTab key={user.uid} uid={user.uid} />,
+    works: () => <WorksGallery key={user.uid} />,
+    // 음악은 보는 동안만 붙인다(다른 화면으로 가면 재생·갱신을 멈춘다).
+    music: () => viewShown === 'music' && <MusicGallery key={user.uid} uid={user.uid} />,
     planner: () => <>
       {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
       {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={viewShown === 'planner'}
@@ -444,7 +446,7 @@ function App() {
             ready={settingsReady} error={settingsError} onClose={() => setSettingsUser(null)} discord={discord} serverInfo={serverInfo}
             push={isWebApp ? push : null} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
-          {featuresOpen && <FeatureDialog tabs={orderTabs(tabOrder).filter(tab => tabAvailable(tab, tabContext))} visibility={tabVisibility}
+          {featuresOpen && <FeatureDialog tabs={orderTabs(tabOrder).filter(tab => tabAvailable(tab, tabContext))} context={tabContext} visibility={tabVisibility}
             onChange={setTabVisible} order={tabOrder} onOrderChange={setTabOrder} onClose={() => setFeaturesOpen(false)} />}
           {petDialogOpen && <PetSettingsWindow uid={user.uid} showControl={controlVisible} prefs={petPrefs} onUpdate={updatePetPrefs}
             onClose={() => setPetDialogOpen(false)} />}
@@ -488,9 +490,6 @@ function App() {
             <Suspense fallback={viewLoading}>{panels[view.id]()}</Suspense>
           </ErrorBoundary>}
         </div>)}
-        {viewShown === MUSIC_VIEW && <ErrorBoundary scope="음악 갤러리" resetKey={`${user.uid}-music`}>
-          <Suspense fallback={viewLoading}><MusicGallery uid={user.uid} /></Suspense>
-        </ErrorBoundary>}
       </main>
       {isWebApp && <MobileNav current={mobilePage === 'service' ? mobileRoute.back || 'home' : mobilePage} onNavigate={page => setMobileRoute({ page })} />}
     </div>

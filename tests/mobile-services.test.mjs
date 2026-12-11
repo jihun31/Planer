@@ -33,19 +33,22 @@ test('editing moves, adds and removes shortcuts without going past either end', 
   assert.deepEqual(removeShortcut(list, 'music'), ['media', 'checkin']);
 });
 
-test('services follow the visible views, and the music gallery comes with 여가', () => {
+test('services follow the visible views, and 여가 › 매체·음악 are turned on separately', () => {
   const ids = services => services.map(service => service.id);
   assert.deepEqual(ids(availableServices([])), []);
   assert.deepEqual(ids(availableServices(['planner'])), ['time']);
   assert.deepEqual(availableServices(['planner']).map(service => service.label), ['기록']);
-  const shown = availableServices(['today', 'planner', 'media', 'habits']);
+  assert.deepEqual(ids(availableServices(['media', 'planner'])), ['media', 'time']);
+  assert.deepEqual(ids(availableServices(['music', 'works', 'planner'])), ['music', 'time']);
+  const shown = availableServices(['today', 'planner', 'media', 'music', 'habits']);
   assert.deepEqual(ids(shown), ['media', 'music', 'today', 'time', 'habits']);
   assert.deepEqual(shown.find(service => service.id === 'time').views, ['planner'], 'a hidden sub-view is left out');
   assert.deepEqual(shown.find(service => service.id === 'habits').views, ['habits']);
 });
 
-test('every app view belongs to exactly one mobile service', () => {
-  for (const view of allViews()) assert.ok(serviceOfView(view.id), view.id);
+test('every app view the web app can open belongs to exactly one mobile service', () => {
+  for (const view of allViews().filter(view => view.requires !== 'desktop')) assert.ok(serviceOfView(view.id), view.id);
+  assert.equal(serviceOfView('works'), null, '작품 is PC only');
   assert.equal(serviceOfView('control'), 'time');
   assert.equal(serviceOfView('music'), 'music');
   assert.equal(serviceOfView('nope'), null);

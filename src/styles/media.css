@@ -4,15 +4,9 @@
 .media-tab button:disabled, .media-dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .media-tab button:focus-visible, .media-tab a:focus-visible, .media-dialog button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
-/* 맨 위 한 줄: 매체·작품·음악(왼쪽) + 편집·추가(오른쪽) */
+/* 맨 위 한 줄: 편집·추가(오른쪽). 매체·작품·음악은 탭 바 오른쪽에서 고른다 */
 .media-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .media-toolbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.media-mode { display: inline-flex; flex-shrink: 0; padding: 3px; border-radius: 999px; background: var(--border); }
-.media-mode button {
-  padding: 5px 12px; border: 0; border-radius: 999px; background: none;
-  color: var(--text-muted); font: inherit; font-size: .82rem; font-weight: 600; white-space: nowrap; cursor: pointer;
-}
-.media-mode button[aria-pressed="true"] { background: var(--primary); color: #fff; }
 .media-add, .media-edit {
   padding: 6px 12px; border: 0; border-radius: 10px; background: var(--primary); color: #fff;
   font: inherit; font-size: .82rem; font-weight: 600; white-space: nowrap; cursor: pointer;
@@ -28,7 +22,7 @@
 .media-block-title { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 1.05rem; }
 .media-block-title small { color: var(--text-muted); font-size: .76rem; font-weight: 500; }
 /* 여가 › 작품: 남은 높이를 채우고 안에서 스크롤한다 */
-.media-works { width: 100%; height: calc(100vh - 230px); min-height: 460px; }
+.media-works { width: 100%; height: calc(100vh - 190px); min-height: 460px; }
 
 .media-section-title { margin: 6px 0 10px; color: var(--text-muted); font-size: .8rem; font-weight: 600; }
 .media-section ol { list-style: none; margin: 0; padding: 0; }
@@ -156,5 +150,4 @@
   .media-courses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .media-segment { flex: 1; }
   .media-segment button { flex: 1; padding: 8px 4px; }
-  .media-mode button { padding: 5px 11px; }
 }

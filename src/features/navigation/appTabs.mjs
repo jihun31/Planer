@@ -4,8 +4,10 @@
 // - hiddenByDefault: 예전부터 쓰던 계정(tabVisibility.mjs의 isNewAccount가 아닌 계정)에서 켜기 전까지 숨긴다.
 //   새 계정은 hideable 전부가 꺼진 채로 시작한다(기록만 보인다).
 // - desc: 기능 추가 창의 한 줄 설명
-// - requires: 'discord'면 디스코드 연동 계정에만 보인다.
-// 배열 순서가 기본 탭 순서다. 사용자는 설정에서 순서를 바꿀 수 있다(탭 id로 저장).
+// - requires: 'discord'면 디스코드 연동 계정에만, 'desktop'이면 PC 앱에만 보인다.
+// - defaultFrom: 저장한 값이 없으면 이 보기의 켜짐 여부를 따른다(나중에 나눈 보기가 예전 설정을 이어받게).
+// - everyViewOptional: 기능 추가 창에서 첫 보기까지 모든 보기를 따로 켜고 끈다.
+// 기본 탭 순서는 DEFAULT_TAB_ORDER다. 사용자는 기능 추가 창에서 순서를 바꿀 수 있다(탭 id로 저장).
 export const APP_TABS = [
   { id: 'today', label: '📋 할 일', desc: '1순위·하루 계획·할 일을 한 화면에서 봐요', views: [
     { id: 'today', label: '할 일', hideable: true },
@@ -21,8 +23,12 @@ export const APP_TABS = [
     { id: 'arrival', label: '아침 도착', hideable: true, hiddenByDefault: true },
   ] },
   { id: 'memo', label: '📝 메모', desc: '폴더별로 메모를 정리해요', views: [{ id: 'notes', label: '메모', hideable: true }] },
-  // 남는 시간에 볼 것: 매체(채널)·작품·음악(MediaTab.jsx).
-  { id: 'media', label: '🎈 여가', desc: '빈 시간에 볼 매체·작품·음악을 골라요', hideable: true, hiddenByDefault: true },
+  // 남는 시간에 볼 것: 매체(채널, MediaTab.jsx)·작품(PC 앱의 갤러리)·음악(MusicGallery). 작품·음악은 예전에 여가 설정 하나로 켜고 껐다.
+  { id: 'media', label: '🎈 여가', desc: '빈 시간에 볼 매체·작품·음악을 골라요', everyViewOptional: true, views: [
+    { id: 'media', label: '매체', hideable: true, hiddenByDefault: true },
+    { id: 'works', label: '작품', hideable: true, hiddenByDefault: true, requires: 'desktop', defaultFrom: 'media' },
+    { id: 'music', label: '음악', hideable: true, hiddenByDefault: true, defaultFrom: 'media' },
+  ] },
   // 친구 그룹과, 그룹의 내 계획·(디스코드 연동 계정은) 돈까스 계획 인증(CheckInTab.jsx).
   { id: 'groups', label: '👥 친구', desc: '친구와 공부 현황·계획을 나누고 같이 집중해요', views: [
     { id: 'groups', label: '그룹', hideable: true },
@@ -79,7 +85,7 @@ export const allViews = (tabs = APP_TABS) => tabs.flatMap(tabViews);
 export const HIDEABLE_IDS = allViews().filter(view => view.hideable).map(view => view.id);
 export const LEGACY_HIDDEN_IDS = allViews().filter(view => view.hiddenByDefault).map(view => view.id);
 
-const meetsRequirement = (view, context) => !view.requires || Boolean(context?.[view.requires]);
+export const meetsRequirement = (view, context) => !view.requires || Boolean(context?.[view.requires]);
 
 // 연동 조건에 맞는 보기 전체(숨김 설정과 무관). 화면을 붙여 둘 대상이다.
 export const availableViews = (context, tabs = APP_TABS) => allViews(tabs).filter(view => meetsRequirement(view, context));

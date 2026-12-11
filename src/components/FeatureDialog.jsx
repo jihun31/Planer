@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_TAB_ORDER, placeTab, tabViews } from '../features/navigation/appTabs.mjs';
+import { DEFAULT_TAB_ORDER, meetsRequirement, placeTab, tabViews } from '../features/navigation/appTabs.mjs';
 
 // "＋ 기능 추가" 창: 기능(탭)마다 한 줄 설명과 켜기·끄기, 그 안의 하위 화면(통제·캘린더 등)을 따로 켜고 끈다.
 // 줄 왼쪽 손잡이를 끌어(키보드는 ↑↓) 탭 순서도 여기서 바꾼다. 꺼도 데이터는 지우지 않는다.
-// tabs: 탭 순서대로 놓은 탭, visibility·onChange: useTabVisibility, order·onOrderChange: useTabOrder
-export default function FeatureDialog({ tabs, visibility, onChange, order, onOrderChange, onClose }) {
+// tabs: 탭 순서대로 놓은 탭, context: 연동 조건(appTabs.mjs의 requires), visibility·onChange: useTabVisibility, order·onOrderChange: useTabOrder
+export default function FeatureDialog({ tabs, context, visibility, onChange, order, onOrderChange, onClose }) {
   const dialog = useRef(null);
   const list = useRef(null);
   // 끄는 중인 탭과 놓일 자리. 놓기 전까지는 화면에서만 자리를 바꿔 보여 준다.
@@ -65,11 +65,14 @@ export default function FeatureDialog({ tabs, visibility, onChange, order, onOrd
     <p className="feature-dialog-note">필요한 기능만 켜서 쓰세요. 꺼도 그동안의 기록은 지워지지 않고, 다시 켜면 그대로 돌아와요.</p>
     <ul ref={list} className="feature-list">
       {shownIds.map(id => tabs.find(tab => tab.id === id)).map((tab, index) => {
-        const views = tabViews(tab);
-        const hideable = views.filter(view => view.hideable);
+        const views = tabViews(tab).filter(view => meetsRequirement(view, context));
+        // 켜고 끌 때는 이 기기에서 못 여는 보기(웹앱의 작품 등)까지 함께 바꾼다.
+        const hideable = tabViews(tab).filter(view => view.hideable);
         const on = views.some(view => !view.hideable || visibility[view.id]);
-        // 첫 보기는 기능 자체라서 스위치로, 나머지 보기는 아래 작은 칸으로 켜고 끈다.
-        const options = views.slice(1).filter(view => view.hideable);
+        // 첫 보기는 기능 자체라서 스위치로, 나머지 보기는 아래 작은 칸으로 켜고 끈다(everyViewOptional이면 모든 보기를 칸으로).
+        // 스위치를 켜면 첫 보기(everyViewOptional이면 전부)를 켠다.
+        const options = (tab.everyViewOptional ? views : views.slice(1)).filter(view => view.hideable);
+        const turnOn = tab.everyViewOptional ? hideable : views.slice(0, 1);
         const nameId = `feature-${tab.id}`;
         return <li key={tab.id} data-tab={tab.id} className={`feature-row${drag?.id === tab.id ? ' dragging' : ''}`}>
           <button type="button" className="feature-handle" aria-label={`${tab.label} 순서 옮기기`} title="끌어서 순서 바꾸기"
@@ -92,8 +95,7 @@ export default function FeatureDialog({ tabs, visibility, onChange, order, onOrd
           </div>
           {views[0].hideable
             ? <input type="checkbox" role="switch" className="feature-switch" aria-labelledby={nameId} checked={on}
-              onChange={event => save(event.target.checked ? { [views[0].id]: true }
-                : Object.fromEntries(hideable.map(view => [view.id, false])))} />
+              onChange={event => save(Object.fromEntries((event.target.checked ? turnOn : hideable).map(view => [view.id, event.target.checked])))} />
             : <span className="feature-always">항상 켜짐</span>}
         </li>;
       })}

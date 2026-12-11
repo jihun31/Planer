@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path');
-// 여가 탭 › 매체(C안 · 동그라미 줄): 배움 아래에 휴식을 이어 보여 주고, 매체·작품·음악 선택은 기억한다.
+// 여가 탭 › 매체(C안 · 동그라미 줄): 배움 아래에 휴식을 이어 보여 준다.
 // 매일·올라올 때만은 동그라미 줄(누르면 열리고 오늘 본 것으로, 되돌리기), 긴 과정은 진행 고리 격자(+1·다 봄·되살리기).
 // 링크 넣기, 추가·수정·삭제(대화 상자), 편집에서 같은 묶음 안 순서 바꾸기(‹ ›·끌기), 좁은 폭에서 넘침 없음.
 // PLANER_MEDIA_SHOT=폴더 를 주면 휴대폰 폭·PC 폭 화면을 PNG로 남긴다.
@@ -36,13 +36,12 @@ runDomTest(__filename,{
     const courses=name=>[...block(name).querySelectorAll('.media-course')].map(item=>[item.querySelector('.media-course-name').textContent,item.querySelector('.media-ring > span').textContent,item.querySelector('.media-course-progress').textContent]);
     const course=name=>[...document.querySelectorAll('.media-course')].find(item=>item.querySelector('.media-course-name').textContent===name);
     const names=()=>[...block().querySelectorAll('.media-story-name,.media-course-name')].map(item=>item.textContent);
-    const oneLine=()=>{const boxes=['.media-mode','.media-toolbar-actions'].map(selector=>document.querySelector(selector).getBoundingClientRect());return Math.abs(boxes[0].top+boxes[0].height/2-(boxes[1].top+boxes[1].height/2))<2&&boxes[0].right<=boxes[1].left;};
+    const oneLine=()=>{const tops=[...document.querySelectorAll('.media-toolbar-actions > *')].map(item=>item.getBoundingClientRect().top);return tops.length>0&&tops.every(top=>Math.abs(top-tops[0])<2);};
     const dialog=()=>document.querySelector('dialog.media-dialog[open]');
     const input=name=>dialog().querySelector('input[name="'+name+'"]');
     const setValue=(el,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));};
     const lastWrite=()=>JSON.stringify(writes.at(-1));
     const label=text=>document.querySelector('[aria-label="'+text+'"]');
-    const mode=text=>button(text,document.querySelector('.media-mode'));
     const nextDay=()=>{mediaNow=new Date(mediaNow.getTime()+86400000);window.dispatchEvent(new Event('focus'));};
     ${code}
   })()`);
@@ -65,9 +64,9 @@ runDomTest(__filename,{
     assert(JSON.stringify(courses('휴식'))==='[["넷플릭스 다큐","25%","2/8화"]]','Rest courses: '+JSON.stringify(courses('휴식')));
     assert(!block('휴식').querySelector('.media-story-divider')&&!block('휴식').querySelector('.media-archive'),'Rest has no divider or archive of its own yet');
     assert(block('휴식').getBoundingClientRect().top>=block().getBoundingClientRect().bottom,'Rest sits below learn');
-    assert([...document.querySelectorAll('.media-mode button')].map(item=>item.textContent).join()==='매체,작품,음악','Screen buttons');
+    assert(!document.querySelector('.media-mode'),'매체·작품·음악 buttons moved to the tab bar');
     assert(document.querySelector('.media-archive summary').textContent==='다 본 것 1개','Archive count');
-    assert(oneLine(),'Mode, edit and add sit on one line');
+    assert(oneLine(),'Edit and add sit on one line');
     assert(document.documentElement.scrollWidth<=window.innerWidth,'Phone width must not scroll sideways: '+document.documentElement.scrollWidth);
     assert(getComputedStyle(document.querySelector('.media-stories')).overflowX==='auto','Stories scroll sideways inside their row');
     assert(getComputedStyle(document.querySelector('.media-courses')).gridTemplateColumns.split(' ').length===3,'Three columns on a phone');
@@ -239,20 +238,9 @@ runDomTest(__filename,{
   await shot('after-phone-narrow.png');
   win.setSize(390,844);
 
-  // 화면 선택(매체·작품·음악)은 기억한다. 브라우저에서는 작품 갤러리를 열 수 없다고 알린다
-  await step(`
-    mode('작품').click();
-    await wait(()=>document.body.textContent.includes('데스크톱 Planner 앱에서'),'Works needs the desktop app');
-    assert(!button('＋ 추가')&&!document.querySelector('.media-block'),'Only the screen buttons stay on works');
-  `);
-  await win.loadURL(url+'?phone');
-  await step(`
-    await wait(()=>mode('작품')?.getAttribute('aria-pressed')==='true','The last choice should be remembered');
-    localStorage.setItem('planer.media.mode','rest');
-  `);
-  await load('?phone');
-  await step(`assert(mode('매체').getAttribute('aria-pressed')==='true','An old learn/rest choice opens 매체');`);
-  await shot('after-phone-rest.png');
+  // 매체·작품·음악은 탭 바에서 고른다(appTabs.mjs). 브라우저(휴대폰 웹앱)에서는 작품 갤러리를 열 수 없다고 알린다
+  await load('?phone&works');
+  await step(`assert(document.body.textContent.includes('데스크톱 Planner 앱에서'),'Works needs the desktop app');`);
 
   // 빈 목록: 배움·휴식 각각 추가 안내, 그 칸으로 추가 창이 열린다
   await load('?phone&empty');

@@ -53,12 +53,10 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 4500
   const app$ = code => appWin.webContents.executeJavaScript(code);
   const guest$ = code => view.contents().executeJavaScript(code);
   await appWin.loadURL(url + '?gallery=' + encodeURIComponent(view.url));
-  await app$(`localStorage.removeItem('planer.media.mode')`);
-  await waitFor(() => app$(`!!document.querySelector('.media-mode')`), 'leisure screen');
   // index.html과 같은 제한(frame-src·object-src 'none')을 걸어도 webview는 열려야 한다.
   const csp = /(frame-src[^;]*; object-src[^;]*)/.exec(fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'))[1];
   await app$(`{const meta=document.createElement('meta');meta.httpEquiv='Content-Security-Policy';meta.content=${JSON.stringify(csp)};document.head.append(meta);
-    [...document.querySelectorAll('.media-mode button')].find(item=>item.textContent==='작품').click();}`);
+    showScreen(false);setTimeout(()=>showScreen(true),50);}`);
   await waitFor(() => view.contents() && !view.contents().isLoading(), 'gallery webview');
   const empty = () => guest$(`!!window.galleryAPI && !document.getElementById('gallery-empty').hidden`);
   await waitFor(empty, 'empty gallery in the app');
@@ -70,11 +68,10 @@ runDomTest(__filename, { fixture: 'tests/fixtures/media-tab.html', timeout: 4500
   await app$(`document.getElementById('root').style.display=''`);
   assert.equal(view.contents(), first);
   await waitFor(empty, 'gallery after hiding the screen');
-  // 매체로 바꾸면 webview가 사라지고, 다시 작품을 누르면 새로 붙는다.
-  const press = label => app$(`[...document.querySelectorAll('.media-mode button')].find(item=>item.textContent==='${label}').click()`);
-  await press('매체');
+  // 작품 화면을 떼면 webview가 사라지고, 다시 붙이면 새로 붙는다.
+  await app$(`showScreen(false)`);
   await waitFor(() => view.contents() === null, 'webview detach');
-  await press('작품');
+  await app$(`showScreen(true)`);
   await waitFor(() => view.contents() && !view.contents().isLoading(), 'webview attaches again');
   await waitFor(empty, 'gallery again');
   appWin.destroy();

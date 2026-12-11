@@ -74,6 +74,16 @@ runDomTest(__filename,{
     await toggle(reset);
     assert(names()==='🕐 기록,📋 할 일,🔁 습관,📝 메모,🎈 여가,👥 친구'&&reset.disabled,'Reset order: '+names());
 
+    // 여가: 매체·작품·음악을 모두 따로 켜고 끈다. 스위치를 켜면 셋 다 켜지고, 하나만 남겨도 여가 탭이 보인다.
+    const leisure=()=>[...row('🎈 여가').querySelectorAll('.feature-option')].map(item=>item.textContent).join();
+    assert(leisure()==='매체,작품,음악'&&option('🎈 여가','매체').disabled,'여가 options: '+leisure());
+    await toggle(row('🎈 여가').querySelector('[role=switch]'));
+    assert(views()==='planner,control,media,works,music,groups','Turning on 여가: '+views());
+    await toggle(option('🎈 여가','매체'));await toggle(option('🎈 여가','작품'));
+    assert(views()==='planner,control,music,groups'&&row('🎈 여가').querySelector('[role=switch]').checked,'Only 음악 left: '+views());
+    await toggle(option('🎈 여가','음악'));
+    assert(views()==='planner,control,groups'&&!row('🎈 여가').querySelector('[role=switch]').checked,'All leisure views off: '+views());
+
     dialog.querySelector('.help-dialog-close').click();
     await wait(()=>!document.querySelector('dialog.feature-dialog'),'Dialog did not close');
     return 'ok';

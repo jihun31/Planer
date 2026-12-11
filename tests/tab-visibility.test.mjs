@@ -6,14 +6,14 @@ import { isNewAccount, readTabOrder, readTabVisibility } from '../src/features/n
 import { APP_TABS, DEFAULT_TAB_ORDER, HIDEABLE_IDS, LEGACY_TAB_ORDER, availableViews, normalizeTabOrder, orderTabs, placeTab,
   resolveView, stepSubView, tabAvailable, viewForTab, viewOrder, visibleTabs } from '../src/features/navigation/appTabs.mjs';
 
-const allShown = {today:true,calendar:true,control:true,learning:true,habits:true,arrival:true,notes:true,media:true,groups:true,checkin:true};
+const allShown = {today:true,calendar:true,control:true,learning:true,habits:true,arrival:true,notes:true,media:true,works:true,music:true,groups:true,checkin:true};
 const allHidden = Object.fromEntries(Object.keys(allShown).map(id => [id,false]));
 const topIds = tabs => tabs.map(tab => tab.id);
 const views = (tabs,id) => tabs.find(tab => tab.id === id).views.map(view => view.id);
 
-test('six features; control·learning, calendar, arrival and check-in live inside them', () => {
+test('six features; control·learning, calendar, arrival, check-in and works·music live inside them', () => {
   assert.equal(new Set(APP_TABS.map(tab => tab.id)).size,APP_TABS.length);
-  assert.deepEqual(HIDEABLE_IDS,['today','calendar','control','learning','habits','arrival','notes','media','groups','checkin']);
+  assert.deepEqual(HIDEABLE_IDS,['today','calendar','control','learning','habits','arrival','notes','media','works','music','groups','checkin']);
   const tabs = visibleTabs(allShown,{discord:false});
   assert.deepEqual(topIds(tabs),['today','time','habits','memo','media','groups']);
   assert.deepEqual(tabs.map(tab => tab.label),['📋 할 일','🕐 기록','🔁 습관','📝 메모','🎈 여가','👥 친구']);
@@ -22,9 +22,11 @@ test('six features; control·learning, calendar, arrival and check-in live insid
   assert.deepEqual(views(tabs,'habits'),['habits','arrival']);
   assert.deepEqual(views(tabs,'groups'),['groups','checkin']);
   assert.deepEqual(views(tabs,'memo'),['notes']);
-  assert.deepEqual(views(tabs,'media'),['media']);
+  // 작품은 PC 앱에서만 열린다
+  assert.deepEqual(views(tabs,'media'),['media','music']);
+  assert.deepEqual(views(visibleTabs(allShown,{desktop:true}),'media'),['media','works','music']);
   assert.ok(APP_TABS.every(tab => tab.desc),'every feature has a one-line description');
-  assert.deepEqual(viewOrder(tabs),['today','calendar','planner','control','learning','habits','arrival','notes','media','groups','checkin']);
+  assert.deepEqual(viewOrder(tabs),['today','calendar','planner','control','learning','habits','arrival','notes','media','music','groups','checkin']);
   assert.deepEqual(availableViews({discord:false}).map(view => view.id),viewOrder(tabs));
   assert.equal(tabAvailable(APP_TABS.find(tab => tab.id === 'groups'),{discord:false}),true);
 });
@@ -36,10 +38,15 @@ test('a new account starts with only 기록; older accounts keep the old default
   assert.deepEqual(readTabVisibility(null,{newAccount:true,webApp:true}).media,false);
   assert.deepEqual(readTabVisibility('{"habits":true}',{newAccount:true}),{...allHidden,habits:true});
   // 예전 계정: 습관·아침 도착·여가·학습 기록만 꺼짐(웹앱은 매체가 보임)
-  const legacy = {...allShown,habits:false,arrival:false,media:false,learning:false};
+  const legacy = {...allShown,habits:false,arrival:false,media:false,works:false,music:false,learning:false};
   assert.deepEqual(readTabVisibility(null),legacy);
   assert.deepEqual(readTabVisibility('invalid'),legacy);
   assert.equal(readTabVisibility(null,{webApp:true}).media,true);
+  assert.equal(readTabVisibility(null,{webApp:true}).music,true);
+  // 작품·음악은 예전 여가 설정을 이어받고, 따로 저장하면 그 값을 쓴다
+  assert.deepEqual(readTabVisibility('{"media":true}'),{...legacy,media:true,works:true,music:true});
+  assert.deepEqual(readTabVisibility('{"media":true,"works":false}'),{...legacy,media:true,music:true});
+  assert.deepEqual(readTabVisibility('{"media":false,"music":true}'),{...legacy,music:true});
   assert.deepEqual(readTabVisibility('{"notes":false,"learning":true}'),{...legacy,notes:false,learning:true});
   // 저장한 설정은 계정 종류와 상관없이 그대로
   const saved = JSON.stringify({today:true,control:false,groups:false,checkin:true});
@@ -55,12 +62,13 @@ test('features turn off view by view; a feature disappears only when all its vie
   const order = visibility => viewOrder(visibleTabs(visibility,{}));
   // 기록은 끌 수 없다
   assert.deepEqual(order({...allHidden,planner:false,time:false}),['planner']);
-  assert.deepEqual(order({...allShown,control:false,calendar:false}),['today','planner','learning','habits','arrival','notes','media','groups','checkin']);
+  assert.deepEqual(order({...allShown,control:false,calendar:false}),['today','planner','learning','habits','arrival','notes','media','music','groups','checkin']);
   // 친구 그룹을 꺼도 인증이 켜져 있으면 친구 탭에 인증만 남는다(예전 계정의 인증 탭 설정 유지)
   assert.deepEqual(views(visibleTabs({...allShown,groups:false},{}),'groups'),['checkin']);
   assert.equal(visibleTabs({...allShown,groups:false,checkin:false},{}).some(tab => tab.id === 'groups'),false);
   assert.deepEqual(views(visibleTabs({...allShown,today:false},{}),'today'),['calendar']);
-  assert.equal(visibleTabs({...allShown,media:false},{}).some(tab => tab.id === 'media'),false);
+  assert.deepEqual(views(visibleTabs({...allShown,media:false},{desktop:true}),'media'),['works','music']);
+  assert.equal(visibleTabs({...allShown,media:false,works:false,music:false},{desktop:true}).some(tab => tab.id === 'media'),false);
 });
 
 test('Tab toggles sub-views inside a tab only, remembers the last one per tab, and falls back to the first tab', () => {
@@ -73,7 +81,12 @@ test('Tab toggles sub-views inside a tab only, remembers the last one per tab, a
   assert.equal(stepSubView(tabs,'groups',1),'checkin');
   assert.equal(stepSubView(tabs,'habits',-1),'arrival');
   assert.equal(stepSubView(tabs,'notes',1),null);
-  assert.equal(stepSubView(tabs,'media',1),null);
+  assert.equal(stepSubView(tabs,'media',1),'music');
+  const desktop = visibleTabs(allShown,{desktop:true});
+  assert.equal(stepSubView(desktop,'media',1),'works');
+  assert.equal(stepSubView(desktop,'works',1),'music');
+  assert.equal(stepSubView(desktop,'music',1),'media');
+  assert.equal(stepSubView(visibleTabs({...allShown,works:false,music:false},{desktop:true}),'media',1),null);
   assert.equal(stepSubView(visibleTabs({...allShown,control:false,learning:false},{}),'planner',1),null);
   assert.equal(viewForTab(tabs.find(tab => tab.id === 'time'),{time:'learning'}),'learning');
   assert.equal(viewForTab(visibleTabs({...allShown,learning:false},{}).find(tab => tab.id === 'time'),{time:'learning'}),'planner');
@@ -83,7 +96,8 @@ test('Tab toggles sub-views inside a tab only, remembers the last one per tab, a
   // 탭째 안 보이거나 모르는 보기, 처음 열 때(null)는 맨 앞 탭의 첫 보기(홈)
   assert.equal(resolveView(tabs,null),'today');
   assert.equal(resolveView(tabs,'unknown'),'today');
-  assert.equal(resolveView(visibleTabs({...allShown,media:false},{}),'media'),'today');
+  assert.equal(resolveView(visibleTabs({...allShown,media:false},{}),'media'),'music');
+  assert.equal(resolveView(visibleTabs({...allShown,media:false,music:false},{}),'media'),'today');
   assert.equal(resolveView(visibleTabs(allHidden,{}),null),'planner');
   assert.equal(resolveView(visibleTabs(allHidden,{}),'today'),'planner');
   assert.equal(resolveView(visibleTabs(allShown,{},orderTabs(['memo'])),null),'planner');
