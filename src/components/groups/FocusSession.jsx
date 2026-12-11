@@ -230,11 +230,6 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
       {mine && !done && (
         <div className="fs-card">
           <SubjectSwitch checked={mine.showSubject} disabled={Boolean(busy)} onChange={(value) => update({ showSubject: value })} />
-          {popupHidden && (
-            <div className="fs-row">
-              <button type="button" className="fs-btn is-ghost" onClick={popup.show}>세션 팝업 다시 보기</button>
-            </div>
-          )}
           {lobby && (
             <div className="fs-row">
               <button type="button" className="fs-btn is-warm" disabled={Boolean(busy)}
@@ -259,6 +254,7 @@ export default function FocusSession({ groupId, uid, myName, detail, entry, focu
           ) : (
             <div className="fs-row">
               <button type="button" className="fs-btn is-ghost" disabled={Boolean(busy)} onClick={() => setConfirmLeave(true)}>세션 나가기</button>
+              {popupHidden && <button type="button" className="fs-btn is-ghost" onClick={popup.show}>세션 팝업 다시 보기</button>}
             </div>
           ))}
         </div>
