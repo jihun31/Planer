@@ -737,8 +737,17 @@ ${metaParts.join(' · ')}`;
     renderAll();
   });
 
+  const SORT_KEY = 'planer-gallery-sort';
+  try {
+    const saved = localStorage.getItem(SORT_KEY);
+    if (saved && [...els.sortSelect.options].some(option => option.value === saved)) {
+      els.sortSelect.value = saved;
+      state.sort = saved;
+    }
+  } catch { /* 저장소를 못 쓰면 기본 정렬 */ }
   els.sortSelect.addEventListener('change', event => {
     state.sort = event.target.value;
+    try { localStorage.setItem(SORT_KEY, state.sort); } catch { /* 이번 창에서만 적용 */ }
     renderGrid();
   });
 
