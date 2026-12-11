@@ -1,4 +1,4 @@
-// 새 계정은 기록 탭 하나로 시작하고, ＋ 기능 추가 창에서 기능·하위 화면·부분을 켜고 끈다.
+// 새 계정은 기록 탭 하나로 시작하고, ＋ 기능 추가 창에서 기능과 하위 화면을 켜고 끈다.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
 runDomTest(__filename,{
@@ -26,25 +26,26 @@ runDomTest(__filename,{
     assert(rows().every(item=>item.querySelector('small').textContent.length>5),'Every feature needs a one-line description');
     assert(row('🕐 기록').textContent.includes('항상 켜짐')&&!row('🕐 기록').querySelector('[role=switch]'),'기록 cannot be turned off');
     assert(!option('🕐 기록','통제').checked&&!option('🕐 기록','통제').disabled,'통제 should be off but available');
-    assert(!row('📋 할 일').querySelector('[role=switch]').checked&&option('📋 할 일','계획표').disabled,'할 일 options wait for the feature');
+    assert(!row('📋 할 일').querySelector('[role=switch]').checked&&option('📋 할 일','캘린더').disabled,'할 일 options wait for the feature');
+    assert([...row('📋 할 일').querySelectorAll('.feature-option')].map(item=>item.textContent).join()==='캘린더','할 일 should offer 캘린더 only');
     assert(!row('📝 메모').querySelector('.feature-options'),'메모 has no sub options');
 
-    // 할 일을 켜면 탭이 생기고 하위 칸(캘린더·계획표·월별 목표)을 고를 수 있다.
+    // 할 일을 켜면 탭이 생기고 하위 칸(캘린더)을 고를 수 있다.
     await toggle(row('📋 할 일').querySelector('[role=switch]'));
     assert(views()==='today,planner'&&tabLabels().join()==='📋 할 일,🕐 기록','Turning on 할 일: '+views());
-    assert(!option('📋 할 일','계획표').disabled&&!option('📋 할 일','계획표').checked,'계획표 should be selectable');
-    await toggle(option('📋 할 일','계획표'));await toggle(option('📋 할 일','캘린더'));
+    assert(!option('📋 할 일','캘린더').disabled&&!option('📋 할 일','캘린더').checked,'캘린더 should be selectable');
+    await toggle(option('📋 할 일','캘린더'));
     await toggle(option('🕐 기록','통제'));
     await toggle(row('👥 친구').querySelector('[role=switch]'));
     assert(views()==='today,calendar,planner,control,groups','Sub views: '+views());
     let saved=JSON.parse(localStorage.getItem('planer:tab-visibility:new-user'));
-    assert(saved.dayPlan===true&&saved.goals===false&&saved.checkin===false&&saved.learning===false,'Saved: '+JSON.stringify(saved));
+    assert(saved.calendar===true&&saved.checkin===false&&saved.learning===false,'Saved: '+JSON.stringify(saved));
 
-    // 기능을 끄면 그 안의 화면이 모두 꺼진다(부분 설정은 남는다).
+    // 기능을 끄면 그 안의 화면이 모두 꺼진다.
     await toggle(row('📋 할 일').querySelector('[role=switch]'));
     assert(views()==='planner,control,groups','Turning 할 일 off: '+views());
     saved=JSON.parse(localStorage.getItem('planer:tab-visibility:new-user'));
-    assert(saved.today===false&&saved.calendar===false&&saved.dayPlan===true,'Saved after off: '+JSON.stringify(saved));
+    assert(saved.today===false&&saved.calendar===false&&saved.control===true,'Saved after off: '+JSON.stringify(saved));
 
     dialog.querySelector('.help-dialog-close').click();
     await wait(()=>!document.querySelector('dialog.feature-dialog'),'Dialog did not close');

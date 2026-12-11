@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { tabViews } from '../features/navigation/appTabs.mjs';
 
-// "＋ 기능 추가" 창: 기능(탭)마다 한 줄 설명과 켜기·끄기, 그 안의 하위 화면·부분(통제, 계획표 등)을 따로 켜고 끈다.
+// "＋ 기능 추가" 창: 기능(탭)마다 한 줄 설명과 켜기·끄기, 그 안의 하위 화면(통제·캘린더 등)을 따로 켜고 끈다.
 // 꺼도 데이터는 지우지 않는다. tabs: 설정 순서대로 놓은 탭, visibility·onChange: useTabVisibility
 export default function FeatureDialog({ tabs, visibility, onChange, onClose }) {
   const dialog = useRef(null);
@@ -25,8 +25,8 @@ export default function FeatureDialog({ tabs, visibility, onChange, onClose }) {
         const views = tabViews(tab);
         const hideable = views.filter(view => view.hideable);
         const on = views.some(view => !view.hideable || visibility[view.id]);
-        // 첫 보기는 기능 자체라서 스위치로, 나머지 보기와 부분은 아래 작은 칸으로 켜고 끈다.
-        const options = [...views.slice(1).filter(view => view.hideable), ...(tab.parts ?? [])];
+        // 첫 보기는 기능 자체라서 스위치로, 나머지 보기는 아래 작은 칸으로 켜고 끈다.
+        const options = views.slice(1).filter(view => view.hideable);
         const nameId = `feature-${tab.id}`;
         return <li key={tab.id} className="feature-row">
           <div className="feature-text">

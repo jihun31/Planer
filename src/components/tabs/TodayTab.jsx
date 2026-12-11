@@ -8,9 +8,7 @@ import TodayHabitsBlock from '../today/TodayHabitsBlock';
 import { toggleFriendDayPlan } from "../../features/groups/groupService";
 
 /* ── 탭 루트 ── */
-// showDayPlan·showGoals: 기능 추가 창에서 끌 수 있는 계획표·월별 목표
-function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError,
-  showDayPlan = true, showGoals = true }) {
+function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
   const { tasks, addTask, toggleTask, deleteTask } = tasksData;
   const { todos, addTodo, deleteTodo } = todosData;
   const { goals = [], subGoals = [], addGoal, deleteGoal, updateGoalColor, updateGoalTitle, addSubGoal, deleteSubGoal, toggleSubGoal } = goalsData;
@@ -35,14 +33,14 @@ function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsDa
               onDateChange={setSelectedDate}
             />
           </section>
-          {showDayPlan && <DayPlanBlock uid={uid} date={selectedDate} onDateChange={setSelectedDate} embedded
-            scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError} />}
+          <DayPlanBlock uid={uid} date={selectedDate} onDateChange={setSelectedDate} embedded
+            scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError} />
         </div>
 
         <div className="today-side">
           {habitsData && <TodayHabitsBlock habitsData={habitsData} onOpen={onOpenHabits} />}
           <AllTasksBlock tasks={todos} onDelete={deleteTodo} onManage={() => setTaskPopup(true)} />
-          {showGoals && <DeadlineGoalsBlock goals={goals} subGoals={subGoals} withinDays={14} onManage={() => setGoalPopup(true)} />}
+          <DeadlineGoalsBlock goals={goals} subGoals={subGoals} withinDays={14} onManage={() => setGoalPopup(true)} />
         </div>
       </div>
 

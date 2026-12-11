@@ -388,7 +388,7 @@ function App() {
   const panels = {
     today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData} goalsData={goalsData}
       groupPlans={groupPlans}
-      habitsData={tabVisibility.habits ? habitsData : null} showDayPlan={tabVisibility.dayPlan} showGoals={tabVisibility.goals} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
+      habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
     media: () => <MediaTab key={user.uid} uid={user.uid} visible={viewShown === 'media'} desktop={!isWebApp} />,
     planner: () => <>

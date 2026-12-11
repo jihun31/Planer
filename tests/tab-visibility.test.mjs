@@ -6,14 +6,14 @@ import { isNewAccount, readTabOrder, readTabVisibility } from '../src/features/n
 import { APP_TABS, DEFAULT_TAB_ORDER, HIDEABLE_IDS, availableViews, moveTab, normalizeTabOrder, orderTabs,
   resolveView, stepSubView, tabAvailable, viewForTab, viewOrder, visibleTabs } from '../src/features/navigation/appTabs.mjs';
 
-const allShown = {today:true,calendar:true,control:true,learning:true,habits:true,arrival:true,notes:true,media:true,groups:true,checkin:true,dayPlan:true,goals:true};
+const allShown = {today:true,calendar:true,control:true,learning:true,habits:true,arrival:true,notes:true,media:true,groups:true,checkin:true};
 const allHidden = Object.fromEntries(Object.keys(allShown).map(id => [id,false]));
 const topIds = tabs => tabs.map(tab => tab.id);
 const views = (tabs,id) => tabs.find(tab => tab.id === id).views.map(view => view.id);
 
 test('six features; control·learning, calendar, arrival and check-in live inside them', () => {
   assert.equal(new Set(APP_TABS.map(tab => tab.id)).size,APP_TABS.length);
-  assert.deepEqual(HIDEABLE_IDS,['today','calendar','control','learning','habits','arrival','notes','media','groups','checkin','dayPlan','goals']);
+  assert.deepEqual(HIDEABLE_IDS,['today','calendar','control','learning','habits','arrival','notes','media','groups','checkin']);
   const tabs = visibleTabs(allShown,{discord:false});
   assert.deepEqual(topIds(tabs),['today','time','habits','memo','media','groups']);
   assert.deepEqual(tabs.map(tab => tab.label),['📋 할 일','🕐 기록','🔁 습관','📝 메모','🎈 여가','👥 친구']);
@@ -35,7 +35,7 @@ test('a new account starts with only 기록; older accounts keep the old default
   assert.deepEqual(viewOrder(visibleTabs(readTabVisibility(null,{newAccount:true}),{discord:true})),['planner']);
   assert.deepEqual(readTabVisibility(null,{newAccount:true,webApp:true}).media,false);
   assert.deepEqual(readTabVisibility('{"habits":true}',{newAccount:true}),{...allHidden,habits:true});
-  // 예전 계정: 습관·아침 도착·여가·학습 기록만 꺼짐(웹앱은 매체가 보임), 계획표·월별 목표는 보임
+  // 예전 계정: 습관·아침 도착·여가·학습 기록만 꺼짐(웹앱은 매체가 보임)
   const legacy = {...allShown,habits:false,arrival:false,media:false,learning:false};
   assert.deepEqual(readTabVisibility(null),legacy);
   assert.deepEqual(readTabVisibility('invalid'),legacy);

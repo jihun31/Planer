@@ -3,7 +3,6 @@
 // - hideable: 켜고 끌 수 있는 보기. 저장 키는 보기 id라서 바꾸면 기존 설정이 사라진다.
 // - hiddenByDefault: 예전부터 쓰던 계정(tabVisibility.mjs의 isNewAccount가 아닌 계정)에서 켜기 전까지 숨긴다.
 //   새 계정은 hideable 전부가 꺼진 채로 시작한다(기록만 보인다).
-// - parts: 보기 안에서 따로 켜고 끄는 부분(할 일 › 계획표·월별 목표). 저장은 보기와 같은 곳에 id로 한다.
 // - desc: 기능 추가 창의 한 줄 설명
 // - requires: 'discord'면 디스코드 연동 계정에만 보인다.
 // 배열 순서가 기본 탭 순서다. 사용자는 설정에서 순서를 바꿀 수 있다(탭 id로 저장).
@@ -11,7 +10,7 @@ export const APP_TABS = [
   { id: 'today', label: '📋 할 일', desc: '1순위·하루 계획·할 일을 한 화면에서 봐요', views: [
     { id: 'today', label: '할 일', hideable: true },
     { id: 'calendar', label: '캘린더', hideable: true },
-  ], parts: [{ id: 'dayPlan', label: '계획표' }, { id: 'goals', label: '월별 목표' }] },
+  ] },
   { id: 'time', label: '🕐 기록', desc: '타이머·시간표로 공부·활동 시간을 남겨요', views: [
     { id: 'planner', label: '기록' },
     { id: 'control', label: '통제', hideable: true },
@@ -74,9 +73,8 @@ export const tabViews = tab => (tab.views ?? [{ id: tab.id, label: tab.label }])
 
 export const allViews = (tabs = APP_TABS) => tabs.flatMap(tabViews);
 
-// 켜고 끌 수 있는 id(보기 + 부분)와, 예전 계정에서 처음부터 꺼 두는 id
-export const HIDEABLE_IDS = [...allViews().filter(view => view.hideable).map(view => view.id),
-  ...APP_TABS.flatMap(tab => (tab.parts ?? []).map(part => part.id))];
+// 켜고 끌 수 있는 보기 id와, 예전 계정에서 처음부터 꺼 두는 보기 id
+export const HIDEABLE_IDS = allViews().filter(view => view.hideable).map(view => view.id);
 export const LEGACY_HIDDEN_IDS = allViews().filter(view => view.hiddenByDefault).map(view => view.id);
 
 const meetsRequirement = (view, context) => !view.requires || Boolean(context?.[view.requires]);
