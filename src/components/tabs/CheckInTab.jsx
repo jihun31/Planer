@@ -156,7 +156,7 @@ function GroupCheckIns({ uid, groups, groupsReady, dataById, date, run, busy }) 
             {open && <span className="tk-actions"><button type="button" className="btn-signout" disabled={!!busy}
               onClick={() => run(`${group.id}/${g.id}`, () => cancelFriendCheckIn(group.id, g, `${g.id}_${date}`), '목표를 다시 진행 중으로 되돌렸어요.')}>되돌리기</button></span>}
           </li>)}
-        </ul> : <p className="tk-muted">이 그룹에 등록한 내 계획이 없어요. 친구 그룹 탭의 내 계획에서 등록해요.</p>}
+        </ul> : <p className="tk-muted">이 그룹에 등록한 내 계획이 없어요. 친구 › 그룹 화면의 내 계획에서 등록해요.</p>}
       </section>;
     })}
   </>;

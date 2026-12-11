@@ -5,11 +5,13 @@ import { DEFAULT_SHORTCUTS, MOBILE_SERVICES, addShortcut, availableServices, mov
   from '../src/features/navigation/mobileServices.mjs';
 import { allViews } from '../src/features/navigation/appTabs.mjs';
 
-test('home shortcuts default to media, music gallery and check-in', () => {
+test('home shortcuts default to media, music gallery and check-in, or to 기록 alone for a new account', () => {
   assert.deepEqual(DEFAULT_SHORTCUTS, ['media', 'music', 'checkin']);
   assert.deepEqual(readShortcuts(null), DEFAULT_SHORTCUTS);
   assert.deepEqual(readShortcuts('broken'), DEFAULT_SHORTCUTS);
   assert.deepEqual(readShortcuts('{"a":1}'), DEFAULT_SHORTCUTS);
+  assert.deepEqual(readShortcuts(null, true), ['time']);
+  assert.deepEqual(readShortcuts('["media"]', true), ['media'], 'a saved list is kept');
 });
 
 test('saved shortcuts keep their order, drop unknown and repeated ids, and may be empty', () => {
@@ -31,9 +33,11 @@ test('editing moves, adds and removes shortcuts without going past either end', 
   assert.deepEqual(removeShortcut(list, 'music'), ['media', 'checkin']);
 });
 
-test('services follow the visible views, and the music gallery is always there', () => {
+test('services follow the visible views, and the music gallery comes with 여가', () => {
   const ids = services => services.map(service => service.id);
-  assert.deepEqual(ids(availableServices([])), ['music']);
+  assert.deepEqual(ids(availableServices([])), []);
+  assert.deepEqual(ids(availableServices(['planner'])), ['time']);
+  assert.deepEqual(availableServices(['planner']).map(service => service.label), ['기록']);
   const shown = availableServices(['today', 'planner', 'media', 'habits']);
   assert.deepEqual(ids(shown), ['media', 'music', 'today', 'time', 'habits']);
   assert.deepEqual(shown.find(service => service.id === 'time').views, ['planner'], 'a hidden sub-view is left out');

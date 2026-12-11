@@ -110,3 +110,6 @@ html.web-app .timer-focus-start { color: var(--text-muted); font-size: 0.88rem; 
 html.web-app .timer-focus .timer-focus-stop { min-height: 54px; background: var(--timer-color); border-color: var(--timer-color); color: #fff; font-size: 1rem; }
 html.web-app .timer-focus-open { width: 100%; margin-top: 8px; min-height: 40px; }
 html.web-app body:has(.timer-focus) { overflow: hidden; }
+/* 홈·전체 서비스 끝의 ＋ 기능 추가 */
+html.web-app .m-card.m-card-add, html.web-app .m-tile.m-card-add { background: transparent; border: 1.5px dashed #a5b4fc; color: var(--primary-dark); }
+html.web-app .m-card-add .m-service-icon { background: var(--primary-light); color: var(--primary-dark); }

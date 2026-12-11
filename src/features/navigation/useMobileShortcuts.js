@@ -9,7 +9,7 @@ function subscribe(onChange) {
   return () => { window.removeEventListener(changeEvent, onChange); window.removeEventListener('storage', onChange); };
 }
 
-export function useMobileShortcuts(uid) {
+export function useMobileShortcuts(uid, newAccount = false) {
   const key = uid ? `planer:mobile-shortcuts:${uid}` : null;
   const read = () => { try { return key ? window.localStorage.getItem(key) : null; } catch { return null; } };
   const value = useSyncExternalStore(subscribe, read, () => null);
@@ -21,5 +21,5 @@ export function useMobileShortcuts(uid) {
     window.dispatchEvent(new Event(changeEvent));
     return true;
   };
-  return [useMemo(() => readShortcuts(value), [value]), save];
+  return [useMemo(() => readShortcuts(value, newAccount), [value, newAccount]), save];
 }

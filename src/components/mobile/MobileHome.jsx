@@ -79,7 +79,10 @@ function ShortcutEditor({ services, shortcuts, onSave, onCancel }) {
   </section>;
 }
 
-export function MobileHome({ services, shortcuts, onSave, onOpen }) {
+// 홈·전체 서비스 끝에 붙는 "＋ 기능 추가"(꺼 둔 기능을 켜는 창을 연다)
+const ADD_FEATURE = { icon: '＋', label: '기능 추가', hint: '꺼 둔 기능 켜기' };
+
+export function MobileHome({ services, shortcuts, onSave, onOpen, onAddFeature }) {
   const [editing, setEditing] = useState(false);
   const byId = Object.fromEntries(services.map(service => [service.id, service]));
   if (editing) return <ShortcutEditor services={services} shortcuts={shortcuts} onCancel={() => setEditing(false)}
@@ -88,21 +91,24 @@ export function MobileHome({ services, shortcuts, onSave, onOpen }) {
   return <section className="m-home" aria-label="홈">
     <Heading title="홈"><button type="button" className="m-text-button" aria-label="홈 바로가기 편집"
       onClick={() => setEditing(true)}>편집</button></Heading>
-    {cards.length ? <div className="m-home-grid">
-      {cards.map(service => <button key={service.id} type="button" className="m-card" data-service={service.id} onClick={() => onOpen(service.id)}>
+    {!cards.length && <p className="m-empty m-sheet">편집을 눌러 자주 쓰는 서비스를 홈에 추가해 보세요.</p>}
+    <div className="m-home-grid">
+      {[...cards, ADD_FEATURE].map(service => <button key={service.label} type="button" className={`m-card${service === ADD_FEATURE ? ' m-card-add' : ''}`}
+        data-service={service.id} onClick={service === ADD_FEATURE ? onAddFeature : () => onOpen(service.id)}>
         <ServiceIcon service={service} />
         <span><strong>{service.label}</strong><small>{service.hint}</small></span>
       </button>)}
-    </div> : <p className="m-empty m-sheet">편집을 눌러 자주 쓰는 서비스를 홈에 추가해 보세요.</p>}
+    </div>
   </section>;
 }
 
-export function MobileServices({ services, onOpen }) {
+export function MobileServices({ services, onOpen, onAddFeature }) {
   return <section className="m-services" aria-label="전체 서비스">
     <Heading title="전체 서비스" />
     <div className="m-directory">
-      {services.map(service => <button key={service.id} type="button" className="m-tile" data-service={service.id}
-        onClick={() => onOpen(service.id)}>
+      {[...services, ADD_FEATURE].map(service => <button key={service.label} type="button"
+        className={`m-tile${service === ADD_FEATURE ? ' m-card-add' : ''}`} data-service={service.id}
+        onClick={service === ADD_FEATURE ? onAddFeature : () => onOpen(service.id)}>
         <ServiceIcon service={service} /><strong>{service.label}</strong>
       </button>)}
     </div>

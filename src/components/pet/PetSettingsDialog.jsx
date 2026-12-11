@@ -89,7 +89,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
       <div className="pet-dialog-heading">
         <div>
           <h2>🐾 펫 설정</h2>
-          <p className="pet-dialog-sub">시간 관리(기록) 화면에 표시할 펫을 고릅니다. 펫은 타이머 시간 왼쪽에 표시됩니다.</p>
+          <p className="pet-dialog-sub">기록 화면에 표시할 펫을 고릅니다. 펫은 타이머 시간 왼쪽에 표시됩니다.</p>
         </div>
         <div className="pet-dialog-actions">
           <button
@@ -110,7 +110,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
           checked={prefs.enabled}
           onChange={event => onUpdate({ enabled: event.target.checked })}
         />
-        <span>시간 관리 화면에 펫 표시</span>
+        <span>기록 화면에 펫 표시</span>
       </label>
 
       <section className="pet-dialog-section">

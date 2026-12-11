@@ -138,7 +138,7 @@ export default function LearningTab({ learning, active = false }) {
             disabled={saving || !includedIds.includes(activity.id)} /> 분</label>
           {activity.archived && <button type="button" className="learning-purge" onClick={() => purgeArchivedActivity(activity)}
             disabled={!!archiveBusyId || saving}>영구 삭제</button>}
-        </div>)}</div> : <p>시간 관리 탭에서 활동을 등록하면 여기에서 선택할 수 있습니다.</p>}
+        </div>)}</div> : <p>기록 화면에서 활동을 등록하면 여기에서 선택할 수 있습니다.</p>}
         {preview && <p className="learning-goal-preview">첫 활동 선택을 과거에 적용하면 이번 주 학습 시간이 {duration(s.weekMinutes)} → {duration(preview.weekMinutes)}로 바뀝니다.</p>}
         <p>활동별 목표는 각 활동의 진행도를 확인하는 기준입니다. 학습일 달성 여부는 위의 하루 합계 목표로 판단합니다.</p>
       </div>

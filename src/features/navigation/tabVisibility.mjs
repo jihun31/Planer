@@ -1,14 +1,20 @@
-import { DEFAULT_HIDDEN_VIEW_IDS, HIDEABLE_VIEW_IDS, normalizeTabOrder } from './appTabs.mjs';
+import { HIDEABLE_IDS, LEGACY_HIDDEN_IDS, normalizeTabOrder } from './appTabs.mjs';
 
-// 휴대폰 웹앱에서는 hiddenByDefault여도 처음부터 보인다(매체는 웹앱의 기본 바로가기다).
-const WEB_APP_SHOWN_VIEW_IDS = ['media'];
+// 이 시각 이후에 만든 계정은 기록만 켠 채로 시작한다. 그 전 계정은 저장한 설정이 없어도 예전 기본값을 그대로 쓴다.
+const NEW_ACCOUNT_SINCE = Date.parse('2026-12-12T00:00:00+09:00');
+/** Firebase 사용자(metadata.creationTime)가 새 계정인지 */
+export const isNewAccount = user => Date.parse(user?.metadata?.creationTime ?? '') >= NEW_ACCOUNT_SINCE;
 
-// 숨길 수 있는 보기(appTabs.mjs의 hideable)마다 표시 여부를 읽는다. 값이 없거나 깨졌으면 기본값(hiddenByDefault만 숨김)이다.
-export function readTabVisibility(value, webApp = false) {
+// 휴대폰 웹앱에서는 예전 계정이면 hiddenByDefault여도 처음부터 보인다(매체는 웹앱의 기본 바로가기다).
+const WEB_APP_SHOWN_IDS = ['media'];
+
+// 켜고 끌 수 있는 항목(appTabs.mjs의 HIDEABLE_IDS)마다 표시 여부를 읽는다. 값이 없거나 깨졌으면 기본값이다.
+// 기본값: 새 계정은 모두 꺼짐, 예전 계정은 hiddenByDefault만 꺼짐.
+export function readTabVisibility(value, { webApp = false, newAccount = false } = {}) {
   let data = null;
   try { data = JSON.parse(value); } catch { /* 기본값 사용 */ }
-  const shownByDefault = id => !DEFAULT_HIDDEN_VIEW_IDS.includes(id) || (webApp && WEB_APP_SHOWN_VIEW_IDS.includes(id));
-  return Object.fromEntries(HIDEABLE_VIEW_IDS.map(id => [id, typeof data?.[id] === 'boolean' ? data[id] : shownByDefault(id)]));
+  const shownByDefault = id => !newAccount && (!LEGACY_HIDDEN_IDS.includes(id) || (webApp && WEB_APP_SHOWN_IDS.includes(id)));
+  return Object.fromEntries(HIDEABLE_IDS.map(id => [id, typeof data?.[id] === 'boolean' ? data[id] : shownByDefault(id)]));
 }
 
 // 저장된 탭 순서(탭 id 배열)를 읽는다. 값이 없거나 깨졌으면 기본 순서다.

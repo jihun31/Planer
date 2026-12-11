@@ -4,9 +4,8 @@ import { plannerDate, rangeForDate } from '../features/planner/scheduleTime.mjs'
 import { oppositeDisplayFromHistory } from '../features/planner/oppositeDisplay.mjs';
 import { useTimerPopupPreference, useTimerCompactPreference, useStudyGapPreference, useTimerPopupPosition, useTimerSwitchPreference,
   useFlowRestPreference } from '../features/planner/timerPreferences';
-import { useTabVisibility } from '../features/navigation/useTabVisibility';
 import { useTabOrder } from '../features/navigation/useTabOrder';
-import { DEFAULT_TAB_ORDER, moveTab, orderTabs, tabAvailable, tabViews } from '../features/navigation/appTabs.mjs';
+import { DEFAULT_TAB_ORDER, moveTab, orderTabs, tabAvailable } from '../features/navigation/appTabs.mjs';
 import { useEditableCopy } from '../features/copy/useEditableCopy';
 import DiscordLinkSection from './DiscordLinkSection';
 import ArrivalTargetSetting from './habits/ArrivalTargetSetting';
@@ -31,17 +30,12 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
     try { apply(); setTimerFailure(''); }
     catch { setTimerFailure('타이머 설정을 저장하지 못했습니다. 이 기기의 저장 공간 접근을 확인해 주세요.'); }
   };
-  const [tabVisibility,setTabVisible] = useTabVisibility(uid);
   const [tabFailure,setTabFailure] = useState('');
   const [tabOrder,setTabOrder] = useTabOrder(uid);
   const orderContext = { discord: Boolean(discord?.link?.discordId) };
   const orderedTabs = orderTabs(tabOrder).filter(tab => tabAvailable(tab,orderContext));
   const shownTabIds = orderedTabs.map(tab => tab.id);
   const isDefaultOrder = shownTabIds.join() === DEFAULT_TAB_ORDER.filter(id => shownTabIds.includes(id)).join();
-  const saveTabVisible = (id,visible) => {
-    try {setTabVisible(id,visible);setTabFailure('');}
-    catch {setTabFailure('탭 설정을 저장하지 못했습니다. 이 기기의 저장 공간 접근을 확인해 주세요.');}
-  };
   const saveTabOrder = order => {
     try {setTabOrder(order);setTabFailure('');}
     catch {setTabFailure('탭 설정을 저장하지 못했습니다. 이 기기의 저장 공간 접근을 확인해 주세요.');}
@@ -112,29 +106,14 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
       </div>
       {help.shown('tabsNote') && <p>{copy.field('tabsNote')}</p>}
       <ol className="tab-order-list">
-        {orderedTabs.map((tab,index) => {
-          // 탭은 보기가 하나라도 보이면 표시된다. 모든 보기를 숨길 수 있어야 탭째 숨길 수 있다(탭 체크는 보기 전체를 켜고 끈다).
-          const views = tabViews(tab);
-          const hideableViews = views.filter(view => view.hideable);
-          const hideable = hideableViews.length === views.length;
-          const shown = views.some(view => !view.hideable || tabVisibility[view.id]);
-          // 탭 안의 숨길 수 있는 하위 화면(예: 시간 관리의 통제, 메모의 메모·캘린더)
-          const subViews = tab.views ? hideableViews : [];
-          return <li key={tab.id} className={shown ? '' : 'tab-order-hidden'}>
-            <input type="checkbox" aria-label={`${tab.label} 표시`} title={hideable ? '표시' : '항상 표시'}
-              disabled={copy.editing || !hideable} checked={shown}
-              onChange={event => hideableViews.forEach(view => saveTabVisible(view.id,event.target.checked))} />
+        {/* 기능 켜기·끄기는 ＋ 기능 추가 창(FeatureDialog)에서 한다. 여기서는 순서만 바꾼다. */}
+        {orderedTabs.map((tab,index) => <li key={tab.id}>
             <span className="tab-order-name">{tab.label}</span>
-            {subViews.map(view => <label key={view.id} className="tab-order-sub">
-              <input type="checkbox" disabled={copy.editing} checked={tabVisibility[view.id]}
-                onChange={event => saveTabVisible(view.id,event.target.checked)} />{view.label}
-            </label>)}
             <button type="button" aria-label={`${tab.label} 앞으로`} title="앞으로" disabled={copy.editing || index === 0}
               onClick={() => saveTabOrder(moveTab(tabOrder,tab.id,-1,shownTabIds))}>↑</button>
             <button type="button" aria-label={`${tab.label} 뒤로`} title="뒤로" disabled={copy.editing || index === orderedTabs.length - 1}
               onClick={() => saveTabOrder(moveTab(tabOrder,tab.id,1,shownTabIds))}>↓</button>
-          </li>;
-        })}
+          </li>)}
       </ol>
       {tabFailure && <p role="alert">{tabFailure}</p>}
     </section>

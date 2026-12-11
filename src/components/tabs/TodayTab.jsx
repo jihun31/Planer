@@ -8,7 +8,9 @@ import TodayHabitsBlock from '../today/TodayHabitsBlock';
 import { toggleFriendDayPlan } from "../../features/groups/groupService";
 
 /* ── 탭 루트 ── */
-function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
+// showDayPlan·showGoals: 기능 추가 창에서 끌 수 있는 계획표·월별 목표
+function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError,
+  showDayPlan = true, showGoals = true }) {
   const { tasks, addTask, toggleTask, deleteTask } = tasksData;
   const { todos, addTodo, deleteTodo } = todosData;
   const { goals = [], subGoals = [], addGoal, deleteGoal, updateGoalColor, updateGoalTitle, addSubGoal, deleteSubGoal, toggleSubGoal } = goalsData;
@@ -23,22 +25,24 @@ function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsDa
   return (
     <div className="today-page">
       <div className="today-layout">
-        {/* 하루 계획: 날짜별 할 일과 계획표가 같은 날짜를 쓴다 */}
-        <section className="today-plan-card" aria-label="하루 계획">
-          <TodayMain
-            tasks={tasks} habits={habitsData?.habits} onSetHabitLog={habitsData?.setLog} selectedDate={selectedDate}
-            uid={uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan}
-            onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask}
-            onDateChange={setSelectedDate}
-          />
-          <DayPlanBlock uid={uid} date={selectedDate} onDateChange={setSelectedDate} embedded
-            scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError} />
-        </section>
+        {/* 하루 계획 카드와 계획표 카드는 같은 날짜를 쓴다 */}
+        <div className="today-main-column">
+          <section className="today-plan-card" aria-label="하루 계획">
+            <TodayMain
+              tasks={tasks} habits={habitsData?.habits} onSetHabitLog={habitsData?.setLog} selectedDate={selectedDate}
+              uid={uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan}
+              onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask}
+              onDateChange={setSelectedDate}
+            />
+          </section>
+          {showDayPlan && <DayPlanBlock uid={uid} date={selectedDate} onDateChange={setSelectedDate} embedded
+            scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError} />}
+        </div>
 
         <div className="today-side">
           {habitsData && <TodayHabitsBlock habitsData={habitsData} onOpen={onOpenHabits} />}
           <AllTasksBlock tasks={todos} onDelete={deleteTodo} onManage={() => setTaskPopup(true)} />
-          <DeadlineGoalsBlock goals={goals} subGoals={subGoals} withinDays={14} onManage={() => setGoalPopup(true)} />
+          {showGoals && <DeadlineGoalsBlock goals={goals} subGoals={subGoals} withinDays={14} onManage={() => setGoalPopup(true)} />}
         </div>
       </div>
 

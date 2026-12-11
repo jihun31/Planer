@@ -33,7 +33,8 @@ import { useHabits } from './features/habits/useHabits';
 import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
-import { HOME_VIEW, availableViews, orderTabs, resolveView, stepSubView, tabOfView, viewForTab, viewOrder, visibleTabs } from './features/navigation/appTabs.mjs';
+import { availableViews, orderTabs, resolveView, stepSubView, tabAvailable, tabOfView, viewForTab, viewOrder, visibleTabs } from './features/navigation/appTabs.mjs';
+import { isNewAccount } from './features/navigation/tabVisibility.mjs';
 import { MUSIC_VIEW, availableServices, serviceOfView } from './features/navigation/mobileServices.mjs';
 import { useMobileShortcuts } from './features/navigation/useMobileShortcuts';
 import { MobileHeader, MobileNav } from './components/mobile/MobileChrome';
@@ -46,7 +47,7 @@ import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart, useTi
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
 const NO_HABITS = [];
 
-// 오늘 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
+// 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
 const lazyViews = {
   media: () => import('./components/tabs/MediaTab'),
   planner: () => import('./components/tabs/PlannerTab'),
@@ -59,6 +60,7 @@ const lazyViews = {
   checkin: () => import('./components/tabs/CheckInTab'),
   settings: () => import('./components/ScheduleSettings'),
   help: () => import('./components/HelpDialog'),
+  features: () => import('./components/FeatureDialog'),
   petDialog: () => import('./components/pet/PetSettingsWindow'),
   ...(isWebApp ? { music: () => import('./features/music/MusicGallery') } : {}),
 };
@@ -73,6 +75,7 @@ const FriendGroupsTab = lazy(lazyViews.groups);
 const CheckInTab = lazy(lazyViews.checkin);
 const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
+const FeatureDialog = lazy(lazyViews.features);
 const PetSettingsWindow = lazy(lazyViews.petDialog);
 // 휴대폰 웹앱은 음악 갤러리를 매체와 따로 연다(PC는 여가 › 음악).
 const MusicGallery = isWebApp ? lazy(lazyViews.music) : null;
@@ -99,8 +102,10 @@ function BlockMigrationNotice({ error, retry }) {
 
 function App() {
   const { user, loading } = useAuth();
-  const [activeView, setActiveView] = useState(HOME_VIEW);
-  const [tabVisibility] = useTabVisibility(user?.uid);
+  // null이면 홈(맨 앞 탭)이다. 새 계정은 기록만 켠 채로 시작한다(tabVisibility.mjs).
+  const [activeView, setActiveView] = useState(null);
+  const newAccount = isNewAccount(user);
+  const [tabVisibility, setTabVisible] = useTabVisibility(user?.uid, newAccount);
   const discord = useDiscordLink(user?.uid);
   const discordId = discord.link?.discordId || null;
   const tabContext = useMemo(() => ({ discord: Boolean(discordId) }), [discordId]);
@@ -116,6 +121,7 @@ function App() {
   const serverInfo = useServerInfo(!!discord.link);
   const [settingsUser, setSettingsUser] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [featuresOpen, setFeaturesOpen] = useState(false);
   const [petDialogOpen, setPetDialogOpen] = useState(false);
   const [petPrefs, updatePetPrefs] = usePetPreferences(user?.uid);
   const runningTimerStart = useRunningTimerStart(user?.uid);
@@ -188,7 +194,7 @@ function App() {
   const [focusRequest, setFocusRequest] = useState(null);
   // 휴대폰 웹앱의 화면: 홈·전체 서비스·서비스 하나(back은 서비스에서 돌아갈 곳).
   const [mobileRoute, setMobileRoute] = useState({ page: 'home' });
-  const [shortcuts, saveShortcuts] = useMobileShortcuts(user?.uid);
+  const [shortcuts, saveShortcuts] = useMobileShortcuts(user?.uid, newAccount);
   const services = useMemo(() => availableServices(viewOrder(tabs)), [tabs]);
   const selectView = useCallback(viewId => {
     setActiveView(viewId);
@@ -211,7 +217,7 @@ function App() {
   // 웹앱: 휴대폰 알림을 눌러 이미 열린 앱으로 돌아오면 그 화면을 연다.
   useEffect(() => onOpenViewRequest(activateView), [activateView]);
   const push = usePush(isWebApp ? user?.uid : null);
-  // 보던 화면이 숨겨지면 같은 탭의 다른 화면(없으면 오늘 할 일)으로 옮긴다.
+  // 보던 화면이 숨겨지면 같은 탭의 다른 화면(없으면 맨 앞 탭)으로 옮긴다.
   useEffect(() => { if (activeView !== currentView) selectView(currentView); }, [activeView, currentView, selectView]);
   const currentTabId = currentTab?.id;
   useEffect(() => {
@@ -224,9 +230,10 @@ function App() {
     setOpenedViews({});
     setLastViewByTab({});
     setHelpOpen(false);
+    setFeaturesOpen(false);
     setPetDialogOpen(false);
     setSettingsUser(null);
-    setActiveView(HOME_VIEW);
+    setActiveView(null);
     setMobileRoute({ page: 'home' });
   }, [user?.uid]);
   // 웹앱: 휴대폰 알림을 눌러 앱을 새로 열었으면(주소의 ?open=) 로그인 뒤 그 화면을 연다.
@@ -350,9 +357,9 @@ function App() {
             모든 계획을 한 곳에서 관리하세요.
           </p>
           <div className="landing-features">
-            <span>📋 오늘 할 일</span>
-            <span>🎯 목표 등록</span>
-            <span>🕐 시간 관리</span>
+            <span>🕐 공부 시간 기록</span>
+            <span>📋 할 일</span>
+            <span>👥 친구와 같이 집중</span>
           </div>
           <button className="btn-google" onClick={handleLogin} disabled={loginBusy}>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -381,7 +388,7 @@ function App() {
   const panels = {
     today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData} goalsData={goalsData}
       groupPlans={groupPlans}
-      habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
+      habitsData={tabVisibility.habits ? habitsData : null} showDayPlan={tabVisibility.dayPlan} showGoals={tabVisibility.goals} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
     media: () => <MediaTab key={user.uid} uid={user.uid} visible={viewShown === 'media'} desktop={!isWebApp} />,
     planner: () => <>
@@ -431,13 +438,15 @@ function App() {
       <FocusSessionPopup key={user.uid} uid={user.uid} focus={focus} activities={learning.activities} blocks={learning.blocks}
         timerPet={timerPet} onStart={startFromFocusPopup} onOpenSession={openFocusSession} />
 
-      <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}-${petDialogOpen}`}
-        onReset={() => { setSettingsUser(null); setHelpOpen(false); setPetDialogOpen(false); }}>
+      <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}-${featuresOpen}-${petDialogOpen}`}
+        onReset={() => { setSettingsUser(null); setHelpOpen(false); setFeaturesOpen(false); setPetDialogOpen(false); }}>
         <Suspense fallback={null}>
           {settingsUser === user.uid && <ScheduleSettings key={user.uid} uid={user.uid} history={scheduleHistory}
             ready={settingsReady} error={settingsError} onClose={() => setSettingsUser(null)} discord={discord} serverInfo={serverInfo}
             push={isWebApp ? push : null} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+          {featuresOpen && <FeatureDialog tabs={orderTabs(tabOrder).filter(tab => tabAvailable(tab, tabContext))} visibility={tabVisibility}
+            onChange={setTabVisible} onClose={() => setFeaturesOpen(false)} />}
           {petDialogOpen && <PetSettingsWindow uid={user.uid} showControl={controlVisible} prefs={petPrefs} onUpdate={updatePetPrefs}
             onClose={() => setPetDialogOpen(false)} />}
         </Suspense>
@@ -452,6 +461,7 @@ function App() {
             {tab.label}
           </button>
         ))}
+        <button type="button" className="tab-btn tab-add" onClick={() => setFeaturesOpen(true)}>＋ 기능 추가</button>
         {/* 선택한 탭에 하위 화면이 있으면 탭 바 오른쪽 끝에서 전환한다(본문 위에 줄을 더 만들지 않는다). */}
         {currentTab && currentTab.views.length > 1 && <div className="subtab-nav" role="group" aria-label={`${currentTab.label} 화면 선택`}>
           {currentTab.views.map(view => <button key={view.id} type="button" aria-pressed={currentView === view.id}
@@ -465,8 +475,9 @@ function App() {
         {dataError && <p role="alert">
           데이터를 불러오지 못했습니다. 인터넷 연결과 계정 접근 권한을 확인해 주세요.
         </p>}
-        {isWebApp && mobilePage === 'home' && <MobileHome services={services} shortcuts={shortcuts} onSave={saveShortcuts} onOpen={openService} />}
-        {isWebApp && mobilePage === 'services' && <MobileServices services={services} onOpen={openService} />}
+        {isWebApp && mobilePage === 'home' && <MobileHome services={services} shortcuts={shortcuts} onSave={saveShortcuts} onOpen={openService}
+          onAddFeature={() => setFeaturesOpen(true)} />}
+        {isWebApp && mobilePage === 'services' && <MobileServices services={services} onOpen={openService} onAddFeature={() => setFeaturesOpen(true)} />}
         {routeService && <MobileServiceHeading service={routeService} currentView={viewShown}
           views={routeService.views.map(id => tabOfView(tabs, id)?.views.find(view => view.id === id)).filter(Boolean)}
           onView={selectView} onBack={() => setMobileRoute({ page: mobileRoute.back || 'home' })} />}
@@ -474,7 +485,7 @@ function App() {
           habits={tabVisibility.habits ? habitsData.habits : NO_HABITS} onSetHabitLog={habitsData.setLog}
           uid={user.uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan} />}
         {availableViews(tabContext).map(view => <div key={view.id} hidden={viewShown !== view.id}>
-          {(view.eager || openedViews[view.id]) && <ErrorBoundary scope={view.label || '화면'} resetKey={`${user.uid}-${view.id}`}>
+          {openedViews[view.id] && <ErrorBoundary scope={view.label || '화면'} resetKey={`${user.uid}-${view.id}`}>
             <Suspense fallback={viewLoading}>{panels[view.id]()}</Suspense>
           </ErrorBoundary>}
         </div>)}

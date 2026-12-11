@@ -1,0 +1,20 @@
+import {useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import FeatureDialog from '../../src/components/FeatureDialog.jsx';
+import {APP_TABS,visibleTabs} from '../../src/features/navigation/appTabs.mjs';
+import {useTabVisibility} from '../../src/features/navigation/useTabVisibility.js';
+import '../../src/styles/index.js';
+
+// 새 계정의 탭 줄(켠 기능만)과 ＋ 기능 추가 창을 App.jsx와 같은 방식으로 잇는다.
+function Harness(){
+  const [visibility,setVisible]=useTabVisibility('new-user',true);
+  const [open,setOpen]=useState(false);
+  const tabs=visibleTabs(visibility,{});
+  return <div className="app">
+    <nav className="tab-nav">{tabs.map(tab=><button key={tab.id} type="button" className="tab-btn">{tab.label}</button>)}
+      <button type="button" className="tab-btn tab-add" onClick={()=>setOpen(true)}>＋ 기능 추가</button></nav>
+    <p id="views">{tabs.flatMap(tab=>tab.views.map(view=>view.id)).join()}</p>
+    {open&&<FeatureDialog tabs={APP_TABS} visibility={visibility} onChange={setVisible} onClose={()=>setOpen(false)}/>}
+  </div>;
+}
+createRoot(document.getElementById('root')).render(<Harness/>);

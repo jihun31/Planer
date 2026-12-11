@@ -16,8 +16,8 @@ function Harness(){
   return <div className="app">
     <MobileHeader user={{displayName:'지민'}} settingsReady onHelp={record('help')} onSettings={record('settings')} onPet={record('pet')} onLogout={record('logout')}/>
     <main className="main">
-      <section id="home"><MobileHome services={services} shortcuts={shortcuts} onSave={save} onOpen={id=>calls.push('open:'+id)}/></section>
-      <section id="services"><MobileServices services={services} onOpen={id=>calls.push('open:'+id)}/></section>
+      <section id="home"><MobileHome services={services} shortcuts={shortcuts} onSave={save} onOpen={id=>calls.push('open:'+id)} onAddFeature={record('features')}/></section>
+      <section id="services"><MobileServices services={services} onOpen={id=>calls.push('open:'+id)} onAddFeature={record('features')}/></section>
       <section id="timer"><PlannerTab uid="phone-user" scheduleHistory={history} settingsReady focusTimer/></section>
     </main>
     <MobileNav current="home" onNavigate={page=>calls.push('nav:'+page)}/>

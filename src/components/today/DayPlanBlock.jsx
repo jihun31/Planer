@@ -96,8 +96,8 @@ export function DayPlanBlock({date,onDateChange,data,embedded=false,activities=[
     {open&&<>
     {data.error && <div className="day-plan-error" role="alert">계획을 불러오지 못했습니다. 연결 상태와 계정 접근 권한을 확인해 주세요.
       <button type="button" onClick={data.retry}>다시 연결</button></div>}
-    {(!settingsReady||!activitiesReady)&&<p className="day-plan-empty" role="status">시간 관리 설정을 불러오는 중…</p>}
-    {(settingsError||activitiesError)&&<p className="day-plan-error" role="alert">시간 관리 설정을 불러오지 못했습니다. {settingsError?'시간 범위는 기본 설정으로 표시합니다.':''}
+    {(!settingsReady||!activitiesReady)&&<p className="day-plan-empty" role="status">기록 설정을 불러오는 중…</p>}
+    {(settingsError||activitiesError)&&<p className="day-plan-error" role="alert">기록 설정을 불러오지 못했습니다. {settingsError?'시간 범위는 기본 설정으로 표시합니다.':''}
       {activitiesError&&<button type="button" onClick={data.retry}>다시 연결</button>}</p>}
     <form className="day-plan-form" onSubmit={submit}>
       <fieldset disabled={unavailable} className="day-plan-toolbar">
@@ -105,7 +105,7 @@ export function DayPlanBlock({date,onDateChange,data,embedded=false,activities=[
       style={{color:activity.color,background:activity.color+'20',borderColor:activity.color+'80'}}
       aria-pressed={form.activityId===activity.id}
       onClick={()=>{if(selection)save(activity);else setForm(previous=>({...previous,title:activity.name,activityId:activity.id,activityColor:activity.color}));}}
-      title="칸을 선택한 뒤 누르면 바로 등록됩니다">{activity.name}</button>):<span>시간 관리 탭에서 활동을 추가해 주세요.</span>}</div>}
+      title="칸을 선택한 뒤 누르면 바로 등록됩니다">{activity.name}</button>):<span>기록 탭에서 활동을 추가해 주세요.</span>}</div>}
         <div className="day-plan-controls">
           {selection&&<span className="day-plan-selection" aria-live="polite"><strong>{clockTime(selection.startMinute)} ~ {clockTime(selection.endMinute)}</strong><span>{selection.endMinute-selection.startMinute}분</span></span>}
           {editing&&!form.activityId&&<span className="day-plan-editing-name">{form.title}</span>}

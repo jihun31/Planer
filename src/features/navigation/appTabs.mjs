@@ -1,37 +1,40 @@
-// 앱 탭 정의를 한 곳에 모은다. 탭을 추가할 때는 여기에 한 줄을 넣고 App.jsx의 panels에 화면을 연결한다.
+// 앱 탭(= "기능 추가"에서 켜고 끄는 기능) 정의를 한 곳에 모은다. 탭을 추가할 때는 여기에 한 줄을 넣고 App.jsx의 panels에 화면을 연결한다.
 // - 보기(view): 실제로 보이는 화면. 탭 안에 하위 화면(views)이 없으면 탭 id가 곧 보기 id다.
-// - hideable: 설정에서 숨길 수 있는 보기. 저장 키는 보기 id라서 바꾸면 기존 숨김 설정이 사라진다.
-// - hiddenByDefault: 설정에서 켜기 전까지는 숨긴다.
+// - hideable: 켜고 끌 수 있는 보기. 저장 키는 보기 id라서 바꾸면 기존 설정이 사라진다.
+// - hiddenByDefault: 예전부터 쓰던 계정(tabVisibility.mjs의 isNewAccount가 아닌 계정)에서 켜기 전까지 숨긴다.
+//   새 계정은 hideable 전부가 꺼진 채로 시작한다(기록만 보인다).
+// - parts: 보기 안에서 따로 켜고 끄는 부분(할 일 › 계획표·월별 목표). 저장은 보기와 같은 곳에 id로 한다.
+// - desc: 기능 추가 창의 한 줄 설명
 // - requires: 'discord'면 디스코드 연동 계정에만 보인다.
-// - eager: 앱을 열 때 바로 그린다. 나머지는 처음 열 때 그린다.
 // 배열 순서가 기본 탭 순서다. 사용자는 설정에서 순서를 바꿀 수 있다(탭 id로 저장).
 export const APP_TABS = [
-  { id: 'today', label: '📋 오늘 할 일', eager: true },
-  { id: 'time', label: '🕐 시간 관리', views: [
+  { id: 'today', label: '📋 할 일', desc: '1순위·하루 계획·할 일을 한 화면에서 봐요', views: [
+    { id: 'today', label: '할 일', hideable: true },
+    { id: 'calendar', label: '캘린더', hideable: true },
+  ], parts: [{ id: 'dayPlan', label: '계획표' }, { id: 'goals', label: '월별 목표' }] },
+  { id: 'time', label: '🕐 기록', desc: '타이머·시간표로 공부·활동 시간을 남겨요', views: [
     { id: 'planner', label: '기록' },
     { id: 'control', label: '통제', hideable: true },
+    { id: 'learning', label: '학습 기록', hideable: true, hiddenByDefault: true },
   ] },
-  { id: 'habits', label: '🔁 습관', views: [
+  { id: 'habits', label: '🔁 습관', desc: '매일 반복할 작은 습관을 체크해요', views: [
     { id: 'habits', label: '습관', hideable: true, hiddenByDefault: true },
     { id: 'arrival', label: '아침 도착', hideable: true, hiddenByDefault: true },
   ] },
-  { id: 'memo', label: '📝 메모', views: [
-    { id: 'notes', label: '메모', hideable: true },
-    { id: 'calendar', label: '캘린더', hideable: true },
-  ] },
+  { id: 'memo', label: '📝 메모', desc: '폴더별로 메모를 정리해요', views: [{ id: 'notes', label: '메모', hideable: true }] },
   // 남는 시간에 볼 것: 매체(채널)·작품·음악(MediaTab.jsx).
-  { id: 'media', label: '🎈 여가', hideable: true, hiddenByDefault: true },
-  { id: 'learning', label: '🌱 학습 기록', hideable: true, hiddenByDefault: true },
-  { id: 'groups', label: '👥 친구 그룹', hideable: true },
-  // 친구 그룹의 내 계획과(디스코드 연동 계정은) 돈까스 계획을 한 화면에서 인증한다(CheckInTab.jsx).
-  { id: 'checkin', label: '🔥 인증', hideable: true },
+  { id: 'media', label: '🎈 여가', desc: '빈 시간에 볼 매체·작품·음악을 골라요', hideable: true, hiddenByDefault: true },
+  // 친구 그룹과, 그룹의 내 계획·(디스코드 연동 계정은) 돈까스 계획 인증(CheckInTab.jsx).
+  { id: 'groups', label: '👥 친구', desc: '친구와 공부 현황·계획을 나누고 같이 집중해요', views: [
+    { id: 'groups', label: '그룹', hideable: true },
+    { id: 'checkin', label: '인증', hideable: true },
+  ] },
 ];
 
-export const HOME_VIEW = 'today';
 export const DEFAULT_TAB_ORDER = APP_TABS.map(tab => tab.id);
 
 // 하나의 탭으로 합쳐진 예전 탭 id. 저장된 순서에서 먼저 나온 자리를 합친 탭이 이어받는다.
-const MERGED_TAB_IDS = { notes: 'memo', calendar: 'memo' };
+const MERGED_TAB_IDS = { notes: 'memo', calendar: 'today', learning: 'time', checkin: 'groups' };
 
 // 저장된 순서를 정리한다. 모르는 id·중복은 버리고, 빠진 탭(나중에 추가된 탭 등)은
 // 기본 순서에서 바로 앞에 있던 탭 뒤에 끼운다.
@@ -65,14 +68,16 @@ export function moveTab(order, tabId, delta, candidates = DEFAULT_TAB_ORDER) {
 export const tabAvailable = (tab, context) => !tab.requires || Boolean(context?.[tab.requires]);
 
 export const tabViews = tab => (tab.views ?? [{ id: tab.id, label: tab.label }])
-  .map(view => ({ ...view, tabId: tab.id, eager: view.eager ?? tab.eager ?? false,
+  .map(view => ({ ...view, tabId: tab.id,
     hideable: view.hideable ?? (!tab.views && tab.hideable) ?? false,
     hiddenByDefault: view.hiddenByDefault ?? (!tab.views && tab.hiddenByDefault) ?? false, requires: view.requires ?? tab.requires }));
 
 export const allViews = (tabs = APP_TABS) => tabs.flatMap(tabViews);
 
-export const HIDEABLE_VIEW_IDS = allViews().filter(view => view.hideable).map(view => view.id);
-export const DEFAULT_HIDDEN_VIEW_IDS = allViews().filter(view => view.hiddenByDefault).map(view => view.id);
+// 켜고 끌 수 있는 id(보기 + 부분)와, 예전 계정에서 처음부터 꺼 두는 id
+export const HIDEABLE_IDS = [...allViews().filter(view => view.hideable).map(view => view.id),
+  ...APP_TABS.flatMap(tab => (tab.parts ?? []).map(part => part.id))];
+export const LEGACY_HIDDEN_IDS = allViews().filter(view => view.hiddenByDefault).map(view => view.id);
 
 const meetsRequirement = (view, context) => !view.requires || Boolean(context?.[view.requires]);
 
@@ -91,14 +96,14 @@ export const viewOrder = tabs => tabs.flatMap(tab => tab.views.map(view => view.
 
 export const tabOfView = (tabs, viewId) => tabs.find(tab => tab.views.some(view => view.id === viewId)) ?? null;
 
-// 보이지 않는 보기면 같은 탭의 첫 보기로, 탭째 안 보이면 홈으로 보낸다.
+// 보이지 않는 보기면 같은 탭의 첫 보기로, 탭째 안 보이면 홈(맨 앞 탭의 첫 보기)으로 보낸다. 기록은 끌 수 없어서 탭이 비지 않는다.
 export function resolveView(tabs, viewId) {
   if (tabOfView(tabs, viewId)) return viewId;
   const owner = APP_TABS.find(tab => tabViews(tab).some(view => view.id === viewId));
-  return tabs.find(tab => tab.id === owner?.id)?.views[0].id ?? HOME_VIEW;
+  return (tabs.find(tab => tab.id === owner?.id) ?? tabs[0]).views[0].id;
 }
 
-// Tab / Shift+Tab: 같은 탭 안의 하위 화면(기록·통제, 습관·아침 도착, 메모·캘린더)을 차례로 바꾼다.
+// Tab / Shift+Tab: 같은 탭 안의 하위 화면(기록·통제·학습 기록, 습관·아침 도착 등)을 차례로 바꾼다.
 // 하위 화면이 하나뿐인 탭이면 null(키 기본 동작을 그대로 둔다).
 export function stepSubView(tabs, viewId, delta) {
   const views = tabOfView(tabs, viewId)?.views ?? [];
