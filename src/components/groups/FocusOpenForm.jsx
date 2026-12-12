@@ -10,23 +10,19 @@ import {
   focusTitleError,
 } from '../../features/groups/focusSessionModel.mjs';
 
-/** 켜고 끄는 스위치(같이 집중 화면 공용). 둘 다 기본 켜짐: "내 과목 공개하기", "친구들에게 알리기". */
-function FocusSwitch({ title, hint, checked, onChange, disabled = false }) {
+/** 켜고 끄는 스위치(같이 집중 화면 공용). 기본 켜짐인 "내 과목 공개하기"에 쓴다. */
+export function SubjectSwitch({ checked, onChange, disabled = false }) {
   return (
     <div className="fs-toggle">
       <div>
-        <b>{title}</b>
-        <p className="fs-muted">{hint}</p>
+        <b>내 과목 공개하기</b>
+        <p className="fs-muted">끄면 친구들에게는 활동 이름 대신 "집중 중"만 보여요</p>
       </div>
-      <button type="button" role="switch" className="fs-switch" aria-checked={checked} aria-label={title}
+      <button type="button" role="switch" className="fs-switch" aria-checked={checked} aria-label="내 과목 공개하기"
         disabled={disabled} onClick={() => onChange(!checked)} />
     </div>
   );
 }
-
-export const SubjectSwitch = (props) => (
-  <FocusSwitch title="내 과목 공개하기" hint={'끄면 친구들에게는 활동 이름 대신 "집중 중"만 보여요'} {...props} />
-);
 
 /**
  * 방장이 같이 집중 세션을 연다: 이름·길이·시작 시점·테마·과목 공개.
@@ -61,7 +57,7 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
       <p className="fs-muted">
         {again
           ? '길이와 시작 시간을 정해 열면, "한 번 더"를 누른 친구들은 자동으로 참여하고 다른 친구들에게는 알림이 가요.'
-          : '세션을 열면 그룹 친구들에게 알림이 가요. 각자 학습 타이머를 켜면 "집중 중"으로 앉아요.'}
+          : '세션을 열면 그룹 친구들에게 알림이 가요(끌 수 있어요). 각자 학습 타이머를 켜면 "집중 중"으로 앉아요.'}
       </p>
       <label className="fs-field">
         <span className="fs-lab">세션 이름</span>
@@ -112,7 +108,6 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
         </div>
       </div>
       <SubjectSwitch checked={showSubject} onChange={setShowSubject} />
-      <FocusSwitch title="친구들에게 알리기" hint="끄면 알림 없이 세션만 열려요. 친구는 같이 집중 화면에서 보고 참가할 수 있어요" checked={notify} onChange={setNotify} />
       <p className="fs-muted" aria-live="polite">
         {error || `"${title.trim()}" · ${minutes}분 · ${startText} · ${theme.label} 테마 · 과목 ${showSubject ? '공개' : '비공개'}${notify ? '' : ' · 알리지 않음'}`}
       </p>
@@ -120,6 +115,10 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
         <button type="submit" className="fs-btn is-warm" disabled={Boolean(error) || busy}>
           {again ? '다음 세션 열기' : '세션 열기'}
         </button>
+        <span className="fs-notify" title="끄면 알림 없이 세션만 열려요. 친구는 같이 집중 화면에서 보고 참가할 수 있어요">
+          친구들에게 알리기
+          <button type="button" role="switch" className="fs-switch" aria-checked={notify} aria-label="친구들에게 알리기" onClick={() => setNotify(!notify)} />
+        </span>
         {onCancel && <button type="button" className="fs-btn is-ghost" disabled={busy} onClick={onCancel}>{again ? '한 번 더 취소' : '닫기'}</button>}
       </div>
     </form>
