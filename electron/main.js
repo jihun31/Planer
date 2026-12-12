@@ -211,9 +211,12 @@ function readFocusPopup(raw) {
     key: raw.key, title: raw.title, durationMin: raw.durationMin, endTs: raw.endTs, choices,
     choice: choices.some(item => item.id === raw.choice) ? raw.choice : choices[0]?.id ?? null,
     again: raw.again === true, hidden: raw.hidden === true, compact: raw.compact === true,
-    position: raw.position === 'left' ? 'left' : 'right',
+    position: timerPositionOf(raw.position),
   };
 }
+
+// 팝업 자리: 왼쪽 아래(left)·오른쪽 아래(right, 기본)·왼쪽 위(top-left). src/features/planner/timerPreferences.js와 같은 값.
+const timerPositionOf = (value) => (value === 'left' || value === 'top-left' ? value : 'right');
 
 function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0) {
   // 메인 창이 있는 모니터에 띄운다. 최소화된 창은 getBounds가 화면 밖 좌표라 복원 시 크기를 쓴다.
@@ -231,7 +234,7 @@ function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0) {
   win.setResizable(true);
   win.setSize(popupWidth, popupHeight);
   win.setResizable(false);
-  win.setPosition(position === 'left' ? x + sideMargin : x + width - popupWidth - sideMargin, y + height - popupHeight - 16);
+  win.setPosition(position === 'right' ? x + width - popupWidth - sideMargin : x + sideMargin, position === 'top-left' ? y + 16 : y + height - popupHeight - 16);
 }
 
 // 펫 그림이 있으면 창 크기를 그림에 맞추고, 다음 단계로 바뀌는 시각에 다시 맞추도록 예약한다.
@@ -272,7 +275,7 @@ function createTimerWindow(data) {
       !/^#[0-9a-f]{6}$/i.test(data.color)) return false;
   const isRest = data.mode === 'rest';
   const isCompact = data.compact === true;
-  const position = data.position === 'left' ? 'left' : 'right';
+  const position = timerPositionOf(data.position);
   if (isRest && (!Number.isSafeInteger(data.startTs) || (data.endTs !== null &&
       (!Number.isSafeInteger(data.endTs) || data.endTs < data.startTs)))) return false;
   if (timerWindow && !timerWindow.isDestroyed() && timerMode !== 'session' && isRest !== (timerMode === 'rest')) return false;

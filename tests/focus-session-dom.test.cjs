@@ -84,6 +84,15 @@ runDomTest(__filename, {
       await wait(() => body().includes('1분 이상'), 'Length error missing');
       assert(button('세션 열기').disabled, 'Open must be disabled for 0 minutes');
       setInput(document.querySelector('input[aria-label="길이(분)"]'), '30');
+      // 시작 "직접 입력"은 시각이 아니라 지금부터 몇 분 뒤(숫자)로 받는다
+      document.querySelector('[aria-label="시작"] .fs-chip:last-child').click();
+      await wait(() => document.querySelector('input[aria-label="시작까지(분)"]'), 'Start minutes input missing');
+      assert(!document.querySelector('input[type="time"]'), 'Start must not ask for a clock time');
+      setInput(document.querySelector('input[aria-label="시작까지(분)"]'), '0');
+      await wait(() => body().includes('1분 뒤부터'), 'Start minutes error missing');
+      assert(button('세션 열기').disabled, 'Open must be disabled for 0 minutes start');
+      setInput(document.querySelector('input[aria-label="시작까지(분)"]'), '45');
+      await wait(() => body().includes('30분 · 45분 후 시작'), 'Start minutes summary wrong');
       click('5분 후');
       setInput(document.querySelector('.fs-field input[type="text"]'), '벼락치기 클럽');
       await wait(() => body().includes('"벼락치기 클럽" · 30분 · 5분 후 시작'), 'Summary line wrong');
@@ -340,6 +349,10 @@ runDomTest(__filename, {
       await switchTo('alice');
       await openFocusTab();
       await wait(() => document.querySelector('.fst.is-rest') && stamps() === 5 && !document.querySelector('.fst-ticket'), 'Seen arrival must not replay');
+      // 종착역 장면: 역에 서 있는 펫·떠다니는 이모지(✨🌷🦋) 없이, 그려진 나비만 날아다닌다
+      const trainText = document.querySelector('.fst').textContent;
+      assert(!document.querySelector('.fst-guest') && !/[✨🌷🦋]/u.test(trainText), 'No platform pets or floating emoji: ' + trainText);
+      assert(document.querySelectorAll('.fst-butterfly').length === 5 && [...document.querySelectorAll('.fst-butterfly')].every((el) => el.textContent === '' && el.querySelectorAll('i').length === 2), 'Butterflies are drawn, not emoji');
       out.train = 'ok';
       return out;
     } catch (error) {

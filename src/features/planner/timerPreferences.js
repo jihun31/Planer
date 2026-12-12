@@ -36,14 +36,17 @@ export function useStudyGapPreference(uid) {
   return useBooleanPreference(uid ? `planer:study-gap-control:${uid}` : null, false);
 }
 
+// 팝업 자리: 왼쪽 아래(left)·오른쪽 아래(right, 기본)·왼쪽 위(top-left). electron/main.js도 같은 값을 받는다.
+const TIMER_POPUP_POSITIONS = ['left','right','top-left'];
+
 export function useTimerPopupPosition(uid) {
   const key = uid ? `planer:timer-popup-position:${uid}` : null;
   const position = useSyncExternalStore(subscribe, () => {
-    try {return key && window.localStorage.getItem(key) === 'left' ? 'left' : 'right';}
+    try {const saved = key && window.localStorage.getItem(key);return TIMER_POPUP_POSITIONS.includes(saved) ? saved : 'right';}
     catch {return 'right';}
   }, () => 'right');
   const setPosition = value => {
-    if (!key || !['left','right'].includes(value)) throw new Error('Invalid timer position');
+    if (!key || !TIMER_POPUP_POSITIONS.includes(value)) throw new Error('Invalid timer position');
     window.localStorage.setItem(key,value);
     window.dispatchEvent(new Event(changeEvent));
   };

@@ -22,7 +22,7 @@ export default function FocusPopupCard({ view, position, compact, art = null, ch
   </button>;
   return createPortal(
     <div role="region" aria-label="같이 집중 세션 타이머"
-      className={`float-timer float-timer-session${position === 'left' ? ' float-timer-left' : ''}${compact ? ' float-timer-compact' : ''}${art ? ' float-timer-pet' : ''}${view.waiting ? ' float-timer-waiting' : ''}`}
+      className={`float-timer float-timer-session float-timer-${position}${compact ? ' float-timer-compact' : ''}${art ? ' float-timer-pet' : ''}${view.waiting ? ' float-timer-waiting' : ''}`}
       style={{ '--ft-color': color }}>
       <div className="ft-header">
         <span className={`ft-dot${view.live ? '' : ' ft-dot-idle'}`} style={{ background: color }} />

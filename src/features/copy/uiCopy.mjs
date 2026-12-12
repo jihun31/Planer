@@ -33,6 +33,7 @@ export const UI_COPY = {
     "timerPopup": "타이머 팝업 표시",
     "timerCompact": "타이머 팝업 최소화",
     "timerPopupPosition": "팝업 기본 위치",
+    "timerPopupTopLeft": "왼쪽 위",
     "timerPopupLeft": "왼쪽 아래",
     "timerPopupRight": "오른쪽 아래",
     "studyGap": "통제 자동 기록",

@@ -134,6 +134,8 @@ test('timerPreferences 훅들은 useBooleanPreference로 통합되었으며 기�
   useTimerPopupPosition('u1')[1]('left');
   assert.equal(useTimerPopupPosition('u1')[0], 'left');
   assert.equal(dispatched, 6);
+  useTimerPopupPosition('u1')[1]('top-left');
+  assert.equal(useTimerPopupPosition('u1')[0], 'top-left');
 
   // 손상된 값은 기본값으로 폴백
   storage.set('planer:timer-popup:u1', 'corrupted');

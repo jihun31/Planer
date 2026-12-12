@@ -48,17 +48,14 @@ test('세션 이름·길이 검사: 이름 1~20자, 길이 1분 이상 정수(4�
   for (const bad of ['0', '00', '', '6.5', '-10', 'abc', '10000']) assert.ok(focusLengthError(bad), bad);
 });
 
-test('시작 시점: 지금·5분·10분 후, 직접 입력은 24시간 안의 다음 그 시각', () => {
-  const now = new Date(2026, 11, 10, 21, 0, 30);
-  assert.deepEqual(focusStartOffset('now', '', now), { sec: 0, error: '' });
-  assert.deepEqual(focusStartOffset('5', '', now), { sec: 300, error: '' });
-  assert.deepEqual(focusStartOffset('10', '', now), { sec: 600, error: '' });
-  assert.equal(focusStartOffset('custom', '21:30', now).sec, 29 * 60 + 30);
-  // 이미 지난 시각이면 다음 날 같은 시각(24시간 안)
-  assert.equal(focusStartOffset('custom', '20:00', now).sec, 23 * 3600 - 30);
-  assert.equal(focusStartOffset('custom', '21:00', now).sec, 24 * 3600 - 30);
-  for (const bad of ['24:00', '9:60', '930', '', 'ab:cd']) assert.ok(focusStartOffset('custom', bad, now).error, bad);
-  assert.ok(focusStartOffset('hour', '', now).error, '"정각에" 같은 없는 선택지는 받지 않는다');
+test('시작 시점: 지금·5분·10분 후, 직접 입력은 지금부터 몇 분 뒤(1~1440분)', () => {
+  assert.deepEqual(focusStartOffset('now', ''), { sec: 0, error: '' });
+  assert.deepEqual(focusStartOffset('5', ''), { sec: 300, error: '' });
+  assert.deepEqual(focusStartOffset('10', ''), { sec: 600, error: '' });
+  assert.deepEqual(focusStartOffset('custom', '45'), { sec: 2700, error: '' });
+  assert.deepEqual(focusStartOffset('custom', '1440'), { sec: 86400, error: '' });
+  for (const bad of ['0', '', '1441', '21:30', '6.5', '-5', 'abc']) assert.ok(focusStartOffset('custom', bad).error, bad);
+  assert.ok(focusStartOffset('hour', '').error, '"정각에" 같은 없는 선택지는 받지 않는다');
 });
 
 test('세션 시각은 서버 createdAt + 시작 초 + 길이, 단계는 로비 → 진행 → 끝(저절로 닫히지 않음)', () => {

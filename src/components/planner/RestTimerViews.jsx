@@ -204,7 +204,7 @@ export function RestFloat({ session, position, compact, pet, onEnd }) {
   const focusLine = focusClock ? <div className="ft-label" style={{ color }}>{focusRestLine(focusClock)}</div> : null;
   const name = focusClock && compact ? `🔥 ${focusClock.ended ? '끝' : focusClock.text}` : session.name;
   return createPortal(
-    <div className={`float-timer float-timer-rest${position === 'left' ? ' float-timer-left' : ''}${compact ? ' float-timer-compact' : ''}${art ? ' float-timer-pet' : ''}`}
+    <div className={`float-timer float-timer-rest float-timer-${position}${compact ? ' float-timer-compact' : ''}${art ? ' float-timer-pet' : ''}`}
       style={{ '--ft-color': color }}>
       <div className="ft-header">
         <span className="ft-dot" style={{ background: color }} />

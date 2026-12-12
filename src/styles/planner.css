@@ -970,6 +970,7 @@
 }
 
 .float-timer-left { left:16px; right:auto; }
+.float-timer-top-left { left:16px; right:auto; top:16px; bottom:auto; }
 
 .float-timer-compact {
   min-width: 136px;
@@ -1161,6 +1162,9 @@
 .focus-end-toast b { display: block; font-size: 12px; }
 .focus-end-toast-left { left: 16px; right: auto; }
 .focus-end-toast-low { bottom: 92px; }
+/* 왼쪽 위 팝업이면 카드 아래에 띄운다 */
+.focus-end-toast-top-left { left: 16px; right: auto; top: 160px; bottom: auto; }
+.focus-end-toast-top-left.focus-end-toast-low { top: 92px; }
 
 /* ===== 로딩 ===== */
 .planner-loading {

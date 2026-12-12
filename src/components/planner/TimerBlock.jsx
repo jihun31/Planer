@@ -481,7 +481,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         saving={saving} onAction={handleStop} onHide={focusPopup.hide} />}
 
       {running && sessionPopupEnabled && !electronPopupOpen && !sessionShown && createPortal(
-        <div className={`float-timer${popupPosition === 'left' ? ' float-timer-left' : ''}${compactEnabled ? ' float-timer-compact' : ''}${floatArt ? ' float-timer-pet' : ''}`} style={{ '--ft-color': timerColor }}>
+        <div className={`float-timer float-timer-${popupPosition}${compactEnabled ? ' float-timer-compact' : ''}${floatArt ? ' float-timer-pet' : ''}`} style={{ '--ft-color': timerColor }}>
           <div className="ft-header">
             <span className="ft-dot" style={{ background: timerColor }} />
             <span className="ft-name">{isCustom ? customName : (curAct?.name ?? '')}</span>

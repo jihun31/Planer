@@ -263,6 +263,10 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
   assert.equal((await invokes.get('timer:start')(eventFor(main),{...data,position:'left'})).ok,true);
   assert.deepEqual(windows[2].position, [28, 656]);
   handlers.get('timer:close')(eventFor(main));
+  // 왼쪽 위: 왼쪽 아래와 같은 가로 자리, 세로는 작업 영역 위에서 16px
+  assert.equal((await invokes.get('timer:start')(eventFor(main),{...data,position:'top-left'})).ok,true);
+  assert.deepEqual(windows.at(-1).position, [28, 16]);
+  handlers.get('timer:close')(eventFor(main));
   // Compact mode uses 136x66 with a 16px margin from the screen corner.
   assert.equal((await invokes.get('timer:start')(eventFor(main),{...data,compact:true})).ok,true);
   assert.deepEqual(windows.at(-1).getSize(), [136, 66]);

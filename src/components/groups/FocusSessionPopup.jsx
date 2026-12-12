@@ -163,7 +163,7 @@ export default function FocusSessionPopup({ uid, focus, activities, blocks, time
     {view && <FocusPopupCard view={view} position={position} compact={compact} art={art} choices={choices} choice={choice}
       onPick={setPicked} onHide={hide} onAction={(action) => (action === 'start' ? start(choice) : close())} />}
     {!isElectron && notice && createPortal(<div role="status"
-      className={`focus-end-toast${position === 'left' ? ' focus-end-toast-left' : ''}${compact ? ' focus-end-toast-low' : ''}`}>
+      className={`focus-end-toast focus-end-toast-${position}${compact ? ' focus-end-toast-low' : ''}`}>
       <b>{notice.title}</b>{notice.body}
     </div>, document.body)}
   </>;
