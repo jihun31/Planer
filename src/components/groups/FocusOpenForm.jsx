@@ -116,8 +116,8 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
           {again ? '다음 세션 열기' : '세션 열기'}
         </button>
         <span className="fs-notify" title="끄면 알림 없이 세션만 열려요. 친구는 같이 집중 화면에서 보고 참가할 수 있어요">
-          친구들에게 알리기
-          <button type="button" role="switch" className="fs-switch" aria-checked={notify} aria-label="친구들에게 알리기" onClick={() => setNotify(!notify)} />
+          알리기
+          <button type="button" role="switch" className="fs-switch" aria-checked={notify} aria-label="알리기" onClick={() => setNotify(!notify)} />
         </span>
         {onCancel && <button type="button" className="fs-btn is-ghost" disabled={busy} onClick={onCancel}>{again ? '한 번 더 취소' : '닫기'}</button>}
       </div>

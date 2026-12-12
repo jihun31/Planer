@@ -76,8 +76,8 @@ runDomTest(__filename, {
       await wait(() => body().includes('같이 집중 세션 열기'), 'Open form missing');
       assert(JSON.stringify(themeNames()) === JSON.stringify(['호숫가 모닥불*', '꽃피는 언덕', '새벽 기차 여행']), 'Themes: ' + themeNames());
       assert(document.querySelector('.fs-switch').getAttribute('aria-checked') === 'true', 'Subject reveal must default to on');
-      assert(document.querySelector('[aria-label="친구들에게 알리기"]').getAttribute('aria-checked') === 'true', 'Notify friends must default to on');
-      assert(button('세션 열기') && !body().includes('세션 열기 · 친구들에게 알리기'), 'Open button is separate from notify switch');
+      assert(document.querySelector('[aria-label="알리기"]').getAttribute('aria-checked') === 'true', 'Notify must default to on');
+      assert(button('세션 열기') && !body().includes('세션 열기 · 알리기'), 'Open button is separate from notify switch');
       const startLabels = [...document.querySelectorAll('[aria-label="시작"] .fs-chip')].map((b) => b.textContent);
       assert(JSON.stringify(startLabels) === JSON.stringify(['지금 바로', '5분 후', '10분 후', '직접 입력']), 'Start choices: ' + startLabels);
       click('직접 입력');
