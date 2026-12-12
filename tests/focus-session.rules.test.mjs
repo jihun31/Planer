@@ -72,6 +72,11 @@ test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 1분 이상
     await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, bad)), JSON.stringify(bad));
   }
   await assertSucceeds(setDoc(sessionRef(db(BOB)), { ...newSession(BOB, { startOffsetSec: 86400, durationMin: 600 }), theme: 'garden' }));
+  // 새 동물 펫과 앱에서 없앤 plant·fire(이전 버전 앱) 모두 받는다.
+  for (const petType of ['redpanda', 'plant', 'fire']) {
+    await seedSession(51);
+    await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { petType, petStage: 3 })), petType);
+  }
   await seedSession(51);
   await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { theme: 'train' })));
 });

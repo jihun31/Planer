@@ -82,6 +82,10 @@ test('깨우기 보내기: 그룹 멤버만, 자기 자신·남 사칭·잘못�
   await assertFails(carolToBob({ petType: 'cat', petStage: 6 }));
   await assertFails(carolToBob({ extra: true }));
   await assertSucceeds(carolToBob({ petType: 'maomao', petStage: 3 }));
+  await assertSucceeds(carolToBob({ petType: 'bookfox', petStage: 5 }));
+  // 앱에서 없앤 plant·fire도 이전 버전 앱이 보낼 수 있다.
+  await assertSucceeds(carolToBob({ petType: 'plant', petStage: 2 }));
+  await assertSucceeds(carolToBob({ petType: 'fire', petStage: 4 }));
 });
 
 test('5분 대기는 앱에서만 막는다: 규칙은 같은 친구에게 바로 다시 보내도 허용한다(숨은 개발자 모드)', async () => {

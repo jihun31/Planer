@@ -3,29 +3,34 @@ import { duration } from '../learning/learningStats.mjs';
 
 // 설정 창의 펫 선택은 이 분류 순서로 나눠 보여 준다.
 export const PET_GROUPS = Object.freeze([
-  { id: 'svg', label: '기본 SVG' },
+  { id: 'animal', label: '동물' },
   { id: 'character', label: '캐릭터' },
   { id: 'yorushika', label: '요루시카' },
 ]);
 
 export const PET_TYPES = Object.freeze([
-  { id: 'cat', group: 'svg', label: '고양이', emoji: '🐱', accent: '#f59e0b', names: ['낮잠 냥이', '기지개', '집중 냥이', '열공 냥이', '메달 냥이', '왕관 마스터'] },
-  { id: 'owl', group: 'svg', label: '부엉이', emoji: '🦉', accent: '#6366f1', names: ['둥지 알', '아기 부화', '눈 뜬 부엉이', '학자 부엉이', '날개 펼침', '별빛 현자'] },
-  { id: 'shiba', group: 'svg', label: '시바견', emoji: '🐕', accent: '#ea580c', names: ['휴식 시바', '귀 쫑긋', '집중 머리띠', '질주 시바', '금메달 시바', '전설 시바'] },
-  { id: 'dragon', group: 'svg', label: '아기 용', emoji: '🐉', accent: '#10b981', names: ['용의 알', '아기 부화', '꼬마 날개', '첫 불꽃', '에메랄드 용', '황금 드래곤'] },
-  { id: 'plant', group: 'svg', label: '식물', emoji: '🌱', accent: '#22a06b', names: ['씨앗', '새싹', '어린 잎', '꽃봉오리', '만개', '꽃 풍년'] },
-  { id: 'fire', group: 'svg', label: '모닥불', emoji: '🔥', accent: '#f97316', names: ['마른 장작', '불씨', '작은 불', '타오름', '캠프파이어', '큰 불꽃'] },
-  { id: 'maomao', group: 'character', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', art: 'image', names: ['출근 전', '약방 출근', '약재 손질', '몰래 건 경고', '독 맛보기', '연회 단장'] },
-  { id: 'frieren', group: 'character', label: '프리렌', emoji: '📖', accent: '#5b8fb9', art: 'image', names: ['늦잠', '마도서 수집', '미믹 소동', '투키스', '마력 해방', '푸른 꽃밭'] },
-  { id: 'esther', group: 'character', label: '에스더', emoji: '🥛', accent: '#c06c84', art: 'image', names: ['방전', '출근 완료', '노트북으로 작업', '초코우유 짠', '멘탈 붕괴', '화이팅~!'] },
-  { id: 'chidori', group: 'yorushika', label: '물떼새', emoji: '🐦', accent: '#3d7ea6', art: 'image', names: ['객석의 사슴', '무대의 스이', '기타의 나부나', '부두의 소년', '춤추는 사슴', '모래의 바다'] },
-  { id: 'corgi', group: 'yorushika', label: '웰시코기', emoji: '🐶', accent: '#d08a3c', art: 'image', names: ['카푸치노 낮잠', '카세트 재생', '밀짚모자 여정', '여름 바다', '종이비행기', '봄도둑'] },
-  { id: 'amy', group: 'yorushika', label: '에이미', emoji: '✉️', accent: '#7a8fa6', art: 'image', names: ['식은 커피', '첫 편지', '떠나는 길', '사진 한 장', '달밤 자전거', '엘마에게'] },
-  { id: 'elma', group: 'yorushika', label: '엘마', emoji: '🖋️', accent: '#4f7c8a', art: 'image', names: ['차창의 잠', '도착한 상자', '뒤따르는 길', '비와 카푸치노', '바다의 만년필', '노틸러스'] },
-  { id: 'gento', group: 'yorushika', label: '환등', emoji: '🏮', accent: '#b5651d', art: 'image', names: ['배 위 낮잠', '보석 문 제비', '브레멘', '바람의 꼭대기', '달밤의 도약', '꽃 모자와 환등'] },
-  { id: 'gento2', group: 'yorushika', label: '환등 2', emoji: '🌕', accent: '#8a6fb0', art: 'image', names: ['노인과 바다', '좌우맹', '치노카테', '브레멘', '달에 짖다', '마타사부로'] },
-  { id: 'nininsho', group: 'yorushika', label: '이인칭', emoji: '🐙', accent: '#b8434a', art: 'image', names: ['꽃 그늘 낮잠', '손 든 아이', '열차의 소년', '춤추는 화성인', '날개 비행사', '노 젓는 소년'] },
-  { id: 'yorumembers', group: 'yorushika', label: '멤버', emoji: '🎸', accent: '#8b1e2b', art: 'image', names: ['n-buna', '平畑徹也', 'Masack', 'キタニタツヤ', '下鶴光康', 'suis'] },
+  { id: 'cat', group: 'animal', label: '삼색 고양이', emoji: '🐱', accent: '#f59e0b', names: ['실타래 옆잠', '기지개', '실타래 쫓기', '실타래 놀이', '분홍 실 뜨개질', '창가의 휴식'] },
+  { id: 'owl', group: 'animal', label: '부엉이', emoji: '🦉', accent: '#7a4f9e', names: ['가지에 엎드려 꿀잠', '팔레트를 든 화가', '첫 붓질', '별 그리기', '초승달 그리기', '별밤 완성'] },
+  { id: 'shiba', group: 'animal', label: '시바견', emoji: '🐕', accent: '#ea580c', names: ['방석 낮잠', '주먹밥 앞에서', '도시락 열기', '보따리 물기', '소풍 길', '꽃밭 도시락'] },
+  { id: 'dragon', group: 'animal', label: '아기 용', emoji: '🐉', accent: '#10b981', names: ['밀가루 포대 낮잠', '체로 밀가루 치기', '반죽 치대기', '고양이빵 빚기', '화덕 불꽃', '황금 고양이빵'] },
+  { id: 'redpanda', group: 'animal', label: '레서판다', emoji: '🎋', accent: '#d9552b', names: ['가지 위 낮잠', '코끝의 댓잎', '대나무 당기기', '엉덩방아', '댓잎 간식', '배부른 휴식'] },
+  { id: 'pigs', group: 'animal', label: '아기 돼지 삼형제', emoji: '🐷', accent: '#e58fa0', names: ['잔디밭 낮잠', '짚으로 집 짓기', '통나무집', '벽돌 쌓기', '벽돌집 올리기', '벽돌집 완성'] },
+  { id: 'bremen', group: 'animal', label: '브레멘 음악대', emoji: '🎺', accent: '#8a6a4f', names: ['잠든 당나귀', '개와의 만남', '고양이와 함께', '수탉의 합류', '창가의 동물 탑', '집 안 잔치'] },
+  { id: 'hedgehog', group: 'animal', label: '고슴도치', emoji: '🍁', accent: '#b4572b', names: ['잎 위의 낮잠', '단풍잎 구경', '잎 끌어오기', '가지 골조', '절반 지은 단풍집', '단풍집 완성'] },
+  { id: 'octopus', group: 'animal', label: '문어', emoji: '🎶', accent: '#e0607a', names: ['바위 곁 낮잠', '소라 듣기', '조개 박자', '북 연습', '바닥 연주', '물결 위 합주'] },
+  { id: 'morten', group: 'animal', label: '모르텐', emoji: '🦢', accent: '#d9a441', names: ['깃털 속 낮잠', '거위 등에 올라타기', '날아오르기', '호숫가에서 거위 돕기', '물고기 선물', '기러기 무리 합류'] },
+  { id: 'bookfox', group: 'animal', label: '책 먹는 여우', emoji: '📚', accent: '#c4511f', names: ['책 베개 낮잠', '책장에서 고르기', '책 펼쳐 읽기', '소금 후추 뿌리기', '책 먹으며 독서', '작가가 된 여우'] },
+  { id: 'maomao', group: 'character', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', names: ['출근 전', '약방 출근', '약재 손질', '몰래 건 경고', '독 맛보기', '연회 단장'] },
+  { id: 'frieren', group: 'character', label: '프리렌', emoji: '📖', accent: '#5b8fb9', names: ['늦잠', '마도서 수집', '미믹 소동', '투키스', '마력 해방', '푸른 꽃밭'] },
+  { id: 'esther', group: 'character', label: '에스더', emoji: '🥛', accent: '#c06c84', names: ['방전', '출근 완료', '노트북으로 작업', '초코우유 짠', '멘탈 붕괴', '화이팅~!'] },
+  { id: 'chidori', group: 'yorushika', label: '물떼새', emoji: '🐦', accent: '#3d7ea6', names: ['객석의 사슴', '무대의 스이', '기타의 나부나', '부두의 소년', '춤추는 사슴', '모래의 바다'] },
+  { id: 'corgi', group: 'yorushika', label: '웰시코기', emoji: '🐶', accent: '#d08a3c', names: ['카푸치노 낮잠', '카세트 재생', '밀짚모자 여정', '여름 바다', '종이비행기', '봄도둑'] },
+  { id: 'amy', group: 'yorushika', label: '에이미', emoji: '✉️', accent: '#7a8fa6', names: ['식은 커피', '첫 편지', '떠나는 길', '사진 한 장', '달밤 자전거', '엘마에게'] },
+  { id: 'elma', group: 'yorushika', label: '엘마', emoji: '🖋️', accent: '#4f7c8a', names: ['차창의 잠', '도착한 상자', '뒤따르는 길', '비와 카푸치노', '바다의 만년필', '노틸러스'] },
+  { id: 'gento', group: 'yorushika', label: '환등', emoji: '🏮', accent: '#b5651d', names: ['배 위 낮잠', '보석 문 제비', '브레멘', '바람의 꼭대기', '달밤의 도약', '꽃 모자와 환등'] },
+  { id: 'gento2', group: 'yorushika', label: '환등 2', emoji: '🌕', accent: '#8a6fb0', names: ['노인과 바다', '좌우맹', '치노카테', '브레멘', '달에 짖다', '마타사부로'] },
+  { id: 'nininsho', group: 'yorushika', label: '이인칭', emoji: '🐙', accent: '#b8434a', names: ['꽃 그늘 낮잠', '손 든 아이', '열차의 소년', '춤추는 화성인', '날개 비행사', '노 젓는 소년'] },
+  { id: 'yorumembers', group: 'yorushika', label: '멤버', emoji: '🎸', accent: '#8b1e2b', names: ['n-buna', '平畑徹也', 'Masack', 'キタニタツヤ', '下鶴光康', 'suis'] },
 ]);
 
 export const PET_IDS = Object.freeze(PET_TYPES.map(item => item.id));
@@ -48,11 +53,6 @@ export const DEFAULT_PET_PREFERENCES = Object.freeze({
 
 export function petTypeById(id) {
   return PET_TYPES.find(item => item.id === id) || PET_TYPES[0];
-}
-
-export function isImagePet(typeOrId) {
-  const type = typeof typeOrId === 'string' ? petTypeById(typeOrId) : typeOrId;
-  return type?.art === 'image';
 }
 
 export function isDefaultStageArt(stageArt) {
@@ -250,10 +250,9 @@ export function petProgress({
   }
 
   const artMap = normalizeStageArt(stageArt);
-  const imagePet = isImagePet(type);
-  const activeArtStage = artMap[stage];
-  const idleArtStage = imagePet ? artMap[0] : activeArtStage;
-  const artStage = imagePet && !studying ? idleArtStage : activeArtStage;
+  // 공부 중이 아니면 시작 전(0단계) 구간 그림을 보인다.
+  const idleArtStage = artMap[0];
+  const artStage = studying ? artMap[stage] : idleArtStage;
 
   return {
     pet: type.id,

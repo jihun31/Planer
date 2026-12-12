@@ -21,7 +21,7 @@ runDomTest(__filename, { fixture: 'tests/fixtures/pet-settings.html', timeout: 4
       await wait(() => steps().length === 6, 'Stage buttons did not render');
       assert(!document.querySelector('.pet-layout-grid'), 'Layout picker should be removed');
       const groups = [...document.querySelectorAll('.pet-type-group h4')].map(h => h.textContent);
-      assert(JSON.stringify(groups) === JSON.stringify(['기본 SVG', '캐릭터', '요루시카']), 'Pet groups wrong: ' + groups);
+      assert(JSON.stringify(groups) === JSON.stringify(['동물', '캐릭터', '요루시카']), 'Pet groups wrong: ' + groups);
       assert([...document.querySelectorAll('.pet-type-card')].some(b => b.textContent.includes('이인칭')), 'Nininsho pet missing');
 
       // 1) 마오마오 선택 → 이미지 펫 안내 문구 표시
@@ -52,16 +52,16 @@ runDomTest(__filename, { fixture: 'tests/fixtures/pet-settings.html', timeout: 4
       assert(card.textContent.includes('출근 전') && card.textContent.includes('5단계 · 100%'), 'Idle image pet card wrong: ' + card.textContent);
 
       // 3) 고양이로 전환 → 펫별 분리 저장 확인 + 순서 변경 + 기본값으로 복원
-      const catBtn = [...document.querySelectorAll('.pet-type-card')].find(b => b.textContent.includes('고양이'));
+      const catBtn = [...document.querySelectorAll('.pet-type-card')].find(b => b.textContent.includes('삼색 고양이'));
       catBtn.click();
       await tick();
       assert(!document.querySelector('.pet-art-picker'), 'Picker should close on pet switch');
       assert(btnByText('기본값으로').disabled, 'Reset should be disabled for default cat');
       steps()[2].click();
       await wait(() => options().length === 6, 'Cat art picker did not open');
-      options()[5].click(); // 2단계에 5번 그림(왕관 마스터) 선택
+      options()[5].click(); // 2단계에 5번 그림(창가의 휴식) 선택
       await tick();
-      assert(steps()[2].textContent.includes('왕관 마스터'), 'Cat stage 2 not updated');
+      assert(steps()[2].textContent.includes('창가의 휴식'), 'Cat stage 2 not updated');
       assert(JSON.stringify(readSaved().stageArtByPet?.cat) === '[0,1,5,3,4,5]', 'Cat stageArt not saved');
       assert(JSON.stringify(readSaved().stageArtByPet?.maomao) === '[0,1,2,3,3,3]', 'Maomao stageArt overwritten');
 
@@ -156,10 +156,10 @@ runDomTest(__filename, { fixture: 'tests/fixtures/pet-settings.html', timeout: 4
       assert(!petCard('기본 펫 따르기') && title().includes('마오마오'), 'Default badge should show default pet');
       assert(dialog.scrollWidth <= dialog.clientWidth + 1, 'Dialog overflows with badges');
 
-      // 5) 펫 카드: 이미지 펫은 5단계 그림, SVG 펫은 SVG 그대로
+      // 5) 펫 카드는 모두 5단계 그림(SVG 펫은 없다)
       const cardImg = name => petCard(name)?.querySelector('img')?.alt || '';
       assert(cardImg('마오마오').includes('연회 단장'), 'Image pet card should show stage 5 art: ' + cardImg('마오마오'));
-      assert(petCard('고양이').querySelector('svg') && !petCard('고양이').querySelector('img'), 'SVG pet card should stay SVG');
+      assert(cardImg('삼색 고양이').includes('창가의 휴식') && !document.querySelector('.pet-type-card svg'), 'Cat card should show stage 5 image: ' + cardImg('삼색 고양이'));
 
       // 6) 배지 그림: 기록 배지는 5단계 구간 그림(멈추기 반영), 통제 배지는 0단계 구간 그림, 기본 펫도 5단계 구간 그림
       const badgeImg = name => badge(name)?.querySelector('img')?.alt || '';
@@ -199,10 +199,11 @@ runDomTest(__filename, { fixture: 'tests/fixtures/pet-settings.html', timeout: 4
       btnByText('숨기기').click();
       await tick();
       assert(btnByText('완료'), 'Hide toggle should switch to 완료');
-      const svgNames = ['고양이', '부엉이', '시바견', '아기 용', '식물', '모닥불'];
-      for (const name of svgNames) { petCard(name).click(); await tick(); }
-      assert(JSON.stringify(readSaved().hiddenPets) === JSON.stringify(['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']), 'Hidden pets not saved: ' + JSON.stringify(readSaved().hiddenPets));
-      assert(svgNames.every(name => petCard(name)?.classList.contains('is-hidden')), 'Hidden pets should stay dimmed in edit mode');
+      const animalNames = ['삼색 고양이', '부엉이', '시바견', '아기 용', '레서판다', '아기 돼지 삼형제', '브레멘 음악대', '고슴도치', '문어', '모르텐', '책 먹는 여우'];
+      const animalIds = ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox'];
+      for (const name of animalNames) { petCard(name).click(); await tick(); }
+      assert(JSON.stringify(readSaved().hiddenPets) === JSON.stringify(animalIds), 'Hidden pets not saved: ' + JSON.stringify(readSaved().hiddenPets));
+      assert(animalNames.every(name => petCard(name)?.classList.contains('is-hidden')), 'Hidden pets should stay dimmed in edit mode');
       petCard('마오마오').click();
       await tick();
       petCard('마오마오').click();
@@ -214,8 +215,8 @@ runDomTest(__filename, { fixture: 'tests/fixtures/pet-settings.html', timeout: 4
       btnByText('완료').click();
       await tick();
       const groupsAfter = [...document.querySelectorAll('.pet-type-group h4')].map(h => h.textContent);
-      assert(JSON.stringify(groupsAfter) === JSON.stringify(['캐릭터', '요루시카']), 'Empty SVG group should hide: ' + groupsAfter);
-      assert(!petCard('고양이') && !petCard('마오마오'), 'Hidden pets should leave the grid');
+      assert(JSON.stringify(groupsAfter) === JSON.stringify(['캐릭터', '요루시카']), 'Empty animal group should hide: ' + groupsAfter);
+      assert(!petCard('삼색 고양이') && !petCard('마오마오'), 'Hidden pets should leave the grid');
       assert(readSaved().pet === 'maomao' && shown() === 'maomao', 'Hidden default pet must stay assigned');
       assert(badgeImg('기본 펫').includes('몰래 건 경고'), 'Hidden default pet still shows on badge');
       badge('독서').click();
@@ -225,14 +226,14 @@ runDomTest(__filename, { fixture: 'tests/fixtures/pet-settings.html', timeout: 4
       btnByText('숨기기').click();
       await tick();
       assert(!petCard('기본 펫 따르기'), 'Follow card hidden in edit mode');
-      petCard('고양이').click();
+      petCard('삼색 고양이').click();
       await tick();
       petCard('마오마오').click();
       await tick();
       btnByText('완료').click();
       await tick();
-      assert(petCard('고양이') && petCard('마오마오') && !petCard('부엉이'), 'Unhidden pets should return');
-      assert(JSON.stringify(readSaved().hiddenPets) === JSON.stringify(['owl', 'shiba', 'dragon', 'plant', 'fire']), 'Unhide not saved');
+      assert(petCard('삼색 고양이') && petCard('마오마오') && !petCard('부엉이'), 'Unhidden pets should return');
+      assert(JSON.stringify(readSaved().hiddenPets) === JSON.stringify(animalIds.slice(1)), 'Unhide not saved');
       assert(dialog.scrollWidth <= dialog.clientWidth + 1, 'Dialog overflows after hiding');
 
       return { ok: true, maomaoStopAt3: true, idleFallback: true, perPetSave: true, resetToDefault: true, layoutOk: true, activityPets: true, badgeArt: true, controlStage0: true, hiding: true };

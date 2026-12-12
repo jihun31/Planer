@@ -625,10 +625,11 @@ service cloud.firestore {
       return signedIn() && request.auth.uid in friendGroupData(groupId).memberUids;
     }
     // 친구 화면에 보이는 펫(종류·0~5단계). 펫을 껐으면 둘 다 null, 이전 버전 앱은 두 필드 없이 쓴다.
-    // petType 목록은 src/features/pet/petModel.mjs의 PET_TYPES id와 같아야 한다(tests/friend-groups.test.mjs가 검사).
+    // petType 목록은 src/features/pet/petModel.mjs의 PET_TYPES id에, 앱에서 없앤 plant·fire를 더한 것과 같아야 한다
+    // (tests/friend-groups.test.mjs가 검사). 이전 버전 앱이 아직 plant·fire를 공유하므로 둘은 계속 받는다.
     function validSharedPet(data) {
       return (!('petType' in data) || data.petType == null
-          || data.petType in ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers'])
+          || data.petType in ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers', 'plant', 'fire'])
         && (!('petStage' in data) || data.petStage == null
           || (data.petStage is int && data.petStage >= 0 && data.petStage <= 5));
     }

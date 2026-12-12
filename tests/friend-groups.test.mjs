@@ -405,12 +405,12 @@ test('presenceDoc shares only pet type and stage (0~5), null when the pet is off
   assert.deepEqual(Object.keys(withPet).filter((k) => k.startsWith('pet')).sort(), ['petStage', 'petType']);
 });
 
-test('firestore.rules presence petType list matches PET_IDS', () => {
+test('firestore.rules presence petType list is PET_IDS plus the retired plant·fire that old apps still share', () => {
   const rules = fs.readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
   const match = /petType in \[([^\]]+)\]/.exec(rules);
   assert.ok(match, 'presence rule must list allowed petType values');
   const listed = match[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
-  assert.deepEqual(listed, [...PET_IDS]);
+  assert.deepEqual(listed, [...PET_IDS, 'plant', 'fire']);
 });
 
 test('sharedPetOf shows a friend pet, 0단계 for another day, null for pet off or old app', () => {
@@ -418,9 +418,10 @@ test('sharedPetOf shows a friend pet, 0단계 for another day, null for pet off 
   const owl = sharedPetOf({ baseDate: today, petType: 'owl', petStage: 5 }, today);
   assert.equal(owl.pet, 'owl');
   assert.equal(owl.stage, 5);
-  assert.equal(owl.stageName, '별빛 현자');
+  assert.equal(owl.stageName, '별밤 완성');
   assert.equal(sharedPetOf({ baseDate: '2026-11-28', petType: 'owl', petStage: 5 }, today).stage, 0);
-  assert.equal(sharedPetOf({ baseDate: today, petType: 'plant', petStage: 0 }, today).stageName, '씨앗');
+  assert.equal(sharedPetOf({ baseDate: today, petType: 'plant', petStage: 0 }, today), null); // 없앤 펫은 프로필 사진으로
+  assert.equal(sharedPetOf({ baseDate: today, petType: 'redpanda', petStage: 0 }, today).stageName, '가지 위 낮잠');
   assert.equal(sharedPetOf({ baseDate: today, petType: null, petStage: null }, today), null);
   assert.equal(sharedPetOf({ baseDate: today, todayBaseMinutes: 30 }, today), null); // 이전 버전 앱
   assert.equal(sharedPetOf(undefined, today), null);

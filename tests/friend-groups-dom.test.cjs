@@ -245,9 +245,9 @@ runDomTest(__filename, {
       await switchTo('bob');
       await wait(() => tabButton('friends')?.getAttribute('aria-selected') === 'true', 'Bob friends tab not default');
       await wait(() => body().includes('1명 공부 중') && body().includes('알고리즘'), 'Live study status not visible to Bob');
-      await wait(() => cardOf('앨리스2')?.querySelector('.fg-face .pet-art svg'), 'Alice pet art not shown to Bob');
+      await wait(() => cardOf('앨리스2')?.querySelector('.fg-face .pet-art img'), 'Alice pet art not shown to Bob');
       const aliceCard = cardOf('앨리스2');
-      assert(aliceCard.querySelector('.fg-face').title === '부엉이 · 학자 부엉이', 'Alice pet title should omit stage number: ' + aliceCard.querySelector('.fg-face').title);
+      assert(aliceCard.querySelector('.fg-face').title === '부엉이 · 별 그리기', 'Alice pet title should omit stage number: ' + aliceCard.querySelector('.fg-face').title);
       assert(!aliceCard.textContent.includes('3단계') && !aliceCard.querySelector('.fg-steps, .fg-segs'), 'Pet stage text/dots should be gone');
       assert(aliceCard.classList.contains('is-live'), 'Studying card not highlighted');
       assert(!aliceCard.querySelector('.fg-wake'), 'Studying friend should have no wake button');

@@ -1,11 +1,10 @@
 import { petImageFor } from './petImages';
 import { petTypeById } from './petModel.mjs';
-import { petSvgMarkup } from './petSvg.mjs';
 
 const cache = new Map();
 
 /**
- * 펫 그림(SVG·이미지)을 PNG data URL로 그린다. Windows 알림은 SVG·webp를 직접 보여 주지 못한다.
+ * 펫 그림(webp)을 PNG data URL로 그린다. Windows 알림은 webp를 직접 보여 주지 못한다.
  * 알림 왼쪽 그림(48px)이 화면 배율 200%에서도 흐리지 않게 96px로 그린다. 그리지 못하면 null.
  */
 export function petPngDataUrl(petId, stage, size = 96) {
@@ -25,12 +24,7 @@ export function petPngDataUrl(petId, stage, size = 96) {
         } catch { resolve(null); }
       };
       img.onerror = () => resolve(null);
-      if (imageSrc) {
-        img.src = imageSrc;
-      } else {
-        const svg = petSvgMarkup(type.id, stage, 'png-').replace('<svg ', `<svg width="${size}" height="${size}" `);
-        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-      }
+      img.src = imageSrc;
     });
     cache.set(key, job);
     job.then((url) => { if (!url) cache.delete(key); });
@@ -41,7 +35,6 @@ export function petPngDataUrl(petId, stage, size = 96) {
 const trimCache = new Map();
 // 타이머 팝업 그림 박스 높이(84px)의 2배로 그려 화면 배율 200%에서도 흐리지 않게 한다.
 const TRIM_HEIGHT = 168;
-const TRIM_SOURCE = 256;
 
 /**
  * 펫 그림의 투명 여백을 잘라 낸 PNG data URL과 가로세로 비율(폭/높이)을 돌려준다.
@@ -57,8 +50,8 @@ export function petTrimmedArt(petId, stage) {
       const img = new Image();
       img.onload = () => {
         try {
-          const w = imageSrc ? img.naturalWidth : TRIM_SOURCE;
-          const h = imageSrc ? img.naturalHeight : TRIM_SOURCE;
+          const w = img.naturalWidth;
+          const h = img.naturalHeight;
           const source = document.createElement('canvas');
           source.width = w;
           source.height = h;
@@ -86,12 +79,7 @@ export function petTrimmedArt(petId, stage) {
         } catch { resolve(null); }
       };
       img.onerror = () => resolve(null);
-      if (imageSrc) {
-        img.src = imageSrc;
-      } else {
-        const svg = petSvgMarkup(type.id, stage, 'trim-').replace('<svg ', `<svg width="${TRIM_SOURCE}" height="${TRIM_SOURCE}" `);
-        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-      }
+      img.src = imageSrc;
     });
     trimCache.set(key, job);
     job.then((art) => { if (!art) trimCache.delete(key); });

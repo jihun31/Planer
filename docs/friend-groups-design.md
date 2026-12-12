@@ -127,7 +127,7 @@ friendGroupInvites/{code}
 | `activityColor` | `#RRGGBB` \| `''` | 활동 색상 |
 | `todayBaseMinutes` | int (0~1440) | 오늘 저장 완료된 누적 학습 분 |
 | `heartbeatAt` | timestamp | 마지막 생존 신호 서버 시각 (유령 공부 차단) |
-| `petType` | `'cat'`·`'owl'`·`'shiba'`·`'dragon'`·`'plant'`·`'fire'`·`'maomao'`·`'frieren'`·`'esther'`·`'chidori'`·`'corgi'`·`'amy'`·`'elma'`·`'gento'`·`'gento2'`·`'nininsho'`·`'yorumembers'` | null (선택) | 공유하는 펫 종류. 펫을 껐으면 null |
+| `petType` | `'cat'`·`'owl'`·`'shiba'`·`'dragon'`·`'redpanda'`·`'pigs'`·`'bremen'`·`'hedgehog'`·`'octopus'`·`'morten'`·`'bookfox'`·`'maomao'`·`'frieren'`·`'esther'`·`'chidori'`·`'corgi'`·`'amy'`·`'elma'`·`'gento'`·`'gento2'`·`'nininsho'`·`'yorumembers'` (규칙은 앱에서 없앤 `'plant'`·`'fire'`도 이전 버전 앱이 보내므로 계속 받는다) | null (선택) | 공유하는 펫 종류. 펫을 껐으면 null |
 | `petStage` | int (0~5) | null (선택) | 오늘 펫 단계. 각자 화면과 같은 `petProgress` 규칙으로 계산한 값 |
 | `recentMinutes` | int(0~1440) 7칸 배열 \| null (선택) | `baseDate` 포함 최근 7일 하루 총 공부 시간(분, 오래된 날 → `baseDate`). 마지막 칸은 `todayBaseMinutes`와 같음. 학습 기록을 아직 못 읽었으면 null |
 
@@ -135,7 +135,7 @@ friendGroupInvites/{code}
 - **갱신 시점**: 따로 쓰지 않고 presence 문서에 함께 실어 보냅니다. 단계·펫 종류·펫 켜기/끄기가 바뀌면 presence 내용이 달라지므로, 타이머가 돌지 않을 때도 1.5초 디바운스 뒤 한 번 씁니다(하루 몇 번 수준이라 Spark 한도에 영향이 거의 없음). 타이머가 돌 때는 기존 즉시 전송·3분 heartbeat에 같이 실립니다.
 - **최근 7일 공유**(2026-11-30, 친구들 탭 D안): 하루 총 공부 시간만 공유하고 활동별 비율·공부 시간대는 저장하지 않습니다. 값은 `todayBaseMinutes`와 같은 계산(학습 통계 `learningStats`의 `days[날짜].minutes`, 학습에 포함하는 활동 기준)이며, 요약 모드에서도 읽는 최근 30일 블록으로 만듭니다. 새 문서·쓰기를 만들지 않고 presence 문서에 함께 실으므로 쓰기·읽기 횟수가 늘지 않습니다. 오늘 값이 바뀔 때는 원래 presence를 다시 쓰고, 지난 날짜 값은 앱을 켠 뒤 학습 기록을 다 읽은 첫 쓰기에 채워집니다(업데이트 직후에도 7일이 바로 찹니다). 학습 기록을 읽기 전에는 지난 날짜를 0으로 덮지 않도록 null을 보냅니다. 앱 창을 닫을 때의 쓰기도 마지막 값을 그대로 싣습니다. `recentMinutes`는 선택 필드라 이전 버전 앱이 필드 없이 쓴 문서도 규칙을 통과합니다.
 - **7일 막대 날짜 맞추기**(`sharedWeekOf`): 칸은 언제나 보는 사람의 오늘 기준 7일입니다. 친구 문서의 `baseDate`가 오늘이 아니면(오늘 앱을 아직 안 켬) 날짜 차이만큼 밀어서 놓으므로 어제까지의 값이 오늘 칸으로 밀려 보이지 않고, 오늘 칸은 0입니다. 오늘 칸은 실시간 값(`effectiveMemberPresence`)을 씁니다. 필드가 없는 문서(이전 버전 앱)는 "이전 버전을 쓰고 있어서 지난 기록이 아직 없어요", null이거나 문서가 없으면 "지난 기록이 아직 없어요"를 보입니다.
-- **표시 규칙**: `baseDate`가 오늘이 아니면(새벽 5시 이후 아직 기록 전) 0단계(시작 전)로 보입니다. 펫 목록을 늘리면 `firestore.rules`의 `petType` 목록(`validSharedPet`, presence와 깨우기가 함께 씀)도 함께 고칩니다(`tests/friend-groups.test.mjs`가 두 목록이 같은지 검사).
+- **표시 규칙**: `baseDate`가 오늘이 아니면(새벽 5시 이후 아직 기록 전) 0단계(시작 전)로 보입니다. 펫 목록을 늘리면 `firestore.rules`의 `petType` 목록(`validSharedPet`, presence와 깨우기가 함께 씀)도 함께 고칩니다(`tests/friend-groups.test.mjs`가 두 목록이 같은지 검사). 펫을 없앨 때는 이전 버전 앱이 계속 쓰므로 규칙 목록에서는 빼지 않습니다(식물·모닥불).
 
 ### 2.9 `friendGroups/{groupId}/nudges/{fromUid}_{toUid}` (깨우기)
 
@@ -158,7 +158,7 @@ friendGroupInvites/{code}
 - **보내는 쪽 화면**(`GroupFriendsBoard.jsx`): 친구 카드 오른쪽 위 `⏰ 깨우기` 버튼(나와 공부 중인 친구에게는 없음) → 한마디 입력 상자(30자, 알림 문구 미리보기, Enter 보내기·Esc 닫기). 보낸 뒤 이름 아래 `⏰ HH:MM 깨움 · 아직 안 봤어요` → 받는 쪽이 띄우면 `✓ 전달됨`. 5분 동안 버튼은 남은 시간(`⏰ 4:12`)을 보이며 눌리지 않습니다. 오늘 보낸 것만 보입니다. 앱 켜짐 여부는 알 수 없으므로 "보낸 뒤 봤는지"만 보여 줍니다. 내가 보낸 깨우기는 친구들 탭을 볼 때만 구독합니다.
 - **숨은 개발자 모드**: ⚙ 설정 창 제목 `설정`(`ScheduleSettings.jsx`)을 1초 간격 안으로 7번 누르면 켜지고 꺼집니다(이 기기 `localStorage`의 `planer:dev-mode`). 켜져 있으면 친구들 탭 머리에 `🛠 개발자 모드` 배지가 보이고, 5분 대기 없이 다시 깨울 수 있으며 공부 중인 친구 카드에도 `⏰ 깨우기` 버튼이 나옵니다.
 - **받는 쪽**(`useGroupNudgeAlerts.js`, 어느 탭에 있든 동작): 그룹마다 `toUid == 나` 구독 하나. 아직 안 봤고 `sentDate`가 오늘인 것만 Windows 알림으로 띄우고 `seenAt`을 씁니다. 앱이 꺼져 있었으면 같은 날 안에 켤 때 띄우고, 날짜가 지난 깨우기는 띄우지 않습니다(받음 표시도 하지 않음). Windows 알림을 띄울 수 없는 환경(브라우저)에서는 아무것도 하지 않습니다. 휴대폰에는 봇이 푸시로 보내고 `seenAt`을 채웁니다(docs/web-app.md "깨우기·같이 집중 푸시").
-- **Windows 알림**(`electron/nudge-toast.cjs`, `groups:nudge-alert`): 한 줄(제목만): 기본 `⏰ {이름}님이 깨웠어요`, 한마디가 있으면 `⏰ {이름}: {한마디}`. 왼쪽 그림(`appLogoOverride`)은 렌더러가 펫 SVG를 96px PNG로 그려(`src/features/pet/petPng.js`) 보내고, 메인 프로세스가 임시 폴더 `planer-nudge-icons`에 내용 해시 이름으로 저장해 씁니다. 펫을 껐으면 그림 없이 앱 기본 아이콘입니다. 보낸 사람마다 알림 하나(같은 사람이 다시 깨우면 바꿔 끼움)이고, 누르면 `planer://friends`로 실행 중인 앱의 친구 그룹 탭을 엽니다. 인증 알림처럼 앱을 끌 때 지웁니다.
+- **Windows 알림**(`electron/nudge-toast.cjs`, `groups:nudge-alert`): 한 줄(제목만): 기본 `⏰ {이름}님이 깨웠어요`, 한마디가 있으면 `⏰ {이름}: {한마디}`. 왼쪽 그림(`appLogoOverride`)은 렌더러가 펫 그림(webp)을 96px PNG로 그려(`src/features/pet/petPng.js`) 보내고, 메인 프로세스가 임시 폴더 `planer-nudge-icons`에 내용 해시 이름으로 저장해 씁니다. 펫을 껐으면 그림 없이 앱 기본 아이콘입니다. 보낸 사람마다 알림 하나(같은 사람이 다시 깨우면 바꿔 끼움)이고, 누르면 `planer://friends`로 실행 중인 앱의 친구 그룹 탭을 엽니다. 인증 알림처럼 앱을 끌 때 지웁니다.
 - **Spark 비용**: 쓰기는 깨울 때 1회와 받음 표시 1회뿐입니다. 서버·FCM 푸시·상시 heartbeat는 쓰지 않습니다.
 
 ---

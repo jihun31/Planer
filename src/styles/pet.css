@@ -5,13 +5,10 @@
   flex: none;
   line-height: 0;
 }
-.pet-art svg,
 .pet-art img {
   display: block;
   width: 100%;
   height: 100%;
-}
-.pet-art img {
   object-fit: contain;
   user-select: none;
 }
@@ -389,28 +386,4 @@
   .pet-art-options {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-}
-
-/* SVG 애니메이션 */
-svg .pet-tw {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: pet-twinkle 1.8s ease-in-out infinite;
-}
-@keyframes pet-twinkle {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: .35; transform: scale(.6); }
-}
-svg .pet-fl {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: pet-flicker .9s ease-in-out infinite alternate;
-}
-@keyframes pet-flicker {
-  0% { transform: scale(1, 1); }
-  50% { transform: scale(.95, 1.05); }
-  100% { transform: scale(1.03, .96); }
-}
-@media (prefers-reduced-motion: reduce) {
-  svg .pet-tw, svg .pet-fl { animation: none !important; }
 }

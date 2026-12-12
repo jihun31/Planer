@@ -7,7 +7,6 @@ import {
   badgeArtStage,
   hasActivityStageArt,
   isDefaultStageArt,
-  isImagePet,
   petTypeById,
   stageArtFor,
   stageArtForPet,
@@ -19,8 +18,8 @@ import {
 } from '../../features/pet/petModel.mjs';
 import PetArt from './PetArt';
 
-// 펫 카드 그림: 이미지 펫은 5단계 그림, 기본 SVG 펫은 4단계 그림.
-const cardArtStage = item => (isImagePet(item) ? 5 : 4);
+// 펫 카드 그림은 5단계 그림이다.
+const CARD_ART_STAGE = 5;
 
 // 맨 위 배지 줄에서 대상(기본 펫 또는 활동)을 고르고, 아래 펫 카드와 구간별 그림 설정을 그 대상에 저장한다.
 // activityGroups: [{ id, label, activities: [{ id, name, color }] }] — 기록·통제(id 'control') 활동(보관한 활동 제외).
@@ -158,7 +157,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
                 const hidden = hiddenPets.includes(item.id);
                 const art = (
                   <>
-                    <PetArt pet={item.id} stage={cardArtStage(item)} size={46} />
+                    <PetArt pet={item.id} stage={CARD_ART_STAGE} size={46} />
                     <strong>{item.emoji} {item.label}</strong>
                   </>
                 );
@@ -210,7 +209,7 @@ export default function PetSettingsDialog({ prefs, onUpdate, onClose, activityGr
           {controlTarget
             ? '통제 활동은 시작 전 구간 그림만 씁니다.'
             : '구간을 눌러 보여줄 그림을 바꿀 수 있습니다. 하루 일과를 시작하면 1단계, 2~5단계는 오늘 학습 목표의 %로 구분됩니다.'}
-          {!controlTarget && isImagePet(selectedType) && ' 학습 타이머가 돌지 않을 때는 시작 전 구간 그림이 표시됩니다.'}
+          {!controlTarget && ' 학습 타이머가 돌지 않을 때는 시작 전 구간 그림이 표시됩니다.'}
           {target && ` ${target.name}에만 적용됩니다.`}
         </p>
         <div className="pet-preview-grid" style={{ '--pet-accent': selectedType.accent }}>

@@ -319,7 +319,8 @@ test('실시간 공부 현황(presence) 본인만 쓰기 + 그룹 탈퇴 후 재
   // 펫 공유: 새 모양(petType·petStage)과 이전 버전 모양(두 필드 없음)을 모두 받는다.
   const alicePresence = doc(alice, 'friendGroups', GROUP_ID, 'presence', ALICE);
   const base = { uid: ALICE, baseDate: TODAY, studying: false, todayBaseMinutes: 30 };
-  for (const type of PET_IDS) {
+  // 앱에서 없앤 plant·fire도 이전 버전 앱이 아직 공유하므로 계속 받는다.
+  for (const type of [...PET_IDS, 'plant', 'fire']) {
     await assertSucceeds(setDoc(alicePresence, presenceDoc({ ...base, pet: { type, stage: 5 }, ts: serverTimestamp() })));
   }
   await assertSucceeds(setDoc(alicePresence, presenceDoc({ ...base, pet: { type: 'owl', stage: 0 }, ts: serverTimestamp() })));

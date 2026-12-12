@@ -12,8 +12,8 @@ import {
   badgeArtStage,
   isDayStarted,
   isDefaultStageArt,
-  isImagePet,
   normalizeStageArt,
+  petTypeById,
   petProgress,
   readPetPreferences,
   hasActivityStageArt,
@@ -28,20 +28,47 @@ import {
   withHiddenPet,
   withStageArt,
 } from '../src/features/pet/petModel.mjs';
-import { petSvgMarkup } from '../src/features/pet/petSvg.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PET_ASSETS_DIR = path.resolve(__dirname, '..', 'src', 'assets', 'pets');
 
-test('펫 목록은 보석을 제외한 17종이고 기본 SVG·캐릭터·요루시카로 나뉜다', () => {
-  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']);
+test('펫 목록은 동물 11종·캐릭터·요루시카 순서고, SVG 펫(식물·모닥불)은 없다', () => {
+  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']);
   assert.equal(PET_IDS.includes('gem'), false);
-  assert.deepEqual(PET_GROUPS.map(group => [group.id, PET_TYPES.filter(item => item.group === group.id).map(item => item.id)]), [
-    ['svg', ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']],
-    ['character', ['maomao', 'frieren', 'esther']],
-    ['yorushika', ['chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']],
+  assert.equal(PET_IDS.includes('plant'), false);
+  assert.equal(PET_IDS.includes('fire'), false);
+  assert.deepEqual(PET_GROUPS.map(group => [group.id, group.label, PET_TYPES.filter(item => item.group === group.id).map(item => item.id)]), [
+    ['animal', '동물', ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox']],
+    ['character', '캐릭터', ['maomao', 'frieren', 'esther']],
+    ['yorushika', '요루시카', ['chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']],
   ]);
   assert.equal(PET_TYPES.every(item => item.names.length === 6), true);
+  assert.equal(PET_TYPES.every(item => new Set(item.names).size === 6), true);
+  assert.deepEqual(petTypeById('cat').names, ['실타래 옆잠', '기지개', '실타래 쫓기', '실타래 놀이', '분홍 실 뜨개질', '창가의 휴식']);
+  assert.deepEqual(petTypeById('owl').names.slice(3), ['별 그리기', '초승달 그리기', '별밤 완성']);
+  assert.deepEqual(petTypeById('bremen').names.slice(1, 4), ['개와의 만남', '고양이와 함께', '수탉의 합류']);
+});
+
+test('저장된 옛 선택: 없앤 식물·모닥불은 기본 펫으로 돌아가고, 이름이 같은 고양이·부엉이·시바견·아기 용 선택과 그림 번호는 그대로 남는다', () => {
+  for (const gone of ['plant', 'fire']) {
+    const saved = readPetPreferences(JSON.stringify({
+      pet: gone,
+      petByActivity: { reading: gone, math: 'owl' },
+      stageArtByPet: { [gone]: [1, 1, 1, 1, 1, 1], shiba: [0, 0, 0, 5, 5, 5] },
+      stageArtByActivity: { reading: { [gone]: [2, 2, 2, 2, 2, 2] }, math: { owl: [0, 1, 1, 1, 1, 1] } },
+      hiddenPets: [gone, 'dragon'],
+    }));
+    assert.equal(saved.pet, 'cat');
+    assert.deepEqual(saved.petByActivity, { math: 'owl' });
+    assert.deepEqual(saved.stageArtByPet, { shiba: [0, 0, 0, 5, 5, 5] });
+    assert.deepEqual(saved.stageArtByActivity, { math: { owl: [0, 1, 1, 1, 1, 1] } });
+    assert.deepEqual(saved.hiddenPets, ['dragon']);
+    assert.equal(visiblePetId(saved, 'reading'), 'cat'); // 활동 지정이 사라져 기본 펫
+  }
+  const kept = readPetPreferences({ pet: 'dragon', petByActivity: { gym: 'shiba' } });
+  assert.equal(kept.pet, 'dragon');
+  assert.equal(visiblePetId(kept, 'gym'), 'shiba');
+  assert.equal(readPetPreferences(null).pet, 'cat'); // 처음 쓰는 사람의 기본 펫은 삼색 고양이
 });
 
 test('readPetPreferences는 기본값과 잘못된 입력 폴백을 처리한다', () => {
@@ -126,7 +153,7 @@ test('petProgress는 하루 일과를 시작하면 바로 1단계가 되고 2~5�
   assert.equal(petProgress({ pet: 'cat', todayMinutes: 240, goalMinutes: goal, started: true }).stage, 5);
   assert.equal(petProgress({ pet: 'cat', todayMinutes: 300, goalMinutes: goal, started: true }).stage, 5);
 
-  const noGoal = petProgress({ pet: 'dragon', todayMinutes: 15, goalMinutes: 0, started: true });
+  const noGoal = petProgress({ pet: 'dragon', todayMinutes: 15, goalMinutes: 0, started: true, studying: true });
   assert.equal(noGoal.stage, 1);
   assert.equal(noGoal.artStage, 1);
   assert.equal(noGoal.hasGoal, false);
@@ -164,12 +191,8 @@ test('구간별 그림을 바꿔도 진행 표시(stage·pct·남은 시간·목
   assert.equal(at100.nextText, '목표 100% 달성!');
 });
 
-test('이미지 펫은 공부 중이 아닐 때 시작 전 구간 그림을 보이고, SVG 펫은 현재 구간 그림을 유지한다', () => {
-  assert.equal(isImagePet('maomao'), true);
-  assert.equal(isImagePet('cat'), false);
-  assert.equal(isImagePet({ id: 'future-pet', art: 'image' }), true);
-
-  // 이미지 펫: 공부 중이 아니면 시작 전 구간(기본 0) 그림과 이름
+test('공부 중이 아닐 때는 시작 전 구간 그림을 보인다', () => {
+  // 공부 중이 아니면 시작 전 구간(기본 0) 그림과 이름
   const maomaoIdle = petProgress({
     pet: 'maomao',
     todayMinutes: 180,
@@ -209,19 +232,17 @@ test('이미지 펫은 공부 중이 아닐 때 시작 전 구간 그림을 보�
   assert.equal(maomaoStudying.idleArtStage, 2);
   assert.equal(maomaoStudying.stageName, '독 맛보기');
 
-  // SVG 펫: 공부 중이 아니어도 현재 구간 그림 유지
-  const catIdle = petProgress({
-    pet: 'cat',
-    todayMinutes: 180,
-    goalMinutes: 240,
-    started: true,
-    studying: false,
-    stageArt: [0, 1, 2, 5, 5, 5],
-  });
+  // 예전에 SVG였던 고양이도 같다: 공부 중이 아니면 시작 전 구간 그림, 공부 중이면 현재 구간 그림
+  const catArt = [0, 1, 2, 5, 5, 5];
+  const catInputs = { pet: 'cat', todayMinutes: 180, goalMinutes: 240, started: true, stageArt: catArt };
+  const catIdle = petProgress({ ...catInputs, studying: false });
   assert.equal(catIdle.stage, 4);
-  assert.equal(catIdle.artStage, 5);
-  assert.equal(catIdle.idleArtStage, 5);
-  assert.equal(catIdle.stageName, '왕관 마스터');
+  assert.equal(catIdle.artStage, 0);
+  assert.equal(catIdle.stageName, '실타래 옆잠');
+  const catStudying = petProgress({ ...catInputs, studying: true });
+  assert.equal(catStudying.artStage, 5);
+  assert.equal(catStudying.idleArtStage, 0);
+  assert.equal(catStudying.stageName, '창가의 휴식');
 });
 
 test('sharedPetFromProgress는 실제 단계가 아니라 표시 중인 그림 번호와 비학습 그림 번호를 공유한다', () => {
@@ -298,9 +319,9 @@ test('visiblePetProgress: 활동 펫이 보여도 단계는 같은 하루 목표
   assert.equal(current.stage, base.stage);
   assert.equal(current.pct, base.pct);
   assert.equal(current.artStage, 3);
-  // 앱을 닫을 때 친구에게는 기본 펫의 쉬는 그림을 보낸다
+  // 앱을 닫을 때 친구에게는 기본 펫의 쉬는 그림(시작 전 구간 그림)을 보낸다
   assert.equal(idle.pet, 'cat');
-  assert.deepEqual(sharedPetFromProgress(current, idle), { type: 'maomao', stage: 3, idleType: 'cat', idleStage: 5 });
+  assert.deepEqual(sharedPetFromProgress(current, idle), { type: 'maomao', stage: 3, idleType: 'cat', idleStage: 0 });
 
   // 타이머가 꺼졌거나 펫을 정하지 않은 활동이면 기본 펫 하나만(지금과 같다)
   for (const activityId of [null, 'math']) {
@@ -382,25 +403,13 @@ test('visiblePetProgress는 켜 둔 활동의 구간 그림을 쓰고, 기본 �
   assert.equal(plain.current.artStage, 5);
 });
 
-test('petSvgMarkup은 SVG 펫 6종 × 6단계 SVG를 생성하고 0단계에만 z Z가 있으며, 이미지 펫에는 예외를 던진다', () => {
-  const svgPets = PET_TYPES.filter(item => item.art !== 'image');
-  assert.deepEqual(svgPets.map(item => item.id), ['cat', 'owl', 'shiba', 'dragon', 'plant', 'fire']);
-  for (const pet of svgPets) {
+test('모든 펫은 0~5단계 그림 파일이 있고 petImages.js가 그 파일을 6단계로 이어 준다', () => {
+  const images = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'features', 'pet', 'petImages.js'), 'utf8');
+  for (const pet of PET_TYPES) {
     for (let stage = 0; stage <= 5; stage++) {
-      const svg = petSvgMarkup(pet.id, stage, `t-${pet.id}-${stage}-`);
-      assert.equal(svg.startsWith('<svg '), true, `${pet.id} stage ${stage} should start with <svg`);
-      assert.equal(svg.endsWith('</svg>'), true, `${pet.id} stage ${stage} should end with </svg>`);
-      const hasZzz = svg.includes('>z</text>') && svg.includes('>Z</text>');
-      assert.equal(hasZzz, stage === 0, `${pet.id} stage ${stage} zzz presence should be ${stage === 0}`);
+      assert.equal(images.includes(`from '../../assets/pets/${pet.id}-${stage}.webp'`), true, `${pet.id}-${stage} import`);
     }
-  }
-  assert.throws(() => petSvgMarkup('maomao', 1, 't-maomao-'), /No SVG renderer/);
-});
-
-test('이미지 펫은 0~5단계 그림 파일이 모두 있다', () => {
-  const imagePets = PET_TYPES.filter(item => item.art === 'image');
-  assert.equal(imagePets.length > 0, true);
-  for (const pet of imagePets) {
+    assert.equal(images.includes(`\n  ${pet.id}: [`), true, `${pet.id} entry`);
     for (let stage = 0; stage <= 5; stage++) {
       const file = path.join(PET_ASSETS_DIR, `${pet.id}-${stage}.webp`);
       assert.equal(fs.existsSync(file), true, `${pet.id}-${stage}.webp should exist`);
@@ -425,7 +434,8 @@ test('withHiddenPet은 펫을 숨기거나 다시 보이게 하고, 알 수 없�
   assert.deepEqual(withHiddenPet(['cat', 'owl'], 'cat', false), ['owl']);
   assert.deepEqual(withHiddenPet(['owl'], 'owl', true), ['owl']);
   assert.deepEqual(withHiddenPet(['owl'], 'gem', true), ['owl']);
-  assert.deepEqual(withHiddenPet(undefined, 'fire', true), ['fire']);
+  assert.deepEqual(withHiddenPet(undefined, 'fire', true), []); // 없앤 펫
+  assert.deepEqual(withHiddenPet(undefined, 'bookfox', true), ['bookfox']);
 });
 
 test('badgeArtStage: 기본 펫·기록 배지는 5단계 구간 그림(멈추기 반영), 통제 배지는 0단계 구간 그림', () => {
