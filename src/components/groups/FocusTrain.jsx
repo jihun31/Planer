@@ -23,11 +23,8 @@ const TICKET_OPEN_MS = 3000;
 const TICKET_CLOSE_MS = 12000;
 const FAST = 3.2; // 평소 주행을 1로 본 출발·터널 속도
 
-const GUESTS = {
-  start: [['amy', 1], ['elma', 1]],
-  stop: [['chidori', 2], ['gento2', 2]],
-  end: [['nininsho', 5], ['amy', 5], ['elma', 5]],
-};
+// 꽃마을역에서 날아다니는 나비의 날개 색
+const BUTTERFLIES = ['#fb7185', '#fde047', '#c084fc', '#60a5fa', '#ffffff'];
 const PARTICLES = [['fly', 10], ['fly', 10], ['leaf', 14], ['gull', 3], ['snow', 26], ['petal', 16]];
 
 // 세션마다 화면에서 이미 보여 준 역. 안 보는 사이에 지난 역은 돌아왔을 때 한 번 보여 준다.
@@ -121,17 +118,7 @@ function useBoardScale(ref) {
 const Art = ({ className, art, style }) => <div className={className} style={style} dangerouslySetInnerHTML={art} />;
 const Wheel = ({ at }) => <i className="fst-wheel" style={{ left: at }} />;
 
-function Station({ index }) {
-  const guests = GUESTS[index === 0 ? 'start' : index === 5 ? 'end' : 'stop'];
-  return (
-    <div className="fst-station">
-      <Art art={TRAIN_STATIONS[index]} />
-      {guests.map(([pet, stage], i) => (
-        <span key={pet} className="fst-guest" style={{ left: 88 + i * 44 }}><PetArt pet={pet} stage={stage} size={42} /></span>
-      ))}
-    </div>
-  );
-}
+const Station = ({ index }) => <div className="fst-station"><Art art={TRAIN_STATIONS[index]} /></div>;
 
 function Particles({ biome }) {
   const [kind, count] = PARTICLES[biome];
@@ -140,7 +127,9 @@ function Particles({ biome }) {
       {Array.from({ length: count }, (_, i) => (
         <i key={`${kind}${i}`} className={`fst-p is-${kind}`} style={{ '--x': (i * 61.8) % 100, '--y': (i * 38.2) % 100, '--d': `${-(i * 1.37) % 9}s` }} />
       ))}
-      {biome === 5 && [0, 1, 2].map((i) => <span key={i} className="fst-butterfly" style={{ '--x': 18 + i * 31, '--d': `${-i * 2.1}s` }}>🦋</span>)}
+      {biome === 5 && BUTTERFLIES.map((color, i) => (
+        <span key={color} className="fst-butterfly" style={{ '--y': 170 + (i * 37) % 80, '--c': color, '--d': `${-i * 4.7}s` }}><b><i /><i /></b></span>
+      ))}
     </>
   );
 }

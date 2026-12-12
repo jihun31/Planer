@@ -63,11 +63,9 @@
 
 /* ── 역·터널 (길이는 FocusTrain.jsx와 같다) ── */
 .fst-station { top: 0; width: 1000px; height: 360px; transform: translateX(var(--stx)); will-change: transform; }
-.fst-guest { position: absolute; top: 238px; }
 .fst.is-tunnel .fst-station { transform: translateX(760px); }
 .fst.is-arrive .fst-station { animation: fst-station-in 3.8s cubic-bezier(0.33, 0.67, 0.67, 1) both; }
 .fst.is-depart .fst-station { animation: fst-station-out 3.8s cubic-bezier(0.33, 0, 0.67, 0.33) both; }
-.fst.is-party .fst-guest { animation: fst-hop 0.62s ease-in-out infinite; }
 @keyframes fst-station-in { from { transform: translateX(760px); } to { transform: translateX(var(--stx)); } }
 @keyframes fst-station-out { from { transform: translateX(var(--stx)); } to { transform: translateX(-1100px); } }
 .fst-board .fst-tunnel { position: absolute; left: 0; top: 0; width: 1440px; height: 360px; will-change: transform; animation: fst-tunnel 4.8s linear both; }
@@ -124,8 +122,16 @@
 @keyframes fst-fall { to { transform: translate(-110px, 380px) rotate(420deg); } }
 .fst-p.is-gull { left: 100%; top: calc(40px + var(--y) * 0.6px); width: 18px; height: 6px; border-top: 2px solid #fff; border-radius: 50%; animation: fst-gull 17s var(--d) linear infinite; }
 @keyframes fst-gull { to { transform: translate(-780px, -14px); } }
-.fst-butterfly { left: calc(var(--x) * 1%); top: 190px; font-size: 13px; animation: fst-flutter 4.5s var(--d) ease-in-out infinite alternate; }
-@keyframes fst-flutter { from { transform: translate(-18px, 8px) rotate(-12deg); } to { transform: translate(26px, -26px) rotate(14deg); } }
+/* 나비: 바깥은 왼쪽으로 천천히 흘러가고, 안쪽(b)은 위아래로 일렁이며, 날개(i)는 접었다 폈다 한다 */
+.fst-butterfly { left: 100%; top: calc(var(--y) * 1px); width: 18px; height: 14px; animation: fst-drift 22s var(--d) linear infinite; }
+.fst-butterfly b { position: absolute; inset: 0; animation: fst-sway 2.6s var(--d) ease-in-out infinite alternate; }
+.fst-butterfly b::after { content: ''; position: absolute; left: 8.2px; top: 2px; width: 1.6px; height: 10px; border-radius: 1px; background: #4a2a3a; }
+.fst-butterfly i { position: absolute; top: 0; width: 9px; height: 13px; background: var(--c); box-shadow: inset 0 0 0 1px #0000001f; animation: fst-flap 0.24s ease-in-out infinite alternate; }
+.fst-butterfly i:first-child { left: 0; border-radius: 85% 15% 55% 45%; transform-origin: 100% 50%; rotate: -14deg; }
+.fst-butterfly i:last-child { right: 0; border-radius: 15% 85% 45% 55%; transform-origin: 0 50%; rotate: 14deg; }
+@keyframes fst-drift { to { transform: translateX(-780px); } }
+@keyframes fst-sway { from { transform: translateY(-16px); } to { transform: translateY(16px); } }
+@keyframes fst-flap { from { transform: scaleX(1); } to { transform: scaleX(0.2); } }
 .fst-boom { left: calc(150px + var(--i) * 105px); top: calc(54px + (var(--i) * 37px - var(--i) * var(--i) * 8px)); width: 5px; height: 5px; border-radius: 50%; color: #fde047; opacity: 0;
   box-shadow: 34px 0, 29px 17px, 17px 29px, 0 34px, -17px 29px, -29px 17px, -34px 0, -29px -17px, -17px -29px, 0 -34px, 17px -29px, 29px -17px;
   animation: fst-boom 1.9s calc(var(--i) * 0.38s) ease-out 6; }
