@@ -272,6 +272,8 @@ class FriendPush:
         try:
             session = snap.to_dict() or {}
             session_id, times, now = session.get("sessionId"), focus_times(session), self.now()
+            if session.get("notify") is False:   # 방장이 "친구들에게 알리기"를 끄고 연 세션 (없는 예전 문서는 알림)
+                return 0
             group_path = snap.reference.parent.parent.path
             group_id = snap.reference.parent.parent.id
             if not session_id or times is None or now >= times[1] \

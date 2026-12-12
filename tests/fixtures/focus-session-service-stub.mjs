@@ -31,7 +31,7 @@ export function subscribeFocusSession(groupId, onData) {
   return () => listeners.delete(listener);
 }
 
-export async function openFocusSession(groupId, { uid, hostName, title, theme, durationMin, startOffsetSec, showSubject, pet, replaceSessionId = null, again = false }) {
+export async function openFocusSession(groupId, { uid, hostName, title, theme, durationMin, startOffsetSec, notify, showSubject, pet, replaceSessionId = null, again = false }) {
   const g = stateOf(groupId);
   if ((g.session?.sessionId ?? null) !== replaceSessionId) {
     throw Object.assign(new Error('방금 다른 친구가 새 세션을 열었어요.'), { code: 'focus-open-taken' });
@@ -43,7 +43,7 @@ export async function openFocusSession(groupId, { uid, hostName, title, theme, d
   const ts = tsOf(Date.now());
   const sessionId = `sess-${seq++}`;
   const prevSessionId = again ? replaceSessionId : null;
-  g.session = focusSessionDoc({ sessionId, title, theme, hostUid: uid, hostName, durationMin, startOffsetSec, pet, prevSessionId, ts });
+  g.session = focusSessionDoc({ sessionId, title, theme, hostUid: uid, hostName, durationMin, startOffsetSec, notify, pet, prevSessionId, ts });
   g.participants.set(uid, focusJoinDoc({ uid, sessionId, showSubject, ts }));
   g.chat = g.chat.filter((m) => m.sessionId === sessionId);
   emit(groupId);

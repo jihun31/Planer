@@ -10,19 +10,23 @@ import {
   focusTitleError,
 } from '../../features/groups/focusSessionModel.mjs';
 
-/** 켜고 끄는 스위치(같이 집중 화면 공용). 기본 켜짐인 "내 과목 공개하기"에 쓴다. */
-export function SubjectSwitch({ checked, onChange, disabled = false }) {
+/** 켜고 끄는 스위치(같이 집중 화면 공용). 둘 다 기본 켜짐: "내 과목 공개하기", "친구들에게 알리기". */
+function FocusSwitch({ title, hint, checked, onChange, disabled = false }) {
   return (
     <div className="fs-toggle">
       <div>
-        <b>내 과목 공개하기</b>
-        <p className="fs-muted">끄면 친구들에게는 활동 이름 대신 "집중 중"만 보여요</p>
+        <b>{title}</b>
+        <p className="fs-muted">{hint}</p>
       </div>
-      <button type="button" role="switch" className="fs-switch" aria-checked={checked} aria-label="내 과목 공개하기"
+      <button type="button" role="switch" className="fs-switch" aria-checked={checked} aria-label={title}
         disabled={disabled} onClick={() => onChange(!checked)} />
     </div>
   );
 }
+
+export const SubjectSwitch = (props) => (
+  <FocusSwitch title="내 과목 공개하기" hint={'끄면 친구들에게는 활동 이름 대신 "집중 중"만 보여요'} {...props} />
+);
 
 /**
  * 방장이 같이 집중 세션을 연다: 이름·길이·시작 시점·테마·과목 공개.
@@ -37,6 +41,7 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
   const [startMin, setStartMin] = useState('20');
   const [theme, setTheme] = useState(() => focusThemeOf(again?.theme));
   const [showSubject, setShowSubject] = useState(true);
+  const [notify, setNotify] = useState(true);
 
   const minutes = length === 'custom' ? customLength : String(length);
   const offset = focusStartOffset(start, startMin);
@@ -47,7 +52,7 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
     e.preventDefault();
     const fresh = focusStartOffset(start, startMin);
     if (error || fresh.error || busy) return;
-    onOpen({ title: title.trim(), theme: theme.id, durationMin: Number(minutes), startOffsetSec: fresh.sec, showSubject });
+    onOpen({ title: title.trim(), theme: theme.id, durationMin: Number(minutes), startOffsetSec: fresh.sec, notify, showSubject });
   };
 
   return (
@@ -107,12 +112,13 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
         </div>
       </div>
       <SubjectSwitch checked={showSubject} onChange={setShowSubject} />
+      <FocusSwitch title="친구들에게 알리기" hint="끄면 알림 없이 세션만 열려요. 친구는 같이 집중 화면에서 보고 참가할 수 있어요" checked={notify} onChange={setNotify} />
       <p className="fs-muted" aria-live="polite">
-        {error || `"${title.trim()}" · ${minutes}분 · ${startText} · ${theme.label} 테마 · 과목 ${showSubject ? '공개' : '비공개'}`}
+        {error || `"${title.trim()}" · ${minutes}분 · ${startText} · ${theme.label} 테마 · 과목 ${showSubject ? '공개' : '비공개'}${notify ? '' : ' · 알리지 않음'}`}
       </p>
       <div className="fs-row">
         <button type="submit" className="fs-btn is-warm" disabled={Boolean(error) || busy}>
-          {again ? '다음 세션 열기' : '세션 열기 · 친구들에게 알리기'}
+          {again ? '다음 세션 열기' : '세션 열기'}
         </button>
         {onCancel && <button type="button" className="fs-btn is-ghost" disabled={busy} onClick={onCancel}>{again ? '한 번 더 취소' : '닫기'}</button>}
       </div>

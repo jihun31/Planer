@@ -97,8 +97,8 @@ function sharedPet(pet) {
   return { petType, petStage: petType ? (Number.isFinite(stage) ? Math.max(0, Math.min(5, stage)) : 0) : null };
 }
 
-/** 세션 문서. pet은 방장의 { type, stage }(알림 그림) 또는 null. */
-export function focusSessionDoc({ sessionId, title, theme, hostUid, hostName, durationMin, startOffsetSec, pet = null, prevSessionId = null, ts }) {
+/** 세션 문서. notify = 친구들에게 알릴지(기본 켜짐). pet은 방장의 { type, stage }(알림 그림) 또는 null. */
+export function focusSessionDoc({ sessionId, title, theme, hostUid, hostName, durationMin, startOffsetSec, notify = true, pet = null, prevSessionId = null, ts }) {
   return {
     sessionId,
     title: String(title).trim().slice(0, FOCUS_TITLE_MAX),
@@ -107,6 +107,7 @@ export function focusSessionDoc({ sessionId, title, theme, hostUid, hostName, du
     hostName: String(hostName || '').trim().slice(0, 30),
     durationMin: Math.floor(durationMin),
     startOffsetSec: Math.max(0, Math.floor(startOffsetSec)),
+    notify: Boolean(notify),
     ...sharedPet(pet),
     prevSessionId,
     createdAt: ts,
@@ -308,7 +309,7 @@ export function shouldAutoJoin({ session, myParticipant, nowMs }) {
 
 /** 알림을 띄울 세션인지: 남이 열었고, 아직 끝나지 않았고, 나는 참가하지 않았다(이어 여는 세션에 자동 참가할 사람도 뺀다). */
 export function shouldAlertFocus({ session, myUid, myParticipant, nowMs }) {
-  if (!session || session.hostUid === myUid) return false;
+  if (!session || session.hostUid === myUid || session.notify === false) return false; // notify가 없는 예전 세션은 알린다
   const phase = focusPhase(session, nowMs);
   if (phase !== 'lobby' && phase !== 'live') return false;
   if (myParticipant?.sessionId === session.sessionId) return false;

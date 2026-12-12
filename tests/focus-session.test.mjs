@@ -170,6 +170,8 @@ test('알림: 남이 연 아직 안 끝난 세션, 내가 참가하지 않았을
   const s = session();
   assert.equal(shouldAlertFocus({ session: s, myUid: 'me', myParticipant: null, nowMs: T0 }), true);
   assert.equal(shouldAlertFocus({ session: s, myUid: 'jimin', myParticipant: null, nowMs: T0 }), false);
+  assert.equal(shouldAlertFocus({ session: { ...s, notify: true }, myUid: 'me', myParticipant: null, nowMs: T0 }), true);
+  assert.equal(shouldAlertFocus({ session: { ...s, notify: false }, myUid: 'me', myParticipant: null, nowMs: T0 }), false, '알리지 않기로 연 세션');
   assert.equal(shouldAlertFocus({ session: s, myUid: 'me', myParticipant: { sessionId: 's1' }, nowMs: T0 }), false);
   assert.equal(shouldAlertFocus({ session: s, myUid: 'me', myParticipant: null, nowMs: END }), false);
   const clock = (ms) => new Date(ms).toISOString().slice(11, 16);
@@ -250,11 +252,12 @@ test('Firestore 쓰기: 세션은 그룹의 current 문서 하나, 참가자 문
     }),
     onSnapshot: () => () => {},
   });
-  const offset = await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, showSubject: false, pet: null });
+  const offset = await service.openFocusSession('g1', { uid: 'me', hostName: '나', title: '공부', durationMin: 25, startOffsetSec: 0, showSubject: false, notify: false, pet: null });
   assert.ok(Math.abs(offset - (T0 - Date.now())) < 5000, '방금 연 세션의 서버 시각으로 시계 차이를 잰다');
   assert.deepEqual(writes.map(([kind, path]) => [kind, path]), [['tx', 'friendGroups/g1/focusSessions/current'], ['tx', 'friendGroups/g1/focusParticipants/me']]);
   assert.equal(writes[0][2].hostUid, 'me');
   assert.equal(writes[0][2].prevSessionId, null);
+  assert.equal(writes[0][2].notify, false);
   assert.equal(writes[1][2].showSubject, false);
   assert.equal(writes[1][2].joinedAt, 'SERVER_TS');
   writes.length = 0;

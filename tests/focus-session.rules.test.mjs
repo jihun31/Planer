@@ -76,6 +76,15 @@ test('세션 열기: 그룹 멤버가 자기 이름으로만, 길이 1분 이상
   await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { theme: 'train' })));
 });
 
+test('세션 열기: 친구들에게 알리기(notify)는 true/false만, 없는 예전 모양도 받는다', async () => {
+  const { notify, ...old } = newSession(BOB);
+  await assertFails(setDoc(sessionRef(db(BOB)), newSession(BOB, { notify: 'no' })));
+  await assertSucceeds(setDoc(sessionRef(db(BOB)), newSession(BOB, { notify: false })));
+  await seedSession(51);
+  await assertSucceeds(setDoc(sessionRef(db(BOB)), old), 'notify 없이 쓰는 예전 앱');
+  assert.equal(notify, true);
+});
+
 test('세션 열기는 세션 문서와 방장 참가자 문서를 한 번에 쓴다(앱과 같은 batch)', async () => {
   const openBatch = (uid, sessionId) => {
     const store = db(uid);

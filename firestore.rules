@@ -1033,13 +1033,14 @@ service cloud.firestore {
         function validFocusSession() {
           let d = request.resource.data;
           return sessionDoc == 'current'
-            && d.keys().hasOnly(['sessionId', 'title', 'theme', 'hostUid', 'hostName', 'durationMin', 'startOffsetSec', 'petType', 'petStage', 'prevSessionId', 'createdAt'])
+            && d.keys().hasOnly(['sessionId', 'title', 'theme', 'hostUid', 'hostName', 'durationMin', 'startOffsetSec', 'notify', 'petType', 'petStage', 'prevSessionId', 'createdAt'])
             && d.keys().hasAll(['sessionId', 'title', 'theme', 'hostUid', 'hostName', 'durationMin', 'startOffsetSec', 'petType', 'petStage', 'prevSessionId', 'createdAt'])
             && isDocId(d.sessionId)
             && isText(d.title, 1, 20)
             && d.theme in ['campfire', 'garden', 'train']
             && d.durationMin is int && d.durationMin >= 1 && d.durationMin <= 9999
             && d.startOffsetSec is int && d.startOffsetSec >= 0 && d.startOffsetSec <= 86400
+            && (!('notify' in d) || d.notify is bool) // 예전 앱은 notify 없이 쓴다(없으면 알림)
             && validSharedPet(d)
             && d.createdAt == request.time;
         }

@@ -258,3 +258,8 @@ async def test_new_focus_session_is_pushed_once_to_the_others(store, raw):
     fresh = add_session(raw, "s4", NIGHT)
     assert await again.deliver_focus(fresh.get()) == 3
     assert sender.sent[-1][1]["body"] == "벼락치기 · 25분 · 지금 시작"
+    # 방장이 "친구들에게 알리기"를 끄고 연 세션은 보내지 않음(상태에도 남기지 않음)
+    quiet = add_session(raw, "s5", NIGHT, notify=False)
+    sent_before = len(sender.sent)
+    assert await again.deliver_focus(quiet.get()) == 0
+    assert len(sender.sent) == sent_before and again.state["pushed_focus"]["g1"] == "s4"
