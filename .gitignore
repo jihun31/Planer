@@ -47,3 +47,6 @@ __pycache__/
 *-firebase-adminsdk-*.json
 serviceAccount*.json
 service-account*.json
+
+# 처음 설치 시뮬레이션 빌드 결과(node previews/first-run/build.mjs로 다시 만든다)
+previews/first-run-guide.html
