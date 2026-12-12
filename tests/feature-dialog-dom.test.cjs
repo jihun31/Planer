@@ -1,4 +1,4 @@
-// 새 계정은 기록 탭 하나로 시작하고, ＋ 기능 추가 창에서 기능과 하위 화면을 켜고 끄고 탭 순서를 바꾼다.
+// 새 계정은 기록 탭 하나(기록·학습 기록 화면)로 시작하고, ＋ 기능 추가 창에서 기능과 하위 화면을 켜고 끄고 탭 순서를 바꾼다.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
 runDomTest(__filename,{
@@ -13,7 +13,7 @@ runDomTest(__filename,{
     const views=()=>document.querySelector('#views').textContent;
     const tabLabels=()=>[...document.querySelectorAll('.tab-nav .tab-btn:not(.tab-add)')].map(button=>button.textContent);
     await wait(()=>document.querySelector('.tab-add'),'Tab bar did not render');
-    assert(views()==='planner'&&tabLabels().join()==='🕐 기록','A new account should start with 기록 only: '+views());
+    assert(views()==='planner,learning'&&tabLabels().join()==='🕐 기록','A new account should start with 기록 and 학습 기록: '+views());
 
     document.querySelector('.tab-add').click();
     await wait(()=>document.querySelector('dialog.feature-dialog[open]'),'Feature dialog did not open');
@@ -26,24 +26,25 @@ runDomTest(__filename,{
     assert(rows().every(item=>item.querySelector('small').textContent.length>5),'Every feature needs a one-line description');
     assert(row('🕐 기록').textContent.includes('항상 켜짐')&&!row('🕐 기록').querySelector('[role=switch]'),'기록 cannot be turned off');
     assert(!option('🕐 기록','통제').checked&&!option('🕐 기록','통제').disabled,'통제 should be off but available');
+    assert(option('🕐 기록','학습 기록').checked,'학습 기록 should be on by default');
     assert(!row('📋 할 일').querySelector('[role=switch]').checked&&option('📋 할 일','캘린더').disabled,'할 일 options wait for the feature');
     assert([...row('📋 할 일').querySelectorAll('.feature-option')].map(item=>item.textContent).join()==='캘린더','할 일 should offer 캘린더 only');
     assert(!row('📝 메모').querySelector('.feature-options'),'메모 has no sub options');
 
     // 할 일을 켜면 탭이 생기고 하위 칸(캘린더)을 고를 수 있다.
     await toggle(row('📋 할 일').querySelector('[role=switch]'));
-    assert(views()==='planner,today'&&tabLabels().join()==='🕐 기록,📋 할 일','Turning on 할 일: '+views());
+    assert(views()==='planner,learning,today'&&tabLabels().join()==='🕐 기록,📋 할 일','Turning on 할 일: '+views());
     assert(!option('📋 할 일','캘린더').disabled&&!option('📋 할 일','캘린더').checked,'캘린더 should be selectable');
     await toggle(option('📋 할 일','캘린더'));
     await toggle(option('🕐 기록','통제'));
     await toggle(row('👥 친구').querySelector('[role=switch]'));
-    assert(views()==='planner,control,today,calendar,groups','Sub views: '+views());
+    assert(views()==='planner,control,learning,today,calendar,groups','Sub views: '+views());
     let saved=JSON.parse(localStorage.getItem('planer:tab-visibility:new-user'));
-    assert(saved.calendar===true&&saved.checkin===false&&saved.learning===false,'Saved: '+JSON.stringify(saved));
+    assert(saved.calendar===true&&saved.checkin===false&&saved.learning===true,'Saved: '+JSON.stringify(saved));
 
     // 기능을 끄면 그 안의 화면이 모두 꺼진다.
     await toggle(row('📋 할 일').querySelector('[role=switch]'));
-    assert(views()==='planner,control,groups','Turning 할 일 off: '+views());
+    assert(views()==='planner,control,learning,groups','Turning 할 일 off: '+views());
     saved=JSON.parse(localStorage.getItem('planer:tab-visibility:new-user'));
     assert(saved.today===false&&saved.calendar===false&&saved.control===true,'Saved after off: '+JSON.stringify(saved));
 
@@ -78,11 +79,11 @@ runDomTest(__filename,{
     const leisure=()=>[...row('🎈 여가').querySelectorAll('.feature-option')].map(item=>item.textContent).join();
     assert(leisure()==='매체,작품,음악'&&option('🎈 여가','매체').disabled,'여가 options: '+leisure());
     await toggle(row('🎈 여가').querySelector('[role=switch]'));
-    assert(views()==='planner,control,media,works,music,groups','Turning on 여가: '+views());
+    assert(views()==='planner,control,learning,media,works,music,groups','Turning on 여가: '+views());
     await toggle(option('🎈 여가','매체'));await toggle(option('🎈 여가','작품'));
-    assert(views()==='planner,control,music,groups'&&row('🎈 여가').querySelector('[role=switch]').checked,'Only 음악 left: '+views());
+    assert(views()==='planner,control,learning,music,groups'&&row('🎈 여가').querySelector('[role=switch]').checked,'Only 음악 left: '+views());
     await toggle(option('🎈 여가','음악'));
-    assert(views()==='planner,control,groups'&&!row('🎈 여가').querySelector('[role=switch]').checked,'All leisure views off: '+views());
+    assert(views()==='planner,control,learning,groups'&&!row('🎈 여가').querySelector('[role=switch]').checked,'All leisure views off: '+views());
 
     dialog.querySelector('.help-dialog-close').click();
     await wait(()=>!document.querySelector('dialog.feature-dialog'),'Dialog did not close');

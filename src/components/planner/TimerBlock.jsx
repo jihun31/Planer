@@ -18,6 +18,7 @@ import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
 import { useFocusLiveEnd, useFocusPopup } from '../../features/groups/focusPopupStore';
 import { focusPopupClock, focusPopupView } from '../../features/groups/focusPopupModel.mjs';
 import FocusPopupCard from './FocusPopupCard';
+import { GUIDE_STOP_TIMER_EVENT } from '../../features/guide/startGuide.mjs';
 
 let activeTimerOwner = null;
 
@@ -161,6 +162,14 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     };
     return window.electronAPI.onTimerStopped(cb);
   }, [isElectron]);
+
+  // 시작 체크리스트의 타이머 연습은 켠 뒤 바로 정지한다(기록 타이머만).
+  useEffect(() => {
+    if (control) return undefined;
+    const stop = () => handleStopRef.current?.();
+    window.addEventListener(GUIDE_STOP_TIMER_EVENT, stop);
+    return () => window.removeEventListener(GUIDE_STOP_TIMER_EVENT, stop);
+  }, [control]);
 
   const beginTimer = (ts = Date.now(), selectedActId = actId) => {
     const selectedIsCustom = selectedActId === CUSTOM_ID;

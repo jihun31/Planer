@@ -21,7 +21,8 @@ runDomTest(__filename,{
 
     // 기본은 꺼짐: 정지해도 다음 활동 창이 뜨지 않는다.
     chip(study,'강의').click();await wait(()=>floatName()==='강의','Study timer did not start');
-    stop();await wait(()=>timerSwitchSaves.length===1,'Stopped timer was not saved');await tick();
+    // 시작 체크리스트의 타이머 연습은 정지 신호로 멈춘다(정지 버튼과 같이 저장하고 다음 활동 창은 띄우지 않는다).
+    window.dispatchEvent(new Event('planer:guide-stop-timer'));await wait(()=>timerSwitchSaves.length===1,'Guide stop signal did not stop and save the timer');await tick();
     assert(!prompt(),'Switch prompt appeared while the setting is off');
 
     localStorage.setItem('planer:timer-switch-prompt:switch-user','true');window.dispatchEvent(new Event('planer:timer-preferences'));await tick();
@@ -175,11 +176,14 @@ runDomTest(__filename,{
     assert(restTimer.read('switch-user').session===null,'End did not clear the rest session');
     assert(timerSwitchRestReturns.length===1,'End invoked the return to work callback');
 
-    // 타이머 최소화: 기본으로 켜져 있고(ON), 끄면 원래 크기·버튼 문구로 돌아간다.
+    // 타이머 최소화: 기본은 꺼져 있고(OFF), 켜면 작은 크기·짧은 버튼 문구가 된다.
     restNow=new Date(year,month-1,day,13,0,0).getTime();
     chip(study,'강의').click();await wait(()=>floatName()==='강의');
     const floatBox=()=>document.querySelector('.float-timer');
-    assert(floatBox().classList.contains('float-timer-compact'),'Compact timer is not enabled by default');
+    assert(!floatBox().classList.contains('float-timer-compact'),'Compact timer should be off by default');
+    assert(floatBox().querySelector('.ft-start'),'Default float timer did not show the start label');
+    localStorage.setItem('planer:timer-compact:switch-user','true');window.dispatchEvent(new Event('planer:timer-preferences'));
+    await wait(()=>floatBox().classList.contains('float-timer-compact'),'Turning compact on did not shrink float timer');
     assert(floatBox().querySelector('.ft-stop').textContent==='■ 정지','Compact float timer did not shorten stop button');
     assert(!floatBox().querySelector('.ft-start'),'Compact float timer showed start label');
     localStorage.setItem('planer:timer-compact:switch-user','false');window.dispatchEvent(new Event('planer:timer-preferences'));

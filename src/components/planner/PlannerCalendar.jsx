@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { controlColor } from '../../features/planner/controlColors.mjs';
 import { plannerDate as nowDateStr } from '../../features/planner/scheduleTime.mjs';
 
-function PlannerCalendar({ year, month, selectedDate, blocks, oppositeBlocks, oppositeActivities, oppositeMode, onSelectDate, onMonthChange, control = false, todayDate, minimumWeeks = 0 }) {
+function PlannerCalendar({ year, month, selectedDate, blocks, oppositeBlocks, oppositeActivities, oppositeMode, onSelectDate, onMonthChange, control = false, todayDate, minimumWeeks = 0, arrowHint = false }) {
   const DAY_LABELS  = ['일', '월', '화', '수', '목', '금', '토'];
   const firstDay    = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -31,6 +31,7 @@ function PlannerCalendar({ year, month, selectedDate, blocks, oppositeBlocks, op
         <span className="cal-title">{year}년 {month + 1}월</span>
         <button className="cal-nav" onClick={() => onMonthChange(1)}>›</button>
       </div>
+      {arrowHint && <p className="cal-arrow-hint"><kbd>←</kbd><kbd>→</kbd> 키로 날짜를 옮겨요</p>}
       <div className="cal-grid">
         {DAY_LABELS.map(dl => <div key={dl} className="cal-day-label">{dl}</div>)}
         {cells.map((day, i) => {

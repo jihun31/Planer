@@ -44,6 +44,13 @@ import { usePetPreferences } from './features/pet/usePetPreferences';
 import { isDayStarted, liveTodayMinutes, sharedPetFromProgress, visiblePetProgress } from './features/pet/petModel.mjs';
 import { activitySelectionForDate, countsAsLearning } from './features/learning/learningStats.mjs';
 import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart, useTimerElapsedMinutes } from './features/planner/runningTimer';
+import { useGuideState } from './features/guide/useGuideState';
+import { useStartGuide } from './features/guide/useStartGuide';
+import { useCoachMarks } from './features/guide/useCoachMarks';
+import { introsForChanges } from './features/guide/startGuide.mjs';
+import StartChecklist from './components/guide/StartChecklist';
+import CoachBubble from './components/guide/CoachBubble';
+import FeatureIntro from './components/guide/FeatureIntro';
 
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
 const NO_HABITS = [];
@@ -253,6 +260,30 @@ function App() {
       : service.views.find(view => view === lastViewByTab[tabOfView(tabs, view)?.id]) ?? service.views[0]);
     setMobileRoute(route => ({ page: 'service', service: id, back: route.page === 'service' ? route.back : route.page }));
   };
+  // 처음 설치 안내: 시작 체크리스트와 키 힌트는 새 계정에만 보이고, 기능 소개는 어느 계정이든 화면을 처음 켤 때 한 번 본다.
+  const [guide, updateGuide] = useGuideState(user?.uid);
+  const startGuideOn = newAccount && !guide.startClosed && learning.ready;
+  const startSteps = useStartGuide({ enabled: startGuideOn, guide, updateGuide, learning, runningTimerStart });
+  const startShown = startGuideOn && (viewShown === 'planner' || viewShown === 'learning');
+  const coachMarks = useCoachMarks(startShown, startShown ? startSteps.find(step => !step.done)?.id : null, viewShown);
+  const startActions = {
+    record: () => { if (viewShown === 'planner') document.querySelector('.planner-right')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else activateView('planner'); },
+    goal: () => activateView('learning'),
+  };
+  const [intros, setIntros] = useState([]);
+  useEffect(() => { setIntros([]); }, [user?.uid]);
+  const handleFeatureChange = changes => {
+    setTabVisible(changes);
+    const { intros: fresh, seen } = introsForChanges(changes, tabVisibility, guide.introsSeen);
+    if (!fresh.length) return;
+    updateGuide({ introsSeen: seen });
+    setIntros(previous => [...previous, ...fresh]);
+  };
+  // 소개 카드는 기능 추가 창이 닫힌 뒤에 보인다(창이 열려 있는 동안은 모달에 가려진다).
+  const shownIntro = featuresOpen ? null : intros[0];
+  const nextIntro = () => setIntros(previous => previous.slice(1));
+  const showTabHint = newAccount && !isWebApp && !guide.tabHintUsed;
+  const arrowHint = newAccount && !isWebApp && !guide.arrowHintUsed;
   const [restTarget, setRestTarget] = useState(null);
   useEffect(() => { setRestTarget(null); }, [user?.uid]);
   const controlVisible = tabVisibility.control;
@@ -315,10 +346,11 @@ function App() {
       event.preventDefault();
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       activateView(next);
+      if (showTabHint) updateGuide({ tabHintUsed: true });
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentView, tabs, activateView, loading, settingsUser, user]);
+  }, [currentView, tabs, activateView, loading, settingsUser, user, showTabHint, updateGuide]);
 
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -379,7 +411,8 @@ function App() {
 
   const showLearningSummary = Boolean(tabOfView(tabs, 'learning'));
   const plannerProps = { uid: user.uid, scheduleHistory, settingsReady, settingsError, controlAvailable: controlVisible, onTimerSwitch: switchTimer, onTimerPrompt: showTimerPrompt,
-    onFlowRest: startFlowRest, timerPet, focusTimer: isWebApp };
+    onFlowRest: startFlowRest, timerPet, focusTimer: isWebApp,
+    arrowHint, onArrowUsed: arrowHint ? () => updateGuide({ arrowHintUsed: true }) : undefined };
   const afterBlockMigration = content => blockMigration.ready ? content
     : <BlockMigrationNotice error={blockMigration.error} retry={blockMigration.retry} />;
   // 보기 id(appTabs.mjs)마다 그릴 화면
@@ -447,7 +480,7 @@ function App() {
             push={isWebApp ? push : null} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
           {featuresOpen && <FeatureDialog tabs={orderTabs(tabOrder).filter(tab => tabAvailable(tab, tabContext))} context={tabContext} visibility={tabVisibility}
-            onChange={setTabVisible} order={tabOrder} onOrderChange={setTabOrder} onClose={() => setFeaturesOpen(false)} />}
+            onChange={handleFeatureChange} order={tabOrder} onOrderChange={setTabOrder} onClose={() => setFeaturesOpen(false)} />}
           {petDialogOpen && <PetSettingsWindow uid={user.uid} showControl={controlVisible} prefs={petPrefs} onUpdate={updatePetPrefs}
             onClose={() => setPetDialogOpen(false)} />}
         </Suspense>
@@ -465,10 +498,11 @@ function App() {
         <button type="button" className="tab-btn tab-add" onClick={() => setFeaturesOpen(true)}>＋ 기능 추가</button>
         {/* 선택한 탭에 하위 화면이 있으면 탭 바 오른쪽 끝에서 전환한다(본문 위에 줄을 더 만들지 않는다). */}
         {currentTab && currentTab.views.length > 1 && <div className="subtab-nav" role="group" aria-label={`${currentTab.label} 화면 선택`}>
-          {currentTab.views.map(view => <button key={view.id} type="button" aria-pressed={currentView === view.id}
+          {currentTab.views.map(view => <button key={view.id} type="button" aria-pressed={currentView === view.id} data-view={view.id}
             className={`subtab-btn ${currentView === view.id ? 'subtab-active' : ''}`} onClick={() => activateView(view.id)}>
             {view.label}
           </button>)}
+          {showTabHint && <kbd className="key-hint" title="키보드 Tab 키로도 화면을 바꿀 수 있어요">Tab</kbd>}
         </div>}
       </nav>}
 
@@ -482,6 +516,7 @@ function App() {
         {routeService && <MobileServiceHeading service={routeService} currentView={viewShown}
           views={routeService.views.map(id => tabOfView(tabs, id)?.views.find(view => view.id === id)).filter(Boolean)}
           onView={selectView} onBack={() => setMobileRoute({ page: mobileRoute.back || 'home' })} />}
+        {startShown && <StartChecklist steps={startSteps} actions={startActions} onClose={() => updateGuide({ startClosed: true })} />}
         {(viewShown === 'planner' || viewShown === 'control') && <TaskReminder key={user.uid} tasks={tasksData.tasks} onToggle={tasksData.toggleTask}
           habits={tabVisibility.habits ? habitsData.habits : NO_HABITS} onSetHabitLog={habitsData.setLog}
           uid={user.uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan} />}
@@ -491,6 +526,8 @@ function App() {
           </ErrorBoundary>}
         </div>)}
       </main>
+      {coachMarks.map(mark => <CoachBubble key={mark.text} mark={mark} />)}
+      {shownIntro && <FeatureIntro intro={shownIntro} onGo={() => { activateView(shownIntro.view); nextIntro(); }} onClose={nextIntro} />}
       {isWebApp && <MobileNav current={mobilePage === 'service' ? mobileRoute.back || 'home' : mobilePage} onNavigate={page => setMobileRoute({ page })} />}
     </div>
   );

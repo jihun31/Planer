@@ -113,3 +113,6 @@ html.web-app body:has(.timer-focus) { overflow: hidden; }
 /* 홈·전체 서비스 끝의 ＋ 기능 추가 */
 html.web-app .m-card.m-card-add, html.web-app .m-tile.m-card-add { background: transparent; border: 1.5px dashed #a5b4fc; color: var(--primary-dark); }
 html.web-app .m-card-add .m-service-icon { background: var(--primary-light); color: var(--primary-dark); }
+
+/* 기능 소개 카드는 아래 탭 줄 위에 띄운다. */
+html.web-app .feature-intro { bottom: calc(80px + env(safe-area-inset-bottom)); }

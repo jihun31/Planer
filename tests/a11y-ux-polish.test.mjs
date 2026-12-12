@@ -107,7 +107,7 @@ test('timerPreferences 훅들은 useBooleanPreference로 통합되었으며 기�
 
   // 기본값 확인
   assert.equal(useTimerPopupPreference('u1')[0], true);
-  assert.equal(useTimerCompactPreference('u1')[0], true);
+  assert.equal(useTimerCompactPreference('u1')[0], false);
   assert.equal(useStudyGapPreference('u1')[0], false);
   assert.equal(useTimerSwitchPreference('u1')[0], false);
   assert.equal(useFlowRestPreference('u1')[0], false);

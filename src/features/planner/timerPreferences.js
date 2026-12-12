@@ -60,7 +60,7 @@ export function useTimerSwitchPreference(uid) {
 
 // 타이머 팝업을 콤팩트한 크기로 표시한다. 기본은 켬.
 export function useTimerCompactPreference(uid) {
-  return useBooleanPreference(uid ? `planer:timer-compact:${uid}` : null, true);
+  return useBooleanPreference(uid ? `planer:timer-compact:${uid}` : null, false);
 }
 
 // 기록 타이머를 정지하면 다음 활동 창에 일한 시간에 맞춘 "휴식 시작 (N분)" 버튼을 둔다.

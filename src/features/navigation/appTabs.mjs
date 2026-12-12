@@ -2,21 +2,22 @@
 // - 보기(view): 실제로 보이는 화면. 탭 안에 하위 화면(views)이 없으면 탭 id가 곧 보기 id다.
 // - hideable: 켜고 끌 수 있는 보기. 저장 키는 보기 id라서 바꾸면 기존 설정이 사라진다.
 // - hiddenByDefault: 예전부터 쓰던 계정(tabVisibility.mjs의 isNewAccount가 아닌 계정)에서 켜기 전까지 숨긴다.
-//   새 계정은 hideable 전부가 꺼진 채로 시작한다(기록만 보인다).
+//   새 계정은 hideable 전부가 꺼진 채로 시작한다(기록만 보인다). 단 shownForNewAccount인 보기는 새 계정도 처음부터 켠다.
+// - shownForNewAccount: 새 계정에서도 켜진 채 시작한다(저장한 값이 없을 때). 학습 기록은 첫 화면에서 하루 목표 안내를 보여 줘야 해서 켠다.
 // - desc: 기능 추가 창의 한 줄 설명
 // - requires: 'discord'면 디스코드 연동 계정에만, 'desktop'이면 PC 앱에만 보인다.
 // - defaultFrom: 저장한 값이 없으면 이 보기의 켜짐 여부를 따른다(나중에 나눈 보기가 예전 설정을 이어받게).
 // - everyViewOptional: 기능 추가 창에서 첫 보기까지 모든 보기를 따로 켜고 끈다.
 // 기본 탭 순서는 DEFAULT_TAB_ORDER다. 사용자는 기능 추가 창에서 순서를 바꿀 수 있다(탭 id로 저장).
 export const APP_TABS = [
-  { id: 'today', label: '📋 할 일', desc: '1순위·하루 계획·할 일을 한 화면에서 봐요', views: [
+  { id: 'today', label: '📋 할 일', desc: '하루 계획·할 일·월별 목표를 한 화면에서 봐요', views: [
     { id: 'today', label: '할 일', hideable: true },
     { id: 'calendar', label: '캘린더', hideable: true },
   ] },
   { id: 'time', label: '🕐 기록', desc: '타이머·시간표로 공부·활동 시간을 남겨요', views: [
     { id: 'planner', label: '기록' },
     { id: 'control', label: '통제', hideable: true },
-    { id: 'learning', label: '학습 기록', hideable: true, hiddenByDefault: true },
+    { id: 'learning', label: '학습 기록', hideable: true, hiddenByDefault: true, shownForNewAccount: true },
   ] },
   { id: 'habits', label: '🔁 습관', desc: '매일 반복할 작은 습관을 체크해요', views: [
     { id: 'habits', label: '습관', hideable: true, hiddenByDefault: true },
@@ -84,6 +85,7 @@ export const allViews = (tabs = APP_TABS) => tabs.flatMap(tabViews);
 // 켜고 끌 수 있는 보기 id와, 예전 계정에서 처음부터 꺼 두는 보기 id
 export const HIDEABLE_IDS = allViews().filter(view => view.hideable).map(view => view.id);
 export const LEGACY_HIDDEN_IDS = allViews().filter(view => view.hiddenByDefault).map(view => view.id);
+export const NEW_ACCOUNT_SHOWN_IDS = allViews().filter(view => view.shownForNewAccount).map(view => view.id);
 
 export const meetsRequirement = (view, context) => !view.requires || Boolean(context?.[view.requires]);
 

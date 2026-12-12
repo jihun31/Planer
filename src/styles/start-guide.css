@@ -1,0 +1,41 @@
+/* 처음 설치 안내: 시작 체크리스트, 다음 할 버튼 말풍선, 기능 소개 카드, 키 힌트 */
+.start-list { background:var(--surface,#fff); border:1px solid #c7d2fe; border-radius:14px; padding:14px 16px; margin:0 auto 14px; max-width:1180px; box-shadow:0 1px 4px rgba(99,102,241,.1); }
+.start-list header { display:flex; align-items:center; gap:10px; }
+.start-list header strong { font-size:14px; }
+.start-list header strong span { color:var(--primary); margin-left:4px; }
+.start-list header progress { flex:1; height:6px; accent-color:var(--primary); }
+.start-list header button { border:0; background:none; cursor:pointer; color:var(--text-muted); font-size:14px; padding:2px 6px; border-radius:6px; }
+.start-list header button:hover { background:#eef2ff; }
+.start-list ol { list-style:none; display:grid; gap:10px; margin-top:12px; padding:0; }
+.start-list li { display:flex; gap:10px; align-items:flex-start; font-size:13px; }
+.start-list li p { margin:2px 0 0; color:var(--text-muted); font-size:12.5px; line-height:1.5; }
+.start-list li.is-done b { color:#94a3b8; text-decoration:line-through; }
+.start-list li.is-done p { color:#94a3b8; }
+.start-list li:not(.is-current):not(.is-done) { opacity:.6; }
+.start-list li em { font-style:normal; font-size:11px; font-weight:700; background:#fef3c7; color:#b45309; border-radius:99px; padding:1px 7px; margin-left:6px; }
+.start-list li button, .start-finish button { margin-top:6px; border:1px solid #c7d2fe; background:#eef2ff; color:#4338ca; border-radius:8px; padding:4px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
+.start-check { flex:none; width:22px; height:22px; border-radius:50%; background:var(--border); color:#475569; font-size:12px; font-weight:700; display:grid; place-items:center; }
+.start-list li.is-done .start-check { background:#10b981; color:#fff; }
+.start-list li.is-current .start-check { background:var(--primary); color:#fff; }
+.start-finish { margin:12px 0 0; font-size:13px; color:#047857; }
+
+/* 말풍선은 대상 옆에 따로 띄우고, 테두리가 필요한 대상에는 data-coach 속성이 붙는다. */
+.coach-bubble { position:fixed; z-index:40; background:#b45309; color:#fff; font-size:12.5px; font-weight:700; padding:6px 11px; border-radius:9px; white-space:nowrap; box-shadow:0 4px 14px rgba(0,0,0,.22); pointer-events:none; }
+.coach-bubble::before { content:''; position:absolute; width:10px; height:10px; background:#b45309; transform:rotate(45deg); }
+.coach-bubble.is-bottom::before { top:-5px; left:calc(var(--arrow-x) - 5px); }
+.coach-bubble.is-right::before { left:-5px; top:calc(50% - 5px); }
+[data-coach] { outline:2px solid #f59e0b; outline-offset:3px; border-radius:10px; animation:coach-pulse 1.4s ease-in-out infinite; }
+@keyframes coach-pulse { 0%,100% { outline-offset:3px; } 50% { outline-offset:6px; } }
+
+.feature-intro { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:45; width:min(520px, calc(100vw - 32px)); background:var(--surface,#fff); border:1px solid #c7d2fe; border-radius:14px; padding:14px 16px; box-shadow:0 10px 32px rgba(15,23,42,.22); display:grid; gap:8px; font-size:13px; }
+.feature-intro ul { margin:0; padding-left:18px; display:grid; gap:6px; line-height:1.55; }
+.feature-intro li em { display:block; font-style:normal; font-size:12px; color:var(--primary); }
+.feature-intro div { display:flex; gap:8px; justify-content:flex-end; }
+.feature-intro button { border:1px solid #cbd5e1; background:var(--surface,#fff); border-radius:8px; padding:5px 12px; font:inherit; font-size:12.5px; cursor:pointer; }
+.feature-intro button.is-primary { background:var(--primary); border-color:var(--primary); color:#fff; font-weight:700; }
+
+/* 키 힌트: 그 키를 한 번 쓰면 사라진다. */
+.key-hint, .cal-arrow-hint kbd { font:inherit; font-size:11px; font-weight:700; color:#475569; background:#f1f5f9; border:1px solid #cbd5e1; border-bottom-width:2px; border-radius:6px; padding:1px 6px; white-space:nowrap; }
+.key-hint { margin-left:8px; align-self:center; }
+.cal-arrow-hint { margin:0 0 8px; text-align:center; font-size:11.5px; color:var(--text-muted); }
+.cal-arrow-hint kbd { margin-right:3px; }

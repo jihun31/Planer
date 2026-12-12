@@ -19,4 +19,5 @@ import './focus-session.css';
 import './focus-train.css';
 import './media.css';
 import './music.css';
+import './start-guide.css';
 import './web-app.css';

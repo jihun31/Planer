@@ -17,7 +17,7 @@ import DailySchedule from '../planner/DailySchedule';
 import '../../styles/planner.css';
 
 function PlannerTab({ uid, scheduleHistory, settingsReady, settingsError, control = false, active = false, restTarget, onRestReturn,
-  controlAvailable = true, onTimerSwitch, switchTarget, onTimerPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null, focusTimer = false }) {
+  controlAvailable = true, onTimerSwitch, switchTarget, onTimerPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null, focusTimer = false, arrowHint = false, onArrowUsed }) {
   const today = plannerDate();
   const [selectedDate, setSelectedDate] = useState(today);
   const [calYear,  setCalYear]  = useState(() => Number(today.slice(0, 4)));
@@ -37,6 +37,7 @@ function PlannerTab({ uid, scheduleHistory, settingsReady, settingsError, contro
     [control,planData.loading,planData.error,planData.versions,planData.entries,selectedDate,allActivities]);
 
   useArrowKeys(active, delta => {
+    onArrowUsed?.();
     const nextDate = shiftPlannerDate(selectedDate, delta);
     const [year, month] = nextDate.split('-').map(Number);
     setSelectedDate(nextDate);
@@ -92,7 +93,7 @@ function PlannerTab({ uid, scheduleHistory, settingsReady, settingsError, contro
           <PlannerCalendar
             year={calYear} month={calMonth} selectedDate={selectedDate}
             blocks={blocks} oppositeBlocks={oppositeBlocks} oppositeActivities={oppositeActivities} oppositeMode={oppositeMode}
-            onSelectDate={setSelectedDate} onMonthChange={handleMonthChange} control={control} minimumWeeks={6}
+            onSelectDate={setSelectedDate} onMonthChange={handleMonthChange} control={control} minimumWeeks={6} arrowHint={arrowHint}
           />
           <MonthlyStats year={calYear} month={calMonth} blocks={blocks} activities={allActivities} control={control} loading={loading} error={error} />
         </div>

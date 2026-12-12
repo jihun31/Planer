@@ -118,7 +118,7 @@ function ActivityManager({ activities, onAdd, onDelete, onUpdateOrder, onUpdateG
       <div className="act-chips-row">
         <div className="act-chips">
           {activities.length === 0 && !showRestShortcut ? (
-            <span className="act-empty">활동을 추가하면 표에서 기록할 수 있어요</span>
+            <span className="act-empty">활동을 추가하면 표에서 기록할 수 있어요. 그다음 학습 기록에서 하루 목표 시간을 정해요</span>
           ) : (
             displayActivities.map((a, idx) => (
               <span key={a.id} className={`act-chip${colorMode && colorTarget === a.id ? ' act-chip-color-target' : ''}`}
@@ -193,7 +193,7 @@ function ActivityManager({ activities, onAdd, onDelete, onUpdateOrder, onUpdateG
         <input
           className="form-input"
           style={{ flex: 1, minWidth: '120px' }}
-          placeholder="활동 이름 (예: 독서, 기타, 운동, 휴식)"
+          placeholder={control ? '활동 이름 (예: 생활, 휴식 / 쇼츠, 빈둥)' : '활동 이름 (예: 강의, 독서, 운동, 영어)'}
           value={name}
           disabled={addDisabled}
           onChange={(e) => setName(e.target.value)}

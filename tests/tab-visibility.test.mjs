@@ -8,6 +8,7 @@ import { APP_TABS, DEFAULT_TAB_ORDER, HIDEABLE_IDS, LEGACY_TAB_ORDER, availableV
 
 const allShown = {today:true,calendar:true,control:true,learning:true,habits:true,arrival:true,notes:true,media:true,works:true,music:true,groups:true,checkin:true};
 const allHidden = Object.fromEntries(Object.keys(allShown).map(id => [id,false]));
+const newDefault = {...allHidden,learning:true};
 const topIds = tabs => tabs.map(tab => tab.id);
 const views = (tabs,id) => tabs.find(tab => tab.id === id).views.map(view => view.id);
 
@@ -31,12 +32,12 @@ test('six features; control·learning, calendar, arrival, check-in and works·mu
   assert.equal(tabAvailable(APP_TABS.find(tab => tab.id === 'groups'),{discord:false}),true);
 });
 
-test('a new account starts with only 기록; older accounts keep the old defaults', () => {
-  // 새 계정: 저장한 값이 없으면 모두 꺼짐 → 기록 탭(기록 화면 하나)만
-  assert.deepEqual(readTabVisibility(null,{newAccount:true}),allHidden);
-  assert.deepEqual(viewOrder(visibleTabs(readTabVisibility(null,{newAccount:true}),{discord:true})),['planner']);
+test('a new account starts with 기록 and 학습 기록 (통제 off); older accounts keep the old defaults', () => {
+  // 새 계정: 저장한 값이 없으면 학습 기록만 켜짐 → 기록 탭에 기록·학습 기록 두 화면
+  assert.deepEqual(readTabVisibility(null,{newAccount:true}),newDefault);
+  assert.deepEqual(viewOrder(visibleTabs(readTabVisibility(null,{newAccount:true}),{discord:true})),['planner','learning']);
   assert.deepEqual(readTabVisibility(null,{newAccount:true,webApp:true}).media,false);
-  assert.deepEqual(readTabVisibility('{"habits":true}',{newAccount:true}),{...allHidden,habits:true});
+  assert.deepEqual(readTabVisibility('{"habits":true}',{newAccount:true}),{...newDefault,habits:true});
   // 예전 계정: 습관·아침 도착·여가·학습 기록만 꺼짐(웹앱은 매체가 보임)
   const legacy = {...allShown,habits:false,arrival:false,media:false,works:false,music:false,learning:false};
   assert.deepEqual(readTabVisibility(null),legacy);
@@ -50,7 +51,7 @@ test('a new account starts with only 기록; older accounts keep the old default
   assert.deepEqual(readTabVisibility('{"notes":false,"learning":true}'),{...legacy,notes:false,learning:true});
   // 저장한 설정은 계정 종류와 상관없이 그대로
   const saved = JSON.stringify({today:true,control:false,groups:false,checkin:true});
-  assert.deepEqual(readTabVisibility(saved,{newAccount:true}),{...allHidden,today:true,checkin:true});
+  assert.deepEqual(readTabVisibility(saved,{newAccount:true}),{...newDefault,today:true,checkin:true});
   assert.equal(readTabVisibility(saved).control,false);
   assert.equal(isNewAccount({metadata:{creationTime:'Sat, 12 Dec 2026 01:00:00 GMT'}}),true);
   assert.equal(isNewAccount({metadata:{creationTime:'Wed, 01 Jan 2025 00:00:00 GMT'}}),false);
@@ -162,10 +163,10 @@ test('feature choices survive reopening, remain account-specific, and notify mou
   assert.throws(() => set({}));
   assert.throws(() => set({notes:'no'}));
   assert.deepEqual(events,['planer:tab-visibility','planer:tab-visibility']);
-  // 새 계정은 기록만 켜진 채 시작하고, 켠 기능만 저장된다
+  // 새 계정은 기록·학습 기록만 켜진 채 시작하고, 켠 기능만 저장된다
   assert.equal(hook('carol',true)[0].today,false);
   hook('carol',true)[1]({habits:true});
-  assert.deepEqual(JSON.parse(storage.get('planer:tab-visibility:carol')),{...allHidden,habits:true});
+  assert.deepEqual(JSON.parse(storage.get('planer:tab-visibility:carol')),{...newDefault,habits:true});
   // 예전 계정의 웹앱은 매체가 보이고, 다른 기능을 바꿔도 남고, 직접 끄면 꺼진다
   const web = load(true).hook;
   assert.equal(load(false).hook('alice')[0].media,false);
