@@ -76,22 +76,18 @@ export function focusLengthError(raw) {
 }
 
 /**
- * 시작 시점 → 지금부터 몇 초 뒤인지. 직접 입력은 'HH:MM'(이 기기 시계 기준 다음에 오는 그 시각, 24시간 안).
+ * 시작 시점 → 지금부터 몇 초 뒤인지. 직접 입력은 지금부터 몇 분 뒤(숫자, 1분 이상 24시간 안).
  * 결과 { sec, error } — error가 있으면 sec는 null.
  */
-export function focusStartOffset(choiceId, clock, now = new Date()) {
+export function focusStartOffset(choiceId, minutesText) {
   const choice = FOCUS_START_CHOICES.find((c) => c.id === choiceId);
   if (!choice) return { sec: null, error: '시작 시점을 골라 주세요.' };
   if (choice.id !== 'custom') return { sec: choice.minutes * 60, error: '' };
-  const match = /^(\d{1,2}):(\d{2})$/.exec(String(clock ?? '').trim());
-  const hour = match ? Number(match[1]) : NaN;
-  const minute = match ? Number(match[2]) : NaN;
-  if (!match || hour > 23 || minute > 59) return { sec: null, error: '시작 시각을 21:30처럼 적어 주세요.' };
-  const target = new Date(now.getTime());
-  target.setHours(hour, minute, 0, 0);
-  if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
-  const sec = Math.round((target.getTime() - now.getTime()) / 1000);
-  if (sec > MAX_START_OFFSET_SEC) return { sec: null, error: '시작 시각은 지금부터 24시간 안으로 정해 주세요.' };
+  const text = String(minutesText ?? '').trim();
+  if (!/^\d{1,4}$/.test(text)) return { sec: null, error: '시작은 지금부터 몇 분 뒤인지 숫자로 적어 주세요.' };
+  const sec = Number(text) * 60;
+  if (sec < 60) return { sec: null, error: '시작은 1분 뒤부터 정할 수 있어요. 바로 시작은 "지금 바로"를 골라 주세요.' };
+  if (sec > MAX_START_OFFSET_SEC) return { sec: null, error: '시작은 지금부터 24시간(1440분) 안으로 정해 주세요.' };
   return { sec, error: '' };
 }
 

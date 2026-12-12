@@ -34,18 +34,18 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
   const [length, setLength] = useState(presetLength);
   const [customLength, setCustomLength] = useState(presetLength === 'custom' ? String(again.durationMin) : '60');
   const [start, setStart] = useState('now');
-  const [clock, setClock] = useState('');
+  const [startMin, setStartMin] = useState('20');
   const [theme, setTheme] = useState(() => focusThemeOf(again?.theme));
   const [showSubject, setShowSubject] = useState(true);
 
   const minutes = length === 'custom' ? customLength : String(length);
-  const offset = focusStartOffset(start, clock);
+  const offset = focusStartOffset(start, startMin);
   const error = focusTitleError(title) || focusLengthError(minutes) || offset.error;
-  const startText = start === 'custom' ? (clock ? `${clock} 시작` : '시작 시각을 정해 주세요') : `${FOCUS_START_CHOICES.find((c) => c.id === start).label} 시작`;
+  const startText = `${start === 'custom' ? `${startMin}분 후` : FOCUS_START_CHOICES.find((c) => c.id === start).label} 시작`;
 
   const submit = (e) => {
     e.preventDefault();
-    const fresh = focusStartOffset(start, clock); // 폼을 오래 열어 둔 경우를 위해 누른 때 다시 잰다
+    const fresh = focusStartOffset(start, startMin);
     if (error || fresh.error || busy) return;
     onOpen({ title: title.trim(), theme: theme.id, durationMin: Number(minutes), startOffsetSec: fresh.sec, showSubject });
   };
@@ -88,8 +88,9 @@ export default function FocusOpenForm({ busy, onOpen, again = null, onCancel = n
           </div>
           {start === 'custom' && (
             <label className="fs-row">
-              <input type="time" className="fs-input is-short" aria-label="시작 시각" value={clock} onChange={(e) => setClock(e.target.value)} />
-              시작 <span className="fs-muted">(지금부터 24시간 안)</span>
+              <input type="text" inputMode="numeric" className="fs-input is-short" aria-label="시작까지(분)" value={startMin}
+                onChange={(e) => setStartMin(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+              분 후 시작 <span className="fs-muted">(24시간 안)</span>
             </label>
           )}
         </div>
