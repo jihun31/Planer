@@ -199,8 +199,8 @@ runDomTest(__filename, { fixture: 'tests/fixtures/pet-settings.html', timeout: 4
       btnByText('숨기기').click();
       await tick();
       assert(btnByText('완료'), 'Hide toggle should switch to 완료');
-      const animalNames = ['삼색 고양이', '부엉이', '시바견', '아기 용', '레서판다', '아기 돼지 삼형제', '브레멘 음악대', '고슴도치', '문어', '모르텐', '책 먹는 여우'];
-      const animalIds = ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox'];
+      const animalNames = ['삼색 고양이', '부엉이', '시바견', '아기 용', '레서판다', '아기 돼지 삼형제', '브레멘 음악대', '고슴도치', '문어', '모르텐', '책 먹는 여우', '사슴', '라쿤'];
+      const animalIds = ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'deer', 'raccoon'];
       for (const name of animalNames) { petCard(name).click(); await tick(); }
       assert(JSON.stringify(readSaved().hiddenPets) === JSON.stringify(animalIds), 'Hidden pets not saved: ' + JSON.stringify(readSaved().hiddenPets));
       assert(animalNames.every(name => petCard(name)?.classList.contains('is-hidden')), 'Hidden pets should stay dimmed in edit mode');

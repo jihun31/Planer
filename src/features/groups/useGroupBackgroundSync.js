@@ -16,7 +16,7 @@ import { cancelFriendCheckIn, checkInFriendPlan, writeFriendPresence } from './g
  *    그룹별 내 계획·인증·휴식(groupDataById)은 useMyGroupPlanData가 구독해 넘겨준다.
  * 그룹에 가입하지 않은 사용자는 아무 리스너·쓰기도 실행하지 않습니다.
  */
-export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learning, pet = null }) {
+export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learning, pet = null, sharedParty = null }) {
   const today = useBaseDate();
   const runningStudyTimer = useRunningStudyTimer(uid);
   const groupIdsKey = groups.map((g) => g.id).sort().join(',');
@@ -33,10 +33,12 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
   // 학습 기록을 다 읽기 전에는 지난 날짜를 0으로 덮어쓰지 않게 null로 보낸다.
   const recent = learningReady ? recentDailyMinutes(learning?.stats?.days, today, todayBaseMinutes) : null;
   const recentKey = recent ? recent.join(',') : '';
+  const sharedPartyKey = sharedParty ? JSON.stringify(sharedParty) : '';
   useEffect(() => {
     if (!uid || !groupIdsKey) return undefined;
     if (!learningReady && !runningStudyTimer) return undefined;
     const ids = groupIdsKey.split(',');
+    const parsedShared = sharedPartyKey ? JSON.parse(sharedPartyKey) : null;
     const payload = {
       uid,
       baseDate: today,
@@ -47,6 +49,7 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
       todayBaseMinutes,
       recentMinutes: recentKey ? recentKey.split(',').map(Number) : null,
       pet: petType ? { type: petType, stage: petStage } : null,
+      ...(parsedShared ? { sharedQuests: parsedShared.sharedQuests, topStat: parsedShared.topStat } : {}),
     };
     const signature = JSON.stringify(payload);
 
@@ -71,7 +74,7 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
       clearTimeout(delayTimer);
       if (heartbeat) clearInterval(heartbeat);
     };
-  }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes, recentKey, petType, petStage]);
+  }, [uid, groupIdsKey, learningReady, today, runningStudyTimer, todayBaseMinutes, recentKey, petType, petStage, sharedPartyKey]);
 
   // 앱 창을 닫을 때 공부 중이었다면 휴식 상태로 전환 시도 (기본 펫, 이미지 펫은 공부하지 않을 때 그림으로 내보냄)
   const cleanupRef = useRef({ uid, groupIdsKey, today, todayBaseMinutes, recentMinutes: null, idlePet: null, studying: false });

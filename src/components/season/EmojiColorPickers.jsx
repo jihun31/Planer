@@ -1,0 +1,76 @@
+import { STAT_EMOJI_GROUPS, STAT_PALETTE } from '../../features/season/seasonModel.mjs';
+
+export function EmojiPickerGrid({ value, onChange, groups = STAT_EMOJI_GROUPS, flatList = null }) {
+  if (flatList) {
+    return (
+      <div className="emoji-picker-row">
+        {flatList.map(em => (
+          <button
+            key={em}
+            type="button"
+            className={`emoji-pick-btn ${em === value ? 'is-on' : ''}`}
+            onClick={() => onChange(em)}
+            title={em}
+          >
+            {em}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="emoji-picker-box">
+      {groups.map(([label, list]) => (
+        <div key={label}>
+          <span className="emoji-group-lbl">{label}</span>
+          <div className="emoji-picker-row">
+            {list.map(em => (
+              <button
+                key={em}
+                type="button"
+                className={`emoji-pick-btn ${em === value ? 'is-on' : ''}`}
+                onClick={() => onChange(em)}
+                title={em}
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ColorSwatchPicker({ value, onChange }) {
+  const cur = (value || STAT_PALETTE[0]).toLowerCase();
+  return (
+    <div className="color-swatch-row">
+      {STAT_PALETTE.map(hex => (
+        <button
+          key={hex}
+          type="button"
+          className={`color-swatch-btn ${hex.toLowerCase() === cur ? 'is-on' : ''}`}
+          style={{ background: hex }}
+          onClick={() => onChange(hex)}
+          aria-label={`색상 ${hex}`}
+          title={hex}
+        />
+      ))}
+      <label className="color-custom-wrap" title="RGB 색상 직접 선택">
+        <input type="color" value={cur} onChange={e => onChange(e.target.value)} />
+        <span>RGB</span>
+      </label>
+    </div>
+  );
+}
+
+export function XpStepper({ value, onChange, min = 10, max = 200, step = 10, format = v => `+${v} XP` }) {
+  return (
+    <span className="xp-stepper">
+      <button type="button" onClick={() => onChange(Math.max(min, Math.round((value - step) * 10) / 10))}>−</button>
+      <span style={{ color: 'var(--primary-dark, #4f46e5)' }}>{format(value)}</span>
+      <button type="button" onClick={() => onChange(Math.min(max, Math.round((value + step) * 10) / 10))}>+</button>
+    </span>
+  );
+}

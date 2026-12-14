@@ -200,6 +200,8 @@ export function presenceDoc({
   todayBaseMinutes = 0,
   pet = null,
   recentMinutes = null,
+  sharedQuests = undefined,
+  topStat = undefined,
   ts,
 }) {
   const safeColor = /^#[0-9a-fA-F]{6}$/.test(activityColor || '') ? activityColor : '';
@@ -216,7 +218,7 @@ export function presenceDoc({
   const petType = PET_IDS.includes(pet?.type) ? pet.type : null;
   const stage = Math.floor(Number(pet?.stage));
   const petStage = petType ? (Number.isFinite(stage) ? Math.max(0, Math.min(5, stage)) : 0) : null;
-  return {
+  const doc = {
     uid,
     baseDate,
     studying: Boolean(studying),
@@ -229,6 +231,13 @@ export function presenceDoc({
     petStage,
     heartbeatAt: ts,
   };
+  if (sharedQuests !== undefined) {
+    doc.sharedQuests = Array.isArray(sharedQuests) ? sharedQuests.slice(0, 5) : null;
+  }
+  if (topStat !== undefined) {
+    doc.topStat = typeof topStat === 'string' && topStat.trim() ? topStat.trim().slice(0, 50) : null;
+  }
+  return doc;
 }
 
 /** 고칠 벌금 금액 입력 검사. 문제가 없으면 '' (지우기는 0을 따로 쓴다) */

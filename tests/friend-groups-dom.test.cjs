@@ -244,7 +244,7 @@ runDomTest(__filename, {
       await tick();
       await switchTo('bob');
       await wait(() => tabButton('friends')?.getAttribute('aria-selected') === 'true', 'Bob friends tab not default');
-      await wait(() => body().includes('1명 공부 중') && body().includes('알고리즘'), 'Live study status not visible to Bob');
+      await wait(() => cardOf('앨리스2')?.classList.contains('is-live') && body().includes('알고리즘'), 'Live study status not visible to Bob');
       await wait(() => cardOf('앨리스2')?.querySelector('.fg-face .pet-art img'), 'Alice pet art not shown to Bob');
       const aliceCard = cardOf('앨리스2');
       assert(aliceCard.querySelector('.fg-face').title === '부엉이 · 별 그리기', 'Alice pet title should omit stage number: ' + aliceCard.querySelector('.fg-face').title);
@@ -278,11 +278,7 @@ runDomTest(__filename, {
       const bobCard = () => cardOf('밥');
       assert(bobCard().querySelector('.fg-face-initial')?.textContent === '밥', 'Pet-off member should show initial');
       await wait(() => bobCard().textContent.includes('계획 없음') && bobCard().querySelector('.fg-week-h'), 'Bob card week/plan wrong: ' + bobCard().textContent);
-      const stack = [...document.querySelectorAll('.fg-stack i')];
-      const aliceShare = stack.find((i) => i.textContent.startsWith('앨리스2 '));
-      assert(stack.length === 2 && /^앨리스2 [12]:\\d\\d$/.test(aliceShare?.textContent || '') && /\\(\\d+%\\)/.test(aliceShare.title), 'Group stack wrong: ' + stack.map((i) => i.textContent + '/' + i.title).join('|'));
-      assert(stack[0] === aliceShare, 'Stack should be ordered by today minutes');
-      assert(body().includes('그룹 누적'), 'Group total missing');
+      assert(!document.querySelector('.fg-stack'), 'Group total stack bar should be removed');
       stopTimer();
 
       // 4-0) 이전 버전 친구(recentMinutes 없음)는 안내, 어제 마지막으로 쓴 친구는 어제 칸에 놓인다

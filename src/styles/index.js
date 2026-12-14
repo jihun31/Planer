@@ -12,6 +12,7 @@ import './notes.css';
 import './calendar.css';
 import './tonkatsu.css';
 import './app.css';
+import './season.css';
 import './goals.css';
 import './tasks.css';
 import './friend-groups.css';

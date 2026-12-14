@@ -8,7 +8,6 @@ import {
   sharedPetOf,
   sharedWeekOf,
   sortPresenceBoard,
-  swatchBackground,
 } from '../../features/groups/presenceModel.mjs';
 import { markOrder } from '../../features/groups/fineChart.mjs';
 import { NUDGE_MESSAGE_MAX, formatNudgeWait, nudgeText, sentNudgeStatus } from '../../features/groups/nudgeModel.mjs';
@@ -16,19 +15,13 @@ import { sendFriendNudge, subscribeFriendNudges } from '../../features/groups/gr
 import { planItemsOf, planLine } from '../../features/groups/planLabels.mjs';
 import { useDevMode } from '../../features/devMode/devMode';
 import PetArt from '../pet/PetArt';
+import GroupRaidCard from './GroupRaidCard';
 
 const DONE_MARKS = new Set(['✅', '☑️', '🏆']);
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const BAR_HEIGHT = 46;
 
 const weekdayOf = (date) => WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
-
-/** 'H:MM'(1시간 이상) 또는 'N분' — 오늘 누적 막대 조각 안의 짧은 글자 */
-function shortMinutes(minutes) {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h ? `${h}:${String(m).padStart(2, '0')}` : `${m}분`;
-}
 
 function memberCheckInSummary(view, today) {
   let done = 0;
@@ -266,6 +259,7 @@ function FriendCard({ entry, isMe, today, checkIns, maxDay, wake }) {
             <span className="fg-name">
               {member.displayName} {isMe && <small>나</small>}
             </span>
+            {entry.topStat && <span className="fg-muted" style={{ fontSize: '0.72rem' }}>{entry.topStat}</span>}
             <span className="fg-clock" aria-label={`${member.displayName} 오늘 공부 시간`}>
               {formatStudyClock(presence.totalSeconds)}
             </span>
@@ -282,6 +276,21 @@ function FriendCard({ entry, isMe, today, checkIns, maxDay, wake }) {
           </span>
         </span>
         <WeekBars week={week} color={swatch.color} maxDay={maxDay} />
+        {entry.sharedQuests?.length > 0 && (
+          <span className="fg-shared-quests">
+            {entry.sharedQuests.slice(0, 2).map((q, idx) => (
+              <span key={idx} className="fg-shared-q-row">
+                <span className="fg-shared-q-top">
+                  <span>⚔️ {q.title}</span>
+                  <span style={{ color: swatch.color }}>{q.pct}%</span>
+                </span>
+                <span className="quest-bar-track" style={{ height: 5 }}>
+                  <span className="quest-bar-fill" style={{ width: `${Math.min(100, Math.max(0, q.pct || 0))}%`, background: swatch.color, display: 'block' }} />
+                </span>
+              </span>
+            ))}
+          </span>
+        )}
         <span className="fg-foot">
           {items.length ? (
             <span className="fg-marks">
@@ -343,7 +352,7 @@ function FriendCard({ entry, isMe, today, checkIns, maxDay, wake }) {
   );
 }
 
-export default function GroupFriendsBoard({ detail, myUid, groupId = null, myName = '', pet = null }) {
+export default function GroupFriendsBoard({ detail, myUid, groupId = null, myName = '', pet = null, raidState = null }) {
   const { today, members, plans, checkIns, views, presence: presenceList } = detail;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [composeUid, setComposeUid] = useState(null);
@@ -374,6 +383,8 @@ export default function GroupFriendsBoard({ detail, myUid, groupId = null, myNam
           swatch: friendSwatch(colorOrder.indexOf(uid)),
           week: sharedWeekOf(presenceByUid[uid], today, Math.floor(presence.totalSeconds / 60)),
           pet: sharedPetOf(presenceByUid[uid], today),
+          sharedQuests: Array.isArray(presenceByUid[uid]?.sharedQuests) ? presenceByUid[uid].sharedQuests : [],
+          topStat: typeof presenceByUid[uid]?.topStat === 'string' ? presenceByUid[uid].topStat : '',
           progress: memberCheckInSummary(view, today),
         };
       });
@@ -392,45 +403,15 @@ export default function GroupFriendsBoard({ detail, myUid, groupId = null, myNam
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
     .slice(0, 12);
 
-  const studyingCount = board.filter((x) => x.presence.studying).length;
-  const totalSeconds = board.reduce((sum, x) => sum + x.presence.totalSeconds, 0);
-  const totalGroupMinutes = Math.floor(totalSeconds / 60);
-  const shares = board
-    .filter((x) => x.presence.totalSeconds > 0)
-    .sort((a, b) => b.presence.totalSeconds - a.presence.totalSeconds);
-  const shareText = (x) => {
-    const minutes = Math.floor(x.presence.totalSeconds / 60);
-    return `${x.member.displayName} ${formatStudyMinutes(minutes)} (${Math.round((x.presence.totalSeconds / totalSeconds) * 100)}%)`;
-  };
   const maxDay = Math.max(1, ...board.flatMap((x) => x.week.minutes || []));
   const cols = board.length <= 4 ? Math.max(1, board.length) : 3;
 
   return (
     <section className="fg-view fg-friends" aria-label="친구들">
-      <div className="fg-box fg-head">
-        <div className="fg-headline">
-          <span>오늘({today.slice(5)}) 그룹 누적 <strong>{formatStudyMinutes(totalGroupMinutes)}</strong></span>
-          {studyingCount > 0
-            ? <b className="is-live">● {studyingCount}명 공부 중</b>
-            : <span className="fg-muted">지금 공부 중인 친구 없음</span>}
-          {devMode && <span className="fg-dev-badge" title="깨우기 대기 없음 · 공부 중인 친구도 깨우기">🛠 개발자 모드</span>}
-        </div>
-        <div
-          className="fg-stack"
-          role="img"
-          aria-label={shares.length ? `오늘 친구별 공부 시간: ${shares.map(shareText).join(', ')}` : '오늘 아직 공부 기록이 없어요'}
-        >
-          {shares.map((x) => (
-            <i
-              key={x.uid}
-              title={shareText(x)}
-              style={{ flex: `${x.presence.totalSeconds / totalSeconds} 1 0`, background: swatchBackground(x.swatch) }}
-            >
-              {x.member.displayName} {shortMinutes(Math.floor(x.presence.totalSeconds / 60))}
-            </i>
-          ))}
-        </div>
-      </div>
+      {devMode && <span className="fg-dev-badge" title="깨우기 대기 없음 · 공부 중인 친구도 깨우기">🛠 개발자 모드</span>}
+      {raidState && (
+        <GroupRaidCard raidState={raidState} members={members} myUid={myUid} myName={myName} />
+      )}
 
       <div className="fg-grid" style={{ '--fg-cols': cols }}>
         {board.map((entry) => (

@@ -1,18 +1,12 @@
 import { calendarToday, formatCalendarDate, isCalendarDate } from '../calendar/calendarDates.mjs';
 
 export { calendarToday as planToday };
-export const WEEKDAYS=[{value:1,label:'월'},{value:2,label:'화'},{value:3,label:'수'},{value:4,label:'목'},
-  {value:5,label:'금'},{value:6,label:'토'},{value:0,label:'일'}];
-export const weekdayFor=date=>new Date(`${date}T12:00:00`).getDay();
+const weekdayFor=date=>new Date(`${date}T12:00:00`).getDay();
 export function shiftPlanDate(date,days) {
   const value=new Date(`${date}T12:00:00`);value.setDate(value.getDate()+days);return formatCalendarDate(value);
 }
 export const planDateWindow=date=>[-1,0,1].map(offset=>shiftPlanDate(date,offset)).filter(isCalendarDate);
 export const overrideId=(date,routineId)=>`${date}_${routineId}`;
-export function planTime(minute) {
-  const day=Math.floor(minute/1440),clock=minute%1440;
-  return `${day ? '다음날 ' : ''}${String(Math.floor(clock/60)).padStart(2,'0')}:${String(clock%60).padStart(2,'0')}`;
-}
 export function minuteFromTime(value) {
   if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new Error('시간을 확인해 주세요.');
   const [hours,minutes]=value.split(':').map(Number);return hours*60+minutes;

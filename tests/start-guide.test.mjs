@@ -37,7 +37,7 @@ test('Tab 키 안내는 키보드가 있는 PC 앱에만 들어간다', () => {
 test('기능 소개 문구는 켤 수 있는 모든 화면에 있고 사라진 1순위를 말하지 않는다', () => {
   for (const id of HIDEABLE_IDS) assert.ok(FEATURE_INTROS[id]?.title && FEATURE_INTROS[id]?.text, `${id} 소개`);
   assert.ok(Object.values(FEATURE_INTROS).every(intro => !/1순위/.test(intro.text)));
-  assert.match(FEATURE_INTROS.today.text, /할 일·습관·월별 목표/);
+  assert.match(FEATURE_INTROS.today.text, /하루 계획/);
 });
 
 test('새로 켠 화면만 한 번씩 소개하고, 같은 탭에서 함께 켜진 화면은 한 카드로 묶는다', () => {

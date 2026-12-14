@@ -10,14 +10,13 @@
 // - everyViewOptional: 기능 추가 창에서 첫 보기까지 모든 보기를 따로 켜고 끈다.
 // 기본 탭 순서는 DEFAULT_TAB_ORDER다. 사용자는 기능 추가 창에서 순서를 바꿀 수 있다(탭 id로 저장).
 export const APP_TABS = [
-  { id: 'today', label: '📋 할 일', desc: '하루 계획·할 일·월별 목표를 한 화면에서 봐요', views: [
+  { id: 'today', label: '⚔️ 할 일', desc: '시즌 목표·별자리 스킬 맵과 하루 계획·캘린더를 관리해요', views: [
+    { id: 'season', label: '목표', hideable: true, shownForNewAccount: true },
     { id: 'today', label: '할 일', hideable: true },
-    { id: 'calendar', label: '캘린더', hideable: true },
   ] },
   { id: 'time', label: '🕐 기록', desc: '타이머·시간표로 공부·활동 시간을 남겨요', views: [
     { id: 'planner', label: '기록' },
     { id: 'control', label: '통제', hideable: true },
-    { id: 'learning', label: '학습 기록', hideable: true, hiddenByDefault: true, shownForNewAccount: true },
   ] },
   { id: 'habits', label: '🔁 습관', desc: '매일 반복할 작은 습관을 체크해요', views: [
     { id: 'habits', label: '습관', hideable: true, hiddenByDefault: true },
@@ -30,15 +29,17 @@ export const APP_TABS = [
     { id: 'works', label: '작품', hideable: true, hiddenByDefault: true, requires: 'desktop', defaultFrom: 'media' },
     { id: 'music', label: '음악', hideable: true, hiddenByDefault: true, defaultFrom: 'media' },
   ] },
-  // 친구 그룹과, 그룹의 내 계획·(디스코드 연동 계정은) 돈까스 계획 인증(CheckInTab.jsx).
-  { id: 'groups', label: '👥 친구', desc: '친구와 공부 현황·계획을 나누고 같이 집중해요', views: [
-    { id: 'groups', label: '그룹', hideable: true },
-    { id: 'checkin', label: '인증', hideable: true },
+  // 친구 그룹: 파티(친구들·협동 레이드) · 계획(내 계획·돈까스 인증 통합) · 벌금 · 집중
+  { id: 'groups', label: '👥 친구', desc: '친구와 협동 레이드·계획 인증·같이 집중을 함께해요', views: [
+    { id: 'groups', label: '파티', hideable: true },
+    { id: 'groups-plans', label: '계획', hideable: true, defaultFrom: 'groups' },
+    { id: 'groups-ledger', label: '벌금', hideable: true, defaultFrom: 'groups' },
+    { id: 'groups-focus', label: '집중 🔥', hideable: true, defaultFrom: 'groups' },
   ] },
 ];
 
-// 기본 탭 순서. 순서를 저장한 적 없는 예전 계정은 예전 기본 순서(APP_TABS 순서)를 그대로 쓴다.
-export const DEFAULT_TAB_ORDER = ['time', 'today', 'habits', 'memo', 'media', 'groups'];
+// 기본 탭 순서: 할 일(목표·할 일)이 가장 왼쪽에 온다.
+export const DEFAULT_TAB_ORDER = ['today', 'time', 'habits', 'memo', 'media', 'groups'];
 export const LEGACY_TAB_ORDER = APP_TABS.map(tab => tab.id);
 
 // 하나의 탭으로 합쳐진 예전 탭 id. 저장된 순서에서 먼저 나온 자리를 합친 탭이 이어받는다.

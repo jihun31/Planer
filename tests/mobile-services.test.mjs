@@ -5,8 +5,8 @@ import { DEFAULT_SHORTCUTS, MOBILE_SERVICES, addShortcut, availableServices, mov
   from '../src/features/navigation/mobileServices.mjs';
 import { allViews } from '../src/features/navigation/appTabs.mjs';
 
-test('home shortcuts default to media, music gallery and check-in, or to 기록 alone for a new account', () => {
-  assert.deepEqual(DEFAULT_SHORTCUTS, ['media', 'music', 'checkin']);
+test('home shortcuts default to media, music gallery and groups, or to 기록 alone for a new account', () => {
+  assert.deepEqual(DEFAULT_SHORTCUTS, ['media', 'music', 'groups']);
   assert.deepEqual(readShortcuts(null), DEFAULT_SHORTCUTS);
   assert.deepEqual(readShortcuts('broken'), DEFAULT_SHORTCUTS);
   assert.deepEqual(readShortcuts('{"a":1}'), DEFAULT_SHORTCUTS);
@@ -22,15 +22,15 @@ test('saved shortcuts keep their order, drop unknown and repeated ids, and may b
 });
 
 test('editing moves, adds and removes shortcuts without going past either end', () => {
-  const list = ['media', 'music', 'checkin'];
-  assert.deepEqual(moveShortcut(list, 'music', -1), ['music', 'media', 'checkin']);
-  assert.deepEqual(moveShortcut(list, 'music', 1), ['media', 'checkin', 'music']);
+  const list = ['media', 'music', 'groups'];
+  assert.deepEqual(moveShortcut(list, 'music', -1), ['music', 'media', 'groups']);
+  assert.deepEqual(moveShortcut(list, 'music', 1), ['media', 'groups', 'music']);
   assert.equal(moveShortcut(list, 'media', -1), list);
-  assert.equal(moveShortcut(list, 'checkin', 1), list);
-  assert.deepEqual(addShortcut(list, 'time'), ['media', 'music', 'checkin', 'time']);
+  assert.equal(moveShortcut(list, 'groups', 1), list);
+  assert.deepEqual(addShortcut(list, 'time'), ['media', 'music', 'groups', 'time']);
   assert.equal(addShortcut(list, 'music'), list);
   assert.equal(addShortcut(list, 'unknown'), list);
-  assert.deepEqual(removeShortcut(list, 'music'), ['media', 'checkin']);
+  assert.deepEqual(removeShortcut(list, 'music'), ['media', 'groups']);
 });
 
 test('services follow the visible views, and 여가 › 매체·음악 are turned on separately', () => {
@@ -51,6 +51,8 @@ test('every app view the web app can open belongs to exactly one mobile service'
   assert.equal(serviceOfView('works'), null, '작품 is PC only');
   assert.equal(serviceOfView('control'), 'time');
   assert.equal(serviceOfView('music'), 'music');
+  assert.equal(serviceOfView('season'), 'season');
+  assert.equal(serviceOfView('groups-focus'), 'groups');
   assert.equal(serviceOfView('nope'), null);
   const all = MOBILE_SERVICES.flatMap(service => service.views);
   assert.equal(new Set(all).size, all.length);

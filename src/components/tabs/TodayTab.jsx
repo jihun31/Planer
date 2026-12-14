@@ -1,59 +1,52 @@
 import { useState } from "react";
 import { todayStr } from "../../features/habits/habitService";
-import { GoalPopup, DeadlineGoalsBlock } from "../today/GoalsPanel";
 import { TaskPopup, AllTasksBlock } from "../today/TasksPanel";
 import TodayMain from "../today/TodayMain";
-import DayPlanBlock from '../today/DayPlanBlock';
+import CalendarTab from "./CalendarTab";
 import TodayHabitsBlock from '../today/TodayHabitsBlock';
 import { toggleFriendDayPlan } from "../../features/groups/groupService";
 
-/* ── 탭 루트 ── */
-function TodayTab({ uid, tasks: tasksData, todos: todosData, goalsData, habitsData, groupPlans, onOpenHabits, scheduleHistory, settingsReady, settingsError }) {
+/* ── 할 일 탭: 하루 계획 + 월간 캘린더(기존 계획표 자리) + 오늘 습관 + 전체 할 일 ── */
+function TodayTab({ uid, tasks: tasksData, todos: todosData, habitsData, groupPlans, onOpenHabits, active = false, onSyncQuestSub }) {
   const { tasks, addTask, toggleTask, deleteTask } = tasksData;
   const { todos, addTodo, deleteTodo } = todosData;
-  const { goals = [], subGoals = [], addGoal, deleteGoal, updateGoalColor, updateGoalTitle, addSubGoal, deleteSubGoal, toggleSubGoal } = goalsData;
 
   const [selectedDate, setSelectedDate] = useState(todayStr());
-  const [goalPopup,    setGoalPopup]    = useState(false);
-  const [taskPopup,    setTaskPopup]    = useState(false);
+  const [taskPopup, setTaskPopup] = useState(false);
 
   // 하루 계획에 고정한 그룹 계획: 그룹 탭의 인증·인증 취소와 같은 기록을 쓴다.
   const toggleGroupPlan = (item, action, date) => toggleFriendDayPlan(item, action, uid, date);
 
+  // 목표 마일스톤에서 보낸 할 일을 체크하면 목표 탭의 마일스톤도 함께 동기화한다.
+  const handleToggleTask = async (id, completed, task) => {
+    await toggleTask(id, completed);
+    if (task?.questId && task?.subId) {
+      onSyncQuestSub?.(task.questId, task.subId, !completed);
+    }
+  };
+
   return (
     <div className="today-page">
       <div className="today-layout">
-        {/* 하루 계획 카드와 계획표 카드는 같은 날짜를 쓴다 */}
         <div className="today-main-column">
           <section className="today-plan-card" aria-label="하루 계획">
             <TodayMain
               tasks={tasks} habits={habitsData?.habits} onSetHabitLog={habitsData?.setLog} selectedDate={selectedDate}
               uid={uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan}
-              onAdd={addTask} onToggle={toggleTask} onDelete={deleteTask}
+              onAdd={addTask} onToggle={handleToggleTask} onDelete={deleteTask}
               onDateChange={setSelectedDate}
             />
           </section>
-          <DayPlanBlock uid={uid} date={selectedDate} onDateChange={setSelectedDate} embedded
-            scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError} />
+          <section className="today-plan-card" aria-label="월간 캘린더">
+            <CalendarTab uid={uid} active={active} embedded />
+          </section>
         </div>
 
         <div className="today-side">
           {habitsData && <TodayHabitsBlock habitsData={habitsData} onOpen={onOpenHabits} />}
           <AllTasksBlock tasks={todos} onDelete={deleteTodo} onManage={() => setTaskPopup(true)} />
-          <DeadlineGoalsBlock goals={goals} subGoals={subGoals} withinDays={14} onManage={() => setGoalPopup(true)} />
         </div>
       </div>
-
-      {goalPopup && (
-        <GoalPopup
-          goals={goals} subGoals={subGoals}
-          onClose={() => setGoalPopup(false)}
-          onAddGoal={addGoal} onDeleteGoal={deleteGoal}
-          onUpdateColor={updateGoalColor} onUpdateTitle={updateGoalTitle}
-          onAddSubGoal={addSubGoal} onDeleteSubGoal={deleteSubGoal}
-          onToggleSubGoal={toggleSubGoal}
-        />
-      )}
 
       {taskPopup && (
         <TaskPopup

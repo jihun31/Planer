@@ -42,17 +42,18 @@ export function startGuideSteps({ activityCount = 0, blockCount = 0, timerDone =
 // 켜는 화면마다 한 번 보이는 짧은 소개. 키는 화면 id(appTabs.mjs)다.
 export const FEATURE_INTROS = Object.freeze({
   control: { title: '통제', text: '필요하거나 계획한 활동은 「통제」, 줄이고 싶은 낭비 시간은 「어리석음」으로 나눠 기록해요. 활동 이름을 누르면 바로 타이머가 시작돼요.', tip: 'Tab 키로 기록 ↔ 통제를 오갈 수 있어요.' },
-  learning: { title: '학습 기록', text: '하루 목표 시간을 정하면, 목표를 채운 날이 학습일로 쌓이고 배지를 모을 수 있어요.', tip: 'Tab 키로 기록 ↔ 학습 기록을 오갈 수 있어요.' },
-  today: { title: '할 일', text: '하루 계획(오전·오후·저녁)을 전날 미리 세우고, 할 일·습관·월별 목표를 한 화면에서 확인해요.' },
-  calendar: { title: '캘린더', text: '날짜를 눌러 일정을 등록하고, 「할 일 등록」으로 마감일을 정해요.', tip: 'Tab 키로 할 일 ↔ 캘린더를 오갈 수 있어요.' },
+  season: { title: '목표', text: '기간이 정해진 시즌 안에서 메인·사이드 퀘스트와 별자리 스킬 맵을 운영하고, 리포트에서 학습 기록과 배지를 확인해요.', tip: 'Tab 키로 목표 ↔ 할 일을 오갈 수 있어요.' },
+  today: { title: '할 일', text: '하루 계획(오전·오후·저녁)과 월간 캘린더, 오늘 습관을 한 화면에서 관리해요.' },
   habits: { title: '습관', text: '이미 하는 일 뒤에 붙일 작은 행동을 습관으로 만들어요. 하루 빠져도 괜찮고, 두 번 연속만 피하면 연속 기록이 이어져요.' },
   arrival: { title: '아침 도착', text: '새벽 5시 이후 처음 시작한 활동의 시각이 그날의 도착 시각이 돼요.', tip: 'Tab 키로 습관 ↔ 아침 도착을 오갈 수 있어요.' },
   notes: { title: '메모', text: '메모를 폴더로 나눠 정리해요.' },
   media: { title: '매체', text: '빈 시간에 볼 매체를 골라요.', tip: 'Tab 키로 매체 ↔ 작품 ↔ 음악을 오갈 수 있어요.' },
   works: { title: '작품', text: '책·영화 등을 표지로 모아 보는 갤러리예요.' },
   music: { title: '음악', text: '오늘의 아침 음악을 들어요.' },
-  groups: { title: '그룹', text: '친구와 공부 현황·계획을 나누고 같이 집중해요.', tip: 'Tab 키로 그룹 ↔ 인증을 오갈 수 있어요.' },
-  checkin: { title: '인증', text: '친구 그룹·돈까스 계획을 오늘 했는지 인증해요.' },
+  groups: { title: '파티', text: '친구들과 합산형 협동 레이드와 시즌 퀘스트를 함께 즐겨요.', tip: 'Tab 키로 파티 ↔ 계획 ↔ 벌금 ↔ 집중을 오갈 수 있어요.' },
+  'groups-plans': { title: '계획', text: '친구 그룹 내 계획과 돈까스 인증을 한곳에서 처리해요.' },
+  'groups-ledger': { title: '벌금', text: '그룹 벌금 장부와 모임 통장을 확인해요.' },
+  'groups-focus': { title: '집중', text: '친구들과 실시간으로 같이 집중해요.' },
 });
 
 /**

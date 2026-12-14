@@ -16,7 +16,10 @@ import GroupFineLedger from '../groups/GroupFineLedger';
 import GroupFund from '../groups/GroupFund';
 import GroupMenu from '../groups/GroupMenu';
 import FocusSession from '../groups/FocusSession';
+import CheckInTab from './CheckInTab';
 import { isFocusLive } from '../../features/groups/useFocusSessions';
+import { useGroupRaid } from '../../features/groups/useGroupRaid';
+import { computeQuestProgress } from '../../features/season/seasonModel.mjs';
 
 const SUB_VIEWS = [
   { id: 'friends', label: '친구들' },
@@ -30,10 +33,26 @@ const LEDGER_VIEWS = [
 ];
 
 // focus: 앱 전체의 같이 집중 세션(useFocusSessions). focusRequest: 알림 배너에서 { groupId }로 "같이 집중" 화면을 연다.
-export default function FriendGroupsTab({ user, friendGroups, learning, pet = null, focus = null, focusRequest = null }) {
+// view: 상단 바 오른쪽에서 고른 하위 화면('friends' | 'my' | 'ledger' | 'focus'). 안 넘기면 내부 탭으로 전환(테스트 호환).
+export default function FriendGroupsTab({
+  user,
+  friendGroups,
+  learning,
+  pet = null,
+  focus = null,
+  focusRequest = null,
+  view = null,
+  seasonBoard = null,
+  mediaItems = [],
+  tonkatsu = null,
+  discordId = null,
+  myGroupPlanData = {},
+}) {
   const uid = user.uid;
   const today = useBaseDate();
-  const [subView, setSubView] = useState('friends');
+  const [innerSubView, setInnerSubView] = useState('friends');
+  const subView = view || innerSubView;
+  const setSubView = setInnerSubView;
   const [ledgerView, setLedgerView] = useState('fines');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -47,11 +66,12 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
 
   const { groups, ready: listReady, error: listError, activeGroup, selectGroup } = friendGroups;
   const detail = useFriendGroupDetail(activeGroup, Boolean(activeGroup) && !showAddGroup);
+  const raidState = useGroupRaid(activeGroup?.id, uid);
 
   useEffect(() => {
     if (!focusRequest) return;
     selectGroup(focusRequest.groupId);
-    setSubView('focus');
+    setInnerSubView('focus');
   }, [focusRequest, selectGroup]);
 
   useEffect(() => {
@@ -307,22 +327,24 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
         </p>
       )}
 
-      <div className="fg-tabs" role="tablist" aria-label="친구 그룹 화면" onKeyDown={onTabKeyDown}>
-        {SUB_VIEWS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            data-tab={item.id}
-            aria-selected={subView === item.id}
-            tabIndex={subView === item.id ? 0 : -1}
-            onClick={() => setSubView(item.id)}
-          >
-            {item.label}
-            {item.id === 'focus' && focus && isFocusLive(focus.byGroup[activeGroup.id], focus.now) && <i className="fs-live" aria-label="진행 중" />}
-          </button>
-        ))}
-      </div>
+      {!view && (
+        <div className="fg-tabs" role="tablist" aria-label="친구 그룹 화면" onKeyDown={onTabKeyDown}>
+          {SUB_VIEWS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              data-tab={item.id}
+              aria-selected={subView === item.id}
+              tabIndex={subView === item.id ? 0 : -1}
+              onClick={() => setSubView(item.id)}
+            >
+              {item.label}
+              {item.id === 'focus' && focus && isFocusLive(focus.byGroup[activeGroup.id], focus.now) && <i className="fs-live" aria-label="진행 중" />}
+            </button>
+          ))}
+        </div>
+      )}
 
       {detail.error && <p role="alert">그룹 데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>}
       {!detail.ready && !detail.error && <p role="status">그룹 데이터를 불러오는 중…</p>}
@@ -334,17 +356,72 @@ export default function FriendGroupsTab({ user, friendGroups, learning, pet = nu
           groupId={activeGroup.id}
           myName={myMember?.displayName || ''}
           pet={pet}
+          raidState={raidState}
         />
       )}
       {detail.ready && subView === 'my' && (
-        <GroupMyPlans
-          groupId={activeGroup.id}
-          uid={uid}
-          detail={detail}
-          learning={learning}
-          run={run}
-          busy={busy}
-        />
+        <>
+          <GroupMyPlans
+            groupId={activeGroup.id}
+            uid={uid}
+            detail={detail}
+            learning={learning}
+            run={(key, action, okText) => run(key, async () => {
+              const res = await action();
+              if (key.startsWith('check-')) {
+                raidState.dealDamage(0.5, myMember?.displayName || user.displayName || '멤버', '계획 인증').catch(() => {});
+              }
+              return res;
+            }, okText)}
+            busy={busy}
+          />
+          {seasonBoard?.board?.activeQuests?.length > 0 && (
+            <section className="fg-box" style={{ padding: '14px 16px', display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ fontSize: '0.9rem' }}>👁️ 파티에 공개할 내 시즌 퀘스트</strong>
+                <span className="fg-muted">{(seasonBoard.board.sharedQuestIds || []).length}개 공개 중</span>
+              </div>
+              <div style={{ display: 'grid', gap: 6 }}>
+                {seasonBoard.board.activeQuests.map((q) => {
+                  const shared = (seasonBoard.board.sharedQuestIds || []).includes(q.id);
+                  const prog = computeQuestProgress(q, { blocks: learning?.blocks || [], mediaItems, season: seasonBoard.board.season });
+                  return (
+                    <label key={q.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 9, cursor: 'pointer', fontSize: '0.84rem', fontWeight: 600 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input
+                          type="checkbox"
+                          checked={shared}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            seasonBoard.updateBoard((prev) => {
+                              const set = new Set(prev.sharedQuestIds || []);
+                              if (checked) set.add(q.id); else set.delete(q.id);
+                              return { ...prev, sharedQuestIds: [...set] };
+                            });
+                          }}
+                        />
+                        <span>{q.emoji} {q.title}</span>
+                      </span>
+                      <span className="fg-muted">{prog.pct}%</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+          {discordId && tonkatsu && (
+            <section className="fg-box" style={{ padding: '14px 16px' }}>
+              <CheckInTab
+                uid={uid}
+                tonkatsu={tonkatsu}
+                discordId={discordId}
+                groups={groups}
+                groupsReady={listReady}
+                groupDataById={myGroupPlanData}
+              />
+            </section>
+          )}
+        </>
       )}
       {detail.ready && subView === 'focus' && focus && (
         <FocusSession

@@ -3,8 +3,6 @@ import { todayStr } from "../../features/habits/habitService";
 import TodoItem from "./TodoItem";
 
 /* ── 할 일 관리 팝업 ── */
-// '할 일' 블럭에서 펼쳐 보여주는 기간. 이보다 먼 마감과 마감 없는 일은 '나중에'로 접는다.
-const SOON_DAYS = 14;
 
 function daysUntil(dueDate) {
   if (!dueDate) return null;
@@ -93,17 +91,18 @@ function AllTasksBlock({ tasks, onDelete, onManage }) {
     return a.createdAt.seconds - b.createdAt.seconds
       || a.createdAt.nanoseconds - b.createdAt.nanoseconds;
   });
-  const groups = { overdue: [], soon: [], later: [] };
+  const overdue = [];
+  const rest = [];
   for (const t of sortedTasks) {
     const diff = daysUntil(t.dueDate);
-    groups[diff === null || diff > SOON_DAYS ? 'later' : diff < 0 ? 'overdue' : 'soon'].push(t);
+    if (diff !== null && diff < 0) overdue.push(t);
+    else rest.push(t);
   }
   const list = items => (
     <ul className="task-list">
       {items.map(t => <TodoItem key={t.id} todo={t} due={dueDateLabel(t.dueDate)} onDelete={onDelete} />)}
     </ul>
   );
-  const nearCount = groups.overdue.length + groups.soon.length;
   return (
     <div className="today-block todo-backlog">
       <div className="today-block-hdr">
@@ -114,18 +113,14 @@ function AllTasksBlock({ tasks, onDelete, onManage }) {
         <p className="today-block-empty">할 일이 없습니다</p>
       ) : (
         <div className="todo-groups">
-          {groups.overdue.length > 0 && <section className="todo-group todo-group-overdue" aria-label="지난 마감">
-            <h3 className="todo-group-label">지난 마감 <span>{groups.overdue.length}</span></h3>
-            {list(groups.overdue)}
+          {overdue.length > 0 && <section className="todo-group todo-group-overdue" aria-label="지난 마감">
+            <h3 className="todo-group-label">지난 마감 <span>{overdue.length}</span></h3>
+            {list(overdue)}
           </section>}
-          {groups.soon.length > 0 && <section className="todo-group" aria-label={`${SOON_DAYS}일 이내`}>
-            <h3 className="todo-group-label">{SOON_DAYS}일 이내 <span>{groups.soon.length}</span></h3>
-            {list(groups.soon)}
+          {rest.length > 0 && <section className="todo-group" aria-label="할 일 목록">
+            {overdue.length > 0 && <h3 className="todo-group-label">예정 · 기타 <span>{rest.length}</span></h3>}
+            {list(rest)}
           </section>}
-          {groups.later.length > 0 && <details className="todo-group todo-group-later" open={nearCount === 0}>
-            <summary className="todo-group-label">나중에 <span>{groups.later.length}</span></summary>
-            {list(groups.later)}
-          </details>}
         </div>
       )}
     </div>

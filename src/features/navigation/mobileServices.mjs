@@ -5,18 +5,16 @@
 export const MOBILE_SERVICES = [
   { id: 'media', label: '매체', icon: '📺', hint: '빈 시간에 볼 매체 고르기', views: ['media'] },
   { id: 'music', label: '음악 갤러리', icon: '🎵', hint: '오늘의 아침 음악', views: ['music'] },
-  { id: 'checkin', label: '인증', icon: '🔥', hint: '오늘 할 인증', views: ['checkin'] },
-  { id: 'today', label: '할 일', icon: '📋', hint: '하루 계획과 할 일', views: ['today'] },
+  { id: 'season', label: '목표', icon: '⚔️', hint: '시즌 퀘스트와 별자리 스킬 맵', views: ['season'] },
+  { id: 'today', label: '할 일', icon: '📋', hint: '하루 계획과 캘린더', views: ['today'] },
   { id: 'time', label: '기록', icon: '🕐', hint: '공부 시간 기록 · 통제 타이머', views: ['planner', 'control'] },
-  { id: 'groups', label: '친구', icon: '👥', hint: '그룹과 내 계획', views: ['groups'] },
+  { id: 'groups', label: '친구', icon: '👥', hint: '파티 레이드 · 계획 인증 · 같이 집중', views: ['groups', 'groups-plans', 'groups-ledger', 'groups-focus'] },
   { id: 'notes', label: '메모', icon: '📝', hint: '메모장', views: ['notes'] },
-  { id: 'calendar', label: '캘린더', icon: '📅', hint: '일정과 마감일', views: ['calendar'] },
   { id: 'habits', label: '습관', icon: '🔁', hint: '습관 · 아침 도착', views: ['habits', 'arrival'] },
-  { id: 'learning', label: '학습 기록', icon: '🌱', hint: '공부한 시간', views: ['learning'] },
 ];
 
 // 예전 계정의 기본 바로가기. 새 계정(기록만 켠 채 시작)은 기록 하나다.
-export const DEFAULT_SHORTCUTS = ['media', 'music', 'checkin'];
+export const DEFAULT_SHORTCUTS = ['media', 'music', 'groups'];
 const NEW_ACCOUNT_SHORTCUTS = ['time'];
 const SERVICE_IDS = MOBILE_SERVICES.map(service => service.id);
 

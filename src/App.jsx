@@ -2,7 +2,9 @@ import { useCollection } from './lib/useCollection';
 import { subscribeScheduleSettings } from './features/planner/scheduleSettings';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./features/auth/useAuth";
-import { useGoals } from "./features/goals/useGoals";
+import { useSeasonBoard } from "./features/season/useSeasonBoard";
+import { applyStatXp, buildSharedPartySummary } from "./features/season/seasonModel.mjs";
+import { useMediaList } from "./features/media/useMediaList";
 import { useTasks } from "./features/tasks/useTasks";
 import { useTodos } from "./features/todos/useTodos";
 import { useLegacyBlockMigration } from './features/planner/useLegacyBlockMigration';
@@ -57,31 +59,27 @@ const NO_HABITS = [];
 
 // 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
 const lazyViews = {
+  season: () => import('./components/season/SeasonTab'),
   media: () => import('./components/tabs/MediaTab'),
   planner: () => import('./components/tabs/PlannerTab'),
-  learning: () => import('./components/tabs/LearningTab'),
   habits: () => import('./components/tabs/HabitsTab'),
   arrival: () => import('./components/tabs/ArrivalTab'),
   notes: () => import('./components/tabs/NotesTab'),
-  calendar: () => import('./components/tabs/CalendarTab'),
   groups: () => import('./components/tabs/FriendGroupsTab'),
-  checkin: () => import('./components/tabs/CheckInTab'),
   settings: () => import('./components/ScheduleSettings'),
   help: () => import('./components/HelpDialog'),
   features: () => import('./components/FeatureDialog'),
   petDialog: () => import('./components/pet/PetSettingsWindow'),
   music: () => import('./features/music/MusicGallery'),
 };
+const SeasonTab = lazy(lazyViews.season);
 const MediaTab = lazy(lazyViews.media);
 const WorksGallery = lazy(() => lazyViews.media().then(module => ({ default: module.WorksGallery })));
 const PlannerTab = lazy(lazyViews.planner);
-const LearningTab = lazy(lazyViews.learning);
 const HabitsTab = lazy(lazyViews.habits);
 const ArrivalTab = lazy(lazyViews.arrival);
 const NotesTab = lazy(lazyViews.notes);
-const CalendarTab = lazy(lazyViews.calendar);
 const FriendGroupsTab = lazy(lazyViews.groups);
-const CheckInTab = lazy(lazyViews.checkin);
 const ScheduleSettings = lazy(lazyViews.settings);
 const HelpDialog = lazy(lazyViews.help);
 const FeatureDialog = lazy(lazyViews.features);
@@ -121,10 +119,12 @@ function App() {
   const tabs = useMemo(() => visibleTabs(tabVisibility, tabContext, orderTabs(tabOrder)), [tabVisibility, tabContext, tabOrder]);
   const currentView = resolveView(tabs, activeView);
   const currentTab = tabOfView(tabs, currentView);
-  const goalsData   = useGoals(user?.uid);
+  const seasonBoard = useSeasonBoard(user?.uid);
+  const mediaList   = useMediaList(user?.uid);
   const tasksData   = useTasks(user?.uid);
   const todosData   = useTodos(user?.uid);
   const habitsData = useHabits(user?.uid);
+  const [learningFull, setLearningFull] = useState(false);
   const blockMigration = useLegacyBlockMigration(user?.uid);
   const serverInfo = useServerInfo(!!discord.link);
   const [settingsUser, setSettingsUser] = useState(null);
@@ -141,13 +141,12 @@ function App() {
   const [lastViewByTab, setLastViewByTab] = useState({});
   // 인증 PC 알림을 켜 두면 인증 탭을 열지 않아도 내 인증 상태를 받아 둔다.
   const [checkInAlertTime] = useCheckInAlertTime(user?.uid);
-  const tonkatsu = useTonkatsu(discordId, Boolean(openedViews.checkin || checkInAlertTime));
+  const groupsOpened = Boolean(openedViews.groups || openedViews['groups-plans'] || openedViews['groups-ledger'] || openedViews['groups-focus']);
+  const tonkatsu = useTonkatsu(discordId, Boolean(openedViews['groups-plans'] || checkInAlertTime));
   const friendGroups = useMyFriendGroups(user?.uid);
-  // 시간 관리 화면의 요약은 최근 기록만, 학습 탭을 열면 전체 기록을 받는다.
-  // 친구 그룹에 가입돼 있으면 실시간 공부 현황·학습 기록 자동 인증을 위해 최근 학습 기록을 유지한다.
-  const needsLearning = Boolean(openedViews.planner || openedViews.learning || openedViews.groups || friendGroups.groups.length > 0);
+  const needsLearning = Boolean(openedViews.planner || openedViews.season || groupsOpened || friendGroups.groups.length > 0);
   const learning = useLearning(needsLearning ? user?.uid : null,
-    { full: Boolean(openedViews.learning) });
+    { full: Boolean(learningFull || openedViews.season) });
   // 켜 둔 타이머의 기록이 오늘 학습 시간에 들어가는지: 저장된 기록과 같은 기준(학습 활동 선택·직접 입력 포함 여부).
   const countsTimer = useMemo(() => {
     const selection = activitySelectionForDate(learning.history, learning.stats.today);
@@ -190,7 +189,26 @@ function App() {
     groupsReady: friendGroups.ready,
     groupDataById: myGroupPlanData,
   });
-  useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, groupDataById: myGroupPlanData, learning, pet: sharedPet });
+  const sharedParty = useMemo(
+    () => buildSharedPartySummary(seasonBoard.board, { blocks: learning.blocks, mediaItems: mediaList.items, season: seasonBoard.board.season }),
+    [seasonBoard.board, learning.blocks, mediaList.items],
+  );
+  useGroupBackgroundSync({ uid: user?.uid, groups: friendGroups.groups, groupDataById: myGroupPlanData, learning, pet: sharedPet, sharedParty });
+  const handleSyncQuestSub = useCallback((questId, subId, nextDone) => {
+    seasonBoard.updateBoard(prev => {
+      const quest = prev.activeQuests.find(q => q.id === questId);
+      if (!quest) return prev;
+      const { stats } = nextDone ? applyStatXp(prev.stats, quest.statId, 15) : { stats: prev.stats };
+      return {
+        ...prev,
+        stats,
+        activeQuests: prev.activeQuests.map(q => (q.id === questId ? {
+          ...q,
+          subquests: (q.subquests || []).map(s => (s.id === subId ? { ...s, done: nextDone } : s)),
+        } : q)),
+      };
+    }).catch(() => {});
+  }, [seasonBoard]);
   // 하루 계획에 고정한 그룹 계획: 오늘 할 일 탭과 시간 관리 상단 줄이 같이 쓴다.
   const groupPlans = useMemo(() => ({ groups: friendGroups.groups, dataById: myGroupPlanData }), [friendGroups.groups, myGroupPlanData]);
   const toggleGroupPlan = useCallback((item, action, date) => toggleFriendDayPlan(item, action, user?.uid, date), [user?.uid]);
@@ -213,13 +231,13 @@ function App() {
     const service = isWebApp ? serviceOfView(viewId) : null;
     if (service) setMobileRoute(route => ({ page: 'service', service, back: route.page === 'service' ? route.back : route.page }));
   }, [selectView]);
-  useEffect(() => window.electronAPI?.onCheckInAlertClick?.(() => activateView('checkin')), [activateView]);
+  useEffect(() => window.electronAPI?.onCheckInAlertClick?.(() => activateView('groups-plans')), [activateView]);
   useEffect(() => window.electronAPI?.onNudgeAlertClick?.(() => activateView('groups')), [activateView]);
   const { dismiss: dismissFocusAlert } = focusAlerts;
   const openFocusAlert = useCallback((item) => {
     dismissFocusAlert(item.key);
     setFocusRequest({ groupId: item.groupId });
-    activateView('groups');
+    activateView('groups-focus');
   }, [dismissFocusAlert, activateView]);
   // 웹앱: 휴대폰 알림을 눌러 이미 열린 앱으로 돌아오면 그 화면을 연다.
   useEffect(() => onOpenViewRequest(activateView), [activateView]);
@@ -264,11 +282,11 @@ function App() {
   const [guide, updateGuide] = useGuideState(user?.uid);
   const startGuideOn = newAccount && !guide.startClosed && learning.ready;
   const startSteps = useStartGuide({ enabled: startGuideOn, guide, updateGuide, learning, runningTimerStart });
-  const startShown = startGuideOn && (viewShown === 'planner' || viewShown === 'learning');
+  const startShown = startGuideOn && (viewShown === 'planner' || viewShown === 'season');
   const coachMarks = useCoachMarks(startShown, startShown ? startSteps.find(step => !step.done)?.id : null, viewShown);
   const startActions = {
     record: () => { if (viewShown === 'planner') document.querySelector('.planner-right')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else activateView('planner'); },
-    goal: () => activateView('learning'),
+    goal: () => activateView('season'),
   };
   const [intros, setIntros] = useState([]);
   useEffect(() => { setIntros([]); }, [user?.uid]);
@@ -326,7 +344,7 @@ function App() {
   // 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 세션이 끝난 뒤 정지·닫기를 할 때).
   const openFocusSession = useCallback(groupId => {
     setFocusRequest({ groupId });
-    activateView('groups');
+    activateView('groups-focus');
   }, [activateView]);
 
   const resumeAfterRest = activityId => {
@@ -356,7 +374,7 @@ function App() {
   const [loginError, setLoginError] = useState('');
   // 웹앱: 휴대폰은 Google 로그인 페이지로 옮겨 갔다 돌아온다. 실패했으면 돌아온 화면에 알린다.
   useEffect(() => { finishRedirectLogin().catch(error => setLoginError(loginErrorMessage(error))); }, []);
-  const dataError = goalsData.error || tasksData.error || todosData.error;
+  const dataError = tasksData.error || todosData.error;
   const handleLogin = async () => {
     if (loginBusy) return;
     setLoginBusy(true);
@@ -409,24 +427,43 @@ function App() {
     );
   }
 
-  const showLearningSummary = Boolean(tabOfView(tabs, 'learning'));
+  const showLearningSummary = Boolean(tabOfView(tabs, 'season'));
   const plannerProps = { uid: user.uid, scheduleHistory, settingsReady, settingsError, controlAvailable: controlVisible, onTimerSwitch: switchTimer, onTimerPrompt: showTimerPrompt,
     onFlowRest: startFlowRest, timerPet, focusTimer: isWebApp,
     arrowHint, onArrowUsed: arrowHint ? () => updateGuide({ arrowHintUsed: true }) : undefined };
   const afterBlockMigration = content => blockMigration.ready ? content
     : <BlockMigrationNotice error={blockMigration.error} retry={blockMigration.retry} />;
+  const renderFriendGroup = groupView => (
+    <FriendGroupsTab
+      key={`${user.uid}-${groupView}`}
+      user={user}
+      friendGroups={friendGroups}
+      learning={learning}
+      pet={sharedPet}
+      focus={focus}
+      focusRequest={focusRequest}
+      view={groupView}
+      seasonBoard={seasonBoard}
+      mediaItems={mediaList.items}
+      tonkatsu={tonkatsu}
+      discordId={discordId}
+      myGroupPlanData={myGroupPlanData}
+    />
+  );
   // 보기 id(appTabs.mjs)마다 그릴 화면
   const panels = {
-    today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData} goalsData={goalsData}
-      groupPlans={groupPlans}
-      habitsData={tabVisibility.habits ? habitsData : null} scheduleHistory={scheduleHistory} settingsReady={settingsReady} settingsError={settingsError}
+    season: () => <SeasonTab key={user.uid} seasonBoard={seasonBoard} learning={learning} mediaItems={mediaList.items}
+      tasksData={tasksData} onReportOpen={() => setLearningFull(true)} />,
+    today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData}
+      groupPlans={groupPlans} active={viewShown === 'today'} onSyncQuestSub={handleSyncQuestSub}
+      habitsData={tabVisibility.habits ? habitsData : null}
       onOpenHabits={tabOfView(tabs, 'habits') ? () => activateView('habits') : null} />,
     media: () => <MediaTab key={user.uid} uid={user.uid} />,
     works: () => <WorksGallery key={user.uid} />,
     // 음악은 보는 동안만 붙인다(다른 화면으로 가면 재생·갱신을 멈춘다).
     music: () => viewShown === 'music' && <MusicGallery key={user.uid} uid={user.uid} />,
     planner: () => <>
-      {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('learning')} />}
+      {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('season')} />}
       {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={viewShown === 'planner'}
         restTarget={restTarget?.uid === user.uid ? restTarget : null} switchTarget={switchTargetFor('planner')}
         petProgress={currentPet} />)}
@@ -434,15 +471,13 @@ function App() {
     control: () => afterBlockMigration(<PlannerTab key={`${user.uid}-control`} {...plannerProps} control
       active={viewShown === 'control'} onRestReturn={resumeAfterRest} switchTarget={switchTargetFor('control')}
       flowRestTarget={flowRest?.uid === user.uid ? flowRest : null} />),
-    learning: () => <LearningTab key={user.uid} learning={learning} active={viewShown === 'learning'} />,
     habits: () => <HabitsTab key={user.uid} uid={user.uid} habitsData={habitsData} />,
     arrival: () => <ArrivalTab key={user.uid} uid={user.uid} />,
     notes: () => <NotesTab key={user.uid} uid={user.uid} />,
-    calendar: () => <CalendarTab key={user.uid} uid={user.uid} active={viewShown === 'calendar'} />,
-    groups: () => <FriendGroupsTab key={user.uid} user={user} friendGroups={friendGroups} learning={learning} pet={sharedPet}
-      focus={focus} focusRequest={focusRequest} />,
-    checkin: () => <CheckInTab key={user.uid} uid={user.uid} tonkatsu={tonkatsu} discordId={discordId}
-      groups={friendGroups.groups} groupsReady={friendGroups.ready} groupDataById={myGroupPlanData} />,
+    groups: () => renderFriendGroup('friends'),
+    'groups-plans': () => renderFriendGroup('my'),
+    'groups-ledger': () => renderFriendGroup('ledger'),
+    'groups-focus': () => renderFriendGroup('focus'),
   };
 
   return (

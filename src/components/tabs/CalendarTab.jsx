@@ -95,7 +95,7 @@ function DayEventsDialog({ date, events, onEdit, onClose }) {
   </dialog>;
 }
 
-export default function CalendarTab({ uid, active }) {
+export default function CalendarTab({ uid, active, embedded = false }) {
   const [selectedDate, setSelectedDate] = useState(calendarToday);
   const [today, setToday] = useState(calendarToday);
   const [editor, setEditor] = useState(null);
@@ -145,7 +145,7 @@ export default function CalendarTab({ uid, active }) {
     setEditor(null);
   };
 
-  return <section className="calendar-workspace" aria-label="일정 캘린더">
+  return <section className={`calendar-workspace${embedded ? ' is-embedded' : ''}`} aria-label="일정 캘린더">
     <header className="calendar-toolbar">
       <div><p className="calendar-eyebrow">나의 일정</p><h1>{year}년 {monthNumber}월</h1>
         <p className="calendar-muted calendar-subtitle">
@@ -161,7 +161,7 @@ export default function CalendarTab({ uid, active }) {
     </header>
     {calendar.error && <div className="calendar-error" role="alert">일정을 불러오지 못했습니다. 인터넷 연결과 캘린더 데이터 접근 권한을 확인해 주세요.
       <button type="button" className="calendar-button" onClick={calendar.retry}>다시 시도</button></div>}
-    <div className="calendar-layout">
+    <div className="calendar-layout" style={embedded ? { gridTemplateColumns: '1fr' } : undefined}>
       <div className="calendar-sheet" aria-busy={!calendar.ready}>
         <div className="calendar-weekdays">{['일', '월', '화', '수', '목', '금', '토'].map(label => <span key={label}>{label}</span>)}</div>
         <div className="calendar-month-grid">
@@ -187,11 +187,11 @@ export default function CalendarTab({ uid, active }) {
           })}
         </div>
       </div>
-      <aside className="calendar-mini" aria-label="작은 일정 달력">
+      {!embedded && <aside className="calendar-mini" aria-label="작은 일정 달력">
         <PlannerCalendar year={year} month={monthNumber - 1} selectedDate=""
           blocks={calendar.events} oppositeBlocks={[]} oppositeActivities={[]} oppositeMode="hidden"
           todayDate={today} minimumWeeks={5} onSelectDate={selectDate} onMonthChange={changeMonth} />
-      </aside>
+      </aside>}
     </div>
     {dayList && <DayEventsDialog date={dayList} events={byDate.get(dayList) ?? []}
       onEdit={event => { setDayList(null); openEditor(event, dayList); }} onClose={() => setDayList(null)} />}

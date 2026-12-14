@@ -16,8 +16,11 @@ function TaskRow({ task, onToggle, onDelete }) {
   return (
     <li className={`today-task-item ${task.completed ? 'today-task-done' : ''}`}>
       <input type="checkbox" className="today-checkbox" aria-label={`${task.title} 완료`}
-        checked={task.completed} onChange={() => onToggle(task.id, task.completed)} />
-      <span className="today-task-title">{task.title}</span>
+        checked={task.completed} onChange={() => onToggle(task.id, task.completed, task)} />
+      <span className="today-task-title">
+        {task.questId && <span aria-hidden="true" style={{ marginRight: 4 }}>⚔️</span>}
+        {task.title}
+      </span>
       <button type="button" className="th-del" aria-label={`${task.title} 삭제`} onClick={() => onDelete(task.id)}>✕</button>
     </li>
   );
