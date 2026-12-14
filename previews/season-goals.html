@@ -401,12 +401,121 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 16px;
       margin-bottom: 24px;
-      align-items: start;
+      align-items: stretch;
     }
-    .quest-grid.side-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
+
+    /* ===== 사이드 퀘스트 슬림 아코디언 리스트 ===== */
+    .side-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
       margin-bottom: 24px;
+    }
+    .side-row-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--side-color, #94a3b8);
+      border-radius: 11px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .side-row-card:hover { border-color: #cbd5e1; border-left-color: var(--side-color, #94a3b8); box-shadow: var(--shadow); }
+    .side-row-card.is-cleared {
+      border-color: var(--clear-ribbon-border);
+      border-left-color: #10b981;
+      background: #f0fdf4;
+    }
+    .side-row-summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 160px auto auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .side-row-summary:hover { background: #f8fafc; }
+    .side-row-card.is-cleared .side-row-summary:hover { background: #ecfdf5; }
+    .side-row-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .side-row-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .side-row-card.is-cleared .side-row-title { color: #065f46; }
+    .side-row-mode-pill {
+      font-size: 0.69rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+    .side-row-prog {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .side-row-prog-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+    }
+    .side-row-prog-meta strong { font-weight: 800; }
+    .side-row-chevron {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      width: 20px;
+      text-align: center;
+    }
+    .side-row-detail {
+      border-top: 1px solid var(--border);
+      padding: 12px 16px 14px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .side-row-detail-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .subquest-more-btn {
+      width: 100%;
+      border: 1px dashed var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 7px;
+      padding: 5px 8px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s;
+      text-align: center;
+    }
+    .subquest-more-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary-dark);
+      background: var(--primary-light);
     }
 
     .quest-card {
@@ -1132,7 +1241,9 @@
     .toast.is-show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     @media (max-width: 960px) {
-      .quest-grid, .quest-grid.side-grid { grid-template-columns: 1fr; }
+      .quest-grid { grid-template-columns: 1fr; }
+      .side-row-summary { grid-template-columns: minmax(0, 1fr) auto auto; }
+      .side-row-prog { display: none; }
       .vault-list { grid-template-columns: 1fr; }
       .today-layout { grid-template-columns: 1fr; }
       .season-metrics-row { grid-template-columns: 1fr; gap: 12px; }
@@ -1221,6 +1332,8 @@
       subview: 'season', // 기본 메인: 'season' | 'today' | 'calendar'
       vaultOpen: false,
       completedOpen: false,
+      expandedMain: {},  // 메인 퀘스트 세부 목록 전체 펼침 상태
+      expandedSide: {},  // 사이드 퀘스트 슬림 바 펼침 상태
       season: {
         number: 1,
         title: '2026 겨울방학 시즌 1',
@@ -1312,6 +1425,26 @@
             { id: 'sq-13', title: '완독 후 1페이지 서평 정리', done: false },
           ],
         },
+        {
+          id: 'q-earnings',
+          tier: 'side',
+          emoji: '📊',
+          title: '미국 빅테크 분기 실적발표 요약 루틴',
+          category: '주식',
+          color: '#0ea5e9',
+          daysLeft: 30,
+          mode: 'check',
+          linkLabel: '세부 퀘스트 체크리스트',
+          current: 0,
+          target: 0,
+          unit: '',
+          bumpStep: 0,
+          subquests: [
+            { id: 'sq-14', title: '관심 종목 5개 어닝콜 캘린더 등록', done: true },
+            { id: 'sq-15', title: '실적 발표 요약 템플릿 만들기', done: false },
+            { id: 'sq-16', title: '1개 기업 실적 요약 노트 작성', done: false },
+          ],
+        },
       ],
       // 이번 시즌에 완료해 정리한 퀘스트 (결산과 시즌 통계에 그대로 포함!)
       completedQuests: [],
@@ -1370,24 +1503,6 @@
           subquests: [
             { id: 'vsq-8', title: '가상화(CPU/메모리) 파트 정리', done: false },
             { id: 'vsq-9', title: '동시성(Concurrency) 파트 정리', done: false },
-          ],
-        },
-        {
-          id: 'v-earnings',
-          emoji: '📊',
-          title: '미국 빅테크 분기 실적발표 요약 루틴',
-          category: '주식',
-          color: '#6366f1',
-          daysLeft: 42,
-          mode: 'check',
-          linkLabel: '세부 퀘스트 체크리스트',
-          current: 0,
-          target: 0,
-          unit: '',
-          bumpStep: 0,
-          subquests: [
-            { id: 'vsq-10', title: '관심 종목 5개 어닝콜 캘린더 등록', done: false },
-            { id: 'vsq-11', title: '실적 발표 요약 템플릿 만들기', done: false },
           ],
         },
       ],
@@ -1577,8 +1692,8 @@
               진행 중인 사이드 퀘스트가 없습니다. 가볍게 챙기고 싶은 목표를 사이드로 올려둘 수 있어요.
             </div>
           ` : `
-            <div class="quest-grid side-grid">
-              ${sideQuests.map(q => renderQuestCard(q)).join('')}
+            <div class="side-list">
+              ${sideQuests.map(q => renderSideQuestRow(q)).join('')}
             </div>
           `}
         </section>
@@ -1680,14 +1795,22 @@
       const mm = modeMeta(q.mode);
       const doneSubCount = q.subquests.filter(s => s.done).length;
       const bumpLabel = q.mode !== 'check' ? `+${q.bumpStep}${q.unit}` : '';
-      const isSide = q.tier === 'side';
+      const isExpanded = Boolean(state.expandedMain[q.id]);
+
+      // 접힌 상태에서는 카드 높이를 일정하게 맞추기 위해 미완료 우선 최대 2개만 노출
+      const sortedPreview = [
+        ...q.subquests.filter(s => !s.done),
+        ...q.subquests.filter(s => s.done),
+      ];
+      const visibleSubs = isExpanded ? q.subquests : sortedPreview.slice(0, 2);
+      const hiddenCount = Math.max(0, q.subquests.length - visibleSubs.length);
 
       return `
-        <article class="quest-card ${isSide ? 'is-side' : ''} ${prog.cleared ? 'is-cleared' : ''}">
+        <article class="quest-card ${prog.cleared ? 'is-cleared' : ''}">
           <div class="quest-accent-top" style="background:${prog.cleared ? '#10b981' : q.color}"></div>
           <div class="quest-card-body">
             <div class="quest-card-top">
-              <span class="quest-tier-tag ${isSide ? 'is-side' : ''}">${isSide ? 'SIDE QUEST' : 'MAIN QUEST'}</span>
+              <span class="quest-tier-tag">MAIN QUEST</span>
               ${dBadgeHtml(q.daysLeft, prog.cleared)}
             </div>
 
@@ -1725,10 +1848,94 @@
               </div>
             </div>
 
-            <!-- 세부 퀘스트 -->
+            <!-- 세부 퀘스트 (기본 2개만 노출 → 카드 높이 균일) -->
             <div class="subquest-section">
               <div class="subquest-hdr">
-                <span>${q.mode === 'check' ? '세부 퀘스트 (진행도 반영)' : '세부 마일스톤'}</span>
+                <span>${isExpanded ? (q.mode === 'check' ? '세부 퀘스트 전체' : '세부 마일스톤 전체') : '다음 할 단계'}</span>
+                <span>${doneSubCount}/${q.subquests.length}</span>
+              </div>
+              <ul class="subquest-list">
+                ${visibleSubs.map(sq => `
+                  <li class="subquest-item ${sq.done ? 'is-done' : ''}">
+                    <input type="checkbox" class="subquest-cb" style="accent-color:${q.color}"
+                      data-toggle-sub="${q.id}:${sq.id}" ${sq.done ? 'checked' : ''} />
+                    <span class="subquest-text" data-toggle-sub="${q.id}:${sq.id}">${escapeHtml(sq.title)}</span>
+                    <button type="button" class="subquest-del" data-del-sub="${q.id}:${sq.id}" title="삭제">✕</button>
+                  </li>
+                `).join('')}
+              </ul>
+              ${isExpanded ? `
+                <form class="subquest-add-form" data-add-sub="${q.id}">
+                  <input type="text" class="subquest-add-input" placeholder="+ 세부 퀘스트 추가" />
+                  <button type="submit" class="subquest-add-btn">추가</button>
+                </form>
+              ` : ''}
+              <button type="button" class="subquest-more-btn" data-toggle-main-expand="${q.id}">
+                ${isExpanded
+                  ? '세부 퀘스트 접기 ▲'
+                  : (hiddenCount > 0 ? `+ ${hiddenCount}개 더 보기 · 추가 ▾` : '+ 세부 퀘스트 추가 ▾')}
+              </button>
+            </div>
+
+            <div class="quest-card-footer">
+              <div class="quest-foot-group">
+                <button type="button" class="quest-foot-btn" data-edit-quest="${q.id}">⚙️ 설정</button>
+                <button type="button" class="quest-foot-btn" data-toggle-tier="${q.id}">🌿 사이드로</button>
+              </div>
+              <button type="button" class="quest-foot-btn" data-demote="${q.id}">📦 보관함</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderSideQuestRow(q) {
+      const prog = getQuestProgress(q);
+      const mm = modeMeta(q.mode);
+      const isOpen = Boolean(state.expandedSide[q.id]);
+      const bumpLabel = q.mode !== 'check' ? `+${q.bumpStep}${q.unit}` : '';
+      const doneSubCount = q.subquests.filter(s => s.done).length;
+
+      return `
+        <article class="side-row-card ${prog.cleared ? 'is-cleared' : ''}" style="--side-color:${q.color}">
+          <div class="side-row-summary" data-toggle-side-expand="${q.id}">
+            <div class="side-row-title-wrap">
+              <span style="font-size:1.05rem;">${q.emoji}</span>
+              <span class="side-row-title">${escapeHtml(q.title)}</span>
+              <span class="side-row-mode-pill">${mm.icon} ${q.mode === 'record' ? '기록' : q.mode === 'media' ? '여가' : '체크'}</span>
+            </div>
+
+            <div class="side-row-prog">
+              <div class="side-row-prog-meta">
+                <span>${prog.label}</span>
+                <strong style="color:${prog.cleared ? '#059669' : q.color}">${prog.pct}%</strong>
+              </div>
+              <div class="quest-bar-track" style="height:6px;">
+                <div class="quest-bar-fill" style="width:${prog.pct}%; background:${prog.cleared ? '#10b981' : q.color}"></div>
+              </div>
+            </div>
+
+            <div>
+              ${q.mode !== 'check' ? `
+                <button type="button" class="quest-quick-bump" style="border-color:${q.color}; color:${q.color};"
+                  data-bump="${q.id}" ${prog.cleared ? 'disabled' : ''}>${bumpLabel}</button>
+              ` : ''}
+            </div>
+
+            ${dBadgeHtml(q.daysLeft, prog.cleared)}
+            <span class="side-row-chevron">${isOpen ? '▲' : '▾'}</span>
+          </div>
+
+          ${isOpen ? `
+            <div class="side-row-detail">
+              ${prog.cleared ? `
+                <div class="clear-banner">
+                  <span>🎉 사이드 퀘스트 클리어!</span>
+                  <button type="button" class="quest-foot-btn" style="background:#fff; border-color:#6ee7b7; color:#065f46;" data-archive-clear="${q.id}">🏆 시즌 완료로 기록</button>
+                </div>
+              ` : ''}
+              <div class="subquest-hdr">
+                <span>${q.mode === 'check' ? '세부 퀘스트 (진행도 반영)' : `${mm.icon} ${escapeHtml(q.linkLabel)} · 세부 마일스톤`}</span>
                 <span>${doneSubCount}/${q.subquests.length}</span>
               </div>
               <ul class="subquest-list">
@@ -1745,18 +1952,15 @@
                 <input type="text" class="subquest-add-input" placeholder="+ 세부 퀘스트 추가" />
                 <button type="submit" class="subquest-add-btn">추가</button>
               </form>
-            </div>
-
-            <div class="quest-card-footer">
-              <div class="quest-foot-group">
-                <button type="button" class="quest-foot-btn" data-edit-quest="${q.id}">⚙️ 설정</button>
-                <button type="button" class="quest-foot-btn" data-toggle-tier="${q.id}">
-                  ${isSide ? '⚔️ 메인으로' : '🌿 사이드로'}
-                </button>
+              <div class="side-row-detail-footer">
+                <div class="quest-foot-group">
+                  <button type="button" class="quest-foot-btn" data-edit-quest="${q.id}">⚙️ 설정</button>
+                  <button type="button" class="quest-foot-btn" data-toggle-tier="${q.id}">⚔️ 메인으로 승격</button>
+                </div>
+                <button type="button" class="quest-foot-btn" data-demote="${q.id}">📦 보관함으로</button>
               </div>
-              <button type="button" class="quest-foot-btn" data-demote="${q.id}">📦 보관함</button>
             </div>
-          </div>
+          ` : ''}
         </article>
       `;
     }
@@ -2225,9 +2429,31 @@
         btn.addEventListener('click', () => restoreCompletedQuest(btn.dataset.restoreCompleted));
       });
 
+      // 메인 카드 세부 퀘스트 펼치기/접기
+      document.querySelectorAll('[data-toggle-main-expand]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.toggleMainExpand;
+          state.expandedMain[id] = !state.expandedMain[id];
+          render();
+        });
+      });
+
+      // 사이드 퀘스트 슬림 바 펼치기/접기
+      document.querySelectorAll('[data-toggle-side-expand]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          const id = el.dataset.toggleSideExpand;
+          state.expandedSide[id] = !state.expandedSide[id];
+          render();
+        });
+      });
+
       // 연동 수치 +1
       document.querySelectorAll('[data-bump]').forEach(btn => {
-        btn.addEventListener('click', () => bumpQuest(btn.dataset.bump));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          bumpQuest(btn.dataset.bump);
+        });
       });
 
       // 퀘스트 설정
