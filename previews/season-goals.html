@@ -154,8 +154,8 @@
     .season-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 
     .season-metrics-row {
-      display: grid; grid-template-columns: minmax(0, 1.4fr) auto auto auto;
-      gap: 18px; align-items: center; margin-top: 16px; padding-top: 14px;
+      display: grid; grid-template-columns: minmax(0, 1.5fr) auto auto;
+      gap: 20px; align-items: center; margin-top: 16px; padding-top: 14px;
       border-top: 1px solid rgba(148, 163, 184, 0.22);
     }
     .season-timeline-wrap { min-width: 0; }
@@ -437,7 +437,7 @@
     /* ===== 넓은 나뭇가지 스킬 맵 모달 ===== */
     .map-stat-bar {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: 112px repeat(5, minmax(0, 1fr));
       gap: 8px;
       padding: 12px 20px;
       background: #f8fafc;
@@ -487,12 +487,13 @@
 
     .map-controls {
       position: absolute;
-      left: 14px;
-      bottom: 14px;
+      right: 14px;
+      top: 12px;
       z-index: 10;
       display: flex;
-      gap: 5px;
-      background: rgba(255, 255, 255, 0.92);
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.94);
       border: 1px solid var(--border);
       border-radius: 9px;
       padding: 4px;
@@ -500,7 +501,7 @@
     }
     .map-controls button {
       border: 0; background: transparent; padding: 4px 8px; border-radius: 6px;
-      font-size: 0.76rem; font-weight: 700; color: var(--text-muted); cursor: pointer;
+      font-size: 0.75rem; font-weight: 700; color: var(--text-muted); cursor: pointer; white-space: nowrap;
     }
     .map-controls button:hover { background: var(--primary-light); color: var(--primary-dark); }
 
@@ -513,7 +514,7 @@
       gap: 10px;
       font-size: 0.72rem;
       color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.92);
       border: 1px solid var(--border);
       padding: 5px 10px;
       border-radius: 8px;
@@ -523,9 +524,30 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 1060px;
-      height: 520px;
       transform-origin: 0 0;
+    }
+    .map-lane-label {
+      position: absolute;
+      left: 20px;
+      width: 138px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1.5px solid var(--lane-c, var(--border));
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+    }
+    .map-lane-label:hover { background: var(--surface); transform: translateX(2px); }
+    .map-lane-divider {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      height: 1px;
+      background: #e2e8f0;
+      pointer-events: none;
     }
     .map-edges {
       position: absolute;
@@ -756,9 +778,11 @@
       expandedSide: {},
       reportTab: 'summary',
       // 스킬 맵 상태
-      mapStatId: 'invest',
+      mapStatId: 'invest', // 'all' | stat.id
       mapSelectedNodeId: 'st-inv-2',
-      mapPan: { x: 24, y: 36 },
+      mapSelectedStatId: 'invest',
+      mapEditingNode: false,
+      mapPan: { x: 24, y: 48 },
       mapZoom: 1,
       season: {
         number: 1,
@@ -1055,11 +1079,6 @@
             <div class="season-stat-box">
               <span class="season-stat-label">시즌 평균 달성률</span>
               <span class="season-stat-val">${avgPct}% <small style="font-size:0.74rem; font-weight:600; color:var(--text-muted);">(${clearedCount}/${seasonAll.length})</small></span>
-            </div>
-
-            <div class="season-stat-box">
-              <span class="season-stat-label">진행 퀘스트</span>
-              <span class="season-stat-val">메인 ${mainQuests.length} · 사이드 ${sideQuests.length}</span>
             </div>
           </div>
         </section>
@@ -1458,87 +1477,235 @@
       document.getElementById('modalOverlay').hidden = true;
     }
 
-    // ===== 넓은 나뭇가지 스킬 맵 모달 =====
-    function openSkillMapModal(statId = state.mapStatId) {
-      state.mapStatId = statId;
-      const st = getStat(statId);
-      const nodes = state.skillTrees[statId] || [];
-      if (!nodes.some(n => n.id === state.mapSelectedNodeId)) {
-        state.mapSelectedNodeId = nodes[0]?.id || null;
+    // ===== 자동 트리 레이아웃 (겹침 원천 차단) =====
+    function autoLayoutTree(nodes, force = false) {
+      if (!nodes.length) return { width: 400, height: 220 };
+      const depthMemo = {};
+      function getDepth(n, seen = new Set()) {
+        if (depthMemo[n.id] !== undefined) return depthMemo[n.id];
+        if (!n.parents || n.parents.length === 0) return (depthMemo[n.id] = 0);
+        if (seen.has(n.id)) return 0;
+        seen.add(n.id);
+        let maxP = 0;
+        for (const pid of n.parents) {
+          const p = nodes.find(x => x.id === pid);
+          if (p) maxP = Math.max(maxP, getDepth(p, new Set(seen)) + 1);
+        }
+        return (depthMemo[n.id] = maxP);
       }
-      const selectedNode = nodes.find(n => n.id === state.mapSelectedNodeId) || nodes[0];
 
-      // SVG 베지어 곡선 경로 생성
-      const edgesHtml = nodes.flatMap(node => {
-        const childStatus = effectiveNodeStatus(node, nodes);
-        return (node.parents || []).map(pid => {
-          const parent = nodes.find(p => p.id === pid);
-          if (!parent) return '';
-          const x1 = parent.x + NODE_W;
-          const y1 = parent.y + NODE_H / 2;
-          const x2 = node.x;
-          const y2 = node.y + NODE_H / 2;
-          const mx = (x1 + x2) / 2;
-          const parentStatus = effectiveNodeStatus(parent, nodes);
-          const edgeCls = (parentStatus === 'done' && childStatus === 'done') ? 'is-done'
-            : childStatus === 'active' ? 'is-active'
-            : (parentStatus === 'done' && childStatus === 'ready') ? 'is-ready'
-            : '';
-          return `<path class="edge-path ${edgeCls}" d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" />`;
+      const cols = new Map();
+      nodes.forEach((n, idx) => {
+        const d = getDepth(n);
+        if (!cols.has(d)) cols.set(d, []);
+        cols.get(d).push({ n, idx });
+      });
+
+      const COL_GAP = 250;
+      const ROW_GAP = NODE_H + 34;
+      const sortedDepths = [...cols.keys()].sort((a, b) => a - b);
+      const maxRows = Math.max(1, ...sortedDepths.map(d => cols.get(d).length));
+      const totalH = Math.max(200, maxRows * ROW_GAP + 20);
+
+      for (const d of sortedDepths) {
+        const col = cols.get(d);
+        // 부모의 평균 Y 기준으로 정렬해 선 교차 최소화
+        col.sort((a, b) => {
+          const avgY = (item) => {
+            const ps = (item.n.parents || []).map(pid => nodes.find(x => x.id === pid)).filter(Boolean);
+            if (!ps.length) return item.idx * 100;
+            return ps.reduce((sum, p) => sum + (p.y ?? 0), 0) / ps.length;
+          };
+          return avgY(a) - avgY(b) || a.idx - b.idx;
         });
+        const colH = (col.length - 1) * ROW_GAP + NODE_H;
+        const startY = Math.round((totalH - colH) / 2);
+        col.forEach((item, rowIdx) => {
+          if (force || !item.n.customPos) {
+            item.n.x = 36 + d * COL_GAP;
+            item.n.y = startY + rowIdx * ROW_GAP;
+          }
+        });
+      }
+
+      const maxX = Math.max(...nodes.map(n => n.x + NODE_W)) + 60;
+      const maxY = Math.max(...nodes.map(n => n.y + NODE_H)) + 36;
+      return { width: maxX, height: maxY };
+    }
+
+    function computeMapScene(viewStatId) {
+      const isAll = viewStatId === 'all';
+      const items = []; // { stat, node, x, y, status, prog }
+      const edges = []; // { stat, x1, y1, x2, y2, cls }
+      const lanes = []; // { stat, y, height }
+
+      if (!isAll) {
+        const st = getStat(viewStatId);
+        const nodes = state.skillTrees[st.id] || [];
+        const box = autoLayoutTree(nodes, false);
+        nodes.forEach(node => {
+          const status = effectiveNodeStatus(node, nodes);
+          const linked = node.questId && state.activeQuests.find(q => q.id === node.questId);
+          items.push({ stat: st, node, x: node.x, y: node.y, status, prog: linked ? getQuestProgress(linked) : null });
+        });
+        nodes.forEach(node => {
+          const childStatus = effectiveNodeStatus(node, nodes);
+          (node.parents || []).forEach(pid => {
+            const parent = nodes.find(p => p.id === pid);
+            if (!parent) return;
+            const pStatus = effectiveNodeStatus(parent, nodes);
+            const cls = (pStatus === 'done' && childStatus === 'done') ? 'is-done'
+              : childStatus === 'active' ? 'is-active'
+              : (pStatus === 'done' && childStatus === 'ready') ? 'is-ready' : '';
+            edges.push({ stat: st, x1: parent.x + NODE_W, y1: parent.y + NODE_H / 2, x2: node.x, y2: node.y + NODE_H / 2, cls });
+          });
+        });
+        return { isAll, width: Math.max(820, box.width), height: Math.max(380, box.height), items, edges, lanes };
+      }
+
+      // 전체 통합 맵: 5개 분야를 세로 레인으로 겹침 없이 자동 배치
+      let cursorY = 30;
+      let maxW = 900;
+      const LANE_OFFSET_X = 166;
+      state.stats.forEach((st, idx) => {
+        const nodes = state.skillTrees[st.id] || [];
+        const box = autoLayoutTree(nodes, false);
+        const laneH = Math.max(170, box.height);
+        lanes.push({ stat: st, y: cursorY, height: laneH, showDivider: idx > 0 });
+        nodes.forEach(node => {
+          const status = effectiveNodeStatus(node, nodes);
+          const linked = node.questId && state.activeQuests.find(q => q.id === node.questId);
+          items.push({ stat: st, node, x: node.x + LANE_OFFSET_X, y: node.y + cursorY, status, prog: linked ? getQuestProgress(linked) : null });
+        });
+        nodes.forEach(node => {
+          const childStatus = effectiveNodeStatus(node, nodes);
+          (node.parents || []).forEach(pid => {
+            const parent = nodes.find(p => p.id === pid);
+            if (!parent) return;
+            const pStatus = effectiveNodeStatus(parent, nodes);
+            const cls = (pStatus === 'done' && childStatus === 'done') ? 'is-done'
+              : childStatus === 'active' ? 'is-active'
+              : (pStatus === 'done' && childStatus === 'ready') ? 'is-ready' : '';
+            edges.push({
+              stat: st,
+              x1: parent.x + LANE_OFFSET_X + NODE_W, y1: parent.y + cursorY + NODE_H / 2,
+              x2: node.x + LANE_OFFSET_X, y2: node.y + cursorY + NODE_H / 2,
+              cls,
+            });
+          });
+        });
+        maxW = Math.max(maxW, box.width + LANE_OFFSET_X + 40);
+        cursorY += laneH + 40;
+      });
+      return { isAll, width: maxW, height: cursorY + 20, items, edges, lanes };
+    }
+
+    function fitMapToViewport(scene) {
+      const vp = document.getElementById('mapViewport');
+      if (!vp) return;
+      const vw = vp.clientWidth || 780;
+      const vh = vp.clientHeight || 480;
+      const padX = 36, padTop = 58, padBottom = 24;
+      const availW = Math.max(200, vw - padX * 2);
+      const availH = Math.max(180, vh - padTop - padBottom);
+      const scale = Math.min(1, Math.max(0.32, Math.min(availW / scene.width, availH / scene.height)));
+      state.mapZoom = Number(scale.toFixed(2));
+      state.mapPan = {
+        x: Math.round((vw - scene.width * state.mapZoom) / 2),
+        y: Math.round(padTop + Math.max(0, (availH - scene.height * state.mapZoom) / 2)),
+      };
+      const stage = document.getElementById('mapStage');
+      if (stage) stage.style.transform = `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
+      const zBtn = document.getElementById('mapZoomReset');
+      if (zBtn) zBtn.textContent = `${Math.round(state.mapZoom * 100)}%`;
+    }
+
+    // ===== 넓은 나뭇가지 스킬 맵 모달 =====
+    function openSkillMapModal(statId = state.mapStatId, shouldFit = false) {
+      state.mapStatId = statId;
+      const scene = computeMapScene(statId);
+
+      // 선택 노드 보정
+      let selectedItem = scene.items.find(it => it.node.id === state.mapSelectedNodeId);
+      if (!selectedItem && scene.items.length) {
+        selectedItem = scene.items[0];
+        state.mapSelectedNodeId = selectedItem.node.id;
+        state.mapSelectedStatId = selectedItem.stat.id;
+        state.mapEditingNode = false;
+      }
+
+      const edgesHtml = scene.edges.map(e => {
+        const mx = (e.x1 + e.x2) / 2;
+        return `<path class="edge-path ${e.cls}" style="--tree-color:${e.stat.color}" d="M ${e.x1} ${e.y1} C ${mx} ${e.y1}, ${mx} ${e.y2}, ${e.x2} ${e.y2}" />`;
       }).join('');
 
-      // 노드 HTML
-      const nodesHtml = nodes.map(node => {
-        const status = effectiveNodeStatus(node, nodes);
-        const linked = node.questId && state.activeQuests.find(q => q.id === node.questId);
-        const prog = linked ? getQuestProgress(linked) : null;
+      const lanesHtml = scene.lanes.map(lane => {
+        const si = statInfo(lane.stat);
+        return `
+          ${lane.showDivider ? `<div class="map-lane-divider" style="top:${lane.y - 20}px;"></div>` : ''}
+          <button type="button" class="map-lane-label" style="top:${lane.y + Math.round(lane.height / 2) - 24}px; --lane-c:${lane.stat.color}" data-map-stat="${lane.stat.id}" title="${escapeHtml(lane.stat.name)}만 크게 보기">
+            <div>${lane.stat.emoji} ${escapeHtml(lane.stat.name)}</div>
+            <div style="font-size:0.7rem; color:${lane.stat.color}; margin-top:2px;">Lv.${si.lv} · +${lane.stat.seasonXp} XP</div>
+          </button>
+        `;
+      }).join('');
+
+      const nodesHtml = scene.items.map(({ stat, node, x, y, status, prog }) => {
         const statusText = status === 'done' ? '✓ 달성'
           : status === 'active' ? `⚔️ 진행 중 ${prog ? prog.pct + '%' : ''}`
-          : status === 'ready' ? '🔓 도전 가능'
-          : '🔒 잠김';
+          : status === 'ready' ? '🔓 도전 가능' : '🔒 잠김';
         const statusColor = status === 'done' ? '#059669'
-          : status === 'active' ? st.color
-          : status === 'ready' ? '#b45309'
-          : '#64748b';
-
+          : status === 'active' ? stat.color
+          : status === 'ready' ? '#b45309' : '#64748b';
         return `
-          <div class="map-node is-${status} ${selectedNode?.id === node.id ? 'is-selected' : ''}"
-            style="left:${node.x}px; top:${node.y}px;"
-            data-map-node="${node.id}">
-            <div class="map-node-status" style="color:${statusColor}">
-              <span>${statusText}</span>
-            </div>
+          <div class="map-node is-${status} ${selectedItem?.node.id === node.id ? 'is-selected' : ''}"
+            style="left:${x}px; top:${y}px; --tree-color:${stat.color}"
+            data-map-node="${node.id}" data-node-stat="${stat.id}">
+            <div class="map-node-status" style="color:${statusColor}"><span>${statusText}</span></div>
             <div class="map-node-title">${escapeHtml(node.title)}</div>
-            ${prog ? `
-              <div class="quest-bar-track" style="height:5px; margin-top:auto;">
-                <div class="quest-bar-fill" style="width:${prog.pct}%; background:${st.color}"></div>
-              </div>
-            ` : ''}
+            ${prog ? `<div class="quest-bar-track" style="height:5px; margin-top:auto;"><div class="quest-bar-fill" style="width:${prog.pct}%; background:${stat.color}"></div></div>` : ''}
           </div>
         `;
       }).join('');
 
-      // 우측 인스펙터
+      // 우측 인스펙터 (수정 · 삭제 · 가지 뻗기 포함)
       let inspectorHtml = '';
-      if (selectedNode) {
-        const status = effectiveNodeStatus(selectedNode, nodes);
-        const linked = selectedNode.questId && state.activeQuests.find(q => q.id === selectedNode.questId);
-        const prog = linked ? getQuestProgress(linked) : null;
+      if (selectedItem) {
+        const { stat: st, node: selectedNode, status, prog } = selectedItem;
+        const nodes = state.skillTrees[st.id] || [];
         const parentNames = (selectedNode.parents || [])
-          .map(pid => nodes.find(n => n.id === pid)?.title)
-          .filter(Boolean);
+          .map(pid => nodes.find(n => n.id === pid)?.title).filter(Boolean);
         const badgeLabel = status === 'done' ? '✓ 달성 완료'
           : status === 'active' ? `⚔️ 이번 시즌 진행 중 (${prog ? prog.pct : 0}%)`
-          : status === 'ready' ? '🔓 도전 가능'
-          : '🔒 선행 단계 필요';
+          : status === 'ready' ? '🔓 도전 가능' : '🔒 선행 단계 필요';
 
         inspectorHtml = `
-          <span class="inspector-badge ${status}">${badgeLabel}</span>
-          <div>
-            <h3 style="font-size:1.02rem; font-weight:800; line-height:1.35;">${escapeHtml(selectedNode.title)}</h3>
-            <p style="font-size:0.81rem; color:var(--text-muted); margin-top:6px; line-height:1.55;">${escapeHtml(selectedNode.desc)}</p>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+            <span class="inspector-badge ${status}">${badgeLabel}</span>
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="quest-foot-btn" data-toggle-node-edit>${state.mapEditingNode ? '취소' : '✏️ 수정'}</button>
+              <button type="button" class="quest-foot-btn is-danger" data-delete-map-node="${st.id}:${selectedNode.id}">🗑️ 삭제</button>
+            </div>
           </div>
+
+          ${state.mapEditingNode ? `
+            <form id="nodeEditForm" data-node-id="${selectedNode.id}" data-stat-id="${st.id}" style="display:flex; flex-direction:column; gap:8px;">
+              <div class="field-group">
+                <label for="editNodeTitle">노드 이름</label>
+                <input id="editNodeTitle" value="${escapeHtml(selectedNode.title)}" required />
+              </div>
+              <div class="field-group">
+                <label for="editNodeDesc">설명</label>
+                <input id="editNodeDesc" value="${escapeHtml(selectedNode.desc || '')}" />
+              </div>
+              <button type="submit" class="btn-primary" style="justify-content:center;">수정 저장</button>
+            </form>
+          ` : `
+            <div>
+              <h3 style="font-size:1.02rem; font-weight:800; line-height:1.35;">${escapeHtml(selectedNode.title)}</h3>
+              <p style="font-size:0.81rem; color:var(--text-muted); margin-top:6px; line-height:1.55;">${escapeHtml(selectedNode.desc || '')}</p>
+            </div>
+          `}
 
           <div style="font-size:0.78rem; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:10px 12px; display:grid; gap:5px;">
             <div><span style="color:var(--text-muted);">연결 스탯:</span> <b>${st.emoji} ${escapeHtml(st.name)}</b></div>
@@ -1558,13 +1725,15 @@
             `}
           </div>
 
-          <form id="branchAddForm" data-parent-id="${selectedNode.id}" style="margin-top:auto; padding-top:12px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
+          <form id="branchAddForm" data-parent-id="${selectedNode.id}" data-stat-id="${st.id}" style="margin-top:auto; padding-top:12px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
             <label style="font-size:0.76rem; font-weight:700; color:var(--text-muted);">🌱 이 노드에서 새 가지 뻗기</label>
             <input id="branchNewTitle" placeholder="다음 단계 이름 입력..." style="border:1px solid var(--border); border-radius:7px; padding:7px 9px; font-size:0.8rem;" required />
-            <button type="submit" class="btn-outline" style="justify-content:center;">+ 가지 추가</button>
+            <button type="submit" class="btn-outline" style="justify-content:center;">+ 가지 추가 (자동 정렬)</button>
           </form>
         `;
       }
+
+      const totalLv = state.stats.reduce((sum, s) => sum + statInfo(s).lv, 0);
 
       openModal(`
         <div class="modal-hdr">
@@ -1573,10 +1742,15 @@
         </div>
 
         <div class="map-stat-bar">
+          <button type="button" class="map-stat-btn ${statId === 'all' ? 'is-active' : ''}"
+            style="--stat-color:#4f46e5" data-map-stat="all">
+            <div class="map-stat-top"><span>🌐 전체</span><span class="map-stat-lv">Lv.${totalLv}</span></div>
+            <div style="font-size:0.68rem; color:var(--text-muted); margin-top:4px;">5개 분야 한눈에</div>
+          </button>
           ${state.stats.map(item => {
             const si = statInfo(item);
             return `
-              <button type="button" class="map-stat-btn ${item.id === st.id ? 'is-active' : ''}"
+              <button type="button" class="map-stat-btn ${item.id === statId ? 'is-active' : ''}"
                 style="--stat-color:${item.color}" data-map-stat="${item.id}">
                 <div class="map-stat-top">
                   <span>${item.emoji} ${escapeHtml(item.name)}</span>
@@ -1591,68 +1765,140 @@
           }).join('')}
         </div>
 
-        <div class="map-workspace" style="--tree-color:${st.color}">
+        <div class="map-workspace">
           <div class="map-viewport" id="mapViewport">
             <div class="map-legend">
-              <span>🟢 달성</span><span>🟣 진행 중</span><span>🟡 도전 가능</span><span>⚪ 잠김</span>
-              <span style="color:var(--text-light);">· 드래그로 이동</span>
-            </div>
-            <div class="map-stage" id="mapStage" style="transform:translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})">
-              <svg class="map-edges" viewBox="0 0 1060 520">${edgesHtml}</svg>
-              ${nodesHtml}
+              <span>🟢 달성</span><span>🟣 진행</span><span>🟡 가능</span><span>⚪ 잠김</span>
+              <span style="color:var(--text-light);">· 휠 확대/축소 · 드래그 이동</span>
             </div>
             <div class="map-controls">
-              <button type="button" id="mapZoomOut">−</button>
-              <button type="button" id="mapZoomReset">${Math.round(state.mapZoom * 100)}%</button>
-              <button type="button" id="mapZoomIn">+</button>
+              <button type="button" id="mapZoomOut" title="축소">−</button>
+              <button type="button" id="mapZoomReset" title="100%">${Math.round(state.mapZoom * 100)}%</button>
+              <button type="button" id="mapZoomIn" title="확대">+</button>
+              <button type="button" id="mapFit" title="화면에 맞춤">⊡ 맞춤</button>
+              <button type="button" id="mapAutoSort" title="자동 정렬">✨ 정렬</button>
+            </div>
+            <div class="map-stage" id="mapStage" style="width:${scene.width}px; height:${scene.height}px; transform:translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})">
+              <svg class="map-edges" viewBox="0 0 ${scene.width} ${scene.height}">${edgesHtml}</svg>
+              ${lanesHtml}
+              ${nodesHtml}
             </div>
           </div>
           <aside class="map-inspector">${inspectorHtml}</aside>
         </div>
       `, true);
 
-      bindSkillMapEvents();
+      if (shouldFit) fitMapToViewport(scene);
+      bindSkillMapEvents(scene);
     }
 
-    function bindSkillMapEvents() {
+    function bindSkillMapEvents(scene) {
       const vp = document.getElementById('mapViewport');
       const stage = document.getElementById('mapStage');
       if (!vp || !stage) return;
 
-      let dragging = false;
-      let startX = 0, startY = 0, origX = 0, origY = 0;
+      const applyTransform = () => {
+        stage.style.transform = `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
+        const zBtn = document.getElementById('mapZoomReset');
+        if (zBtn) zBtn.textContent = `${Math.round(state.mapZoom * 100)}%`;
+      };
+
+      // 마우스 휠 확대/축소 (커서 위치 중심)
+      vp.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = vp.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        const nextZoom = Math.min(1.6, Math.max(0.3, Number((state.mapZoom * factor).toFixed(3))));
+        const ratio = nextZoom / state.mapZoom;
+        state.mapPan.x = Math.round(cx - (cx - state.mapPan.x) * ratio);
+        state.mapPan.y = Math.round(cy - (cy - state.mapPan.y) * ratio);
+        state.mapZoom = nextZoom;
+        applyTransform();
+      }, { passive: false });
+
+      // 빈 공간 드래그(Pan) + 노드 직접 드래그
+      let panDragging = false;
+      let nodeDrag = null;
+      let startX = 0, startY = 0, origX = 0, origY = 0, moved = false;
 
       vp.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('.map-node') || e.target.closest('.map-controls')) return;
-        dragging = true;
-        vp.classList.add('is-dragging');
-        startX = e.clientX; startY = e.clientY;
-        origX = state.mapPan.x; origY = state.mapPan.y;
-        vp.setPointerCapture(e.pointerId);
+        if (e.target.closest('.map-controls') || e.target.closest('.map-lane-label')) return;
+        const nodeEl = e.target.closest('.map-node');
+        startX = e.clientX; startY = e.clientY; moved = false;
+
+        if (nodeEl && state.mapStatId !== 'all') {
+          const nId = nodeEl.dataset.mapNode;
+          const stId = nodeEl.dataset.nodeStat;
+          const node = (state.skillTrees[stId] || []).find(n => n.id === nId);
+          if (node) {
+            nodeDrag = { el: nodeEl, node, stId, origX: node.x, origY: node.y };
+            vp.setPointerCapture(e.pointerId);
+            return;
+          }
+        }
+
+        if (!nodeEl) {
+          panDragging = true;
+          vp.classList.add('is-dragging');
+          origX = state.mapPan.x; origY = state.mapPan.y;
+          vp.setPointerCapture(e.pointerId);
+        }
       });
+
       vp.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        state.mapPan.x = origX + (e.clientX - startX);
-        state.mapPan.y = origY + (e.clientY - startY);
-        stage.style.transform = `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+
+        if (panDragging) {
+          state.mapPan.x = origX + dx;
+          state.mapPan.y = origY + dy;
+          applyTransform();
+        } else if (nodeDrag && moved) {
+          nodeDrag.node.x = Math.max(10, Math.round(nodeDrag.origX + dx / state.mapZoom));
+          nodeDrag.node.y = Math.max(10, Math.round(nodeDrag.origY + dy / state.mapZoom));
+          nodeDrag.node.customPos = true;
+          nodeDrag.el.style.left = `${nodeDrag.node.x}px`;
+          nodeDrag.el.style.top = `${nodeDrag.node.y}px`;
+        }
       });
+
       vp.addEventListener('pointerup', () => {
-        dragging = false;
+        if (nodeDrag && moved) {
+          nodeDrag = null;
+          openSkillMapModal(state.mapStatId, false); // 선(SVG) 갱신
+          return;
+        }
+        nodeDrag = null;
+        panDragging = false;
         vp.classList.remove('is-dragging');
       });
 
       document.getElementById('mapZoomIn')?.addEventListener('click', () => {
-        state.mapZoom = Math.min(1.4, Number((state.mapZoom + 0.15).toFixed(2)));
-        openSkillMapModal(state.mapStatId);
+        state.mapZoom = Math.min(1.6, Number((state.mapZoom + 0.15).toFixed(2)));
+        applyTransform();
       });
       document.getElementById('mapZoomOut')?.addEventListener('click', () => {
-        state.mapZoom = Math.max(0.65, Number((state.mapZoom - 0.15).toFixed(2)));
-        openSkillMapModal(state.mapStatId);
+        state.mapZoom = Math.max(0.3, Number((state.mapZoom - 0.15).toFixed(2)));
+        applyTransform();
       });
       document.getElementById('mapZoomReset')?.addEventListener('click', () => {
         state.mapZoom = 1;
-        state.mapPan = { x: 24, y: 36 };
-        openSkillMapModal(state.mapStatId);
+        state.mapPan = { x: 24, y: 48 };
+        applyTransform();
+      });
+      document.getElementById('mapFit')?.addEventListener('click', () => fitMapToViewport(scene));
+      document.getElementById('mapAutoSort')?.addEventListener('click', () => {
+        const targets = state.mapStatId === 'all' ? state.stats.map(s => s.id) : [state.mapStatId];
+        targets.forEach(sid => {
+          const ns = state.skillTrees[sid] || [];
+          ns.forEach(n => { n.customPos = false; });
+          autoLayoutTree(ns, true);
+        });
+        openSkillMapModal(state.mapStatId, true);
+        showToast('✨ 노드를 겹치지 않게 자동 정렬했어요.');
       });
     }
 
@@ -1966,8 +2212,8 @@
       });
 
       document.getElementById('btnAddQuest')?.addEventListener('click', openAddQuestModal);
-      document.getElementById('btnOpenSkillMap')?.addEventListener('click', () => openSkillMapModal(state.mapStatId));
-      document.getElementById('btnOpenMapFromVault')?.addEventListener('click', () => openSkillMapModal(state.mapStatId));
+      document.getElementById('btnOpenSkillMap')?.addEventListener('click', () => openSkillMapModal(state.mapStatId, true));
+      document.getElementById('btnOpenMapFromVault')?.addEventListener('click', () => openSkillMapModal(state.mapStatId, true));
       document.getElementById('btnEditSeason')?.addEventListener('click', openSeasonSettingsModal);
       document.getElementById('btnOpenReport')?.addEventListener('click', () => openReportModal('summary'));
       document.getElementById('btnStreakMetric')?.addEventListener('click', () => openReportModal('learning'));
@@ -2092,15 +2338,42 @@
 
       const mapStatBtn = e.target.closest('[data-map-stat]');
       if (mapStatBtn) {
-        state.mapPan = { x: 24, y: 36 };
-        state.mapZoom = 1;
-        openSkillMapModal(mapStatBtn.dataset.mapStat);
+        state.mapEditingNode = false;
+        openSkillMapModal(mapStatBtn.dataset.mapStat, true);
         return;
       }
       const mapNodeEl = e.target.closest('[data-map-node]');
       if (mapNodeEl) {
         state.mapSelectedNodeId = mapNodeEl.dataset.mapNode;
-        openSkillMapModal(state.mapStatId);
+        state.mapSelectedStatId = mapNodeEl.dataset.nodeStat;
+        state.mapEditingNode = false;
+        openSkillMapModal(state.mapStatId, false);
+        return;
+      }
+      if (e.target.closest('[data-toggle-node-edit]')) {
+        state.mapEditingNode = !state.mapEditingNode;
+        openSkillMapModal(state.mapStatId, false);
+        return;
+      }
+      const delNodeBtn = e.target.closest('[data-delete-map-node]');
+      if (delNodeBtn) {
+        const [statId, nodeId] = delNodeBtn.dataset.deleteMapNode.split(':');
+        const nodes = state.skillTrees[statId] || [];
+        const target = nodes.find(n => n.id === nodeId);
+        if (!target) return;
+        const inheritedParents = target.parents || [];
+        state.skillTrees[statId] = nodes.filter(n => n.id !== nodeId);
+        state.skillTrees[statId].forEach(n => {
+          if ((n.parents || []).includes(nodeId)) {
+            n.parents = [...new Set([...n.parents.filter(p => p !== nodeId), ...inheritedParents])];
+          }
+          n.customPos = false;
+        });
+        autoLayoutTree(state.skillTrees[statId], true);
+        state.mapSelectedNodeId = state.skillTrees[statId][0]?.id || null;
+        state.mapEditingNode = false;
+        showToast(`🗑️ "${target.title}" 노드를 삭제하고 트리를 자동 정렬했어요.`);
+        openSkillMapModal(state.mapStatId, true);
         return;
       }
       const launchBtn = e.target.closest('[data-tree-launch]');
@@ -2117,24 +2390,36 @@
           node.status = 'done';
           const xpNote = gainStatXp(statId, 80);
           showToast(`✓ "${node.title}" 달성 처리!${xpNote}`);
-          openSkillMapModal(statId);
+          openSkillMapModal(state.mapStatId, false);
         }
       }
     });
 
     modalOverlay.addEventListener('submit', (e) => {
+      if (e.target.id === 'nodeEditForm') {
+        e.preventDefault();
+        const statId = e.target.dataset.statId;
+        const nodeId = e.target.dataset.nodeId;
+        const node = (state.skillTrees[statId] || []).find(n => n.id === nodeId);
+        if (node) {
+          node.title = document.getElementById('editNodeTitle').value.trim() || node.title;
+          node.desc = document.getElementById('editNodeDesc').value.trim();
+          state.mapEditingNode = false;
+          showToast('✏️ 노드 내용을 수정했어요.');
+          openSkillMapModal(state.mapStatId, false);
+        }
+      }
       if (e.target.id === 'branchAddForm') {
         e.preventDefault();
         const parentId = e.target.dataset.parentId;
+        const statId = e.target.dataset.statId;
         const title = document.getElementById('branchNewTitle').value.trim();
         if (!title) return;
-        const nodes = state.skillTrees[state.mapStatId] || [];
+        const nodes = state.skillTrees[statId] || [];
         const parent = nodes.find(n => n.id === parentId);
-        const siblingCount = nodes.filter(n => (n.parents || []).includes(parentId)).length;
         const newNode = {
           id: `st-custom-${Date.now()}`,
-          x: Math.min(820, (parent ? parent.x : 40) + 240),
-          y: Math.max(30, Math.min(390, (parent ? parent.y : 160) + (siblingCount === 0 ? 0 : siblingCount % 2 === 1 ? 110 : -110))),
+          x: 0, y: 0, customPos: false,
           parents: parent ? [parent.id] : [],
           title,
           desc: '내가 직접 뻗은 성장 가지',
@@ -2142,9 +2427,12 @@
           mode: 'check', unit: '', target: 0,
         };
         nodes.push(newNode);
+        nodes.forEach(n => { n.customPos = false; });
+        autoLayoutTree(nodes, true);
         state.mapSelectedNodeId = newNode.id;
-        showToast(`🌱 "${title}" 가지를 추가했어요!`);
-        openSkillMapModal(state.mapStatId);
+        state.mapSelectedStatId = statId;
+        showToast(`🌱 "${title}" 가지를 추가하고 겹치지 않게 자동 정렬했어요!`);
+        openSkillMapModal(state.mapStatId, true);
       }
       if (e.target.id === 'seasonSettingsForm') {
         e.preventDefault();
@@ -2222,7 +2510,7 @@
       showToast(`🎉 "${q.title}" 클리어! '시즌 완료로 기록'을 누르면 보너스 XP가 적립돼요.`);
       render();
     });
-    document.getElementById('simOpenMap').addEventListener('click', () => openSkillMapModal(state.mapStatId));
+    document.getElementById('simOpenMap').addEventListener('click', () => openSkillMapModal(state.mapStatId, true));
     document.getElementById('simOpenReport').addEventListener('click', () => openReportModal('summary'));
     document.getElementById('simReset').addEventListener('click', () => { state = INITIAL_STATE(); showToast('↺ 초기 샘플 상태로 되돌렸어요.'); render(); });
 
