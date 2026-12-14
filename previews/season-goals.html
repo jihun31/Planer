@@ -494,11 +494,43 @@
     .map-viewport {
       position: relative;
       overflow: hidden;
-      background-color: #f8fafc;
-      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
-      background-size: 20px 20px;
+      background: #f5f7fb;
       cursor: grab;
       user-select: none;
+      transition: background 0.25s ease;
+    }
+    .map-viewport.theme-constellation {
+      background: radial-gradient(circle at 50% 50%, #1e1b4b 0%, #0f172a 68%, #090d1a 100%);
+    }
+    .map-viewport.theme-lightmap {
+      background: radial-gradient(circle at 50% 50%, #ffffff 0%, #f6f7fb 68%, #eef1f7 100%);
+    }
+    .map-viewport.theme-constellation .map-legend {
+      background: rgba(15, 23, 42, 0.78);
+      border-color: rgba(148, 163, 184, 0.24);
+      color: #cbd5e1;
+    }
+    .map-viewport.theme-constellation .map-controls {
+      background: rgba(15, 23, 42, 0.82);
+      border-color: rgba(148, 163, 184, 0.24);
+    }
+    .map-viewport.theme-constellation .map-controls button {
+      color: #cbd5e1;
+    }
+    .map-viewport.theme-constellation .map-controls button:hover,
+    .map-viewport.theme-constellation .map-controls button.is-active {
+      background: rgba(99, 102, 241, 0.35);
+      color: #ffffff;
+    }
+    .map-controls button.is-active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .map-controls-sep {
+      width: 1px;
+      height: 14px;
+      background: rgba(148, 163, 184, 0.35);
+      margin: 0 2px;
     }
     .map-viewport.is-dragging { cursor: grabbing; }
 
@@ -593,10 +625,21 @@
     .icon-action-btn.is-danger:hover { border-color: #fca5a5; background: #fee2e2; }
     .radial-node-g { cursor: pointer; }
     .radial-node-g:hover .radial-ring { stroke-width: 3; }
-    .radial-label { font-size: 10px; font-weight: 700; fill: #334155; pointer-events: none; user-select: none; }
-    .radial-label.is-locked { fill: #94a3b8; font-weight: 600; }
+    .radial-label { font-size: 10px; font-weight: 700; fill: #334155; pointer-events: none; user-select: none; transition: opacity 0.16s; }
+    .theme-constellation .radial-label { fill: #e2e8f0; }
+    .radial-label.is-locked { opacity: 0; fill: #94a3b8; font-weight: 600; }
+    .radial-node-g:hover .radial-label.is-locked,
+    .radial-node-g.is-selected .radial-label.is-locked { opacity: 1; }
     .radial-sector-lbl { font-size: 11.5px; font-weight: 800; cursor: pointer; user-select: none; }
     .radial-sector-lbl:hover { text-decoration: underline; }
+    @keyframes radialPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
+    .radial-pulse { animation: radialPulse 2.2s ease-in-out infinite; }
+    .emoji-picker-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .emoji-pick-btn {
+      border: 1px solid var(--border); background: var(--surface); border-radius: 6px;
+      width: 28px; height: 28px; display: grid; place-items: center; font-size: 0.9rem; cursor: pointer;
+    }
+    .emoji-pick-btn:hover { border-color: var(--primary); background: var(--primary-light); }
     .link-chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
     .link-chip {
       display: inline-flex; align-items: center; gap: 5px; font-size: 0.73rem; font-weight: 600;
@@ -827,9 +870,11 @@
       reportTab: 'summary',
       // 스킬 맵 상태
       mapStatId: 'all', // 기본: 'all' (360° 방사형 전체 맵) | stat.id
+      mapTheme: 'constellation', // 'constellation' (안 A: 딥 네이비) | 'lightmap' (안 B: 차분한 라이트)
       mapSelectedNodeId: 'st-inv-2',
       mapSelectedStatId: 'invest',
       mapEditingNode: false,
+      mapEditingStatId: null,
       mapShowAddStat: false,
       mapPan: { x: 380, y: 260 },
       mapZoom: 1,
@@ -1528,6 +1573,7 @@
 
     // ===== 동적 분야(스탯) 추가 · 순환 체크 =====
     const STAT_PALETTE = ['#6366f1', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#0ea5e9', '#14b8a6', '#f97316'];
+    const STAT_EMOJIS = ['📈', '🤖', '🎸', '📚', '🌍', '💻', '🏃', '📷', '🎬', '🧠', '✍️', '🎨'];
     function activeStats() { return state.stats.filter(s => !s.archived); }
 
     function createNewStat(name, emoji, color) {
@@ -1690,7 +1736,7 @@
         });
 
         maxR = Math.max(maxR, localMaxR);
-        sectors.push({ stat: st, centerAngle, divAngle: centerAngle - sectorAngle / 2 });
+        sectors.push({ stat: st, centerAngle, divAngle: centerAngle - sectorAngle / 2, sectorAngle });
 
         nodes.forEach(node => {
           const status = effectiveNodeStatus(node, nodes);
@@ -1789,64 +1835,118 @@
       // 캔버스 내부 HTML 생성
       let stageInnerHtml = '';
       if (scene.isAll) {
+        const isDark = state.mapTheme === 'constellation';
+        const wedgeR = scene.maxR + 26;
+
+        // 라이트 지도(B): 은은한 파스텔 부채꼴 / 별자리(A): 중앙 은은한 성운 글로우
+        const backdropHtml = isDark
+          ? `
+            <defs>
+              <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#818cf8" stop-opacity="0.28" />
+                <stop offset="55%" stop-color="#6366f1" stop-opacity="0.06" />
+                <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+              </radialGradient>
+              <filter id="starGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="3.2" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+            </defs>
+            <circle cx="0" cy="0" r="${wedgeR + 20}" fill="url(#coreGlow)" />
+          `
+          : scene.sectors.map(sec => {
+            const a1 = (sec.centerAngle - sec.sectorAngle / 2) * Math.PI / 180;
+            const a2 = (sec.centerAngle + sec.sectorAngle / 2) * Math.PI / 180;
+            const x1 = Math.cos(a1) * wedgeR, y1 = Math.sin(a1) * wedgeR;
+            const x2 = Math.cos(a2) * wedgeR, y2 = Math.sin(a2) * wedgeR;
+            const largeArc = sec.sectorAngle > 180 ? 1 : 0;
+            return `<path d="M 0 0 L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${wedgeR} ${wedgeR} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${sec.stat.color}" opacity="0.055" />`;
+          }).join('');
+
+        // 아주 은은한 동심원(별자리/지도 공통 최소 가이드)
         const rings = [];
         for (let r = scene.baseR; r <= scene.maxR; r += scene.stepR) {
-          rings.push(`<circle cx="0" cy="0" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3 4" />`);
+          rings.push(`<circle cx="0" cy="0" r="${r}" fill="none" stroke="${isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.22)'}" stroke-width="1" />`);
         }
-        const sectorGuides = scene.sectors.map(sec => {
-          const dRad = sec.divAngle * Math.PI / 180;
+
+        const sectorLabels = scene.sectors.map(sec => {
           const lRad = sec.centerAngle * Math.PI / 180;
-          const lx = Math.round(Math.cos(lRad) * scene.labelR);
-          const ly = Math.round(Math.sin(lRad) * scene.labelR);
+          const lx = Math.round(Math.cos(lRad) * (scene.labelR + 4));
+          const ly = Math.round(Math.sin(lRad) * (scene.labelR + 4));
           const si = statInfo(sec.stat);
+          const lblColor = isDark ? '#f8fafc' : sec.stat.color;
           return `
-            <line x1="0" y1="0" x2="${Math.round(Math.cos(dRad) * (scene.maxR + 18))}" y2="${Math.round(Math.sin(dRad) * (scene.maxR + 18))}" stroke="#e2e8f0" stroke-width="1" opacity="0.65" />
-            <text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" class="radial-sector-lbl" fill="${sec.stat.color}" data-map-stat="${sec.stat.id}">
+            <text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" class="radial-sector-lbl" fill="${lblColor}" data-map-stat="${sec.stat.id}">
               ${sec.stat.emoji} ${escapeHtml(sec.stat.name)} Lv.${si.lv}
             </text>
           `;
         }).join('');
 
+        // 직선 대신 부드러운 곡선 연결선
         const radialEdges = scene.edges.map(e => {
           const isDone = e.status === 'done';
           const isActive = e.status === 'active';
-          const stroke = isDone || isActive ? e.stat.color : e.status === 'ready' ? '#a5b4fc' : '#cbd5e1';
-          const dash = isActive ? '5 3' : e.status === 'ready' ? '2 3' : '';
-          return `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${stroke}" stroke-width="${isDone || isActive ? 2.2 : 1.4}" ${dash ? `stroke-dasharray="${dash}"` : ''} opacity="${e.status === 'locked' ? 0.5 : 0.85}" />`;
+          const mx = (e.x1 + e.x2) / 2;
+          const my = (e.y1 + e.y2) / 2;
+          const dx = e.x2 - e.x1, dy = e.y2 - e.y1;
+          const cx = mx - dy * 0.08, cy = my + dx * 0.08;
+          const stroke = isDone || isActive ? e.stat.color
+            : e.status === 'ready' ? (isDark ? '#a5b4fc' : '#818cf8')
+            : (isDark ? '#475569' : '#cbd5e1');
+          const sw = isDone ? 2.6 : isActive ? 2.2 : 1.2;
+          const op = isDone ? 0.92 : isActive ? 0.85 : e.status === 'ready' ? 0.55 : (isDark ? 0.28 : 0.38);
+          const dash = isActive ? '5 4' : e.status === 'ready' ? '2 4' : '';
+          const glow = (isDark && isDone) ? 'filter="url(#starGlow)"' : '';
+          return `<path d="M ${e.x1} ${e.y1} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${e.x2} ${e.y2}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" opacity="${op}" ${dash ? `stroke-dasharray="${dash}"` : ''} ${glow} />`;
         }).join('');
 
-        const radialNodes = scene.items.map(({ stat, node, x, y, status }) => {
+        // 노드: 잠김은 작은 점(6px), 달성/진행은 광채+실제 진행률 아크!
+        const radialNodes = scene.items.map(({ stat, node, x, y, status, prog }) => {
           const sel = selectedItem?.node.id === node.id;
           const c = stat.color;
-          const r = status === 'locked' ? 8 : 11;
-          const fill = status === 'done' ? c : '#ffffff';
-          const stroke = status === 'locked' ? '#cbd5e1' : c;
-          const dash = status === 'ready' ? '3 2' : '';
+          const isLocked = status === 'locked';
+          const r = isLocked ? 5.5 : status === 'done' ? 11 : 10.5;
+          const fill = status === 'done' ? c : isLocked ? (isDark ? '#475569' : '#cbd5e1') : (isDark ? '#0f172a' : '#ffffff');
+          const stroke = isLocked ? (isDark ? '#64748b' : '#94a3b8') : c;
+          const dash = status === 'ready' ? '3 2.5' : '';
           const shortTitle = node.title.length > 11 ? node.title.slice(0, 10) + '…' : node.title;
-          const ly = y + (y < -12 ? -16 : 22);
+          const ly = y + (y < -12 ? -(r + 9) : (r + 14));
+
+          // 진행 중 노드 실제 진행률 아크
+          const arcR = r + 4.5;
+          const circ = 2 * Math.PI * arcR;
+          const pct = prog ? prog.pct : 40;
+          const arcOffset = circ * (1 - pct / 100);
+          const glowAttr = (isDark && (status === 'done' || status === 'active')) ? 'filter="url(#starGlow)"' : '';
+
           return `
-            <g class="radial-node-g" data-map-node="${node.id}" data-node-stat="${stat.id}">
-              ${sel ? `<circle cx="${x}" cy="${y}" r="${r + 7}" fill="${c}" opacity="0.18" />` : ''}
-              ${status === 'active' ? `<circle cx="${x}" cy="${y}" r="${r + 3.5}" fill="none" stroke="${c}" stroke-width="1.6" stroke-dasharray="14 6" />` : ''}
-              <circle class="radial-ring" cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sel ? 3 : 2}" ${dash ? `stroke-dasharray="${dash}"` : ''} />
-              ${status === 'done' ? `<text x="${x}" y="${y + 3}" text-anchor="middle" font-size="9" font-weight="800" fill="#fff" pointer-events="none">✓</text>` : ''}
-              ${status === 'active' ? `<circle cx="${x}" cy="${y}" r="4" fill="${c}" pointer-events="none" />` : ''}
-              <text x="${x}" y="${ly}" text-anchor="middle" class="radial-label ${status === 'locked' ? 'is-locked' : ''}">${escapeHtml(shortTitle)}</text>
+            <g class="radial-node-g ${sel ? 'is-selected' : ''}" data-map-node="${node.id}" data-node-stat="${stat.id}">
+              ${sel ? `<circle cx="${x}" cy="${y}" r="${r + 9}" fill="${c}" opacity="${isDark ? 0.28 : 0.16}" />` : ''}
+              ${status === 'active' ? `
+                <circle cx="${x}" cy="${y}" r="${arcR}" fill="none" stroke="${isDark ? 'rgba(255,255,255,0.16)' : '#e2e8f0'}" stroke-width="2.2" />
+                <circle class="radial-pulse" cx="${x}" cy="${y}" r="${arcR}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"
+                  stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${arcOffset.toFixed(1)}" transform="rotate(-90 ${x} ${y})" ${glowAttr} />
+              ` : ''}
+              <circle class="radial-ring" cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sel ? 2.8 : isLocked ? 1 : 2}" ${dash ? `stroke-dasharray="${dash}"` : ''} ${glowAttr} />
+              ${status === 'done' ? `<text x="${x}" y="${y + 3}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff" pointer-events="none">✓</text>` : ''}
+              ${status === 'active' ? `<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" pointer-events="none" />` : ''}
+              <text x="${x}" y="${ly}" text-anchor="middle" class="radial-label ${isLocked ? 'is-locked' : ''}">${escapeHtml(shortTitle)}</text>
             </g>
           `;
         }).join('');
 
         stageInnerHtml = `
           <svg class="map-edges" style="pointer-events:auto;">
+            ${backdropHtml}
             ${rings.join('')}
-            ${sectorGuides}
             ${radialEdges}
             <g>
-              <circle cx="0" cy="0" r="30" fill="#eef2ff" stroke="#6366f1" stroke-width="2.5" />
-              <text x="0" y="-4" text-anchor="middle" font-size="11" font-weight="800" fill="#312e81">나</text>
-              <text x="0" y="11" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6366f1">Lv.${totalLv}</text>
+              <circle cx="0" cy="0" r="32" fill="${isDark ? '#1e1b4b' : '#ffffff'}" stroke="${isDark ? '#818cf8' : '#6366f1'}" stroke-width="2.5" ${isDark ? 'filter="url(#starGlow)"' : ''} />
+              <text x="0" y="-4" text-anchor="middle" font-size="11.5" font-weight="800" fill="${isDark ? '#f8fafc' : '#312e81'}">나</text>
+              <text x="0" y="11" text-anchor="middle" font-size="9.5" font-weight="700" fill="${isDark ? '#a5b4fc' : '#6366f1'}">Lv.${totalLv}</text>
             </g>
             ${radialNodes}
+            ${sectorLabels}
           </svg>
         `;
       } else {
@@ -1885,7 +1985,26 @@
 
       // 우측 인스펙터
       let inspectorHtml = '';
-      if (state.mapShowAddStat) {
+      if (state.mapEditingStatId) {
+        const editSt = getStat(state.mapEditingStatId);
+        inspectorHtml = `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:0.94rem;">✏️ 분야(스탯) 편집</strong>
+            <button type="button" class="quest-foot-btn" data-cancel-edit-stat>닫기</button>
+          </div>
+          <form id="editStatForm" data-stat-id="${editSt.id}" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="field-group"><label for="editStatName">분야 이름</label><input id="editStatName" value="${escapeHtml(editSt.name)}" required /></div>
+            <div class="field-row-2">
+              <div class="field-group"><label for="editStatEmoji">이모지</label><input id="editStatEmoji" value="${escapeHtml(editSt.emoji)}" maxlength="4" /></div>
+              <div class="field-group"><label for="editStatColor">색상</label><input id="editStatColor" type="color" value="${editSt.color}" style="height:36px; padding:3px;" /></div>
+            </div>
+            <div class="emoji-picker-row">
+              ${STAT_EMOJIS.map(em => `<button type="button" class="emoji-pick-btn" data-pick-emoji="editStatEmoji:${em}">${em}</button>`).join('')}
+            </div>
+            <button type="submit" class="btn-primary" style="justify-content:center;">저장</button>
+          </form>
+        `;
+      } else if (state.mapShowAddStat) {
         inspectorHtml = `
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <strong style="font-size:0.94rem;">✨ 새 분야(스탯) 추가</strong>
@@ -1896,6 +2015,9 @@
             <div class="field-row-2">
               <div class="field-group"><label for="newStatEmoji">이모지</label><input id="newStatEmoji" value="✨" maxlength="4" /></div>
               <div class="field-group"><label for="newStatColor">색상</label><input id="newStatColor" type="color" value="#0ea5e9" style="height:36px; padding:3px;" /></div>
+            </div>
+            <div class="emoji-picker-row">
+              ${STAT_EMOJIS.map(em => `<button type="button" class="emoji-pick-btn" data-pick-emoji="newStatEmoji:${em}">${em}</button>`).join('')}
             </div>
             <button type="submit" class="btn-primary" style="justify-content:center;">+ 분야 추가하기</button>
           </form>
@@ -1951,15 +2073,14 @@
               <span><span style="color:var(--text-muted);">분야:</span> <b>${st.emoji} ${escapeHtml(st.name)}</b></span>
               <span style="color:${st.color}; font-weight:700;">+80 XP</span>
             </div>
-            ${!scene.isAll ? `
-              <div style="display:flex; justify-content:space-between; align-items:center; padding-top:4px; border-top:1px solid var(--border); margin-top:2px;">
-                <span style="color:var(--text-muted); font-size:0.72rem;">분야 관리</span>
-                <div style="display:flex; gap:4px;">
-                  <button type="button" class="quest-foot-btn" style="padding:2px 6px; font-size:0.69rem;" data-archive-stat="${st.id}">보관</button>
-                  <button type="button" class="quest-foot-btn is-danger" style="padding:2px 6px; font-size:0.69rem;" data-delete-stat="${st.id}">삭제</button>
-                </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:4px; border-top:1px solid var(--border); margin-top:2px;">
+              <span style="color:var(--text-muted); font-size:0.72rem;">분야 설정</span>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="quest-foot-btn" style="padding:2px 6px; font-size:0.69rem;" data-edit-stat="${st.id}" title="이모지·이름·색상 변경">✏️ 편집</button>
+                <button type="button" class="quest-foot-btn" style="padding:2px 6px; font-size:0.69rem;" data-archive-stat="${st.id}">보관</button>
+                <button type="button" class="quest-foot-btn is-danger" style="padding:2px 6px; font-size:0.69rem;" data-delete-stat="${st.id}">삭제</button>
               </div>
-            ` : ''}
+            </div>
           </div>
 
           <div style="display:flex; flex-direction:column; gap:6px;">
@@ -2038,12 +2159,16 @@
         </div>
 
         <div class="map-workspace">
-          <div class="map-viewport" id="mapViewport">
+          <div class="map-viewport ${scene.isAll ? `theme-${state.mapTheme}` : ''}" id="mapViewport">
             <div class="map-legend">
-              <span>● 달성</span><span>◎ 진행</span><span>◌ 가능</span><span style="color:var(--text-light);">• 잠김</span>
-              <span style="color:var(--text-light);">· ${scene.isAll ? '분야 이름 클릭 → 개별 편집' : '무한 드래그 · ● 끌어서 연결'}</span>
+              <span>● 달성</span><span>◎ 진행</span><span>◌ 가능</span><span style="opacity:0.65;">• 잠김(호버 시 표시)</span>
             </div>
             <div class="map-controls">
+              ${scene.isAll ? `
+                <button type="button" class="${state.mapTheme === 'constellation' ? 'is-active' : ''}" data-map-theme="constellation">🌙 별자리 (A)</button>
+                <button type="button" class="${state.mapTheme === 'lightmap' ? 'is-active' : ''}" data-map-theme="lightmap">☀️ 라이트 (B)</button>
+                <span class="map-controls-sep"></span>
+              ` : ''}
               <button type="button" id="mapZoomOut" title="축소">−</button>
               <button type="button" id="mapZoomReset" title="100%">${Math.round(state.mapZoom * 100)}%</button>
               <button type="button" id="mapZoomIn" title="확대">+</button>
@@ -2682,15 +2807,42 @@
       const tabBtn = e.target.closest('[data-report-tab]');
       if (tabBtn) { openReportModal(tabBtn.dataset.reportTab); return; }
 
+      const mapThemeBtn = e.target.closest('[data-map-theme]');
+      if (mapThemeBtn) {
+        state.mapTheme = mapThemeBtn.dataset.mapTheme;
+        openSkillMapModal(state.mapStatId, false);
+        return;
+      }
+      const pickEmojiBtn = e.target.closest('[data-pick-emoji]');
+      if (pickEmojiBtn) {
+        const [inputId, em] = pickEmojiBtn.dataset.pickEmoji.split(':');
+        const inp = document.getElementById(inputId);
+        if (inp) inp.value = em;
+        return;
+      }
+      const editStatBtn = e.target.closest('[data-edit-stat]');
+      if (editStatBtn) {
+        state.mapEditingStatId = editStatBtn.dataset.editStat;
+        state.mapShowAddStat = false;
+        openSkillMapModal(state.mapStatId, false);
+        return;
+      }
+      if (e.target.closest('[data-cancel-edit-stat]')) {
+        state.mapEditingStatId = null;
+        openSkillMapModal(state.mapStatId, false);
+        return;
+      }
       const mapStatBtn = e.target.closest('[data-map-stat]');
       if (mapStatBtn) {
         state.mapEditingNode = false;
+        state.mapEditingStatId = null;
         state.mapShowAddStat = false;
         openSkillMapModal(mapStatBtn.dataset.mapStat, true);
         return;
       }
       if (e.target.closest('[data-open-add-stat]')) {
         state.mapShowAddStat = true;
+        state.mapEditingStatId = null;
         openSkillMapModal(state.mapStatId, false);
         return;
       }
@@ -2799,6 +2951,23 @@
     });
 
     modalOverlay.addEventListener('submit', (e) => {
+      if (e.target.id === 'editStatForm') {
+        e.preventDefault();
+        const st = state.stats.find(s => s.id === e.target.dataset.statId);
+        if (st) {
+          st.name = document.getElementById('editStatName').value.trim() || st.name;
+          st.emoji = document.getElementById('editStatEmoji').value.trim() || st.emoji;
+          st.color = document.getElementById('editStatColor').value || st.color;
+          // 연결된 퀘스트의 분야명·색상·이모지도 함께 최신화
+          state.activeQuests.forEach(q => {
+            if (q.statId === st.id) { q.category = st.name; q.color = st.color; }
+          });
+          state.mapEditingStatId = null;
+          showToast(`✏️ "${st.emoji} ${st.name}" 분야 정보를 수정했어요.`);
+          render();
+          openSkillMapModal(state.mapStatId, false);
+        }
+      }
       if (e.target.id === 'addStatForm') {
         e.preventDefault();
         const name = document.getElementById('newStatName').value.trim();
