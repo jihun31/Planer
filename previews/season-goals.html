@@ -236,6 +236,32 @@
       font-size: 0.68rem; padding: 2px 4px; border-radius: 4px; opacity: 0; transition: opacity 0.12s;
     }
     .subquest-item:hover .subquest-del { opacity: 1; }
+    .subquest-today-btn {
+      border: 1px solid transparent; background: none; color: var(--text-light); cursor: pointer;
+      font-size: 0.7rem; font-weight: 700; padding: 1px 5px; border-radius: 5px; flex-shrink: 0;
+      opacity: 0; transition: all 0.14s ease;
+    }
+    .subquest-item:hover .subquest-today-btn,
+    .subquest-today-btn.is-pinned { opacity: 1; }
+    .subquest-today-btn:hover { background: var(--surface); border-color: var(--border); color: var(--primary-dark); }
+    .subquest-today-btn.is-pinned { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+    .today-main-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .mini-cal-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px;
+    }
+    .mini-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
+    .mini-cal-dow { font-size: 0.72rem; font-weight: 700; color: var(--text-light); padding-bottom: 4px; }
+    .mini-cal-day {
+      border: 1px solid transparent; background: var(--bg); border-radius: 8px; padding: 7px 2px;
+      font-size: 0.8rem; font-weight: 600; color: var(--text); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 44px;
+    }
+    .mini-cal-day:hover { border-color: var(--primary); background: var(--primary-light); }
+    .mini-cal-day.is-selected { background: var(--primary); color: #fff; border-color: var(--primary); font-weight: 800; }
+    .mini-cal-day.is-empty { background: transparent; cursor: default; pointer-events: none; }
+    .mini-cal-dots { display: flex; gap: 2px; height: 5px; align-items: center; }
+    .mini-cal-dots i { width: 4px; height: 4px; border-radius: 999px; display: block; }
     .subquest-del:hover { color: var(--red); background: #fee2e2; }
 
     .subquest-add-form { display: flex; gap: 5px; margin-top: 2px; }
@@ -1094,6 +1120,12 @@
     const INITIAL_STATE = () => ({
       mainTab: 'season', // 'season' | 'friends'
       subview: 'season',
+      selectedCalDay: 18,
+      todayHabits: [
+        { id: 'h1', emoji: '🏃', title: '아침 스트레칭 10분', done: true },
+        { id: 'h2', emoji: '💧', title: '물 2L 마시기', done: false },
+        { id: 'h3', emoji: '📖', title: '자기 전 독서 20분', done: false },
+      ],
       friendSubview: 'friends', // 'friends' | 'my' | 'ledger' | 'focus'
       ledgerView: 'fines', // 'fines' | 'fund'
       raidCollapsed: true,
@@ -1448,7 +1480,6 @@
         const seasonTabs = [
           { id: 'season', label: '목표' },
           { id: 'today', label: '할 일' },
-          { id: 'calendar', label: '캘린더' },
         ];
         subNav.innerHTML = seasonTabs.map(t =>
           `<button type="button" class="subtab-btn ${state.subview === t.id ? 'subtab-active' : ''}" data-subview="${t.id}" role="tab" aria-selected="${state.subview === t.id}">${t.label}</button>`
@@ -2052,14 +2083,18 @@
                 <span>${doneSubCount}/${q.subquests.length}</span>
               </div>
               <ul class="subquest-list">
-                ${visibleSubs.map(sq => `
+                ${visibleSubs.map(sq => {
+                  const pinned = isSubPinnedToday(q.id, sq.id);
+                  return `
                   <li class="subquest-item ${sq.done ? 'is-done' : ''}">
                     <input type="checkbox" class="subquest-cb" style="accent-color:${q.color}"
                       data-toggle-sub="${q.id}:${sq.id}" ${sq.done ? 'checked' : ''} />
                     <span class="subquest-text" data-toggle-sub="${q.id}:${sq.id}">${escapeHtml(sq.title)}</span>
+                    ${!sq.done ? `<button type="button" class="subquest-today-btn ${pinned ? 'is-pinned' : ''}" data-pin-today="${q.id}:${sq.id}" title="오늘 할 일로 보내기">${pinned ? '📅 오늘' : '📅'}</button>` : ''}
                     <button type="button" class="subquest-del" data-del-sub="${q.id}:${sq.id}" title="삭제">✕</button>
                   </li>
-                `).join('')}
+                  `;
+                }).join('')}
               </ul>
               ${isExpanded ? `
                 <form class="subquest-add-form" data-add-sub="${q.id}">
@@ -2163,75 +2198,94 @@
       `;
     }
 
+    function isSubPinnedToday(questId, subId) {
+      return ['morning', 'afternoon', 'evening'].some(lane =>
+        state.todayTasks[lane].some(t => t.questId === questId && t.subId === subId)
+      );
+    }
+
     function renderTodayView() {
-      const s = state.season;
-      const daysLeft = Math.max(0, s.totalDays - s.elapsedDays);
-      const mainQuests = state.activeQuests.filter(q => q.tier === 'main');
-      const sideQuests = state.activeQuests.filter(q => q.tier === 'side');
+      const selDay = state.selectedCalDay || 18;
+      const dows = ['일', '월', '화', '수', '목', '금', '토'];
+      // 2027년 1월 기준(1일 금요일 = offset 5, 31일)
+      const dowLabel = dows[(5 + selDay - 1) % 7];
+      const calEvents = {
+        15: ['#6366f1'], 18: ['#6366f1', '#10b981'], 20: ['#f59e0b'],
+        24: ['#6366f1'], 28: ['#10b981', '#8b5cf6'], 31: ['#ec4899'],
+      };
+      const calCells = [];
+      for (let i = 0; i < 5; i++) calCells.push('<div class="mini-cal-day is-empty"></div>');
+      for (let d = 1; d <= 31; d++) {
+        const dots = (calEvents[d] || []).map(c => `<i style="background:${d === selDay ? '#fff' : c};"></i>`).join('');
+        calCells.push(`
+          <button type="button" class="mini-cal-day ${d === selDay ? 'is-selected' : ''}" data-cal-day="${d}">
+            <span>${d}</span>
+            <span class="mini-cal-dots">${dots}</span>
+          </button>
+        `);
+      }
+
+      const renderLaneTasks = (lane) => state.todayTasks[lane].map((t, i) => `
+        <label class="today-task-mini">
+          <input type="checkbox" ${t.done ? 'checked' : ''} data-today-task="${lane}:${i}" style="accent-color:var(--primary)" />
+          <span style="${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">
+            ${t.questId ? `<span style="color:var(--primary-dark); font-weight:700; margin-right:3px;">⚔️</span>` : ''}${escapeHtml(t.title)}
+          </span>
+        </label>
+      `).join('');
+
       return `
         <div class="today-layout">
-          <div class="today-plan-card">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-              <h1 class="today-date-title">1월 18일 (일) <span style="font-size:0.88rem; color:var(--text-muted); font-weight:500;">오늘 하루 계획</span></h1>
-              <span class="d-badge d-future">시즌 1 · D-${daysLeft}</span>
+          <div class="today-main-col">
+            <!-- 1) 하루 계획 카드 (나중에 접기 제거 · 오전/오후/저녁) -->
+            <div class="today-plan-card">
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <h1 class="today-date-title">1월 ${selDay}일 (${dowLabel}) <span style="font-size:0.88rem; color:var(--text-muted); font-weight:500;">하루 계획</span></h1>
+                <span class="section-hint">목표 탭의 마일스톤에서 📅를 누르면 이곳에 바로 올라와요</span>
+              </div>
+
+              <div class="today-lanes">
+                <div class="today-lane lane-morning">
+                  <div class="today-lane-label">☀️ 오전</div>
+                  ${renderLaneTasks('morning')}
+                </div>
+                <div class="today-lane lane-afternoon">
+                  <div class="today-lane-label">🌤️ 오후</div>
+                  ${renderLaneTasks('afternoon')}
+                </div>
+                <div class="today-lane lane-evening">
+                  <div class="today-lane-label">🌙 저녁</div>
+                  ${renderLaneTasks('evening')}
+                </div>
+              </div>
             </div>
 
-            <div class="today-lanes">
-              <div class="today-lane lane-morning">
-                <div class="today-lane-label">☀️ 오전</div>
-                ${state.todayTasks.morning.map((t, i) => `
-                  <label class="today-task-mini">
-                    <input type="checkbox" ${t.done ? 'checked' : ''} data-today-task="morning:${i}" style="accent-color:var(--primary)" />
-                    <span style="${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${escapeHtml(t.title)}</span>
-                  </label>
-                `).join('')}
+            <!-- 2) 월간 캘린더 (기존 계획표 자리로 통합) -->
+            <section class="mini-cal-card" aria-label="월간 캘린더">
+              <div style="display:flex; align-items:center; justify-content:space-between;">
+                <strong style="font-size:0.96rem;">📅 2027년 1월</strong>
+                <span class="section-hint">날짜를 누르면 위 하루 계획 날짜가 바뀌어요</span>
               </div>
-              <div class="today-lane lane-afternoon">
-                <div class="today-lane-label">🌤️ 오후</div>
-                ${state.todayTasks.afternoon.map((t, i) => `
-                  <label class="today-task-mini">
-                    <input type="checkbox" ${t.done ? 'checked' : ''} data-today-task="afternoon:${i}" style="accent-color:var(--primary)" />
-                    <span style="${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${escapeHtml(t.title)}</span>
-                  </label>
-                `).join('')}
+              <div class="mini-cal-grid">
+                ${dows.map(w => `<div class="mini-cal-dow">${w}</div>`).join('')}
+                ${calCells.join('')}
               </div>
-              <div class="today-lane lane-evening">
-                <div class="today-lane-label">🌙 저녁</div>
-                ${state.todayTasks.evening.map((t, i) => `
-                  <label class="today-task-mini">
-                    <input type="checkbox" ${t.done ? 'checked' : ''} data-today-task="evening:${i}" style="accent-color:var(--primary)" />
-                    <span style="${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${escapeHtml(t.title)}</span>
-                  </label>
-                `).join('')}
-              </div>
-            </div>
+            </section>
           </div>
 
+          <!-- 오른쪽 사이드: 기존 목표(DeadlineGoalsBlock) 완전 제거 · 오늘 습관 + 일반 할 일만 -->
           <aside class="today-side">
-            <div class="today-block" style="border-color:#c7d2fe;">
+            <div class="today-block">
               <div class="today-block-hdr">
-                <span class="today-block-title">⚔️ 이번 시즌 퀘스트 <span class="today-block-sub">D-${daysLeft}</span></span>
-                <button type="button" class="block-manage-btn" data-goto-subview="season">시즌 관리 →</button>
+                <span class="today-block-title">🔁 오늘 습관 <span class="today-block-sub">${state.todayHabits.filter(h => h.done).length}/${state.todayHabits.length}</span></span>
               </div>
-              <div class="side-quest-list">
-                ${[...mainQuests, ...sideQuests].map(q => {
-                  const prog = getQuestProgress(q);
-                  return `
-                    <div class="side-quest-item" data-goto-subview="season">
-                      <div class="side-quest-top">
-                        <span class="side-quest-name">${q.emoji} ${escapeHtml(q.title)}</span>
-                        ${dBadgeHtml(q.daysLeft, prog.cleared)}
-                      </div>
-                      <div class="quest-bar-track" style="height:6px;">
-                        <div class="quest-bar-fill" style="width:${prog.pct}%; background:${prog.cleared ? '#10b981' : q.color}"></div>
-                      </div>
-                      <div class="side-quest-meta">
-                        <span>${prog.label}</span>
-                        <strong style="color:${prog.cleared ? '#059669' : q.color}">${prog.pct}%</strong>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                ${state.todayHabits.map(h => `
+                  <label class="today-task-mini">
+                    <input type="checkbox" ${h.done ? 'checked' : ''} data-toggle-habit="${h.id}" style="accent-color:var(--green)" />
+                    <span style="${h.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${h.emoji} ${escapeHtml(h.title)}</span>
+                  </label>
+                `).join('')}
               </div>
             </div>
 
@@ -3531,8 +3585,51 @@
         render();
       });
 
+      document.querySelectorAll('[data-pin-today]').forEach(btn => btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const [qid, sid] = btn.dataset.pinToday.split(':');
+        const q = state.activeQuests.find(x => x.id === qid);
+        const sq = q?.subquests.find(x => x.id === sid);
+        if (!q || !sq) return;
+        if (isSubPinnedToday(qid, sid)) {
+          ['morning', 'afternoon', 'evening'].forEach(l => {
+            state.todayTasks[l] = state.todayTasks[l].filter(t => !(t.questId === qid && t.subId === sid));
+          });
+          showToast(`"${sq.title}"을(를) 오늘 할 일에서 뺐어요.`);
+        } else {
+          state.todayTasks.afternoon.push({ title: sq.title, done: sq.done, questId: qid, subId: sid });
+          showToast(`📅 "${sq.title}"을(를) 오늘 할 일(오후)에 올렸어요!`);
+        }
+        render();
+      }));
+
+      document.querySelectorAll('[data-cal-day]').forEach(btn => btn.addEventListener('click', () => {
+        state.selectedCalDay = Number(btn.dataset.calDay);
+        render();
+      }));
+      document.querySelectorAll('[data-toggle-habit]').forEach(cb => cb.addEventListener('change', () => {
+        const h = state.todayHabits.find(x => x.id === cb.dataset.toggleHabit);
+        if (h) { h.done = cb.checked; render(); }
+      }));
+
       document.querySelectorAll('[data-today-task]').forEach(cb => {
-        cb.addEventListener('change', () => { const [lane, idx] = cb.dataset.todayTask.split(':'); state.todayTasks[lane][Number(idx)].done = cb.checked; render(); });
+        cb.addEventListener('change', () => {
+          const [lane, idx] = cb.dataset.todayTask.split(':');
+          const task = state.todayTasks[lane][Number(idx)];
+          if (!task) return;
+          task.done = cb.checked;
+          // 목표 탭 마일스톤과 양방향 자동 동기화
+          if (task.questId && task.subId) {
+            const q = state.activeQuests.find(x => x.id === task.questId);
+            const sq = q?.subquests.find(x => x.id === task.subId);
+            if (sq && sq.done !== task.done) {
+              sq.done = task.done;
+              const xpMsg = task.done ? gainStatXp(q.statId, 15) : '';
+              showToast(task.done ? `✅ 목표 마일스톤도 함께 완료됐어요!${xpMsg}` : `마일스톤 완료를 되돌렸어요.`);
+            }
+          }
+          render();
+        });
       });
 
       // 시즌 배너 파티 버프 칩 -> 친구 탭 이동
@@ -3642,14 +3739,16 @@
               <div class="field-group"><label for="rfDays">레이드 기간 (일)</label><input id="rfDays" type="number" min="3" max="120" value="${curDays}" required /></div>
               <div class="field-group"><label for="rfMaxHp">목표 합산 시간 (h)</label><input id="rfMaxHp" type="number" min="10" max="2000" step="5" value="${r.maxHp}" required /></div>
             </div>
-            <div style="display:flex; flex-direction:column; gap:6px; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:9px 11px;">
-              <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
-                <span style="font-size:0.72rem; font-weight:700; color:var(--text-muted);">빠른 난이도:</span>
-                <button type="button" class="fg-btn" style="padding:3px 8px; font-size:0.73rem;" data-raid-preset="0.5">🟢 1인 하루 30분</button>
-                <button type="button" class="fg-btn" style="padding:3px 8px; font-size:0.73rem;" data-raid-preset="1">🟡 1인 하루 1시간</button>
-                <button type="button" class="fg-btn" style="padding:3px 8px; font-size:0.73rem;" data-raid-preset="2">🔴 1인 하루 2시간</button>
+            <div style="display:flex; flex-direction:column; gap:7px; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:10px 12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <span style="font-size:0.78rem; font-weight:700; color:var(--text);">1인당 하루 목표 시간 <small style="color:var(--text-muted); font-weight:500;">(0.5h 단위)</small></span>
+                <span class="xp-stepper">
+                  <button type="button" id="rfPerDayMinus">−</button>
+                  <span id="rfPerDayDisp" style="color:var(--primary-dark); min-width:60px;">${fmtHours(Math.max(0.5, Math.round((r.maxHp / (mCnt * curDays)) * 2) / 2))}</span>
+                  <button type="button" id="rfPerDayPlus">+</button>
+                </span>
               </div>
-              <div id="rfPaceGuide" style="font-size:0.77rem; font-weight:700; color:var(--primary-dark);">
+              <div id="rfPaceGuide" style="font-size:0.76rem; font-weight:700; color:var(--primary-dark);">
                 💡 ${escapeHtml(raidPaceGuide(r.maxHp, curDays, mCnt))}
               </div>
             </div>
@@ -3659,21 +3758,31 @@
           <div class="modal-ftr"><button type="button" class="btn-outline" data-close-modal>취소</button><button type="submit" class="btn-primary">저장</button></div>
         </form>
       `);
-      const syncPace = () => {
+      let perDayHours = Math.max(0.5, Math.round((r.maxHp / (mCnt * curDays)) * 2) / 2);
+      const syncFromInputs = () => {
         const d = Math.max(1, Number(document.getElementById('rfDays')?.value) || 14);
         const h = Math.max(1, Number(document.getElementById('rfMaxHp')?.value) || 60);
+        perDayHours = Math.max(0.5, Math.round((h / (mCnt * d)) * 2) / 2);
+        const disp = document.getElementById('rfPerDayDisp');
+        if (disp) disp.textContent = fmtHours(perDayHours);
         const g = document.getElementById('rfPaceGuide');
         if (g) g.textContent = `💡 ${raidPaceGuide(h, d, mCnt)}`;
       };
-      document.getElementById('rfDays')?.addEventListener('input', syncPace);
-      document.getElementById('rfMaxHp')?.addEventListener('input', syncPace);
-      document.querySelectorAll('[data-raid-preset]').forEach(btn => btn.addEventListener('click', () => {
-        const perDay = Number(btn.dataset.raidPreset);
+      const applyPerDay = (nextVal) => {
+        perDayHours = Math.min(8, Math.max(0.5, Math.round(nextVal * 2) / 2));
         const d = Math.max(1, Number(document.getElementById('rfDays')?.value) || 14);
+        const totalH = Math.round(mCnt * d * perDayHours);
         const hpInp = document.getElementById('rfMaxHp');
-        if (hpInp) hpInp.value = Math.round(mCnt * d * perDay);
-        syncPace();
-      }));
+        if (hpInp) hpInp.value = totalH;
+        const disp = document.getElementById('rfPerDayDisp');
+        if (disp) disp.textContent = fmtHours(perDayHours);
+        const g = document.getElementById('rfPaceGuide');
+        if (g) g.textContent = `💡 ${raidPaceGuide(totalH, d, mCnt)}`;
+      };
+      document.getElementById('rfDays')?.addEventListener('input', () => applyPerDay(perDayHours));
+      document.getElementById('rfMaxHp')?.addEventListener('input', syncFromInputs);
+      document.getElementById('rfPerDayMinus')?.addEventListener('click', () => applyPerDay(perDayHours - 0.5));
+      document.getElementById('rfPerDayPlus')?.addEventListener('click', () => applyPerDay(perDayHours + 0.5));
     }
 
     function openShareConfigModal() {
