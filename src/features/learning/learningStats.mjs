@@ -85,7 +85,7 @@ export function editorGoalConfiguration(history, lastSavedGoal) {
     ? lastSavedGoal : latest;
 }
 export function withRecentGoal(history, recentGoal, uid) {
-  return recentGoal?.uid === uid && !history.some(goal => goal.id === recentGoal.id)
+  return Boolean(recentGoal && uid) && recentGoal.uid === uid && !history.some(goal => goal.id === recentGoal.id)
     ? [...history,recentGoal] : history;
 }
 export function goalEffectiveDate(history, today) {

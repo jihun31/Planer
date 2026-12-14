@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { withRecentGoal } from '../src/features/learning/learningStats.mjs';
 import {
   applyStatXp,
   autoLayoutTree,
@@ -76,4 +77,10 @@ test('시즌 경과, 파티 공유 요약, 레이드 HP/환산 문구가 정확�
 
   assert.equal(fmtHp(12.5), '12.5 HP');
   assert.match(raidPaceGuide(120, 15, 4), /멤버 4명 · 15일 기준 → 1인당 총 30시간/);
+});
+
+test('withRecentGoal은 recentGoal이나 uid가 비었을 때 null을 섞지 않는다', () => {
+  assert.deepEqual(withRecentGoal([], null, undefined), []);
+  assert.deepEqual(withRecentGoal([], null, null), []);
+  assert.deepEqual(withRecentGoal([], undefined, undefined), []);
 });

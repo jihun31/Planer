@@ -145,7 +145,7 @@ function App() {
   const tonkatsu = useTonkatsu(discordId, Boolean(openedViews['groups-plans'] || checkInAlertTime));
   const friendGroups = useMyFriendGroups(user?.uid);
   const needsLearning = Boolean(openedViews.planner || openedViews.season || groupsOpened || friendGroups.groups.length > 0);
-  const learning = useLearning(needsLearning ? user?.uid : null,
+  const learning = useLearning(needsLearning && user?.uid ? user.uid : null,
     { full: Boolean(learningFull || openedViews.season) });
   // 켜 둔 타이머의 기록이 오늘 학습 시간에 들어가는지: 저장된 기록과 같은 기준(학습 활동 선택·직접 입력 포함 여부).
   const countsTimer = useMemo(() => {
