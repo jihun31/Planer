@@ -625,11 +625,48 @@
     .icon-action-btn.is-danger:hover { border-color: #fca5a5; background: #fee2e2; }
     .radial-node-g { cursor: pointer; }
     .radial-node-g:hover .radial-ring { stroke-width: 3; }
-    .radial-label { font-size: 10px; font-weight: 700; fill: #334155; pointer-events: none; user-select: none; transition: opacity 0.16s; }
-    .theme-constellation .radial-label { fill: #e2e8f0; }
-    .radial-label.is-locked { opacity: 0; fill: #94a3b8; font-weight: 600; }
-    .radial-node-g:hover .radial-label.is-locked,
-    .radial-node-g.is-selected .radial-label.is-locked { opacity: 1; }
+    .radial-label {
+      font-size: 10px;
+      font-weight: 700;
+      fill: #334155;
+      pointer-events: none;
+      user-select: none;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
+    .theme-constellation .radial-label { fill: #f1f5f9; }
+    .radial-node-g:hover .radial-label { opacity: 1; }
+    .xp-stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+    }
+    .xp-stepper button {
+      border: 0;
+      background: var(--bg);
+      color: var(--text);
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .xp-stepper button:hover:not(:disabled) { background: var(--primary-light); color: var(--primary-dark); }
+    .xp-stepper button:disabled { opacity: 0.35; cursor: default; }
+    .xp-stepper span {
+      min-width: 58px;
+      text-align: center;
+      font-size: 0.78rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
     .radial-sector-lbl { font-size: 11.5px; font-weight: 800; cursor: pointer; user-select: none; }
     .radial-sector-lbl:hover { text-decoration: underline; }
     @keyframes radialPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
@@ -2068,12 +2105,19 @@
             </div>
           `}
 
-          <div style="font-size:0.77rem; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:9px 11px; display:grid; gap:4px;">
+          <div style="font-size:0.77rem; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:9px 11px; display:grid; gap:6px;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span><span style="color:var(--text-muted);">분야:</span> <b>${st.emoji} ${escapeHtml(st.name)}</b></span>
-              <span style="color:${st.color}; font-weight:700;">+80 XP</span>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:4px; border-top:1px solid var(--border); margin-top:2px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="color:var(--text-muted);">완료 보상 <small style="opacity:0.75;">(10~200)</small></span>
+              <span class="xp-stepper">
+                <button type="button" data-node-xp="${st.id}:${selectedNode.id}:-10" ${(selectedNode.rewardXp ?? 80) <= 10 ? 'disabled' : ''} title="-10 XP">−</button>
+                <span style="color:${st.color}">+${selectedNode.rewardXp ?? 80} XP</span>
+                <button type="button" data-node-xp="${st.id}:${selectedNode.id}:10" ${(selectedNode.rewardXp ?? 80) >= 200 ? 'disabled' : ''} title="+10 XP">+</button>
+              </span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:5px; border-top:1px solid var(--border); margin-top:2px;">
               <span style="color:var(--text-muted); font-size:0.72rem;">분야 설정</span>
               <div style="display:flex; gap:4px;">
                 <button type="button" class="quest-foot-btn" style="padding:2px 6px; font-size:0.69rem;" data-edit-stat="${st.id}" title="이모지·이름·색상 변경">✏️ 편집</button>
@@ -2161,19 +2205,19 @@
         <div class="map-workspace">
           <div class="map-viewport ${scene.isAll ? `theme-${state.mapTheme}` : ''}" id="mapViewport">
             <div class="map-legend">
-              <span>● 달성</span><span>◎ 진행</span><span>◌ 가능</span><span style="opacity:0.65;">• 잠김(호버 시 표시)</span>
+              <span>● 달성</span><span>◎ 진행</span><span>◌ 가능</span><span style="opacity:0.65;">• 잠김</span>
             </div>
             <div class="map-controls">
               ${scene.isAll ? `
-                <button type="button" class="${state.mapTheme === 'constellation' ? 'is-active' : ''}" data-map-theme="constellation">🌙 별자리 (A)</button>
-                <button type="button" class="${state.mapTheme === 'lightmap' ? 'is-active' : ''}" data-map-theme="lightmap">☀️ 라이트 (B)</button>
+                <button type="button" class="${state.mapTheme === 'constellation' ? 'is-active' : ''}" data-map-theme="constellation" title="별자리 테마">🌙</button>
+                <button type="button" class="${state.mapTheme === 'lightmap' ? 'is-active' : ''}" data-map-theme="lightmap" title="라이트 테마">☀️</button>
                 <span class="map-controls-sep"></span>
               ` : ''}
               <button type="button" id="mapZoomOut" title="축소">−</button>
               <button type="button" id="mapZoomReset" title="100%">${Math.round(state.mapZoom * 100)}%</button>
               <button type="button" id="mapZoomIn" title="확대">+</button>
-              <button type="button" id="mapFit" title="화면에 맞춤">⊡ 맞춤</button>
-              ${!scene.isAll ? `<button type="button" id="mapAutoSort" title="자동 정렬">✨ 정렬</button>` : ''}
+              <button type="button" id="mapFit" title="화면에 맞춤">⊡</button>
+              ${!scene.isAll ? `<button type="button" id="mapAutoSort" title="자동 정렬">✨</button>` : ''}
             </div>
             <div class="map-stage" id="mapStage" style="transform:translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})">
               ${stageInnerHtml}
@@ -2409,6 +2453,17 @@
               </div>
             </div>
             <div class="field-group"><label for="nqTitle">퀘스트 이름</label><input id="nqTitle" placeholder="예: 알고리즘 문제 50제 풀이" required /></div>
+            <div class="field-group">
+              <label>완료 보상 경험치 <small style="color:var(--text-muted); font-weight:500;">(10단위 · 최대 200 XP)</small></label>
+              <div>
+                <span class="xp-stepper">
+                  <button type="button" data-form-xp="nqRewardXp:-10">−</button>
+                  <span id="nqRewardXpDisplay" style="color:var(--primary-dark);">+80 XP</span>
+                  <button type="button" data-form-xp="nqRewardXp:10">+</button>
+                </span>
+                <input type="hidden" id="nqRewardXp" value="80" />
+              </div>
+            </div>
             <div class="field-group"><label for="nqMode">진행도 계산 방식</label>
               <select id="nqMode">
                 <option value="check">☑️ 세부 퀘스트 체크리스트</option>
@@ -2455,6 +2510,17 @@
               </div>
             </div>
             <div class="field-group"><label for="qTitle">퀘스트 이름</label><input id="qTitle" value="${escapeHtml(q.title)}" required /></div>
+            <div class="field-group">
+              <label>완료 보상 경험치 <small style="color:var(--text-muted); font-weight:500;">(10단위 · 최대 200 XP)</small></label>
+              <div>
+                <span class="xp-stepper">
+                  <button type="button" data-form-xp="qRewardXp:-10">−</button>
+                  <span id="qRewardXpDisplay" style="color:var(--primary-dark);">+${q.rewardXp ?? (q.tier === 'side' ? 40 : 80)} XP</span>
+                  <button type="button" data-form-xp="qRewardXp:10">+</button>
+                </span>
+                <input type="hidden" id="qRewardXp" value="${q.rewardXp ?? (q.tier === 'side' ? 40 : 80)}" />
+              </div>
+            </div>
             ${source === 'active' ? `
               <div class="field-group"><label for="qTier">구분</label>
                 <select id="qTier"><option value="main" ${q.tier === 'main' ? 'selected' : ''}>⚔️ 메인 퀘스트</option><option value="side" ${q.tier === 'side' ? 'selected' : ''}>🌿 사이드 퀘스트</option></select>
@@ -2614,7 +2680,7 @@
       node.status = 'linked';
       node.questId = newId;
       state.activeQuests.push({
-        id: newId, tier, statId, emoji: st.emoji, title: node.title, category: st.name, color: st.color,
+        id: newId, tier, statId, rewardXp: node.rewardXp ?? (tier === 'main' ? 80 : 40), emoji: st.emoji, title: node.title, category: st.name, color: st.color,
         daysLeft: Math.max(1, state.season.totalDays - state.season.elapsedDays),
         mode: node.mode || 'check',
         linkLabel: node.mode === 'record' ? `${st.name} 활동 누적 시간` : node.mode === 'media' ? `${st.name} 매체 진도` : '세부 퀘스트 체크리스트',
@@ -2644,7 +2710,7 @@
       const [item] = state.activeQuests.splice(idx, 1);
       state.completedQuests.unshift(item);
       state.completedOpen = true;
-      const xpNote = gainStatXp(item.statId, item.tier === 'main' ? 80 : 40);
+      const xpNote = gainStatXp(item.statId, item.rewardXp ?? (item.tier === 'main' ? 80 : 40));
       showToast(`🏆 "${item.title}" 시즌 완료 기록!${xpNote}`);
       render();
     }
@@ -2807,6 +2873,29 @@
       const tabBtn = e.target.closest('[data-report-tab]');
       if (tabBtn) { openReportModal(tabBtn.dataset.reportTab); return; }
 
+      const nodeXpBtn = e.target.closest('[data-node-xp]');
+      if (nodeXpBtn) {
+        const [statId, nodeId, deltaStr] = nodeXpBtn.dataset.nodeXp.split(':');
+        const node = (state.skillTrees[statId] || []).find(n => n.id === nodeId);
+        if (node) {
+          const cur = node.rewardXp ?? 80;
+          node.rewardXp = Math.max(10, Math.min(200, cur + Number(deltaStr)));
+          openSkillMapModal(state.mapStatId, false);
+        }
+        return;
+      }
+      const formXpBtn = e.target.closest('[data-form-xp]');
+      if (formXpBtn) {
+        const [inputId, deltaStr] = formXpBtn.dataset.formXp.split(':');
+        const inp = document.getElementById(inputId);
+        const disp = document.getElementById(`${inputId}Display`);
+        if (inp && disp) {
+          const next = Math.max(10, Math.min(200, Number(inp.value) + Number(deltaStr)));
+          inp.value = String(next);
+          disp.textContent = `+${next} XP`;
+        }
+        return;
+      }
       const mapThemeBtn = e.target.closest('[data-map-theme]');
       if (mapThemeBtn) {
         state.mapTheme = mapThemeBtn.dataset.mapTheme;
@@ -2943,7 +3032,7 @@
         const node = (state.skillTrees[statId] || []).find(n => n.id === nodeId);
         if (node) {
           node.status = 'done';
-          const xpNote = gainStatXp(statId, 80);
+          const xpNote = gainStatXp(statId, node.rewardXp ?? 80);
           showToast(`✓ "${node.title}" 달성 처리!${xpNote}`);
           openSkillMapModal(state.mapStatId, false);
         }
@@ -3054,8 +3143,9 @@
         const title = document.getElementById('nqTitle').value.trim();
         const mode = document.getElementById('nqMode').value;
         if (!title) return;
+        const rewardXp = Number(document.getElementById('nqRewardXp')?.value) || 80;
         state.activeQuests.push({
-          id: `q-${Date.now()}`, tier, statId, emoji: st.emoji, title, category: st.name, color: st.color,
+          id: `q-${Date.now()}`, tier, statId, rewardXp, emoji: st.emoji, title, category: st.name, color: st.color,
           daysLeft: Math.max(1, state.season.totalDays - state.season.elapsedDays), mode,
           linkLabel: mode === 'check' ? '세부 퀘스트 체크리스트' : (document.getElementById('nqLinkLabel').value.trim() || (mode === 'record' ? '활동 누적 시간 연동' : '여가 매체 진도 연동')),
           current: 0, target: mode === 'check' ? 0 : (Number(document.getElementById('nqTarget').value) || 20),
@@ -3073,6 +3163,7 @@
           q.statId = document.getElementById('qStat').value;
           q.category = getStat(q.statId).name;
           q.title = document.getElementById('qTitle').value.trim() || q.title;
+          q.rewardXp = Number(document.getElementById('qRewardXp')?.value) || q.rewardXp || 80;
           if (source === 'active') q.tier = document.getElementById('qTier').value;
           q.mode = document.getElementById('qMode').value;
           if (q.mode !== 'check') {
