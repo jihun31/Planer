@@ -1,5 +1,6 @@
 // 시즌제 목표 · 스탯 · 별자리 스킬 맵 · 협동 레이드 공용 순수 모델
 import { isStudyBlock } from '../planner/blockKind.mjs';
+import { dateShift } from '../learning/learningStats.mjs';
 
 export const NODE_W = 186;
 export const NODE_H = 84;
@@ -348,4 +349,45 @@ export function raidPaceGuide(targetHours, days, memberCount) {
   const perMemberTotal = (Number(targetHours) || 0) / m;
   const perMemberDayMin = Math.round((perMemberTotal / d) * 60);
   return `멤버 ${m}명 · ${d}일 기준 → 1인당 총 ${fmtHours(perMemberTotal)} (하루 평균 ${fmtMinText(perMemberDayMin)} 집중 수준)`;
+}
+
+/**
+ * 레이드 기간 동안의 누적 공부 시간을 0.1 HP(6분) 단위 데미지로 환산한다.
+ */
+export function computeRaidStudyDamage({ days = {}, startDate, daysTotal = 14, today = '', extraMinutes = 0 }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate || '')) return 0;
+  const span = Math.max(1, Math.round(Number(daysTotal) || 14));
+  const endDate = dateShift(startDate, span - 1);
+  let totalMinutes = 0;
+  if (days && typeof days === 'object') {
+    for (const [date, info] of Object.entries(days)) {
+      if (date < startDate || date > endDate) continue;
+      totalMinutes += Math.max(0, Number(info?.minutes) || 0);
+    }
+  }
+  if (today && today >= startDate && today <= endDate) {
+    totalMinutes += Math.max(0, Math.floor(Number(extraMinutes) || 0));
+  }
+  return Number((Math.floor(totalMinutes / 6) / 10).toFixed(1));
+}
+
+/**
+ * 현재 레이드 문서와 내 누적 공부 데미지를 비교해 갱신할 패치를 만든다.
+ * 변화가 없으면 null을 반환해 불필요한 Firestore 쓰기를 막는다.
+ */
+export function computeRaidSyncPatch({ raid, uid, memberName, rawDamage }) {
+  if (!raid?.active || !uid) return null;
+  const contribs = raid.contributions && typeof raid.contributions === 'object' ? raid.contributions : {};
+  const prevMine = Math.round((Number(contribs[uid]) || 0) * 10) / 10;
+  const otherTotal = Object.entries(contribs).reduce((sum, [k, v]) => (k === uid ? sum : sum + (Number(v) || 0)), 0);
+  const target = Math.max(1, Number(raid.targetHours) || 120);
+  const maxMine = Math.max(0, Math.round((target - otherTotal) * 10) / 10);
+  const nextMine = Math.min(Math.max(0, Math.round((Number(rawDamage) || 0) * 10) / 10), maxMine);
+  if (nextMine === prevMine) return null;
+  const delta = Math.round((nextMine - prevMine) * 10) / 10;
+  const logs = Array.isArray(raid.logs) ? raid.logs : [];
+  const nextLogs = delta > 0
+    ? [`${memberName || '멤버'}님이 집중으로 ${fmtHp(delta)} 데미지!`, ...logs].slice(0, 20)
+    : logs.slice(0, 20);
+  return { nextMine, delta, nextLogs };
 }

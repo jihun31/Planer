@@ -11,8 +11,8 @@ import { friendSwatch, swatchBackground } from '../../features/groups/presenceMo
 import { markOrder } from '../../features/groups/fineChart.mjs';
 import { EmojiPickerGrid, XpStepper } from '../season/EmojiColorPickers';
 
-export default function GroupRaidCard({ raidState, members, myUid, myName }) {
-  const { raid, ready, save, dealDamage } = raidState;
+export default function GroupRaidCard({ raidState, members }) {
+  const { raid, ready, save } = raidState;
   const [collapsed, setCollapsed] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -209,17 +209,8 @@ export default function GroupRaidCard({ raidState, members, myUid, myName }) {
                   {raid.penaltyText && <span className="raid-reward-pill">⚖️ {raid.penaltyText}</span>}
                 </div>
                 <div className="raid-actions">
-                  {cleared ? (
+                  {cleared && (
                     <button type="button" className="raid-btn is-primary" disabled={busy} onClick={handleNextBoss}>🐉 다음 레이드 시작</button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="raid-btn is-primary"
-                      disabled={busy || !myUid}
-                      onClick={() => dealDamage(1, myName, '집중 1시간')}
-                    >
-                      ⚔️ 집중 +1h (-1 HP)
-                    </button>
                   )}
                   <button type="button" className="raid-btn" onClick={() => openModal(false)}>⚙️ 설정</button>
                 </div>

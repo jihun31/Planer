@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import { fmtHp } from '../season/seasonModel.mjs';
 
-function subscribeGroupRaid(groupId, onNext, onError) {
+export function subscribeGroupRaid(groupId, onNext, onError) {
   if (!groupId) return () => {};
   return onSnapshot(
     doc(db, 'friendGroups', groupId, 'raid', 'main'),
     snap => onNext(snap.exists() ? snap.data() : null),
     onError,
   );
+}
+
+export async function syncGroupRaidContribution(groupId, uid, nextMine, nextLogs) {
+  if (!groupId || !uid) return;
+  await updateDoc(doc(db, 'friendGroups', groupId, 'raid', 'main'), {
+    [`contributions.${uid}`]: nextMine,
+    logs: Array.isArray(nextLogs) ? nextLogs.slice(0, 20) : [],
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 async function saveGroupRaid(groupId, uid, raid) {
@@ -50,18 +59,5 @@ export function useGroupRaid(groupId, uid) {
 
   const save = useCallback(next => saveGroupRaid(groupId, uid, next), [groupId, uid]);
 
-  const dealDamage = useCallback(async (hours, memberName, reasonText) => {
-    if (!raid?.active || !hours || hours <= 0 || !uid) return;
-    const prevContribs = { ...(raid.contributions || {}) };
-    const total = Object.values(prevContribs).reduce((s, v) => s + (Number(v) || 0), 0);
-    if (total >= raid.targetHours) return;
-    const applied = Math.round(Math.min(hours, raid.targetHours - total) * 10) / 10;
-    if (applied <= 0) return;
-    prevContribs[uid] = Math.round(((Number(prevContribs[uid]) || 0) + applied) * 10) / 10;
-    const line = `${memberName || '멤버'}님이 ${reasonText}으로 ${fmtHp(applied)} 데미지!`;
-    const nextLogs = [line, ...(raid.logs || [])].slice(0, 20);
-    await save({ ...raid, contributions: prevContribs, logs: nextLogs });
-  }, [raid, uid, save]);
-
-  return { raid, ready, save, dealDamage };
+  return { raid, ready, save };
 }

@@ -410,7 +410,7 @@ export default function GroupFriendsBoard({ detail, myUid, groupId = null, myNam
     <section className="fg-view fg-friends" aria-label="친구들">
       {devMode && <span className="fg-dev-badge" title="깨우기 대기 없음 · 공부 중인 친구도 깨우기">🛠 개발자 모드</span>}
       {raidState && (
-        <GroupRaidCard raidState={raidState} members={members} myUid={myUid} myName={myName} />
+        <GroupRaidCard raidState={raidState} members={members} />
       )}
 
       <div className="fg-grid" style={{ '--fg-cols': cols }}>

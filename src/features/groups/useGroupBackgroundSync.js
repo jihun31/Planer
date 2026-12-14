@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBaseDate } from '../tonkatsu/useTonkatsu';
 import { useRunningStudyTimer } from '../planner/runningTimer';
 import { HEARTBEAT_INTERVAL_MS, recentDailyMinutes } from './presenceModel.mjs';
 import { findAutoCheckInCandidates, findAutoCheckInRevocations } from './studyAutoCheckIn.mjs';
 import { cancelFriendCheckIn, checkInFriendPlan, writeFriendPresence } from './groupService';
+import { subscribeGroupRaid, syncGroupRaidContribution } from './useGroupRaid';
+import { computeRaidStudyDamage, computeRaidSyncPatch } from '../season/seasonModel.mjs';
 
 /**
  * 가입된 친구 그룹이 있을 때 백그라운드로 동작하는 동기화 훅:
@@ -16,7 +18,7 @@ import { cancelFriendCheckIn, checkInFriendPlan, writeFriendPresence } from './g
  *    그룹별 내 계획·인증·휴식(groupDataById)은 useMyGroupPlanData가 구독해 넘겨준다.
  * 그룹에 가입하지 않은 사용자는 아무 리스너·쓰기도 실행하지 않습니다.
  */
-export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learning, pet = null, sharedParty = null }) {
+export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDataById = {}, learning, pet = null, sharedParty = null, countsTimer = null }) {
   const today = useBaseDate();
   const runningStudyTimer = useRunningStudyTimer(uid);
   const groupIdsKey = groups.map((g) => g.id).sort().join(',');
@@ -150,4 +152,64 @@ export function useGroupBackgroundSync({ uid, groups, groupDataById = {}, learni
       }
     }
   }, [uid, groupIdsKey, groupDataById, learning?.ready, learning?.error, learning?.blocks, learning?.history, learning?.activities, today]);
+
+  // 3) 협동 레이드 보스 데미지 자동 반영 (레이드 기간 누적 공부 시간 6분당 0.1 HP)
+  const [raidsById, setRaidsById] = useState({});
+  useEffect(() => {
+    if (!uid || !groupIdsKey) {
+      setRaidsById({});
+      return undefined;
+    }
+    const ids = groupIdsKey.split(',');
+    const unsubs = ids.map(groupId => subscribeGroupRaid(
+      groupId,
+      data => setRaidsById(prev => ({ ...prev, [groupId]: data })),
+      () => {},
+    ));
+    return () => { unsubs.forEach(fn => fn()); };
+  }, [uid, groupIdsKey]);
+
+  const [timerNowMs, setTimerNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!runningStudyTimer) return undefined;
+    setTimerNowMs(Date.now());
+    const id = setInterval(() => setTimerNowMs(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, [runningStudyTimer]);
+
+  const raidInFlightRef = useRef(new Set());
+  const raidDays = learning?.stats?.days;
+  const timerCounts = Boolean(runningStudyTimer && (!countsTimer || countsTimer(runningStudyTimer)));
+  const extraMinutes = timerCounts && Number.isFinite(runningStudyTimer?.startTs)
+    ? Math.max(0, Math.floor((timerNowMs - runningStudyTimer.startTs) / 60000))
+    : 0;
+
+  useEffect(() => {
+    if (!uid || !groupIdsKey || !learning?.ready || learning?.error) return;
+    const ids = groupIdsKey.split(',');
+    for (const groupId of ids) {
+      const raid = raidsById[groupId];
+      if (!raid?.active) continue;
+      const rawDamage = computeRaidStudyDamage({
+        days: raidDays,
+        startDate: raid.startDate,
+        daysTotal: raid.daysTotal,
+        today,
+        extraMinutes,
+      });
+      const patch = computeRaidSyncPatch({
+        raid,
+        uid,
+        memberName: displayName || '멤버',
+        rawDamage,
+      });
+      if (!patch) continue;
+      const key = `${groupId}:${patch.nextMine}`;
+      if (raidInFlightRef.current.has(key)) continue;
+      raidInFlightRef.current.add(key);
+      syncGroupRaidContribution(groupId, uid, patch.nextMine, patch.nextLogs)
+        .catch(() => {})
+        .finally(() => { raidInFlightRef.current.delete(key); });
+    }
+  }, [uid, displayName, groupIdsKey, raidsById, learning?.ready, learning?.error, raidDays, today, extraMinutes]);
 }

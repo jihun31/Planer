@@ -366,13 +366,7 @@ export default function FriendGroupsTab({
             uid={uid}
             detail={detail}
             learning={learning}
-            run={(key, action, okText) => run(key, async () => {
-              const res = await action();
-              if (key.startsWith('check-')) {
-                raidState.dealDamage(0.5, myMember?.displayName || user.displayName || '멤버', '계획 인증').catch(() => {});
-              }
-              return res;
-            }, okText)}
+            run={run}
             busy={busy}
           />
           {seasonBoard?.board?.activeQuests?.length > 0 && (

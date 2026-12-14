@@ -7,6 +7,8 @@ import {
   buildSharedPartySummary,
   computeConstellationLayout,
   computeQuestProgress,
+  computeRaidStudyDamage,
+  computeRaidSyncPatch,
   effectiveNodeStatus,
   fmtHp,
   raidPaceGuide,
@@ -83,4 +85,44 @@ test('withRecentGoal은 recentGoal이나 uid가 비었을 때 null을 섞지 않
   assert.deepEqual(withRecentGoal([], null, undefined), []);
   assert.deepEqual(withRecentGoal([], null, null), []);
   assert.deepEqual(withRecentGoal([], undefined, undefined), []);
+});
+
+test('computeRaidStudyDamage는 레이드 기간 누적 공부 시간을 0.1 HP(6분) 단위로 환산한다', () => {
+  const days = {
+    '2026-12-14': { minutes: 120 }, // 시작일 이전 (제외)
+    '2026-12-15': { minutes: 5 },   // 5분 → 0 HP
+    '2026-12-16': { minutes: 6 },   // 5+6=11분 → 0.1 HP
+    '2026-12-20': { minutes: 61 },  // +61=72분 → 1.2 HP
+    '2026-12-29': { minutes: 60 },  // 14일(15~28) 이후 (제외)
+  };
+  assert.equal(computeRaidStudyDamage({ days, startDate: '2026-12-15', daysTotal: 14, today: '2026-12-20' }), 1.2);
+  // 진행 중 타이머 6분 추가 → 78분 → 1.3 HP
+  assert.equal(computeRaidStudyDamage({ days, startDate: '2026-12-15', daysTotal: 14, today: '2026-12-20', extraMinutes: 6 }), 1.3);
+  // 5분 미만은 0 HP
+  assert.equal(computeRaidStudyDamage({ days: { '2026-12-15': { minutes: 5 } }, startDate: '2026-12-15', daysTotal: 14, today: '2026-12-15' }), 0);
+});
+
+test('computeRaidSyncPatch는 변화가 있을 때만 패치를 만들고 보스 남은 HP를 넘기지 않는다', () => {
+  const raid = {
+    active: true,
+    targetHours: 10,
+    contributions: { u1: 1.2, u2: 8.5 },
+    logs: ['기존 로그'],
+  };
+  // 변화 없음 → null
+  assert.equal(computeRaidSyncPatch({ raid, uid: 'u1', memberName: '지민', rawDamage: 1.2 }), null);
+  // 0.1 증가 → 1.3 (로그 추가)
+  const inc = computeRaidSyncPatch({ raid, uid: 'u1', memberName: '지민', rawDamage: 1.3 });
+  assert.equal(inc.nextMine, 1.3);
+  assert.equal(inc.delta, 0.1);
+  assert.equal(inc.nextLogs[0], '지민님이 집중으로 0.1 HP 데미지!');
+  // 보스 남은 HP(10 - 8.5 = 1.5)를 넘겨도 1.5로 캡
+  const cap = computeRaidSyncPatch({ raid, uid: 'u1', memberName: '지민', rawDamage: 3.0 });
+  assert.equal(cap.nextMine, 1.5);
+  assert.equal(cap.delta, 0.3);
+  // 기록 삭제 등으로 줄어든 경우 → 로그 없이 수치만 갱신
+  const dec = computeRaidSyncPatch({ raid, uid: 'u1', memberName: '지민', rawDamage: 0.8 });
+  assert.equal(dec.nextMine, 0.8);
+  assert.equal(dec.delta, -0.4);
+  assert.deepEqual(dec.nextLogs, ['기존 로그']);
 });
