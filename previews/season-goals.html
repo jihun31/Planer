@@ -500,7 +500,21 @@
       transition: background 0.25s ease;
     }
     .map-viewport.theme-constellation {
-      background: radial-gradient(circle at 50% 50%, #1e1b4b 0%, #0f172a 68%, #090d1a 100%);
+      background: radial-gradient(ellipse at 50% 45%, #131b38 0%, #090e1f 68%, #040711 100%);
+    }
+    .cosmos-group { transition: opacity 0.22s ease; }
+    .map-viewport.has-cosmos-focus .cosmos-group { opacity: 0.22; }
+    .map-viewport.has-cosmos-focus .cosmos-group.is-cosmos-focus { opacity: 1; }
+    .cosmos-star-lbl {
+      font-size: 10px; font-weight: 600; fill: #e2e8f0; pointer-events: none; user-select: none;
+      opacity: 0; transition: opacity 0.18s ease;
+    }
+    .cosmos-group.is-cosmos-focus .cosmos-star-lbl,
+    .radial-node-g.is-selected .cosmos-star-lbl { opacity: 1; }
+    .raid-empty-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      background: var(--surface); border: 1px dashed #cbd5e1; border-radius: 12px;
+      padding: 11px 16px; color: var(--text-muted); font-size: 0.84rem;
     }
     .map-viewport.theme-lightmap {
       background: radial-gradient(circle at 50% 50%, #ffffff 0%, #f6f7fb 68%, #eef1f7 100%);
@@ -1083,6 +1097,7 @@
       friendSubview: 'friends', // 'friends' | 'my' | 'ledger' | 'focus'
       ledgerView: 'fines', // 'fines' | 'fund'
       raidCollapsed: false,
+      raidActive: true,
       vaultOpen: false,
       completedOpen: false,
       expandedMain: {},
@@ -1406,8 +1421,15 @@
 
       const subNav = document.getElementById('subtabNav');
       if (state.mainTab === 'friends') {
-        // 실제 Planer 앱처럼 친구 탭은 본문 상단 .fg-tabs 4개를 사용
-        subNav.innerHTML = '';
+        const friendTabs = [
+          { id: 'friends', label: '파티 · 친구들' },
+          { id: 'my', label: '내 계획 · 인증' },
+          { id: 'ledger', label: '벌금' },
+          { id: 'focus', label: `같이 집중${state.party.focusBuffActive ? ' 🔥' : ''}` },
+        ];
+        subNav.innerHTML = friendTabs.map(t =>
+          `<button type="button" class="subtab-btn ${state.friendSubview === t.id ? 'subtab-active' : ''}" data-friend-subview="${t.id}" role="tab" aria-selected="${state.friendSubview === t.id}">${t.label}</button>`
+        ).join('');
       } else {
         const seasonTabs = [
           { id: 'season', label: '시즌 목표' },
@@ -1451,7 +1473,7 @@
       const totalTodayMin = p.members.reduce((sum, m) => sum + m.todayMin, 0);
       const liveCount = p.members.filter(m => m.live).length;
 
-      // 실제 Planer FriendGroupsTab.jsx 상단 바(.fg-bar) + 4개 본문 탭(.fg-tabs)
+      // 상단 그룹 바(.fg-bar) — 하위 탭은 할 일 탭과 동일하게 상단 네비게이션 오른쪽에서 전환
       const topChrome = `
         <div class="fg-bar">
           <span class="fg-group-name">👥 ${escapeHtml(p.groupName)} ▾</span>
@@ -1461,12 +1483,6 @@
           <button type="button" class="party-buff-btn ${p.focusBuffActive ? 'is-on' : ''}" id="btnTogglePartyBuff">
             ${p.focusBuffActive ? '🔥 같이 집중 버프 (+20% XP)' : '💤 파티 버프 꺼짐'}
           </button>
-        </div>
-        <div class="fg-tabs" role="tablist" aria-label="친구 그룹 화면">
-          <button type="button" role="tab" data-friend-subview="friends" aria-selected="${state.friendSubview === 'friends'}">파티 · 친구들</button>
-          <button type="button" role="tab" data-friend-subview="my" aria-selected="${state.friendSubview === 'my'}">내 계획 · 인증</button>
-          <button type="button" role="tab" data-friend-subview="ledger" aria-selected="${state.friendSubview === 'ledger'}">벌금</button>
-          <button type="button" role="tab" data-friend-subview="focus" aria-selected="${state.friendSubview === 'focus'}">같이 집중${p.focusBuffActive ? ' 🔥' : ''}</button>
         </div>
       `;
 
@@ -1628,7 +1644,75 @@
         <div class="fg">
           ${topChrome}
 
-          <!-- 실제 앱의 오늘 그룹 누적 막대(.fg-head + .fg-stack) -->
+          <!-- 1) 협동 레이드 영역 (진행 중이면 레이드 카드, 없을 때는 부담 없는 1줄 초대 배너) -->
+          ${state.raidActive ? `
+            <section class="raid-card ${cleared ? 'is-cleared' : ''}" style="margin-bottom:0;" aria-label="합산형 협동 레이드">
+              <div class="raid-top">
+                <div class="raid-boss-row">
+                  <div class="raid-boss-avatar">${escapeHtml(raid.bossEmoji)}</div>
+                  <div>
+                    <div class="raid-eyebrow">${cleared ? '🏆 PARTY RAID CLEARED' : `⚔️ 합산형 협동 레이드 · D-${raid.daysLeft}`}</div>
+                    <h3 class="raid-title">${escapeHtml(raid.bossName)}</h3>
+                    ${!state.raidCollapsed ? `<p class="raid-sub">${cleared ? '파티원 모두가 힘을 합쳐 보스를 처치했어요!' : escapeHtml(raid.subtitle)}</p>` : ''}
+                  </div>
+                </div>
+                <div style="display:flex; align-items:flex-start; gap:8px;">
+                  <div class="raid-hp-box">
+                    <div class="raid-hp-num">${cleared ? '0' : remainHp.toLocaleString()} <span style="font-size:0.8rem; font-weight:600; opacity:0.75;">/ ${raid.maxHp.toLocaleString()} HP</span></div>
+                    <div class="raid-hp-sub">합산 딜량 ${totalDmg.toLocaleString()} (${pct}%)</div>
+                  </div>
+                  <button type="button" class="raid-btn" id="btnToggleRaidCollapse" title="레이드 상세 접기/펼치기">${state.raidCollapsed ? '▾' : '▴'}</button>
+                  <button type="button" class="raid-btn" id="btnEndRaid" title="레이드 없음 상태 미리보기">✕</button>
+                </div>
+              </div>
+
+              <div class="raid-bar-wrap">
+                <div class="raid-bar-track">
+                  ${p.members.map(m => {
+                    const w = raid.maxHp > 0 ? Math.min(100, (m.damage / raid.maxHp) * 100) : 0;
+                    return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${m.damage}"></div>`;
+                  }).join('')}
+                </div>
+                <div class="raid-legend">
+                  ${ranked.map((m, idx) => `
+                    <span class="raid-legend-item">
+                      <span class="raid-legend-dot" style="background:${m.color};"></span>
+                      <b>${idx === 0 ? '👑 ' : ''}${escapeHtml(m.name.replace(' (Me)', ''))}</b>
+                      <span style="opacity:0.8;">${m.damage} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+
+              ${!state.raidCollapsed ? `
+                <div class="raid-meta-row">
+                  <div class="raid-rewards">
+                    <span class="raid-reward-pill">🎁 ${escapeHtml(raid.rewardText)}</span>
+                    <span class="raid-reward-pill">⚖️ ${escapeHtml(raid.penaltyText)}</span>
+                  </div>
+                  <div class="raid-actions">
+                    ${cleared ? `
+                      <button type="button" class="raid-btn is-primary" id="btnNextRaidBoss">🐉 다음 보스 소환</button>
+                    ` : `
+                      <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1h (-30 HP)</button>
+                      <button type="button" class="raid-btn" id="btnSimFriendHit">⚡ 친구 기여 시뮬</button>
+                    `}
+                    <button type="button" class="raid-btn" id="btnEditRaid">⚙️ 설정</button>
+                  </div>
+                </div>
+                <div class="raid-logs">
+                  ${raid.logs.slice(0, 3).map(line => `<div>• ${escapeHtml(line)}</div>`).join('')}
+                </div>
+              ` : ''}
+            </section>
+          ` : `
+            <div class="raid-empty-bar">
+              <span>🐉 <b>진행 중인 협동 레이드가 없어요.</b> 파티원과 공동 목표(보스 레이드)를 시작해보세요.</span>
+              <button type="button" class="fg-btn is-primary" id="btnStartRaid">+ 협동 레이드 시작</button>
+            </div>
+          `}
+
+          <!-- 2) 오늘 우리 그룹 합계 누적 막대 (레이드 아래 배치) -->
           <div class="fg-box fg-head">
             <div class="fg-headline">
               <span>오늘 우리 그룹 <strong>${formatMin(totalTodayMin)}</strong></span>
@@ -1641,66 +1725,6 @@
               }).join('')}
             </div>
           </div>
-
-          <!-- 합산형 협동 레이드 카드 (접기/펼치기 가능) -->
-          <section class="raid-card ${cleared ? 'is-cleared' : ''}" style="margin-bottom:0;" aria-label="합산형 협동 레이드">
-            <div class="raid-top">
-              <div class="raid-boss-row">
-                <div class="raid-boss-avatar">${escapeHtml(raid.bossEmoji)}</div>
-                <div>
-                  <div class="raid-eyebrow">${cleared ? '🏆 PARTY RAID CLEARED' : `⚔️ 합산형 협동 레이드 · D-${raid.daysLeft}`}</div>
-                  <h3 class="raid-title">${escapeHtml(raid.bossName)}</h3>
-                  ${!state.raidCollapsed ? `<p class="raid-sub">${cleared ? '파티원 모두가 힘을 합쳐 보스를 처치했어요!' : escapeHtml(raid.subtitle)}</p>` : ''}
-                </div>
-              </div>
-              <div style="display:flex; align-items:flex-start; gap:10px;">
-                <div class="raid-hp-box">
-                  <div class="raid-hp-num">${cleared ? '0' : remainHp.toLocaleString()} <span style="font-size:0.8rem; font-weight:600; opacity:0.75;">/ ${raid.maxHp.toLocaleString()} HP</span></div>
-                  <div class="raid-hp-sub">합산 딜량 ${totalDmg.toLocaleString()} (${pct}%)</div>
-                </div>
-                <button type="button" class="raid-btn" id="btnToggleRaidCollapse" title="레이드 상세 접기/펼치기">${state.raidCollapsed ? '▾' : '▴'}</button>
-              </div>
-            </div>
-
-            <div class="raid-bar-wrap">
-              <div class="raid-bar-track">
-                ${p.members.map(m => {
-                  const w = raid.maxHp > 0 ? Math.min(100, (m.damage / raid.maxHp) * 100) : 0;
-                  return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${m.damage}"></div>`;
-                }).join('')}
-              </div>
-              <div class="raid-legend">
-                ${ranked.map((m, idx) => `
-                  <span class="raid-legend-item">
-                    <span class="raid-legend-dot" style="background:${m.color};"></span>
-                    <b>${idx === 0 ? '👑 ' : ''}${escapeHtml(m.name.replace(' (Me)', ''))}</b>
-                    <span style="opacity:0.8;">${m.damage} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
-                  </span>
-                `).join('')}
-              </div>
-            </div>
-
-            ${!state.raidCollapsed ? `
-              <div class="raid-meta-row">
-                <div class="raid-rewards">
-                  <span class="raid-reward-pill">🎁 ${escapeHtml(raid.rewardText)}</span>
-                  <span class="raid-reward-pill">⚖️ ${escapeHtml(raid.penaltyText)}</span>
-                </div>
-                <div class="raid-actions">
-                  ${cleared ? `
-                    <button type="button" class="raid-btn is-primary" id="btnNextRaidBoss">🐉 다음 보스 소환</button>
-                  ` : `
-                    <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1h (-30 HP)</button>
-                    <button type="button" class="raid-btn" id="btnSimFriendHit">⚡ 친구 기여 시뮬</button>
-                  `}
-                  <button type="button" class="raid-btn" id="btnEditRaid">⚙️ 설정</button>
-                </div>
-              </div>
-              <div class="raid-logs">
-                ${raid.logs.slice(0, 3).map(line => `<div>• ${escapeHtml(line)}</div>`).join('')}
-              </div>
-            ` : ''}
-          </section>
 
           <!-- 친구들 카드 그리드 (실제 앱: 최근 7일 막대 + 오늘 인증 + 공개 시즌 퀘스트) -->
           <div class="fg-grid">
@@ -2387,22 +2411,28 @@
       };
     }
 
-    // ===== 360° 방사형 전체 맵 계산 (동적 N개 분야 자동 등분) =====
+    // ===== 진짜 밤하늘 별자리 성도 전체 맵 계산 (동적 N개 분야 자동 배치) =====
     function computeRadialScene() {
       const statsList = activeStats();
       const N = Math.max(1, statsList.length);
-      const sectorAngle = 360 / N;
-      const baseR = N <= 5 ? 82 : 96;
-      const stepR = 64;
-      let maxR = baseR + stepR * 2;
+      const cols = N <= 2 ? N : N <= 4 ? 2 : 3;
+      const cellW = 290;
+      const cellH = 215;
 
       const items = [];
       const edges = [];
-      const sectors = [];
-      const posById = { core: { x: 0, y: 0 } };
+      const constellations = [];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 
       statsList.forEach((st, sIdx) => {
-        const centerAngle = -90 + sIdx * sectorAngle;
+        const row = Math.floor(sIdx / cols);
+        const col = sIdx % cols;
+        const rowCount = Math.min(cols, N - row * cols);
+        // 마지막 줄이 적으면 중앙 정렬
+        const rowOffset = ((cols - rowCount) * cellW) / 2;
+        const baseX = col * cellW + rowOffset;
+        const baseY = row * cellH;
+
         const nodes = state.skillTrees[st.id] || [];
         const depths = computeNodeDepths(nodes);
         const byDepth = new Map();
@@ -2412,31 +2442,38 @@
           byDepth.get(d).push(n);
         });
 
-        const usableSpan = Math.min(54, sectorAngle * 0.68);
-        let localMaxR = baseR;
+        const posById = {};
+        const stepX = 68;
+        const localPts = [];
 
         byDepth.forEach((group, d) => {
-          const r = baseR + d * stepR;
-          localMaxR = Math.max(localMaxR, r);
           group.forEach((node, i) => {
-            const offset = group.length === 1 ? 0 : (-usableSpan / 2) + (usableSpan * i) / (group.length - 1);
-            const rad = (centerAngle + offset) * Math.PI / 180;
-            const x = Math.round(Math.cos(rad) * r);
-            const y = Math.round(Math.sin(rad) * r);
+            // 진짜 별자리처럼 깊이마다 자연스러운 지그재그 오프셋 부여
+            const zig = ((d + sIdx) % 2 === 0 ? -1 : 1) * 16;
+            const spreadY = group.length === 1 ? zig : (i - (group.length - 1) / 2) * 58 + zig * 0.4;
+            const x = Math.round(baseX + d * stepX + ((i % 2) * 10));
+            const y = Math.round(baseY + 88 + spreadY);
             posById[node.id] = { x, y };
+            localPts.push({ x, y });
+            minX = Math.min(minX, x - 40);
+            minY = Math.min(minY, y - 55);
+            maxX = Math.max(maxX, x + 55);
+            maxY = Math.max(maxY, y + 40);
+
             const status = effectiveNodeStatus(node, nodes);
             const linked = node.questId && state.activeQuests.find(q => q.id === node.questId);
             items.push({ stat: st, node, x, y, status, prog: linked ? getQuestProgress(linked) : null });
           });
         });
 
-        maxR = Math.max(maxR, localMaxR);
-        sectors.push({ stat: st, centerAngle, divAngle: centerAngle - sectorAngle / 2, sectorAngle });
+        const cx = localPts.length ? Math.round(localPts.reduce((s, p) => s + p.x, 0) / localPts.length) : baseX + 60;
+        const topY = localPts.length ? Math.min(...localPts.map(p => p.y)) - 34 : baseY + 32;
+        constellations.push({ stat: st, lx: cx, ly: topY });
+        minY = Math.min(minY, topY - 22);
 
         nodes.forEach(node => {
           const status = effectiveNodeStatus(node, nodes);
-          const pIds = (node.parents && node.parents.length) ? node.parents : ['core'];
-          pIds.forEach(pid => {
+          (node.parents || []).forEach(pid => {
             const p = posById[pid];
             const c = posById[node.id];
             if (!p || !c) return;
@@ -2445,12 +2482,11 @@
         });
       });
 
-      const labelR = maxR + 36;
-      const bound = labelR + 42;
+      if (!Number.isFinite(minX)) { minX = -100; minY = -100; maxX = 400; maxY = 300; }
       return {
         isAll: true,
-        minX: -bound, minY: -bound, maxX: bound, maxY: bound,
-        maxR, labelR, baseR, stepR, items, edges, sectors,
+        minX: minX - 24, minY: minY - 16, maxX: maxX + 24, maxY: maxY + 24,
+        items, edges, constellations,
       };
     }
 
@@ -2530,132 +2566,84 @@
       // 캔버스 내부 HTML 생성
       let stageInnerHtml = '';
       if (scene.isAll) {
-        const isDark = state.mapTheme === 'constellation';
-        const wedgeR = scene.maxR + 26;
-
-        // 별자리(🌙)·라이트(☀️) 공통: 부채꼴 배경 + 방사형 영역 구분선 + 외곽 분야 컬러 호(Arc)로 영역을 뚜렷하게 구분
-        const sectorWedgesHtml = scene.sectors.map(sec => {
-          const a1 = (sec.centerAngle - sec.sectorAngle / 2) * Math.PI / 180;
-          const a2 = (sec.centerAngle + sec.sectorAngle / 2) * Math.PI / 180;
-          const x1 = Math.cos(a1) * wedgeR, y1 = Math.sin(a1) * wedgeR;
-          const x2 = Math.cos(a2) * wedgeR, y2 = Math.sin(a2) * wedgeR;
-          const ix1 = Math.cos(a1) * 35, iy1 = Math.sin(a1) * 35;
-          const largeArc = sec.sectorAngle > 180 ? 1 : 0;
-          const fillOp = isDark ? 0.11 : 0.12;
-          const divStroke = isDark ? 'rgba(148,163,184,0.34)' : 'rgba(100,116,139,0.32)';
-          const arcStrokeOp = isDark ? 0.68 : 0.72;
-          return `
-            <path d="M 0 0 L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${wedgeR} ${wedgeR} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z"
-              fill="${sec.stat.color}" opacity="${fillOp}" />
-            <path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${wedgeR} ${wedgeR} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}"
-              fill="none" stroke="${sec.stat.color}" stroke-width="${isDark ? 2.5 : 3}" opacity="${arcStrokeOp}" />
-            ${scene.sectors.length > 1 ? `<line x1="${ix1.toFixed(1)}" y1="${iy1.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"
-              stroke="${divStroke}" stroke-width="1.3" ${isDark ? 'stroke-dasharray="4 4"' : ''} />` : ''}
-          `;
-        }).join('');
-
-        const backdropHtml = isDark
-          ? `
-            <defs>
-              <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#818cf8" stop-opacity="0.28" />
-                <stop offset="55%" stop-color="#6366f1" stop-opacity="0.06" />
-                <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
-              </radialGradient>
-              <filter id="starGlow" x="-40%" y="-40%" width="180%" height="180%">
-                <feGaussianBlur stdDeviation="3.2" result="blur" />
-                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-              </filter>
-            </defs>
-            <circle cx="0" cy="0" r="${wedgeR + 20}" fill="url(#coreGlow)" />
-            ${sectorWedgesHtml}
-          `
-          : sectorWedgesHtml;
-
-        // 아주 은은한 동심원(별자리/지도 공통 최소 가이드)
-        const rings = [];
-        for (let r = scene.baseR; r <= scene.maxR; r += scene.stepR) {
-          rings.push(`<circle cx="0" cy="0" r="${r}" fill="none" stroke="${isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.22)'}" stroke-width="1" />`);
+        function star4Path(x, y, r) {
+          const ir = r * 0.34;
+          return `M ${x} ${y - r} L ${x + ir} ${y - ir} L ${x + r} ${y} L ${x + ir} ${y + ir} L ${x} ${y + r} L ${x - ir} ${y + ir} L ${x - r} ${y} L ${x - ir} ${y - ir} Z`;
         }
 
-        const sectorLabels = scene.sectors.map(sec => {
-          const lRad = sec.centerAngle * Math.PI / 180;
-          const lx = Math.round(Math.cos(lRad) * (scene.labelR + 4));
-          const ly = Math.round(Math.sin(lRad) * (scene.labelR + 4));
-          const si = statInfo(sec.stat);
-          const lblColor = isDark ? '#f8fafc' : sec.stat.color;
+        // 배경 잔별 (성도 감성)
+        const wSpan = Math.max(700, scene.maxX - scene.minX + 160);
+        const hSpan = Math.max(460, scene.maxY - scene.minY + 160);
+        let bgStars = '';
+        for (let i = 0; i < 70; i++) {
+          const sx = Math.round(scene.minX - 80 + ((i * 137 + 41) % wSpan));
+          const sy = Math.round(scene.minY - 80 + ((i * 89 + 23) % hSpan));
+          const sr = i % 4 === 0 ? 1.3 : 0.75;
+          bgStars += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="#e2e8f0" opacity="${(0.14 + (i % 5) * 0.08).toFixed(2)}" />`;
+        }
+
+        const constellationGroups = scene.constellations.map(con => {
+          const st = con.stat;
+          const si = statInfo(st);
+          const myEdges = scene.edges.filter(e => e.stat.id === st.id);
+          const myItems = scene.items.filter(it => it.stat.id === st.id);
+
+          const linesHtml = myEdges.map(e => {
+            const lit = e.status === 'done' || e.status === 'active';
+            return `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}"
+              stroke="${lit ? st.color : '#64748b'}" stroke-width="${lit ? 1.9 : 1.1}"
+              opacity="${lit ? 0.85 : 0.32}" ${e.status === 'active' ? 'stroke-dasharray="4 4"' : ''} />`;
+          }).join('');
+
+          const starsHtml = myItems.map(({ node, x, y, status, prog }) => {
+            const sel = selectedItem?.node.id === node.id;
+            const c = st.color;
+            const isDone = status === 'done', isAct = status === 'active', isLock = status === 'locked';
+            const shortTitle = node.title.length > 11 ? node.title.slice(0, 10) + '…' : node.title;
+            const arcR = 12, circ = 2 * Math.PI * arcR, offset = circ * (1 - (prog ? prog.pct : 40) / 100);
+            return `
+              <g class="radial-node-g ${sel ? 'is-selected' : ''}" data-map-node="${node.id}" data-node-stat="${st.id}" data-cosmos-stat="${st.id}">
+                ${sel ? `<circle cx="${x}" cy="${y}" r="18" fill="${c}" opacity="0.26" />` : ''}
+                ${isDone ? `
+                  <circle cx="${x}" cy="${y}" r="13" fill="${c}" opacity="0.22" />
+                  <path d="${star4Path(x, y, 10.5)}" fill="#ffffff" stroke="${c}" stroke-width="1.3" filter="url(#starGlow)" />
+                ` : isAct ? `
+                  <circle cx="${x}" cy="${y}" r="${arcR}" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2" />
+                  <circle class="radial-pulse" cx="${x}" cy="${y}" r="${arcR}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"
+                    stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 ${x} ${y})" filter="url(#starGlow)" />
+                  <circle cx="${x}" cy="${y}" r="4.8" fill="${c}" filter="url(#starGlow)" />
+                ` : isLock ? `
+                  <circle cx="${x}" cy="${y}" r="3.4" fill="#475569" />
+                ` : `
+                  <circle cx="${x}" cy="${y}" r="6" fill="#090e1f" stroke="${c}" stroke-width="1.7" stroke-dasharray="2.5 2" />
+                `}
+                <text x="${x}" y="${y + 23}" text-anchor="middle" class="cosmos-star-lbl">${escapeHtml(shortTitle)}</text>
+              </g>
+            `;
+          }).join('');
+
           return `
-            <text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" class="radial-sector-lbl" fill="${lblColor}" data-map-stat="${sec.stat.id}">
-              ${sec.stat.emoji} ${escapeHtml(sec.stat.name)} Lv.${si.lv}
-            </text>
-          `;
-        }).join('');
-
-        // 직선 대신 부드러운 곡선 연결선
-        const radialEdges = scene.edges.map(e => {
-          const isDone = e.status === 'done';
-          const isActive = e.status === 'active';
-          const mx = (e.x1 + e.x2) / 2;
-          const my = (e.y1 + e.y2) / 2;
-          const dx = e.x2 - e.x1, dy = e.y2 - e.y1;
-          const cx = mx - dy * 0.08, cy = my + dx * 0.08;
-          const stroke = isDone || isActive ? e.stat.color
-            : e.status === 'ready' ? (isDark ? '#a5b4fc' : '#818cf8')
-            : (isDark ? '#475569' : '#cbd5e1');
-          const sw = isDone ? 2.6 : isActive ? 2.2 : 1.2;
-          const op = isDone ? 0.92 : isActive ? 0.85 : e.status === 'ready' ? 0.55 : (isDark ? 0.28 : 0.38);
-          const dash = isActive ? '5 4' : e.status === 'ready' ? '2 4' : '';
-          const glow = (isDark && isDone) ? 'filter="url(#starGlow)"' : '';
-          return `<path d="M ${e.x1} ${e.y1} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${e.x2} ${e.y2}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" opacity="${op}" ${dash ? `stroke-dasharray="${dash}"` : ''} ${glow} />`;
-        }).join('');
-
-        // 노드: 잠김은 작은 점(6px), 달성/진행은 광채+실제 진행률 아크!
-        const radialNodes = scene.items.map(({ stat, node, x, y, status, prog }) => {
-          const sel = selectedItem?.node.id === node.id;
-          const c = stat.color;
-          const isLocked = status === 'locked';
-          const r = isLocked ? 5.5 : status === 'done' ? 11 : 10.5;
-          const fill = status === 'done' ? c : isLocked ? (isDark ? '#475569' : '#cbd5e1') : (isDark ? '#0f172a' : '#ffffff');
-          const stroke = isLocked ? (isDark ? '#64748b' : '#94a3b8') : c;
-          const dash = status === 'ready' ? '3 2.5' : '';
-          const shortTitle = node.title.length > 11 ? node.title.slice(0, 10) + '…' : node.title;
-          const ly = y + (y < -12 ? -(r + 9) : (r + 14));
-
-          // 진행 중 노드 실제 진행률 아크
-          const arcR = r + 4.5;
-          const circ = 2 * Math.PI * arcR;
-          const pct = prog ? prog.pct : 40;
-          const arcOffset = circ * (1 - pct / 100);
-          const glowAttr = (isDark && (status === 'done' || status === 'active')) ? 'filter="url(#starGlow)"' : '';
-
-          return `
-            <g class="radial-node-g ${sel ? 'is-selected' : ''}" data-map-node="${node.id}" data-node-stat="${stat.id}">
-              ${sel ? `<circle cx="${x}" cy="${y}" r="${r + 9}" fill="${c}" opacity="${isDark ? 0.28 : 0.16}" />` : ''}
-              ${status === 'active' ? `
-                <circle cx="${x}" cy="${y}" r="${arcR}" fill="none" stroke="${isDark ? 'rgba(255,255,255,0.16)' : '#e2e8f0'}" stroke-width="2.2" />
-                <circle class="radial-pulse" cx="${x}" cy="${y}" r="${arcR}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"
-                  stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${arcOffset.toFixed(1)}" transform="rotate(-90 ${x} ${y})" ${glowAttr} />
-              ` : ''}
-              <circle class="radial-ring" cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sel ? 2.8 : isLocked ? 1 : 2}" ${dash ? `stroke-dasharray="${dash}"` : ''} ${glowAttr} />
-              ${status === 'done' ? `<text x="${x}" y="${y + 3}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff" pointer-events="none">✓</text>` : ''}
-              ${status === 'active' ? `<circle cx="${x}" cy="${y}" r="3.6" fill="${c}" pointer-events="none" />` : ''}
-              <text x="${x}" y="${ly}" text-anchor="middle" class="radial-label ${isLocked ? 'is-locked' : ''}">${escapeHtml(shortTitle)}</text>
+            <g class="cosmos-group" data-cosmos-group="${st.id}">
+              ${linesHtml}
+              ${starsHtml}
+              <text x="${con.lx}" y="${con.ly}" text-anchor="middle" class="radial-sector-lbl" fill="${st.color}"
+                data-map-stat="${st.id}" data-cosmos-stat="${st.id}" style="letter-spacing:0.03em;">
+                ${st.emoji} ${escapeHtml(st.name)} · Lv.${si.lv}
+              </text>
             </g>
           `;
         }).join('');
 
         stageInnerHtml = `
           <svg class="map-edges" style="pointer-events:auto;">
-            ${backdropHtml}
-            ${rings.join('')}
-            ${radialEdges}
-            <g>
-              <circle cx="0" cy="0" r="32" fill="${isDark ? '#1e1b4b' : '#ffffff'}" stroke="${isDark ? '#818cf8' : '#6366f1'}" stroke-width="2.5" ${isDark ? 'filter="url(#starGlow)"' : ''} />
-              <text x="0" y="-4" text-anchor="middle" font-size="11.5" font-weight="800" fill="${isDark ? '#f8fafc' : '#312e81'}">나</text>
-              <text x="0" y="11" text-anchor="middle" font-size="9.5" font-weight="700" fill="${isDark ? '#a5b4fc' : '#6366f1'}">Lv.${totalLv}</text>
-            </g>
-            ${radialNodes}
-            ${sectorLabels}
+            <defs>
+              <filter id="starGlow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="3.4" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+            </defs>
+            ${bgStars}
+            ${constellationGroups}
           </svg>
         `;
       } else {
@@ -2880,16 +2868,11 @@
         </div>
 
         <div class="map-workspace">
-          <div class="map-viewport ${scene.isAll ? `theme-${state.mapTheme}` : ''}" id="mapViewport">
+          <div class="map-viewport ${scene.isAll ? 'theme-constellation' : ''}" id="mapViewport">
             <div class="map-legend">
-              <span>● 달성</span><span>◎ 진행</span><span>◌ 가능</span><span style="opacity:0.65;">• 잠김</span>
+              <span>${scene.isAll ? '✦ 달성' : '● 달성'}</span><span>◎ 진행</span><span>◌ 가능</span><span style="opacity:0.65;">• 잠김</span>
             </div>
             <div class="map-controls">
-              ${scene.isAll ? `
-                <button type="button" class="${state.mapTheme === 'constellation' ? 'is-active' : ''}" data-map-theme="constellation" title="별자리 테마">🌙</button>
-                <button type="button" class="${state.mapTheme === 'lightmap' ? 'is-active' : ''}" data-map-theme="lightmap" title="라이트 테마">☀️</button>
-                <span class="map-controls-sep"></span>
-              ` : ''}
               <button type="button" id="mapZoomOut" title="축소">−</button>
               <button type="button" id="mapZoomReset" title="100%">${Math.round(state.mapZoom * 100)}%</button>
               <button type="button" id="mapZoomIn" title="확대">+</button>
@@ -2912,6 +2895,18 @@
       const vp = document.getElementById('mapViewport');
       const stage = document.getElementById('mapStage');
       if (!vp || !stage) return;
+
+      // 별자리 성도 호버 스포트라이트 (해당 별자리만 밝아지고 별 이름 표시)
+      if (scene.isAll) {
+        const setCosmosFocus = (sid) => {
+          vp.classList.toggle('has-cosmos-focus', Boolean(sid));
+          stage.querySelectorAll('.cosmos-group').forEach(g => g.classList.toggle('is-cosmos-focus', g.dataset.cosmosGroup === sid));
+        };
+        stage.querySelectorAll('[data-cosmos-stat]').forEach(el => {
+          el.addEventListener('mouseenter', () => setCosmosFocus(el.dataset.cosmosStat));
+          el.addEventListener('mouseleave', () => setCosmosFocus(null));
+        });
+      }
 
       const applyTransform = () => {
         stage.style.transform = `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
@@ -3581,6 +3576,8 @@
       });
       document.getElementById('btnEditRaid')?.addEventListener('click', openEditRaidModal);
       document.getElementById('btnToggleRaidCollapse')?.addEventListener('click', () => { state.raidCollapsed = !state.raidCollapsed; render(); });
+      document.getElementById('btnEndRaid')?.addEventListener('click', () => { state.raidActive = false; showToast('레이드 없음 상태로 전환했어요. 언제든 다시 시작할 수 있어요.'); render(); });
+      document.getElementById('btnStartRaid')?.addEventListener('click', () => { state.raidActive = true; openEditRaidModal(); });
       document.getElementById('btnCopyInviteCode')?.addEventListener('click', () => showToast(`📋 초대 코드 ${state.party.inviteCode}를 복사했어요!`));
       document.querySelectorAll('[data-ledger-view]').forEach(btn => btn.addEventListener('click', () => { state.ledgerView = btn.dataset.ledgerView; render(); }));
       document.querySelectorAll('[data-toggle-my-plan]').forEach(btn => btn.addEventListener('click', () => {
