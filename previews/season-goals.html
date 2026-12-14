@@ -1,0 +1,2367 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Planer — 시즌 목표 미리보기</title>
+  <style>
+    /* ===== Planer 기본 디자인 토큰 (src/styles/app.css 그대로) ===== */
+    :root {
+      --primary: #6366f1;
+      --primary-dark: #4f46e5;
+      --primary-light: #eef2ff;
+      --green: #10b981;
+      --green-light: #ecfdf5;
+      --amber: #f59e0b;
+      --amber-light: #fffbeb;
+      --red: #ef4444;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --text-light: #94a3b8;
+      --radius: 14px;
+      --radius-sm: 8px;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
+      --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.12);
+
+      /* 시즌/게임 감성 조절 토큰 (기본: 균형) */
+      --season-banner-bg: linear-gradient(125deg, #ffffff 0%, #f5f7ff 58%, #eef2ff 100%);
+      --season-banner-border: #c7d2fe;
+      --season-banner-shadow: 0 4px 16px rgba(99, 102, 241, 0.08);
+      --season-badge-bg: #eef2ff;
+      --season-badge-color: #4f46e5;
+      --quest-card-shadow: var(--shadow-sm);
+      --quest-progress-height: 9px;
+      --quest-glow: 0 0 0 transparent;
+      --clear-ribbon-bg: linear-gradient(135deg, #ecfdf5, #d1fae5);
+      --clear-ribbon-border: #6ee7b7;
+    }
+
+    /* 톤 프리셋 1: 차분한 플래너 */
+    body[data-tone="calm"] {
+      --season-banner-bg: var(--surface);
+      --season-banner-border: var(--border);
+      --season-banner-shadow: var(--shadow-sm);
+      --season-badge-bg: var(--bg);
+      --season-badge-color: var(--text-muted);
+      --quest-card-shadow: var(--shadow-sm);
+      --quest-progress-height: 7px;
+      --quest-glow: 0 0 0 transparent;
+    }
+
+    /* 톤 프리셋 3: 게임 UI 강조 */
+    body[data-tone="game"] {
+      --season-banner-bg: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #3730a3 100%);
+      --season-banner-border: #6366f1;
+      --season-banner-shadow: 0 10px 28px rgba(49, 46, 129, 0.24);
+      --season-badge-bg: rgba(251, 191, 36, 0.18);
+      --season-badge-color: #fde68a;
+      --quest-card-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+      --quest-progress-height: 11px;
+      --quest-glow: 0 0 12px rgba(99, 102, 241, 0.18);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Pretendard", "Apple SD Gothic Neo", -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { font-family: inherit; }
+
+    /* ===== 앱 껍데기 (Planer 헤더 + 탭 네비게이션) ===== */
+    .app { min-height: 100vh; display: flex; flex-direction: column; }
+
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 28px;
+      height: 62px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 1px 0 var(--border);
+    }
+
+    .header-brand { display: flex; align-items: center; gap: 8px; }
+    .brand-icon { font-size: 1.5rem; }
+    .brand-name {
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: var(--primary-dark);
+      letter-spacing: -0.02em;
+    }
+    .preview-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--primary-dark);
+      background: var(--primary-light);
+      border: 1px solid #c7d2fe;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 4px;
+    }
+
+    .header-user { display: flex; align-items: center; gap: 12px; }
+    .header-help {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      background: var(--bg);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .header-help:hover { border-color: var(--primary); color: var(--primary-dark); }
+    .avatar-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--primary-light);
+      color: var(--primary-dark);
+      border: 2px solid #c7d2fe;
+      display: grid;
+      place-items: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .user-name { font-size: 0.88rem; font-weight: 500; color: var(--text-muted); }
+
+    .tab-nav {
+      display: flex;
+      align-items: center;
+      overflow-x: auto;
+      gap: 6px;
+      padding: 12px 28px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      padding: 9px 20px;
+      background: transparent;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { background: var(--primary-light); color: var(--primary-dark); }
+    .tab-active {
+      background: var(--primary) !important;
+      color: #fff !important;
+      font-weight: 600;
+    }
+
+    .subtab-nav {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 2px;
+      margin-left: auto;
+      padding-left: 16px;
+    }
+    .subtab-btn {
+      position: relative;
+      padding: 8px 12px;
+      background: transparent;
+      border: none;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.2s;
+    }
+    .subtab-btn + .subtab-btn::before {
+      content: '';
+      position: absolute;
+      left: -1px;
+      top: 50%;
+      width: 1px;
+      height: 12px;
+      transform: translateY(-50%);
+      background: var(--border);
+    }
+    .subtab-btn::after {
+      content: '';
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 2px;
+      height: 2px;
+      border-radius: 2px;
+      background: transparent;
+      transition: background 0.2s;
+    }
+    .subtab-btn:hover { color: var(--primary-dark); }
+    .subtab-active { color: var(--primary-dark); font-weight: 700; }
+    .subtab-active::after { background: var(--primary); }
+
+    .main {
+      flex: 1;
+      padding: 24px 28px 96px;
+      max-width: 1160px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* ===== 공통 배지 & 버튼 ===== */
+    .d-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      white-space: nowrap;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .d-overdue { background: #fee2e2; color: #b91c1c; }
+    .d-today   { background: #fef3c7; color: #92400e; }
+    .d-urgent  { background: #fed7aa; color: #c2410c; }
+    .d-soon    { background: #fef9c3; color: #854d0e; }
+    .d-future  { background: #dbeafe; color: #1d4ed8; }
+    .d-clear   { background: #d1fae5; color: #065f46; }
+
+    .btn-outline {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn-outline:hover { border-color: var(--primary); color: var(--primary-dark); background: var(--primary-light); }
+
+    .btn-primary {
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      color: #fff;
+      border-radius: var(--radius-sm);
+      padding: 7px 14px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+
+    /* ===== 시즌 배너 ===== */
+    .season-banner {
+      background: var(--season-banner-bg);
+      border: 1px solid var(--season-banner-border);
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: var(--season-banner-shadow);
+      margin-bottom: 20px;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.25s, border-color 0.25s, box-shadow 0.25s;
+    }
+    body[data-tone="game"] .season-banner {
+      color: #f8fafc;
+    }
+    body[data-tone="game"] .season-period,
+    body[data-tone="game"] .season-stat-label,
+    body[data-tone="game"] .season-time-meta {
+      color: #c7d2fe;
+    }
+    body[data-tone="game"] .season-stat-val {
+      color: #fff;
+    }
+    body[data-tone="game"] .season-banner .btn-outline {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.24);
+      color: #fff;
+    }
+    body[data-tone="game"] .season-banner .btn-outline:hover {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: #a5b4fc;
+    }
+    body[data-tone="game"] .season-timeline-track {
+      background: rgba(255, 255, 255, 0.16);
+    }
+    body[data-tone="game"] .season-timeline-fill {
+      background: linear-gradient(90deg, #818cf8, #fbbf24);
+    }
+    body[data-tone="game"] .season-slot-pip {
+      background: rgba(255, 255, 255, 0.2);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+    body[data-tone="game"] .season-slot-pip.filled {
+      background: #fbbf24;
+      border-color: #fde68a;
+      box-shadow: 0 0 8px rgba(251, 191, 36, 0.65);
+    }
+
+    .season-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .season-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: var(--season-badge-bg);
+      color: var(--season-badge-color);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+    .season-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .season-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .season-title {
+      font-size: 1.38rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .season-dday-pill {
+      font-size: 0.85rem;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: #fef3c7;
+      color: #b45309;
+      font-variant-numeric: tabular-nums;
+    }
+    body[data-tone="game"] .season-dday-pill {
+      background: #fbbf24;
+      color: #1e1b4b;
+    }
+    .season-period {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .season-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .season-metrics-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) auto auto;
+      gap: 20px;
+      align-items: center;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+    }
+
+    .season-timeline-wrap { min-width: 0; }
+    .season-time-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .season-timeline-track {
+      height: 8px;
+      background: rgba(148, 163, 184, 0.24);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .season-timeline-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), #818cf8);
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .season-stat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-left: 18px;
+      border-left: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .season-stat-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
+    .season-stat-val {
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .season-slot-pips { display: inline-flex; gap: 5px; align-items: center; }
+    .season-slot-pip {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      background: var(--border);
+      border: 1px solid #cbd5e1;
+      transition: all 0.2s;
+    }
+    .season-slot-pip.filled {
+      background: var(--primary);
+      border-color: var(--primary-dark);
+    }
+    .season-slot-pip.cleared {
+      background: var(--green);
+      border-color: #059669;
+    }
+
+    /* ===== 섹션 헤더 ===== */
+    .section-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .section-hdr-left { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .section-title { font-size: 1.02rem; font-weight: 800; color: var(--text); }
+    .section-hint { font-size: 0.78rem; color: var(--text-muted); }
+
+    /* ===== 메인 퀘스트 그리드 (2~3 슬롯) ===== */
+    .quest-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+      align-items: start;
+    }
+    .quest-grid.cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .quest-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--quest-card-shadow);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.16s, box-shadow 0.2s, border-color 0.2s;
+    }
+    .quest-card:hover {
+      box-shadow: var(--shadow), var(--quest-glow);
+    }
+    .quest-card.is-cleared {
+      border-color: var(--clear-ribbon-border);
+      background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 34%);
+    }
+    body[data-tone="game"] .quest-card {
+      border-width: 1.5px;
+    }
+    body[data-tone="game"] .quest-card:hover {
+      transform: translateY(-2px);
+    }
+
+    .quest-accent-top {
+      height: 4px;
+      width: 100%;
+    }
+    body[data-tone="game"] .quest-accent-top { height: 5px; }
+
+    .quest-card-body {
+      padding: 15px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .quest-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .quest-slot-tag {
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--text-muted);
+    }
+    body[data-tone="game"] .quest-slot-tag {
+      background: #1e293b;
+      color: #e2e8f0;
+    }
+
+    .quest-title-block {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .quest-emoji { font-size: 1.25rem; line-height: 1.2; flex-shrink: 0; }
+    .quest-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.35;
+      word-break: keep-all;
+    }
+    .quest-card.is-cleared .quest-title { color: #065f46; }
+
+    /* 연동 소스 배지 */
+    .quest-source-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.76rem;
+    }
+    .quest-source-box.mode-record { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+    .quest-source-box.mode-media  { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+    .quest-source-box.mode-check  { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    body[data-tone="calm"] .quest-source-box {
+      background: var(--bg);
+      border-color: var(--border);
+      color: var(--text-muted);
+    }
+
+    .quest-source-info {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .quest-source-type { font-weight: 700; font-size: 0.72rem; }
+    .quest-source-detail {
+      font-size: 0.75rem;
+      opacity: 0.9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .quest-quick-bump {
+      flex-shrink: 0;
+      border: 1px solid currentColor;
+      background: rgba(255, 255, 255, 0.78);
+      color: inherit;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+    }
+    .quest-quick-bump:hover { background: #fff; transform: scale(1.03); }
+    .quest-quick-bump:disabled { opacity: 0.45; cursor: default; transform: none; }
+
+    /* 진행 바 */
+    .quest-progress-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .quest-progress-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .quest-progress-val { font-weight: 700; color: var(--text); }
+    .quest-progress-pct { font-weight: 800; font-size: 0.9rem; }
+    .quest-bar-track {
+      height: var(--quest-progress-height);
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .quest-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 세부 퀘스트 목록 */
+    .subquest-section {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .subquest-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .subquest-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .subquest-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid transparent;
+      font-size: 0.81rem;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .subquest-item:hover { background: var(--primary-light); border-color: #c7d2fe; }
+    .subquest-item.is-done { opacity: 0.58; }
+    .subquest-item.is-done .subquest-text { text-decoration: line-through; color: var(--text-muted); }
+    .subquest-cb {
+      width: 15px;
+      height: 15px;
+      margin-top: 2px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .subquest-text { flex: 1; min-width: 0; line-height: 1.38; cursor: pointer; }
+    .subquest-del {
+      border: 0;
+      background: none;
+      color: var(--text-light);
+      cursor: pointer;
+      font-size: 0.68rem;
+      padding: 2px 4px;
+      border-radius: 4px;
+      opacity: 0;
+      transition: opacity 0.12s;
+    }
+    .subquest-item:hover .subquest-del { opacity: 1; }
+    .subquest-del:hover { color: var(--red); background: #fee2e2; }
+
+    .subquest-add-form {
+      display: flex;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .subquest-add-input {
+      flex: 1;
+      min-width: 0;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.78rem;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+    }
+    .subquest-add-input:focus { border-color: var(--primary); }
+    .subquest-add-btn {
+      padding: 5px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .subquest-add-btn:hover { border-color: var(--primary); color: var(--primary-dark); }
+
+    .quest-card-footer {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .quest-foot-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.73rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .quest-foot-btn:hover { border-color: var(--primary); color: var(--primary-dark); background: var(--primary-light); }
+
+    .clear-banner {
+      background: var(--clear-ribbon-bg);
+      border: 1px solid var(--clear-ribbon-border);
+      color: #065f46;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* 빈 슬롯 카드 */
+    .quest-slot-empty {
+      border: 2px dashed #cbd5e1;
+      border-radius: var(--radius);
+      background: rgba(255, 255, 255, 0.65);
+      min-height: 290px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px 18px;
+      gap: 10px;
+      color: var(--text-muted);
+    }
+    .quest-slot-empty-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      font-size: 1.3rem;
+      font-weight: 700;
+    }
+    .quest-slot-empty strong { color: var(--text); font-size: 0.92rem; }
+    .quest-slot-empty p { font-size: 0.78rem; line-height: 1.5; max-width: 220px; }
+    .quest-slot-empty-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+
+    /* ===== 다음 시즌 보관함 (Vault) ===== */
+    .vault-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .vault-header {
+      width: 100%;
+      border: 0;
+      background: var(--surface);
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.14s;
+    }
+    .vault-header:hover { background: #f8fafc; }
+    .vault-hdr-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+    .vault-title { font-size: 0.96rem; font-weight: 700; color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
+    .vault-count {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 999px;
+    }
+    .vault-subtitle { font-size: 0.78rem; color: var(--text-muted); }
+    .vault-toggle-text { font-size: 0.78rem; font-weight: 600; color: var(--primary-dark); white-space: nowrap; }
+
+    /* 접힌 상태의 1줄 요약 칩 */
+    .vault-collapsed-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0 20px 14px;
+    }
+    .vault-mini-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .vault-body {
+      border-top: 1px solid var(--border);
+      padding: 16px 20px 20px;
+      background: #f8fafc;
+    }
+
+    .vault-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .vault-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 0.14s;
+    }
+    .vault-item:hover { border-color: #a5b4fc; }
+    .vault-item-main { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+    .vault-item-emoji { font-size: 1.15rem; line-height: 1.2; flex-shrink: 0; }
+    .vault-item-info { min-width: 0; }
+    .vault-item-title { font-size: 0.86rem; font-weight: 700; color: var(--text); }
+    .vault-item-meta { font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; }
+    .vault-item-actions { display: flex; gap: 5px; flex-shrink: 0; }
+    .btn-promote {
+      border: 1px solid #c7d2fe;
+      background: var(--primary-light);
+      color: var(--primary-dark);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-promote:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .vault-add-form {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .vault-add-form input,
+    .vault-add-form select {
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 0.82rem;
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+    }
+    .vault-add-form input:focus,
+    .vault-add-form select:focus { border-color: var(--primary); background: #fff; }
+    .vault-add-form input { flex: 1; min-width: 180px; }
+
+    /* ===== 할 일 탭 (기존 TodayTab + 오른쪽 사이드바 시즌 위젯) ===== */
+    .today-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+      gap: 16px;
+      align-items: start;
+    }
+    .today-plan-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .today-date-title { font-size: 1.2rem; font-weight: 700; }
+    .today-lanes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .today-lane {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--lane-color);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+    .lane-morning   { --lane-color: #ef9f27; --lane-text: #854f0b; }
+    .lane-afternoon { --lane-color: #378add; --lane-text: #185fa5; }
+    .lane-evening   { --lane-color: #7f77dd; --lane-text: #534ab7; }
+    .today-lane-label { font-size: 0.8rem; font-weight: 700; color: var(--lane-text); margin-bottom: 8px; }
+    .today-task-mini {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 2px;
+      font-size: 0.83rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .today-task-mini:last-child { border-bottom: 0; }
+
+    .today-side { display: flex; flex-direction: column; gap: 12px; }
+    .today-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .today-block-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .today-block-title { font-size: 0.93rem; font-weight: 700; }
+    .today-block-sub { font-size: 0.74rem; color: var(--text-light); margin-left: 5px; font-weight: 500; }
+    .block-manage-btn {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: none;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .block-manage-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+    .side-quest-list { display: flex; flex-direction: column; gap: 10px; }
+    .side-quest-item {
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .side-quest-item:hover { border-color: #a5b4fc; background: var(--primary-light); }
+    .side-quest-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .side-quest-name { font-size: 0.82rem; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .side-quest-meta { font-size: 0.72rem; color: var(--text-muted); display: flex; justify-content: space-between; margin-top: 4px; }
+
+    /* ===== 모달 (교체 / 설정 / 시즌 결산) ===== */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-overlay[hidden] { display: none; }
+    .modal-box {
+      background: var(--surface);
+      border-radius: 16px;
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 540px;
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-ttl { font-size: 1rem; font-weight: 800; }
+    .modal-close {
+      border: 0;
+      background: none;
+      color: var(--text-muted);
+      font-size: 1.15rem;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+    }
+    .modal-close:hover { background: var(--bg); color: var(--text); }
+    .modal-bdy { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+    .modal-ftr {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      background: #f8fafc;
+    }
+
+    .swap-option {
+      width: 100%;
+      text-align: left;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 11px 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: all 0.14s;
+    }
+    .swap-option:hover { border-color: var(--primary); background: var(--primary-light); }
+
+    .field-group { display: flex; flex-direction: column; gap: 5px; font-size: 0.82rem; }
+    .field-group label { font-weight: 700; color: var(--text); }
+    .field-group input,
+    .field-group select {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.86rem;
+      font-family: inherit;
+      color: var(--text);
+      background: var(--surface);
+    }
+    .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* 시즌 결산 카드 */
+    .wrapup-hero {
+      background: linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #6366f1 100%);
+      color: #fff;
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .wrapup-grade {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 2px solid rgba(253, 230, 138, 0.7);
+      display: grid;
+      place-items: center;
+      font-size: 2rem;
+      font-weight: 900;
+      color: #fde68a;
+      flex-shrink: 0;
+    }
+    .wrapup-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .wrapup-stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .wrapup-stat strong { display: block; font-size: 1.2rem; font-weight: 800; color: var(--primary-dark); }
+    .wrapup-stat span { font-size: 0.74rem; color: var(--text-muted); }
+
+    /* ===== 하단 우측 시뮬레이터 패널 (previews/first-run-guide.html 스타일) ===== */
+    .sim-panel {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      width: 316px;
+      z-index: 150;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+      font-size: 13px;
+    }
+    .sim-toggle {
+      width: 100%;
+      text-align: left;
+      background: #f1f5f9;
+      border: 0;
+      border-radius: 12px 12px 0 0;
+      padding: 9px 12px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sim-panel.is-collapsed .sim-toggle { border-radius: 12px; }
+    .sim-body { padding: 10px 12px 12px; display: grid; gap: 9px; }
+    .sim-panel.is-collapsed .sim-body { display: none; }
+    .sim-label { font-size: 11.5px; font-weight: 700; color: #64748b; }
+    .sim-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .sim-row button {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      border-radius: 7px;
+      padding: 5px 9px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      cursor: pointer;
+    }
+    .sim-row button:hover { background: #eef2ff; border-color: #a5b4fc; color: #4338ca; }
+    .sim-row button.is-active { background: #6366f1; border-color: #6366f1; color: #fff; }
+    .sim-note { font-size: 11.5px; color: #64748b; line-height: 1.45; }
+
+    /* 토스트 */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(16px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 300;
+    }
+    .toast.is-show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 960px) {
+      .quest-grid, .quest-grid.cols-2 { grid-template-columns: 1fr; }
+      .vault-list { grid-template-columns: 1fr; }
+      .today-layout { grid-template-columns: 1fr; }
+      .season-metrics-row { grid-template-columns: 1fr; gap: 12px; }
+      .season-stat-box { padding-left: 0; border-left: 0; border-top: 1px solid rgba(148, 163, 184, 0.22); padding-top: 10px; }
+    }
+    @media (max-width: 640px) {
+      .header, .tab-nav { padding-left: 14px; padding-right: 14px; }
+      .main { padding: 16px 14px 96px; }
+      .today-lanes { grid-template-columns: 1fr; }
+      .sim-panel { width: calc(100vw - 24px); right: 12px; bottom: 12px; }
+    }
+  </style>
+</head>
+<body data-tone="balanced">
+  <div class="app">
+    <!-- Planer 상단 헤더 -->
+    <header class="header">
+      <div class="header-brand">
+        <span class="brand-icon" aria-hidden="true">🗓️</span>
+        <span class="brand-name">Planer</span>
+        <span class="preview-pill">시즌 목표 미리보기</span>
+      </div>
+      <div class="header-user">
+        <button type="button" class="header-help" id="btnHelp" title="미리보기 안내">?</button>
+        <div class="avatar-circle" aria-hidden="true">B</div>
+        <span class="user-name">미리보기 모드</span>
+      </div>
+    </header>
+
+    <!-- Planer 탭 바 + 할 일 하위 탭 -->
+    <nav class="tab-nav" aria-label="주요 탭">
+      <button type="button" class="tab-btn" data-other-tab="기록">🕐 기록</button>
+      <button type="button" class="tab-btn tab-active" id="tabToday">📋 할 일</button>
+      <button type="button" class="tab-btn" data-other-tab="습관">🔁 습관</button>
+      <button type="button" class="tab-btn" data-other-tab="메모">📝 메모</button>
+      <button type="button" class="tab-btn" data-other-tab="여가">🎈 여가</button>
+      <button type="button" class="tab-btn" data-other-tab="친구">👥 친구</button>
+
+      <div class="subtab-nav" role="tablist" aria-label="할 일 하위 화면">
+        <button type="button" class="subtab-btn" data-subview="today" role="tab" aria-selected="false">할 일</button>
+        <button type="button" class="subtab-btn subtab-active" data-subview="season" role="tab" aria-selected="true">시즌 목표</button>
+        <button type="button" class="subtab-btn" data-subview="calendar" role="tab" aria-selected="false">캘린더</button>
+      </div>
+    </nav>
+
+    <!-- 메인 콘텐츠 -->
+    <main class="main" id="mainRoot"></main>
+  </div>
+
+  <!-- 모달 (교체 / 시즌 설정 / 퀘스트 연동 설정 / 시즌 결산) -->
+  <div class="modal-overlay" id="modalOverlay" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" id="modalBox"></div>
+  </div>
+
+  <!-- 우측 하단 시뮬레이터 패널 -->
+  <aside class="sim-panel" id="simPanel" aria-label="미리보기 시뮬레이터">
+    <button type="button" class="sim-toggle" id="simToggle">
+      <span>🎮 미리보기 시뮬레이터</span>
+      <span id="simChevron">▾</span>
+    </button>
+    <div class="sim-body">
+      <div>
+        <div class="sim-label">시각적 톤 비교 (직접 눌러 비교해 보세요)</div>
+        <div class="sim-row" style="margin-top:5px;" id="toneRow">
+          <button type="button" data-tone-btn="calm">차분한 플래너</button>
+          <button type="button" data-tone-btn="balanced" class="is-active">균형 (기본)</button>
+          <button type="button" data-tone-btn="game">게임 UI 강조</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sim-label">Planer 기록 · 여가 자동 연동 체험</div>
+        <div class="sim-row" style="margin-top:5px;">
+          <button type="button" id="simAddRecord">⏱️ 기록 +2h (개발/AI)</button>
+          <button type="button" id="simAddMedia">📚 여가 +2강 (주식 강의)</button>
+          <button type="button" id="simClearOne">✨ 1개 즉시 클리어</button>
+        </div>
+      </div>
+
+      <div class="sim-row">
+        <button type="button" id="simOpenWrapup">🏆 시즌 결산 카드</button>
+        <button type="button" id="simReset">↺ 초기 상태</button>
+      </div>
+      <p class="sim-note">
+        상단 오른쪽 <b>할 일 / 시즌 목표</b>를 오가며 사이드바 요약과 전체 시즌 보드를 함께 확인해 보세요.
+      </p>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // ===== 초기 샘플 데이터 (현실적인 관심사 기반) =====
+    const INITIAL_STATE = () => ({
+      subview: 'season', // 'season' | 'today'
+      vaultOpen: false,  // 처음엔 접혀 있어 시야가 깔끔함
+      season: {
+        number: 1,
+        title: '2026 겨울방학 시즌 1',
+        startDate: '2026-12-21',
+        endDate: '2027-02-28',
+        elapsedDays: 28,
+        totalDays: 70,
+        maxSlots: 3,
+      },
+      activeQuests: [
+        {
+          id: 'q-stock',
+          emoji: '📈',
+          title: '주식·기업분석 강의 완강 & 3개 기업 리포트',
+          color: '#6366f1',
+          daysLeft: 25,
+          mode: 'media', // 'media' | 'record' | 'check'
+          linkLabel: '재무제표·밸류에이션 실전 강의',
+          current: 14,
+          target: 24,
+          unit: '강',
+          bumpStep: 1,
+          subquests: [
+            { id: 'sq-1', title: '재무제표 3종 핵심 지표 노트 정리', done: true },
+            { id: 'sq-2', title: '관심 기업 1호 밸류에이션 초안 작성', done: false },
+            { id: 'sq-3', title: '3개 기업 비교 리포트 완성', done: false },
+          ],
+        },
+        {
+          id: 'q-ai',
+          emoji: '🤖',
+          title: 'AI 에이전트 사이드 프로젝트 MVP 배포',
+          color: '#10b981',
+          daysLeft: 18,
+          mode: 'record',
+          linkLabel: '개발/AI 활동 누적 시간',
+          current: 27.5,
+          target: 40,
+          unit: 'h',
+          bumpStep: 1,
+          subquests: [
+            { id: 'sq-4', title: '핵심 워크플로우 및 프롬프트 설계', done: true },
+            { id: 'sq-5', title: '로컬 프로토타입 동작 검증', done: true },
+            { id: 'sq-6', title: '실사용 테스트 및 배포 완료', done: false },
+          ],
+        },
+        {
+          id: 'q-guitar',
+          emoji: '🎸',
+          title: '기타 핑거스타일 1곡 완주 (Autumn Leaves)',
+          color: '#f59e0b',
+          daysLeft: 42,
+          mode: 'check',
+          linkLabel: '세부 퀘스트 체크리스트',
+          current: 0,
+          target: 0,
+          unit: '',
+          bumpStep: 0,
+          subquests: [
+            { id: 'sq-7', title: '인트로 ~ A파트 운지 암기', done: true },
+            { id: 'sq-8', title: 'B파트 코드 전환 부드럽게 연결', done: true },
+            { id: 'sq-9', title: '60 BPM 메트로놈 맞춰 끊김 없이 완주', done: false },
+            { id: 'sq-10', title: '90 BPM 원곡 템포 완주', done: false },
+            { id: 'sq-11', title: '1분 완주 영상 녹화해서 남기기', done: false },
+          ],
+        },
+      ],
+      vault: [
+        {
+          id: 'v-book1',
+          emoji: '📚',
+          title: '《인간 본성의 법칙》 완독 & 핵심 메모',
+          category: '독서',
+          color: '#8b5cf6',
+          daysLeft: 42,
+          mode: 'media',
+          linkLabel: '독서 · 인간 본성의 법칙',
+          current: 120,
+          target: 640,
+          unit: 'p',
+          bumpStep: 30,
+          subquests: [
+            { id: 'vsq-1', title: '1부~2부 핵심 문장 발췌', done: true },
+            { id: 'vsq-2', title: '완독 후 1페이지 서평 정리', done: false },
+          ],
+        },
+        {
+          id: 'v-jp',
+          emoji: '🇯🇵',
+          title: '일본어 JLPT N2 단어장 1회독',
+          category: '언어',
+          color: '#ec4899',
+          daysLeft: 42,
+          mode: 'check',
+          linkLabel: '세부 퀘스트 체크리스트',
+          current: 0,
+          target: 0,
+          unit: '',
+          bumpStep: 0,
+          subquests: [
+            { id: 'vsq-3', title: '1~5일차 필수 어휘 암기', done: false },
+            { id: 'vsq-4', title: '6~15일차 필수 어휘 암기', done: false },
+            { id: 'vsq-5', title: '16~30일차 완독 및 오답 복습', done: false },
+          ],
+        },
+        {
+          id: 'v-psych',
+          emoji: '🧠',
+          title: '인지심리학·행동경제학 입문서 2권 읽기',
+          category: '심리/철학',
+          color: '#0ea5e9',
+          daysLeft: 42,
+          mode: 'media',
+          linkLabel: '여가 · 심리/철학 도서 목록',
+          current: 0,
+          target: 2,
+          unit: '권',
+          bumpStep: 1,
+          subquests: [
+            { id: 'vsq-6', title: '1권 완독 & 투자 편향 메모', done: false },
+            { id: 'vsq-7', title: '2권 완독 & 요약 정리', done: false },
+          ],
+        },
+        {
+          id: 'v-cs',
+          emoji: '💻',
+          title: '운영체제(OSTEP) 핵심 챕터 정리',
+          category: '컴공/CS',
+          color: '#14b8a6',
+          daysLeft: 42,
+          mode: 'record',
+          linkLabel: 'CS 공부 활동 누적 시간',
+          current: 4,
+          target: 25,
+          unit: 'h',
+          bumpStep: 1,
+          subquests: [
+            { id: 'vsq-8', title: '가상화(CPU/메모리) 파트 정리', done: false },
+            { id: 'vsq-9', title: '동시성(Concurrency) 파트 정리', done: false },
+          ],
+        },
+        {
+          id: 'v-earnings',
+          emoji: '📊',
+          title: '미국 빅테크 분기 실적발표 요약 루틴',
+          category: '주식',
+          color: '#6366f1',
+          daysLeft: 42,
+          mode: 'check',
+          linkLabel: '세부 퀘스트 체크리스트',
+          current: 0,
+          target: 0,
+          unit: '',
+          bumpStep: 0,
+          subquests: [
+            { id: 'vsq-10', title: '관심 종목 5개 어닝콜 캘린더 등록', done: false },
+            { id: 'vsq-11', title: '실적 발표 요약 템플릿 만들기', done: false },
+          ],
+        },
+      ],
+      todayTasks: {
+        morning: [
+          { title: '재무제표 강의 15강 듣기', done: true },
+          { title: '오전 집중 2시간 기록 켜기', done: false },
+        ],
+        afternoon: [
+          { title: 'AI 에이전트 프롬프트 버그 수정', done: false },
+          { title: '관심 기업 사업보고서 훑어보기', done: false },
+        ],
+        evening: [
+          { title: '기타 Autumn Leaves 60BPM 20분', done: false },
+        ],
+      },
+    });
+
+    let state = INITIAL_STATE();
+    let toastTimer = null;
+
+    // ===== 유틸리티 =====
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('is-show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('is-show'), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function getQuestProgress(q) {
+      if (q.mode === 'record' || q.mode === 'media') {
+        const pct = q.target > 0 ? Math.min(100, Math.round((q.current / q.target) * 100)) : 0;
+        const curStr = Number.isInteger(q.current) ? q.current : q.current.toFixed(1);
+        return {
+          pct,
+          label: `${curStr} / ${q.target}${q.unit}`,
+          cleared: pct >= 100,
+        };
+      }
+      const total = q.subquests.length;
+      const done = q.subquests.filter(s => s.done).length;
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      return {
+        pct,
+        label: `${done} / ${total} 완료`,
+        cleared: total > 0 && done === total,
+      };
+    }
+
+    function dBadgeHtml(days, cleared) {
+      if (cleared) return `<span class="d-badge d-clear">✓ CLEAR</span>`;
+      if (days < 0) return `<span class="d-badge d-overdue">D+${-days}</span>`;
+      if (days === 0) return `<span class="d-badge d-today">D-Day</span>`;
+      if (days <= 7) return `<span class="d-badge d-urgent">D-${days}</span>`;
+      if (days <= 20) return `<span class="d-badge d-soon">D-${days}</span>`;
+      return `<span class="d-badge d-future">D-${days}</span>`;
+    }
+
+    function modeMeta(mode) {
+      if (mode === 'record') return { cls: 'mode-record', icon: '🕐', tag: '기록 연동 (자동 누적)' };
+      if (mode === 'media')  return { cls: 'mode-media',  icon: '🎈', tag: '여가 연동 (매체 진도)' };
+      return { cls: 'mode-check', icon: '☑️', tag: '세부 퀘스트 체크' };
+    }
+
+    // ===== 렌더링 =====
+    function render() {
+      // 하위 탭 활성화 표시
+      document.querySelectorAll('.subtab-btn').forEach(btn => {
+        const active = btn.dataset.subview === state.subview;
+        btn.classList.toggle('subtab-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+
+      const root = document.getElementById('mainRoot');
+      if (state.subview === 'season') {
+        root.innerHTML = renderSeasonView();
+      } else if (state.subview === 'today') {
+        root.innerHTML = renderTodayView();
+      } else {
+        root.innerHTML = `
+          <div class="today-plan-card" style="text-align:center; padding:48px 24px;">
+            <p style="font-size:1.05rem; font-weight:700;">📅 캘린더 화면</p>
+            <p class="section-hint">미리보기에서는 <b>시즌 목표</b>와 <b>할 일</b> 화면을 중심으로 체험할 수 있어요.</p>
+            <div style="margin-top:12px;">
+              <button type="button" class="btn-primary" data-goto-subview="season">시즌 목표로 돌아가기</button>
+            </div>
+          </div>
+        `;
+      }
+      bindDynamicEvents();
+    }
+
+    function renderSeasonView() {
+      const s = state.season;
+      const daysLeft = Math.max(0, s.totalDays - s.elapsedDays);
+      const timePct = Math.min(100, Math.round((s.elapsedDays / s.totalDays) * 100));
+
+      const progressList = state.activeQuests.map(getQuestProgress);
+      const avgPct = progressList.length
+        ? Math.round(progressList.reduce((acc, p) => acc + p.pct, 0) / progressList.length)
+        : 0;
+      const clearedCount = progressList.filter(p => p.cleared).length;
+
+      const slotPips = Array.from({ length: s.maxSlots }, (_, i) => {
+        const q = state.activeQuests[i];
+        if (!q) return `<span class="season-slot-pip" title="빈 슬롯"></span>`;
+        const p = getQuestProgress(q);
+        return `<span class="season-slot-pip ${p.cleared ? 'cleared' : 'filled'}" title="${escapeHtml(q.title)}"></span>`;
+      }).join('');
+
+      const emptySlots = Math.max(0, s.maxSlots - state.activeQuests.length);
+      const gridColsClass = s.maxSlots === 2 ? 'cols-2' : '';
+
+      return `
+        <!-- 1. 시즌 배너 -->
+        <section class="season-banner" aria-label="현재 시즌 요약">
+          <div class="season-top">
+            <div>
+              <div class="season-eyebrow"><span class="season-dot"></span>SEASON 0${s.number} · ACTIVE</div>
+              <div class="season-title-row">
+                <h1 class="season-title">${escapeHtml(s.title)}</h1>
+                <span class="season-dday-pill">D-${daysLeft}</span>
+              </div>
+              <p class="season-period">${s.startDate} ~ ${s.endDate} · 집중 슬롯 최대 ${s.maxSlots}개 운영 중</p>
+            </div>
+            <div class="season-actions">
+              <button type="button" class="btn-outline" id="btnEditSeason">⚙️ 시즌 설정</button>
+              <button type="button" class="btn-outline" id="btnOpenWrapup">🏆 시즌 결산</button>
+            </div>
+          </div>
+
+          <div class="season-metrics-row">
+            <div class="season-timeline-wrap">
+              <div class="season-time-meta">
+                <span>시즌 경과 ${s.elapsedDays}일 / ${s.totalDays}일</span>
+                <strong>${timePct}% 경과</strong>
+              </div>
+              <div class="season-timeline-track">
+                <div class="season-timeline-fill" style="width:${timePct}%"></div>
+              </div>
+            </div>
+
+            <div class="season-stat-box">
+              <span class="season-stat-label">시즌 평균 달성률</span>
+              <span class="season-stat-val">${avgPct}% <small style="font-size:0.74rem; font-weight:600; opacity:0.75;">(클리어 ${clearedCount}/${state.activeQuests.length})</small></span>
+            </div>
+
+            <div class="season-stat-box">
+              <span class="season-stat-label">메인 퀘스트 슬롯</span>
+              <span class="season-stat-val">
+                ${state.activeQuests.length} / ${s.maxSlots}
+                <span class="season-slot-pips">${slotPips}</span>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 이번 시즌 메인 퀘스트 -->
+        <section aria-label="이번 시즌 메인 퀘스트">
+          <div class="section-hdr">
+            <div class="section-hdr-left">
+              <h2 class="section-title">⚔️ 이번 시즌 메인 퀘스트</h2>
+              <span class="section-hint">이번 시즌엔 딱 ${s.maxSlots}개에만 집중해요. 나머지는 아래 보관함에 접어두었습니다.</span>
+            </div>
+          </div>
+
+          <div class="quest-grid ${gridColsClass}">
+            ${state.activeQuests.map((q, idx) => renderQuestCard(q, idx)).join('')}
+            ${Array.from({ length: emptySlots }, (_, i) => renderEmptySlotCard(state.activeQuests.length + i + 1)).join('')}
+          </div>
+        </section>
+
+        <!-- 3. 다음 시즌 보관함 -->
+        <section class="vault-card" aria-label="다음 시즌 보관함">
+          <button type="button" class="vault-header" id="btnToggleVault" aria-expanded="${state.vaultOpen}">
+            <div class="vault-hdr-left">
+              <span class="vault-title">📦 다음 시즌 보관함 <span class="vault-count">${state.vault.length}</span></span>
+              <span class="vault-subtitle">지금 시야에서 잠시 치워둔 관심사들 · 슬롯이 비면 언제든 꺼내올 수 있어요</span>
+            </div>
+            <span class="vault-toggle-text">${state.vaultOpen ? '접어두기 ▲' : '펼쳐보기 ▼'}</span>
+          </button>
+
+          ${!state.vaultOpen ? `
+            <div class="vault-collapsed-chips">
+              ${state.vault.map(v => `
+                <span class="vault-mini-chip">${v.emoji} ${escapeHtml(v.title)}</span>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="vault-body">
+              <div class="vault-list">
+                ${state.vault.map(v => {
+                  const mm = modeMeta(v.mode);
+                  const subInfo = v.mode === 'check'
+                    ? `세부 ${v.subquests.length}단계`
+                    : `${v.current}/${v.target}${v.unit} (${mm.icon} ${v.mode === 'record' ? '기록 연동' : '여가 연동'})`;
+                  return `
+                    <div class="vault-item">
+                      <div class="vault-item-main">
+                        <span class="vault-item-emoji">${v.emoji}</span>
+                        <div class="vault-item-info">
+                          <div class="vault-item-title">${escapeHtml(v.title)}</div>
+                          <div class="vault-item-meta">${escapeHtml(v.category)} · ${subInfo}</div>
+                        </div>
+                      </div>
+                      <div class="vault-item-actions">
+                        <button type="button" class="btn-promote" data-promote="${v.id}">⬆ 이번 시즌으로</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <form class="vault-add-form" id="vaultAddForm">
+                <input type="text" id="vaultNewTitle" placeholder="나중에 해보고 싶은 관심사·강의·책 적어두기 (예: Rust 입문서 완독)" required />
+                <select id="vaultNewMode" aria-label="진행 방식">
+                  <option value="check">☑️ 체크리스트</option>
+                  <option value="record">🕐 기록 시간 연동</option>
+                  <option value="media">🎈 여가 매체 연동</option>
+                </select>
+                <button type="submit" class="btn-primary">+ 보관함에 담기</button>
+              </form>
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function renderQuestCard(q, idx) {
+      const prog = getQuestProgress(q);
+      const mm = modeMeta(q.mode);
+      const doneSubCount = q.subquests.filter(s => s.done).length;
+      const bumpLabel = q.mode === 'record' ? `+${q.bumpStep}${q.unit}` : q.mode === 'media' ? `+${q.bumpStep}${q.unit}` : '';
+
+      return `
+        <article class="quest-card ${prog.cleared ? 'is-cleared' : ''}">
+          <div class="quest-accent-top" style="background:${prog.cleared ? '#10b981' : q.color}"></div>
+          <div class="quest-card-body">
+            <div class="quest-card-top">
+              <span class="quest-slot-tag">MAIN SLOT 0${idx + 1}</span>
+              ${dBadgeHtml(q.daysLeft, prog.cleared)}
+            </div>
+
+            <div class="quest-title-block">
+              <span class="quest-emoji">${q.emoji}</span>
+              <h3 class="quest-title">${escapeHtml(q.title)}</h3>
+            </div>
+
+            ${prog.cleared ? `
+              <div class="clear-banner">
+                <span>🎉 퀘스트 클리어!</span>
+                <button type="button" class="quest-foot-btn" style="background:#fff; border-color:#6ee7b7; color:#065f46;" data-demote="${q.id}">슬롯 비우기</button>
+              </div>
+            ` : ''}
+
+            <!-- 연동 소스 표시 -->
+            <div class="quest-source-box ${mm.cls}">
+              <div class="quest-source-info">
+                <span class="quest-source-type">${mm.icon} ${mm.tag}</span>
+                <span class="quest-source-detail">${escapeHtml(q.linkLabel)}</span>
+              </div>
+              ${q.mode !== 'check' ? `
+                <button type="button" class="quest-quick-bump" data-bump="${q.id}" ${prog.cleared ? 'disabled' : ''} title="연동 데이터 증가 시뮬레이션">${bumpLabel}</button>
+              ` : ''}
+            </div>
+
+            <!-- 진행도 바 -->
+            <div class="quest-progress-wrap">
+              <div class="quest-progress-row">
+                <span class="quest-progress-val">${prog.label}</span>
+                <span class="quest-progress-pct" style="color:${prog.cleared ? '#059669' : q.color}">${prog.pct}%</span>
+              </div>
+              <div class="quest-bar-track">
+                <div class="quest-bar-fill" style="width:${prog.pct}%; background:${prog.cleared ? '#10b981' : q.color}"></div>
+              </div>
+            </div>
+
+            <!-- 세부 퀘스트 -->
+            <div class="subquest-section">
+              <div class="subquest-hdr">
+                <span>${q.mode === 'check' ? '세부 퀘스트 (진행도 반영)' : '세부 마일스톤'}</span>
+                <span>${doneSubCount}/${q.subquests.length}</span>
+              </div>
+              <ul class="subquest-list">
+                ${q.subquests.map(sq => `
+                  <li class="subquest-item ${sq.done ? 'is-done' : ''}">
+                    <input type="checkbox" class="subquest-cb" style="accent-color:${q.color}"
+                      data-toggle-sub="${q.id}:${sq.id}" ${sq.done ? 'checked' : ''} />
+                    <span class="subquest-text" data-toggle-sub="${q.id}:${sq.id}">${escapeHtml(sq.title)}</span>
+                    <button type="button" class="subquest-del" data-del-sub="${q.id}:${sq.id}" title="삭제">✕</button>
+                  </li>
+                `).join('')}
+              </ul>
+              <form class="subquest-add-form" data-add-sub="${q.id}">
+                <input type="text" class="subquest-add-input" placeholder="+ 세부 퀘스트 추가" />
+                <button type="submit" class="subquest-add-btn">추가</button>
+              </form>
+            </div>
+
+            <div class="quest-card-footer">
+              <button type="button" class="quest-foot-btn" data-edit-quest="${q.id}">⚙️ 연동 설정</button>
+              <button type="button" class="quest-foot-btn" data-demote="${q.id}">📦 보관함으로</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderEmptySlotCard(slotNum) {
+      return `
+        <div class="quest-slot-empty">
+          <div class="quest-slot-empty-icon">+</div>
+          <strong>빈 메인 슬롯 0${slotNum}</strong>
+          <p>지금 집중할 퀘스트를 보관함에서 꺼내오거나, 일부러 비워두고 남은 퀘스트에 몰입할 수 있어요.</p>
+          <div class="quest-slot-empty-actions">
+            <button type="button" class="btn-primary" id="btnOpenVaultFromSlot">📦 보관함에서 고르기</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTodayView() {
+      const s = state.season;
+      const daysLeft = Math.max(0, s.totalDays - s.elapsedDays);
+      return `
+        <div class="today-layout">
+          <div class="today-plan-card">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <div>
+                <h1 class="today-date-title">1월 18일 (일) <span style="font-size:0.88rem; color:var(--text-muted); font-weight:500;">오늘 하루 계획</span></h1>
+              </div>
+              <span class="d-badge d-future">시즌 1 · D-${daysLeft}</span>
+            </div>
+
+            <div class="today-lanes">
+              <div class="today-lane lane-morning">
+                <div class="today-lane-label">☀️ 오전</div>
+                ${state.todayTasks.morning.map((t, i) => `
+                  <label class="today-task-mini">
+                    <input type="checkbox" ${t.done ? 'checked' : ''} data-today-task="morning:${i}" style="accent-color:var(--primary)" />
+                    <span style="${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${escapeHtml(t.title)}</span>
+                  </label>
+                `).join('')}
+              </div>
+              <div class="today-lane lane-afternoon">
+                <div class="today-lane-label">🌤️ 오후</div>
+                ${state.todayTasks.afternoon.map((t, i) => `
+                  <label class="today-task-mini">
+                    <input type="checkbox" ${t.done ? 'checked' : ''} data-today-task="afternoon:${i}" style="accent-color:var(--primary)" />
+                    <span style="${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${escapeHtml(t.title)}</span>
+                  </label>
+                `).join('')}
+              </div>
+              <div class="today-lane lane-evening">
+                <div class="today-lane-label">🌙 저녁</div>
+                ${state.todayTasks.evening.map((t, i) => `
+                  <label class="today-task-mini">
+                    <input type="checkbox" ${t.done ? 'checked' : ''} data-today-task="evening:${i}" style="accent-color:var(--primary)" />
+                    <span style="${t.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${escapeHtml(t.title)}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+            <p class="section-hint">※ 실제 Planer의 <b>할 일</b> 탭 화면입니다. 오른쪽 사이드바의 기존 '월별 목표' 자리에 이번 시즌 메인 퀘스트 요약이 들어갑니다.</p>
+          </div>
+
+          <aside class="today-side">
+            <!-- 기존 '월별 목표' 블록을 대체하는 시즌 퀘스트 위젯 -->
+            <div class="today-block" style="border-color:#c7d2fe;">
+              <div class="today-block-hdr">
+                <span class="today-block-title">⚔️ 이번 시즌 퀘스트 <span class="today-block-sub">D-${daysLeft}</span></span>
+                <button type="button" class="block-manage-btn" data-goto-subview="season">시즌 관리 →</button>
+              </div>
+              <div class="side-quest-list">
+                ${state.activeQuests.map(q => {
+                  const prog = getQuestProgress(q);
+                  return `
+                    <div class="side-quest-item" data-goto-subview="season">
+                      <div class="side-quest-top">
+                        <span class="side-quest-name">${q.emoji} ${escapeHtml(q.title)}</span>
+                        ${dBadgeHtml(q.daysLeft, prog.cleared)}
+                      </div>
+                      <div class="quest-bar-track" style="height:6px;">
+                        <div class="quest-bar-fill" style="width:${prog.pct}%; background:${prog.cleared ? '#10b981' : q.color}"></div>
+                      </div>
+                      <div class="side-quest-meta">
+                        <span>${prog.label}</span>
+                        <strong style="color:${prog.cleared ? '#059669' : q.color}">${prog.pct}%</strong>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              <div style="margin-top:10px; font-size:0.74rem; color:var(--text-muted); display:flex; justify-content:space-between;">
+                <span>📦 다음 시즌 보관함 ${state.vault.length}개 대기 중</span>
+              </div>
+            </div>
+
+            <div class="today-block">
+              <div class="today-block-hdr">
+                <span class="today-block-title">📌 전체 할 일 <span class="today-block-sub">2</span></span>
+                <button type="button" class="block-manage-btn" disabled>관리</button>
+              </div>
+              <p class="section-hint">· 도서관 책 반납하기 (D-3)<br>· 기타 줄 교체 주문하기</p>
+            </div>
+          </aside>
+        </div>
+      `;
+    }
+
+    // ===== 모달 렌더링 =====
+    function openModal(html) {
+      document.getElementById('modalBox').innerHTML = html;
+      document.getElementById('modalOverlay').hidden = false;
+    }
+    function closeModal() {
+      document.getElementById('modalOverlay').hidden = true;
+    }
+
+    function openSwapModal(vaultId) {
+      const target = state.vault.find(v => v.id === vaultId);
+      if (!target) return;
+      openModal(`
+        <div class="modal-hdr">
+          <span class="modal-ttl">🔄 메인 슬롯 교체 (${state.activeQuests.length}/${state.season.maxSlots} 가득 참)</span>
+          <button type="button" class="modal-close" data-close-modal>✕</button>
+        </div>
+        <div class="modal-bdy">
+          <p style="font-size:0.85rem; color:var(--text-muted); line-height:1.55;">
+            <b>${target.emoji} ${escapeHtml(target.title)}</b>을(를) 이번 시즌에 올리려면,
+            현재 진행 중인 퀘스트 중 하나를 <b>다음 시즌 보관함</b>으로 내려야 해요.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${state.activeQuests.map(q => {
+              const p = getQuestProgress(q);
+              return `
+                <button type="button" class="swap-option" data-confirm-swap="${q.id}:${target.id}">
+                  <span><b>${q.emoji} ${escapeHtml(q.title)}</b><br><small style="color:var(--text-muted);">현재 진행도 ${p.pct}% (${p.label})</small></span>
+                  <span style="font-size:0.76rem; font-weight:700; color:var(--primary-dark);">이것과 교체 →</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        <div class="modal-ftr">
+          <button type="button" class="btn-outline" data-close-modal>취소</button>
+        </div>
+      `);
+    }
+
+    function openSeasonSettingsModal() {
+      const s = state.season;
+      openModal(`
+        <div class="modal-hdr">
+          <span class="modal-ttl">⚙️ 시즌 설정</span>
+          <button type="button" class="modal-close" data-close-modal>✕</button>
+        </div>
+        <form id="seasonSettingsForm">
+          <div class="modal-bdy">
+            <div class="field-group">
+              <label for="fSeasonTitle">시즌 이름</label>
+              <input id="fSeasonTitle" value="${escapeHtml(s.title)}" required />
+            </div>
+            <div class="field-row-2">
+              <div class="field-group">
+                <label for="fSeasonStart">시작일</label>
+                <input id="fSeasonStart" type="date" value="${s.startDate}" required />
+              </div>
+              <div class="field-group">
+                <label for="fSeasonEnd">종료일</label>
+                <input id="fSeasonEnd" type="date" value="${s.endDate}" required />
+              </div>
+            </div>
+            <div class="field-group">
+              <label for="fSeasonSlots">메인 퀘스트 최대 슬롯 수</label>
+              <select id="fSeasonSlots">
+                <option value="2" ${s.maxSlots === 2 ? 'selected' : ''}>2개 (초집중 모드)</option>
+                <option value="3" ${s.maxSlots === 3 ? 'selected' : ''}>3개 (권장 밸런스)</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-ftr">
+            <button type="button" class="btn-outline" data-close-modal>취소</button>
+            <button type="submit" class="btn-primary">저장</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function openEditQuestModal(questId) {
+      const q = state.activeQuests.find(item => item.id === questId);
+      if (!q) return;
+      openModal(`
+        <div class="modal-hdr">
+          <span class="modal-ttl">⚙️ 퀘스트 연동 및 목표 설정</span>
+          <button type="button" class="modal-close" data-close-modal>✕</button>
+        </div>
+        <form id="questEditForm" data-quest-id="${q.id}">
+          <div class="modal-bdy">
+            <div class="field-group">
+              <label for="qTitle">퀘스트 이름</label>
+              <input id="qTitle" value="${escapeHtml(q.title)}" required />
+            </div>
+            <div class="field-group">
+              <label for="qMode">진행도 계산 방식</label>
+              <select id="qMode">
+                <option value="record" ${q.mode === 'record' ? 'selected' : ''}>🕐 기록 탭 활동 시간 연동 (자동 누적)</option>
+                <option value="media" ${q.mode === 'media' ? 'selected' : ''}>🎈 여가 탭 매체 진도 연동 (done/total)</option>
+                <option value="check" ${q.mode === 'check' ? 'selected' : ''}>☑️ 세부 퀘스트 체크리스트로만 계산</option>
+              </select>
+            </div>
+            <div class="field-row-2" id="qLinkFields" style="${q.mode === 'check' ? 'display:none;' : ''}">
+              <div class="field-group">
+                <label for="qLinkLabel">연동 대상 이름</label>
+                <input id="qLinkLabel" value="${escapeHtml(q.linkLabel)}" />
+              </div>
+              <div class="field-group">
+                <label for="qTarget">목표 수치 (${q.unit || '단위'})</label>
+                <input id="qTarget" type="number" min="1" step="any" value="${q.target || 20}" />
+              </div>
+            </div>
+          </div>
+          <div class="modal-ftr">
+            <button type="button" class="btn-outline" data-close-modal>취소</button>
+            <button type="submit" class="btn-primary">적용</button>
+          </div>
+        </form>
+      `);
+      const modeSel = document.getElementById('qMode');
+      modeSel.addEventListener('change', () => {
+        document.getElementById('qLinkFields').style.display = modeSel.value === 'check' ? 'none' : 'grid';
+      });
+    }
+
+    function openWrapupModal() {
+      const list = state.activeQuests.map(q => ({ q, prog: getQuestProgress(q) }));
+      const avg = list.length ? Math.round(list.reduce((a, b) => a + b.prog.pct, 0) / list.length) : 0;
+      const cleared = list.filter(x => x.prog.cleared).length;
+      const totalSubDone = state.activeQuests.reduce((a, q) => a + q.subquests.filter(s => s.done).length, 0);
+      const grade = avg >= 90 ? 'S' : avg >= 70 ? 'A' : avg >= 45 ? 'B' : 'C';
+      const gradeMsg = grade === 'S' ? '완벽한 몰입 시즌이었어요!'
+        : grade === 'A' ? '핵심 목표를 탄탄하게 밀고 나갔어요!'
+        : grade === 'B' ? '꾸준히 전진 중이에요. 막판 스퍼트 가볼까요?'
+        : '이제 막 시동을 걸었어요. 오늘 한 칸만 채워봐요!';
+
+      openModal(`
+        <div class="modal-hdr">
+          <span class="modal-ttl">🏆 ${escapeHtml(state.season.title)} 결산 미리보기</span>
+          <button type="button" class="modal-close" data-close-modal>✕</button>
+        </div>
+        <div class="modal-bdy">
+          <div class="wrapup-hero">
+            <div>
+              <div style="font-size:0.75rem; opacity:0.85; font-weight:700; letter-spacing:0.05em;">SEASON REPORT</div>
+              <h3 style="font-size:1.25rem; font-weight:800; margin:4px 0;">평균 달성률 ${avg}%</h3>
+              <p style="font-size:0.83rem; opacity:0.9;">${gradeMsg}</p>
+            </div>
+            <div class="wrapup-grade">${grade}</div>
+          </div>
+
+          <div class="wrapup-stats">
+            <div class="wrapup-stat">
+              <strong>${cleared} / ${list.length}</strong>
+              <span>클리어한 메인 퀘스트</span>
+            </div>
+            <div class="wrapup-stat">
+              <strong>${totalSubDone}개</strong>
+              <span>완료한 세부 퀘스트</span>
+            </div>
+            <div class="wrapup-stat">
+              <strong>${state.vault.length}개</strong>
+              <span>보관함 대기 관심사</span>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            ${list.map(({ q, prog }) => `
+              <div style="padding:10px 12px; border:1px solid var(--border); border-radius:10px;">
+                <div style="display:flex; justify-content:space-between; font-size:0.84rem; font-weight:700; margin-bottom:5px;">
+                  <span>${q.emoji} ${escapeHtml(q.title)}</span>
+                  <span style="color:${prog.cleared ? '#059669' : q.color}">${prog.pct}% (${prog.label})</span>
+                </div>
+                <div class="quest-bar-track" style="height:7px;">
+                  <div class="quest-bar-fill" style="width:${prog.pct}%; background:${prog.cleared ? '#10b981' : q.color}"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="modal-ftr">
+          <button type="button" class="btn-primary" data-close-modal>확인</button>
+        </div>
+      `);
+    }
+
+    function openHelpModal() {
+      openModal(`
+        <div class="modal-hdr">
+          <span class="modal-ttl">💡 시즌 목표 미리보기 안내</span>
+          <button type="button" class="modal-close" data-close-modal>✕</button>
+        </div>
+        <div class="modal-bdy" style="font-size:0.85rem; color:var(--text-muted); line-height:1.65;">
+          <p>이 파일은 실제 Planer 앱에 반영하기 전에 <b>시즌제 + 퀘스트 계층</b> 구조를 직접 눌러보며 다듬기 위한 독립 미리보기입니다.</p>
+          <ul style="padding-left:18px; display:grid; gap:6px;">
+            <li><b>메인 슬롯 제한(2~3개):</b> 보관함에서 퀘스트를 올릴 때 슬롯이 꽉 차 있으면 교체 모달이 뜹니다.</li>
+            <li><b>진행도 혼합 방식:</b> 기록(시간) 연동 · 여가(매체 진도) 연동 · 세부 퀘스트 체크리스트를 한 화면에서 비교할 수 있습니다.</li>
+            <li><b>시각적 톤 비교:</b> 우측 하단 시뮬레이터에서 <b>차분한 플래너 / 균형 / 게임 UI 강조</b> 3가지를 즉시 전환해 볼 수 있습니다.</li>
+            <li><b>할 일 탭 연동:</b> 상단 오른쪽 <b>할 일</b>을 누르면 기존 월별 목표 자리에 시즌 퀘스트 요약이 어떻게 들어가는지 볼 수 있습니다.</li>
+          </ul>
+        </div>
+        <div class="modal-ftr">
+          <button type="button" class="btn-primary" data-close-modal>체험 시작하기</button>
+        </div>
+      `);
+    }
+
+    // ===== 액션 로직 =====
+    function promoteFromVault(vaultId) {
+      if (state.activeQuests.length >= state.season.maxSlots) {
+        openSwapModal(vaultId);
+        return;
+      }
+      const idx = state.vault.findIndex(v => v.id === vaultId);
+      if (idx === -1) return;
+      const [item] = state.vault.splice(idx, 1);
+      state.activeQuests.push(item);
+      showToast(`⚔️ "${item.title}"을(를) 이번 시즌 메인 슬롯에 올렸어요!`);
+      render();
+    }
+
+    function demoteToVault(questId) {
+      const idx = state.activeQuests.findIndex(q => q.id === questId);
+      if (idx === -1) return;
+      const [item] = state.activeQuests.splice(idx, 1);
+      state.vault.unshift({ ...item, category: item.category || '보관' });
+      showToast(`📦 "${item.title}"을(를) 다음 시즌 보관함으로 내렸어요.`);
+      render();
+    }
+
+    function bumpQuest(questId, amount = null) {
+      const q = state.activeQuests.find(item => item.id === questId);
+      if (!q || q.mode === 'check') return;
+      const before = getQuestProgress(q).cleared;
+      const delta = amount ?? q.bumpStep ?? 1;
+      q.current = Math.min(q.target, Number((q.current + delta).toFixed(1)));
+      const after = getQuestProgress(q);
+      if (!before && after.cleared) {
+        showToast(`🎉 "${q.title}" 100% 클리어!`);
+      } else {
+        showToast(`${q.emoji} +${delta}${q.unit} 반영됨 (${after.label}, ${after.pct}%)`);
+      }
+      render();
+    }
+
+    // ===== 이벤트 바인딩 =====
+    function bindDynamicEvents() {
+      // 하위 화면 이동 버튼
+      document.querySelectorAll('[data-goto-subview]').forEach(el => {
+        el.addEventListener('click', () => {
+          state.subview = el.dataset.gotoSubview;
+          render();
+        });
+      });
+
+      // 시즌 설정 / 결산
+      document.getElementById('btnEditSeason')?.addEventListener('click', openSeasonSettingsModal);
+      document.getElementById('btnOpenWrapup')?.addEventListener('click', openWrapupModal);
+
+      // 보관함 토글
+      document.getElementById('btnToggleVault')?.addEventListener('click', () => {
+        state.vaultOpen = !state.vaultOpen;
+        render();
+      });
+
+      // 빈 슬롯 -> 보관함 펼치기
+      document.getElementById('btnOpenVaultFromSlot')?.addEventListener('click', () => {
+        state.vaultOpen = true;
+        render();
+        document.querySelector('.vault-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      // 보관함에서 올리기
+      document.querySelectorAll('[data-promote]').forEach(btn => {
+        btn.addEventListener('click', () => promoteFromVault(btn.dataset.promote));
+      });
+
+      // 보관함으로 내리기
+      document.querySelectorAll('[data-demote]').forEach(btn => {
+        btn.addEventListener('click', () => demoteToVault(btn.dataset.demote));
+      });
+
+      // 연동 수치 +1 시뮬레이션
+      document.querySelectorAll('[data-bump]').forEach(btn => {
+        btn.addEventListener('click', () => bumpQuest(btn.dataset.bump));
+      });
+
+      // 퀘스트 연동 설정 모달
+      document.querySelectorAll('[data-edit-quest]').forEach(btn => {
+        btn.addEventListener('click', () => openEditQuestModal(btn.dataset.editQuest));
+      });
+
+      // 세부 퀘스트 토글
+      document.querySelectorAll('[data-toggle-sub]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.tagName === 'INPUT') e.stopPropagation();
+          const [qId, sqId] = el.dataset.toggleSub.split(':');
+          const q = state.activeQuests.find(item => item.id === qId);
+          const sq = q?.subquests.find(s => s.id === sqId);
+          if (!sq) return;
+          const before = getQuestProgress(q).cleared;
+          sq.done = !sq.done;
+          const after = getQuestProgress(q);
+          if (!before && after.cleared) showToast(`🎉 "${q.title}" 클리어!`);
+          render();
+        });
+      });
+
+      // 세부 퀘스트 삭제
+      document.querySelectorAll('[data-del-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [qId, sqId] = btn.dataset.delSub.split(':');
+          const q = state.activeQuests.find(item => item.id === qId);
+          if (!q) return;
+          q.subquests = q.subquests.filter(s => s.id !== sqId);
+          render();
+        });
+      });
+
+      // 세부 퀘스트 추가
+      document.querySelectorAll('[data-add-sub]').forEach(form => {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = form.querySelector('input');
+          const text = input.value.trim();
+          if (!text) return;
+          const q = state.activeQuests.find(item => item.id === form.dataset.addSub);
+          if (!q) return;
+          q.subquests.push({ id: `sq-${Date.now()}`, title: text, done: false });
+          render();
+        });
+      });
+
+      // 보관함 새 항목 추가
+      document.getElementById('vaultAddForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('vaultNewTitle').value.trim();
+        const mode = document.getElementById('vaultNewMode').value;
+        if (!title) return;
+        const unit = mode === 'record' ? 'h' : mode === 'media' ? '강' : '';
+        const target = mode === 'record' ? 20 : mode === 'media' ? 12 : 0;
+        state.vault.unshift({
+          id: `v-${Date.now()}`,
+          emoji: mode === 'record' ? '⏱️' : mode === 'media' ? '📚' : '✨',
+          title,
+          category: '관심사',
+          color: '#6366f1',
+          daysLeft: Math.max(1, state.season.totalDays - state.season.elapsedDays),
+          mode,
+          linkLabel: mode === 'record' ? '활동 누적 시간 연동' : mode === 'media' ? '여가 매체 진도 연동' : '세부 퀘스트 체크리스트',
+          current: 0,
+          target,
+          unit,
+          bumpStep: 1,
+          subquests: [{ id: `vsq-${Date.now()}`, title: '첫 시작 단계 정하기', done: false }],
+        });
+        showToast(`📦 "${title}"을(를) 다음 시즌 보관함에 담아두었어요.`);
+        render();
+      });
+
+      // 할 일 탭 샘플 체크박스
+      document.querySelectorAll('[data-today-task]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const [lane, idx] = cb.dataset.todayTask.split(':');
+          state.todayTasks[lane][Number(idx)].done = cb.checked;
+          render();
+        });
+      });
+    }
+
+    // ===== 전역 정적 이벤트 =====
+    document.querySelectorAll('.subtab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.subview = btn.dataset.subview;
+        render();
+      });
+    });
+
+    document.querySelectorAll('[data-other-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        showToast(`미리보기에서는 '할 일 › 시즌 목표 · 할 일' 화면을 체험할 수 있어요. 아래 시뮬레이터로 ${btn.dataset.otherTab} 연동을 테스트해 보세요!`);
+      });
+    });
+
+    document.getElementById('btnHelp').addEventListener('click', openHelpModal);
+
+    // 모달 이벤트 위임
+    const modalOverlay = document.getElementById('modalOverlay');
+    modalOverlay.addEventListener('click', (e) => {
+      if (e.target === modalOverlay || e.target.closest('[data-close-modal]')) {
+        closeModal();
+        return;
+      }
+      const swapBtn = e.target.closest('[data-confirm-swap]');
+      if (swapBtn) {
+        const [activeId, vaultId] = swapBtn.dataset.confirmSwap.split(':');
+        const aIdx = state.activeQuests.findIndex(q => q.id === activeId);
+        const vIdx = state.vault.findIndex(v => v.id === vaultId);
+        if (aIdx !== -1 && vIdx !== -1) {
+          const outgoing = state.activeQuests[aIdx];
+          const incoming = state.vault[vIdx];
+          state.activeQuests[aIdx] = incoming;
+          state.vault[vIdx] = { ...outgoing, category: outgoing.category || '보관' };
+          showToast(`🔄 "${incoming.title}"을(를) 올리고 "${outgoing.title}"을(를) 보관함으로 내렸어요.`);
+          closeModal();
+          render();
+        }
+      }
+    });
+
+    modalOverlay.addEventListener('submit', (e) => {
+      if (e.target.id === 'seasonSettingsForm') {
+        e.preventDefault();
+        state.season.title = document.getElementById('fSeasonTitle').value.trim() || state.season.title;
+        state.season.startDate = document.getElementById('fSeasonStart').value;
+        state.season.endDate = document.getElementById('fSeasonEnd').value;
+        const diffDays = Math.round((new Date(state.season.endDate) - new Date(state.season.startDate)) / 86400000);
+        if (Number.isFinite(diffDays) && diffDays >= 7) {
+          state.season.totalDays = diffDays;
+          state.season.elapsedDays = Math.min(state.season.elapsedDays, diffDays);
+        }
+        const newMax = Number(document.getElementById('fSeasonSlots').value);
+        state.season.maxSlots = newMax;
+        while (state.activeQuests.length > newMax) {
+          const moved = state.activeQuests.pop();
+          state.vault.unshift({ ...moved, category: moved.category || '보관' });
+        }
+        showToast('⚙️ 시즌 설정을 반영했어요.');
+        closeModal();
+        render();
+      }
+      if (e.target.id === 'questEditForm') {
+        e.preventDefault();
+        const q = state.activeQuests.find(item => item.id === e.target.dataset.questId);
+        if (q) {
+          q.title = document.getElementById('qTitle').value.trim() || q.title;
+          q.mode = document.getElementById('qMode').value;
+          if (q.mode !== 'check') {
+            q.linkLabel = document.getElementById('qLinkLabel').value.trim() || q.linkLabel;
+            q.target = Number(document.getElementById('qTarget').value) || 20;
+            q.unit = q.mode === 'record' ? 'h' : '강';
+            q.bumpStep = 1;
+          }
+          showToast('⚙️ 퀘스트 연동 설정을 바꿨어요.');
+        }
+        closeModal();
+        render();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modalOverlay.hidden) closeModal();
+    });
+
+    // 시뮬레이터 패널
+    document.getElementById('simToggle').addEventListener('click', () => {
+      const panel = document.getElementById('simPanel');
+      const collapsed = panel.classList.toggle('is-collapsed');
+      document.getElementById('simChevron').textContent = collapsed ? '▸' : '▾';
+    });
+
+    document.querySelectorAll('[data-tone-btn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.body.dataset.tone = btn.dataset.toneBtn;
+        document.querySelectorAll('[data-tone-btn]').forEach(b => b.classList.toggle('is-active', b === btn));
+        showToast(`🎨 시각 톤: "${btn.textContent}" 적용`);
+      });
+    });
+
+    document.getElementById('simAddRecord').addEventListener('click', () => {
+      const q = state.activeQuests.find(item => item.mode === 'record');
+      if (!q) return showToast('현재 활성 슬롯에 기록 연동 퀘스트가 없어요.');
+      bumpQuest(q.id, 2);
+    });
+
+    document.getElementById('simAddMedia').addEventListener('click', () => {
+      const q = state.activeQuests.find(item => item.mode === 'media');
+      if (!q) return showToast('현재 활성 슬롯에 여가 연동 퀘스트가 없어요.');
+      bumpQuest(q.id, 2);
+    });
+
+    document.getElementById('simClearOne').addEventListener('click', () => {
+      const q = state.activeQuests.find(item => !getQuestProgress(item).cleared);
+      if (!q) return showToast('이미 모든 메인 퀘스트를 클리어했어요! 🏆');
+      if (q.mode === 'check') {
+        q.subquests.forEach(s => { s.done = true; });
+      } else {
+        q.current = q.target;
+      }
+      showToast(`🎉 "${q.title}" 클리어 연출을 확인해 보세요!`);
+      render();
+    });
+
+    document.getElementById('simOpenWrapup').addEventListener('click', openWrapupModal);
+
+    document.getElementById('simReset').addEventListener('click', () => {
+      state = INITIAL_STATE();
+      document.body.dataset.tone = 'balanced';
+      document.querySelectorAll('[data-tone-btn]').forEach(b => b.classList.toggle('is-active', b.dataset.toneBtn === 'balanced'));
+      showToast('↺ 초기 샘플 상태로 되돌렸어요.');
+      render();
+    });
+
+    // 최초 렌더
+    render();
+  </script>
+</body>
+</html>
