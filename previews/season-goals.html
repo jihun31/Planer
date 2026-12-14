@@ -832,26 +832,81 @@
     }
     .toast.is-show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    /* ===== 파티플레이 · 협동 레이드 ===== */
-    .party-hdr-bar {
-      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 13px 16px; margin-bottom: 16px; box-shadow: var(--shadow);
+    /* ===== 실제 Planer 친구 탭(.fg-*) + 합산형 협동 레이드 ===== */
+    .fg { display: grid; gap: 12px; }
+    .fg-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .fg-group-name { font-size: 1.12rem; font-weight: 800; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+    .fg-muted { color: var(--text-muted); font-size: 0.82rem; }
+    .fg-spacer { flex: 1; }
+    .fg-btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      border-radius: 9px; padding: 6px 11px; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
-    .party-group-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .party-group-title h2 { margin: 0; font-size: 1.05rem; font-weight: 800; }
-    .party-code-pill {
-      font-size: 0.72rem; font-weight: 700; color: var(--text-muted); background: var(--bg);
-      border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; font-variant-numeric: tabular-nums;
+    .fg-btn:hover { border-color: var(--primary); }
+    .fg-btn.is-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .fg-btn.is-primary:hover { background: var(--primary-dark); }
+    .fg-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .fg-tabs button {
+      border: 0; background: none; padding: 9px 15px; margin-bottom: -1px; font: inherit; font-size: 0.88rem; font-weight: 700;
+      color: var(--text-muted); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap;
     }
+    .fg-tabs button[aria-selected="true"] { color: var(--primary-dark); border-bottom-color: var(--primary); }
+    .fg-box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+    .fg-head { padding: 13px 16px; display: grid; gap: 8px; }
+    .fg-headline { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+    .fg-headline strong { font-size: 1.18rem; }
+    .fg-headline b.is-live { color: #15803d; font-size: 0.82rem; }
+    .fg-stack { display: flex; height: 26px; gap: 2px; border-radius: 7px; overflow: hidden; background: #f1f5f9; }
+    .fg-stack i {
+      display: flex; align-items: center; padding: 0 8px; color: #fff; font-style: normal; font-size: 0.74rem; font-weight: 700;
+      white-space: nowrap; overflow: hidden; min-width: 0;
+    }
+    .fg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    .fg-fcard {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      display: grid; gap: 10px; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .fg-fcard.is-live { border-color: #86efac; box-shadow: 0 2px 12px rgba(34, 197, 94, 0.12); }
+    .fg-fcard.is-me { border-color: #c7d2fe; }
+    .fg-top { display: flex; gap: 12px; align-items: center; min-width: 0; }
+    .fg-face {
+      width: 52px; height: 52px; border-radius: 14px; flex: none; display: grid; place-items: center;
+      font-size: 1.2rem; font-weight: 800; color: #fff;
+    }
+    .fg-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
+    .fg-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .fg-name { font-size: 0.94rem; font-weight: 800; color: var(--text); }
+    .fg-badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; background: #f1f5f9; color: #475569; white-space: nowrap;
+    }
+    .fg-badge.is-live { background: #dcfce7; color: #166534; }
+    .fg-badge.is-auto { background: #e0e7ff; color: #3730a3; }
+    .fg-badge.is-warn { background: #fef3c7; color: #92400e; }
+    .fg-week { display: grid; gap: 4px; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
+    .fg-week-h { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-muted); }
+    .fg-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; align-items: end; height: 34px; padding-top: 2px; }
+    .fg-bars i { display: block; border-radius: 3px 3px 0 0; min-height: 3px; }
+    .fg-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; font-size: 0.66rem; color: var(--text-light); }
+    .fg-days .is-today { color: var(--primary-dark); font-weight: 800; }
+    .fg-seg { display: inline-flex; background: var(--border); border-radius: 10px; padding: 3px; width: fit-content; }
+    .fg-seg button {
+      border: 0; background: none; color: var(--text); padding: 5px 12px; border-radius: 8px;
+      font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    }
+    .fg-seg button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .fg-plan-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 11px 14px; border-top: 1px solid var(--border);
+    }
+    .fg-plan-row:first-child { border-top: 0; }
     .party-buff-btn {
-      display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
       border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
-      font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.15s ease;
+      font-size: 0.76rem; font-weight: 700; cursor: pointer;
     }
     .party-buff-btn.is-on {
       background: linear-gradient(135deg, #fef3c7, #fde68a); color: #92400e; border-color: #f59e0b;
-      box-shadow: 0 2px 8px rgba(245, 158, 11, 0.22);
     }
     .raid-card {
       background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #1e293b 100%);
@@ -937,7 +992,7 @@
       background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; font-size: 0.72rem; font-weight: 700; cursor: pointer;
     }
     @media (max-width: 960px) {
-      .party-grid { grid-template-columns: 1fr; }
+      .party-grid, .fg-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 960px) {
       .quest-grid, .vault-list, .today-layout { grid-template-columns: 1fr; }
@@ -1025,13 +1080,15 @@
     const INITIAL_STATE = () => ({
       mainTab: 'season', // 'season' | 'friends'
       subview: 'season',
-      friendSubview: 'friends', // 'friends' | 'focus' | 'fund'
+      friendSubview: 'friends', // 'friends' | 'my' | 'ledger' | 'focus'
+      ledgerView: 'fines', // 'fines' | 'fund'
+      raidCollapsed: false,
       vaultOpen: false,
       completedOpen: false,
       expandedMain: {},
       expandedSide: {},
       reportTab: 'summary',
-      // 파티플레이 & 합산형 협동 레이드
+      // 파티플레이 & 합산형 협동 레이드 (실제 Planer 친구 탭 구조 반영)
       party: {
         groupName: '겨울방학 몰입 파티',
         inviteCode: 'WNTR-2026',
@@ -1041,10 +1098,20 @@
           { name: '민수', task: 'AI 에이전트 논문 읽기', min: 48, color: '#10b981' },
           { name: '지연', task: '심리학 책 챕터 4 정리', min: 32, color: '#f59e0b' },
         ],
+        myPlans: [
+          { id: 'mp1', kind: '매일', title: '아침 9시 전 책상 인증', verifyMode: 'manual', done: true, rest: false },
+          { id: 'mp2', kind: '매일', title: '집중 학습 2시간 이상', verifyMode: 'study', done: false, rest: false, targetMin: 120 },
+          { id: 'mp3', kind: '주간', title: '기업분석 강의 3강 이상 듣기 (2/3)', verifyMode: 'manual', done: false, rest: false },
+        ],
+        fines: [
+          { date: '12/12', member: '준호', plan: '매일 영어 30분', amount: 3000, paid: true },
+          { date: '12/13', member: '나', plan: '아침 9시 전 책상 인증', amount: 2000, paid: true },
+          { date: '12/14', member: '지연', plan: '집중 학습 2시간', amount: 3000, paid: false },
+        ],
         raid: {
           bossEmoji: '🐉',
           bossName: '겨울방학 미루기 드래곤',
-          subtitle: '파티원 전체의 집중 시간 · 퀘스트 완료가 합산되어 보스 HP를 깎습니다!',
+          subtitle: '파티원 전체의 집중 시간 · 계획 인증 · 퀘스트 완료가 합산되어 보스 HP를 깎습니다!',
           maxHp: 1000,
           daysLeft: 18,
           rewardText: '모임 통장 42,000원으로 치킨 & 회식 🍗',
@@ -1052,34 +1119,37 @@
           clearedRewardClaimed: false,
           logs: [
             '민수님이 같이 집중 2시간 완료로 60 데미지!',
-            '나님이 기업분석 마일스톤 달성으로 35 데미지!',
+            '나님이 아침 책상 인증 완료로 20 데미지!',
             '지연님이 인문/독서 퀘스트 진행으로 25 데미지!',
           ],
         },
         sharedQuestIds: ['q1', 'q2'],
         members: [
-          { id: 'me', name: '나 (Me)', initial: 'B', color: '#6366f1', damage: 245, todayMin: 95, isMe: true },
+          { id: 'me', name: '나 (Me)', initial: 'B', color: '#6366f1', damage: 245, todayMin: 95, live: true, weekMin: [80, 110, 65, 140, 90, 125, 95], isMe: true },
           {
-            id: 'minsu', name: '민수', initial: '민', color: '#10b981', damage: 280, todayMin: 120,
-            topStat: '🤖 개발/AI Lv.5', cheers: 3,
+            id: 'minsu', name: '민수', initial: '민', color: '#10b981', damage: 280, todayMin: 135, live: true,
+            weekMin: [120, 95, 150, 110, 130, 85, 135],
+            topStat: '🤖 개발/AI Lv.5', checkIn: '2/2 인증', cheers: 3,
             quests: [
-              { title: 'CS229 강의 완강 & 노트 정리', pct: 74, label: '14 / 19강' },
-              { title: '토이 RAG 챗봇 배포', pct: 50, label: '2 / 4 완료' },
+              { title: 'CS229 강의 완강 & 노트 정리', pct: 74 },
+              { title: '토이 RAG 챗봇 배포', pct: 50 },
             ],
           },
           {
-            id: 'jiyeon', name: '지연', initial: '지', color: '#f59e0b', damage: 190, todayMin: 75,
-            topStat: '📚 인문/독서 Lv.4', cheers: 2,
+            id: 'jiyeon', name: '지연', initial: '지', color: '#f59e0b', damage: 190, todayMin: 75, live: true,
+            weekMin: [60, 85, 70, 95, 45, 110, 75],
+            topStat: '📚 인문/독서 Lv.4', checkIn: '1/2 인증', cheers: 2,
             quests: [
-              { title: '방학 동안 인문서 6권 완독', pct: 67, label: '4 / 6권' },
-              { title: '매일 영어 에세이 15분', pct: 45, label: '13 / 30일' },
+              { title: '방학 동안 인문서 6권 완독', pct: 67 },
+              { title: '매일 영어 에세이 15분', pct: 45 },
             ],
           },
           {
-            id: 'junho', name: '준호', initial: '준', color: '#ec4899', damage: 125, todayMin: 40,
-            topStat: '📈 투자/금융 Lv.3', cheers: 1,
+            id: 'junho', name: '준호', initial: '준', color: '#ec4899', damage: 125, todayMin: 40, live: false,
+            weekMin: [40, 30, 80, 50, 0, 65, 40],
+            topStat: '📈 투자/금융 Lv.3', checkIn: '0/2 인증', cheers: 1,
             quests: [
-              { title: '재무제표 실전 분석 5개 기업', pct: 40, label: '2 / 5 기업' },
+              { title: '재무제표 실전 분석 5개 기업', pct: 40 },
             ],
           },
         ],
@@ -1336,14 +1406,8 @@
 
       const subNav = document.getElementById('subtabNav');
       if (state.mainTab === 'friends') {
-        const friendTabs = [
-          { id: 'friends', label: '친구들 · 레이드' },
-          { id: 'focus', label: `같이 집중${state.party.focusBuffActive ? ' 🔥' : ''}` },
-          { id: 'fund', label: '벌금 · 통장' },
-        ];
-        subNav.innerHTML = friendTabs.map(t =>
-          `<button type="button" class="subtab-btn ${state.friendSubview === t.id ? 'subtab-active' : ''}" data-friend-subview="${t.id}" role="tab" aria-selected="${state.friendSubview === t.id}">${t.label}</button>`
-        ).join('');
+        // 실제 Planer 앱처럼 친구 탭은 본문 상단 .fg-tabs 4개를 사용
+        subNav.innerHTML = '';
       } else {
         const seasonTabs = [
           { id: 'season', label: '시즌 목표' },
@@ -1384,203 +1448,325 @@
       const cleared = remainHp === 0;
       const pct = Math.min(100, Math.round((totalDmg / raid.maxHp) * 100));
       const ranked = [...p.members].sort((a, b) => b.damage - a.damage);
+      const totalTodayMin = p.members.reduce((sum, m) => sum + m.todayMin, 0);
+      const liveCount = p.members.filter(m => m.live).length;
 
-      const headerBar = `
-        <div class="party-hdr-bar">
-          <div class="party-group-title">
-            <h2>🛡️ ${escapeHtml(p.groupName)}</h2>
-            <span class="party-code-pill">초대 코드 ${escapeHtml(p.inviteCode)}</span>
-            <span class="party-code-pill">멤버 ${p.members.length}명</span>
-          </div>
+      // 실제 Planer FriendGroupsTab.jsx 상단 바(.fg-bar) + 4개 본문 탭(.fg-tabs)
+      const topChrome = `
+        <div class="fg-bar">
+          <span class="fg-group-name">👥 ${escapeHtml(p.groupName)} ▾</span>
+          <span class="fg-muted">멤버 ${p.members.length}명</span>
+          <button type="button" class="fg-btn" id="btnCopyInviteCode">초대 코드 복사</button>
+          <span class="fg-spacer"></span>
           <button type="button" class="party-buff-btn ${p.focusBuffActive ? 'is-on' : ''}" id="btnTogglePartyBuff">
-            ${p.focusBuffActive ? '🔥 같이 집중 버프 활성 (+20% XP)' : '💤 같이 집중 버프 꺼짐 (눌러서 참여)'}
+            ${p.focusBuffActive ? '🔥 같이 집중 버프 (+20% XP)' : '💤 파티 버프 꺼짐'}
           </button>
+        </div>
+        <div class="fg-tabs" role="tablist" aria-label="친구 그룹 화면">
+          <button type="button" role="tab" data-friend-subview="friends" aria-selected="${state.friendSubview === 'friends'}">파티 · 친구들</button>
+          <button type="button" role="tab" data-friend-subview="my" aria-selected="${state.friendSubview === 'my'}">내 계획 · 인증</button>
+          <button type="button" role="tab" data-friend-subview="ledger" aria-selected="${state.friendSubview === 'ledger'}">벌금</button>
+          <button type="button" role="tab" data-friend-subview="focus" aria-selected="${state.friendSubview === 'focus'}">같이 집중${p.focusBuffActive ? ' 🔥' : ''}</button>
         </div>
       `;
 
-      if (state.friendSubview === 'focus') {
+      // 2) 내 계획 · 인증 탭
+      if (state.friendSubview === 'my') {
+        const shared = new Set(p.sharedQuestIds);
         return `
-          ${headerBar}
-          <section class="today-plan-card" style="display:flex; flex-direction:column; gap:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-              <div>
-                <h3 style="margin:0; font-size:1rem; font-weight:800;">⏱️ 같이 집중 세션</h3>
-                <p class="section-hint" style="margin-top:3px;">2명 이상 동시에 집중하면 모든 파티원의 개인 스탯 경험치에 <b>+20% 파티 버프</b>가 적용됩니다.</p>
+          <div class="fg">
+            ${topChrome}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div class="fg-seg" role="group">
+                <button type="button" aria-pressed="true">오늘 (12/15)</button>
+                <button type="button" aria-pressed="false" onclick="showToast('어제 기록은 이미 정산되었어요.')">어제</button>
               </div>
-              <button type="button" class="${p.focusBuffActive ? 'btn-outline' : 'btn-primary'}" id="btnToggleFocusJoin">
-                ${p.focusBuffActive ? '세션에서 나가기' : '🔥 같이 집중 참여하기 (+20% XP)'}
-              </button>
+              <span class="fg-muted">인증을 완료하면 협동 레이드 보스에게 <b>+20 데미지</b>가 자동 반영돼요!</span>
             </div>
-            <div class="party-grid">
-              ${p.focusBuffActive ? `
-                <div class="party-member-card is-me">
-                  <div class="party-member-top">
-                    <div class="party-member-id">
-                      <div class="party-avatar" style="background:#6366f1;">B</div>
-                      <div><div class="party-member-name">나 (참여 중)</div><div class="party-member-sub">⚔️ 시즌 메인 퀘스트 집중 중</div></div>
-                    </div>
-                    <span class="d-badge d-clear">🔥 +20% XP</span>
+
+            <div class="fg-box">
+              ${p.myPlans.map(pl => `
+                <div class="fg-plan-row">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="fg-badge ${pl.verifyMode === 'study' ? 'is-auto' : ''}">${pl.kind} · ${pl.verifyMode === 'study' ? '자동' : '인증'}</span>
+                    <strong style="font-size:0.88rem; ${pl.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}">${escapeHtml(pl.title)}</strong>
+                    ${pl.rest ? `<span class="fg-badge is-warn">🛌 휴식권</span>` : ''}
                   </div>
-                </div>
-              ` : ''}
-              ${p.focusPeers.map(peer => `
-                <div class="party-member-card">
-                  <div class="party-member-top">
-                    <div class="party-member-id">
-                      <div class="party-avatar" style="background:${peer.color};">${peer.name[0]}</div>
-                      <div><div class="party-member-name">${escapeHtml(peer.name)}</div><div class="party-member-sub">${escapeHtml(peer.task)}</div></div>
-                    </div>
-                    <span class="d-badge d-soon">${peer.min}분째 집중</span>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" class="fg-btn ${pl.done ? '' : 'is-primary'}" data-toggle-my-plan="${pl.id}">
+                      ${pl.done ? '✓ 인증 완료 (취소)' : '✓ 인증하기 (+20 딜)'}
+                    </button>
+                    ${!pl.done ? `<button type="button" class="fg-btn" data-rest-my-plan="${pl.id}">${pl.rest ? '휴식 취소' : '🛌 휴식'}</button>` : ''}
                   </div>
                 </div>
               `).join('')}
             </div>
-          </section>
+
+            <div class="fg-box" style="padding:14px 16px; display:grid; gap:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size:0.9rem;">👁️ 파티 친구들에게 공개할 내 시즌 퀘스트</strong>
+                <span class="fg-muted">${shared.size}개 공개 중</span>
+              </div>
+              <div style="display:grid; gap:6px;">
+                ${state.activeQuests.map(q => `
+                  <label style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border:1px solid var(--border); border-radius:9px; cursor:pointer; font-size:0.83rem; font-weight:600;">
+                    <span style="display:flex; align-items:center; gap:8px;">
+                      <input type="checkbox" data-inline-share-quest="${q.id}" ${shared.has(q.id) ? 'checked' : ''} />
+                      <span>${q.tier === 'main' ? '⚔️' : '🌿'} ${escapeHtml(q.title)}</span>
+                    </span>
+                    <span class="fg-muted">${getQuestProgress(q).pct}%</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          </div>
         `;
       }
 
-      if (state.friendSubview === 'fund') {
+      // 3) 벌금 · 모임 통장 탭 (실제 앱과 동일하게 세그먼트 전환)
+      if (state.friendSubview === 'ledger') {
+        const unpaidTotal = p.fines.filter(f => !f.paid).reduce((s, f) => s + f.amount, 0);
         return `
-          ${headerBar}
-          <section class="today-plan-card" style="display:flex; flex-direction:column; gap:12px;">
-            <h3 style="margin:0; font-size:1rem; font-weight:800;">💰 모임 통장 · 레이드 보상 연동</h3>
-            <div style="display:flex; align-items:baseline; gap:10px;">
-              <span style="font-size:1.8rem; font-weight:800; color:var(--primary-dark); font-variant-numeric:tabular-nums;">${p.fundBalance.toLocaleString()}원</span>
-              <span class="section-hint">현재 모임 통장 잔액</span>
+          <div class="fg">
+            ${topChrome}
+            <div class="fg-seg" role="group">
+              <button type="button" data-ledger-view="fines" aria-pressed="${state.ledgerView === 'fines'}">벌금</button>
+              <button type="button" data-ledger-view="fund" aria-pressed="${state.ledgerView === 'fund'}">모임 통장</button>
             </div>
-            <div class="party-quest-row">
-              <div class="party-quest-head"><span>🐉 진행 중 레이드 보상</span><span style="color:${cleared ? 'var(--green)' : 'var(--primary-dark)'};">${cleared ? '🏆 수령 가능' : `${pct}% 진행 중`}</span></div>
-              <div style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(raid.rewardText)}</div>
-            </div>
-            <div class="party-quest-row">
-              <div class="party-quest-head"><span>⚖️ 미달성 벌금 규칙</span><span style="color:var(--text-light);">D-${raid.daysLeft}</span></div>
-              <div style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(raid.penaltyText)}</div>
-            </div>
-          </section>
+            ${state.ledgerView === 'fines' ? `
+              <div class="fg-box">
+                <div class="fg-plan-row">
+                  <strong style="font-size:0.92rem;">이번 달 미납 벌금 합계</strong>
+                  <strong style="color:#b91c1c;">${unpaidTotal.toLocaleString()}원</strong>
+                </div>
+                ${p.fines.map(f => `
+                  <div class="fg-plan-row">
+                    <div>
+                      <span class="fg-muted">${f.date}</span> · <strong>${escapeHtml(f.member)}</strong>
+                      <span class="fg-muted">(${escapeHtml(f.plan)})</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <strong>${f.amount.toLocaleString()}원</strong>
+                      <span class="fg-badge ${f.paid ? 'is-live' : 'is-warn'}">${f.paid ? '납부 완료' : '미납'}</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <div class="fg-box" style="padding:16px; display:grid; gap:12px;">
+                <div style="display:flex; align-items:baseline; gap:10px;">
+                  <span style="font-size:1.7rem; font-weight:800; color:var(--primary-dark); font-variant-numeric:tabular-nums;">${p.fundBalance.toLocaleString()}원</span>
+                  <span class="fg-muted">모임 통장 잔액 (벌금 누적)</span>
+                </div>
+                <div class="party-quest-row">
+                  <div class="party-quest-head"><span>🐉 연결된 협동 레이드 보상</span><span style="color:${cleared ? 'var(--green)' : 'var(--primary-dark)'};">${cleared ? '🏆 수령 가능' : `${pct}% 진행 중`}</span></div>
+                  <div style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(raid.rewardText)}</div>
+                </div>
+                <div class="party-quest-row">
+                  <div class="party-quest-head"><span>⚖️ 미달성 규칙</span><span class="fg-muted">D-${raid.daysLeft}</span></div>
+                  <div style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(raid.penaltyText)}</div>
+                </div>
+              </div>
+            `}
+          </div>
         `;
       }
 
+      // 4) 같이 집중 탭
+      if (state.friendSubview === 'focus') {
+        return `
+          <div class="fg">
+            ${topChrome}
+            <div class="fg-box" style="padding:16px; display:grid; gap:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <strong style="font-size:0.96rem;">⏱️ 같이 집중 세션</strong>
+                  <div class="fg-muted" style="margin-top:2px;">2명 이상 동시에 집중하면 모든 파티원의 스탯 경험치에 <b>+20% 파티 버프</b>가 적용돼요.</div>
+                </div>
+                <button type="button" class="fg-btn ${p.focusBuffActive ? '' : 'is-primary'}" id="btnToggleFocusJoin">
+                  ${p.focusBuffActive ? '세션에서 나가기' : '🔥 같이 집중 참여하기 (+20% XP)'}
+                </button>
+              </div>
+              <div class="fg-grid">
+                ${p.focusBuffActive ? `
+                  <div class="fg-fcard is-live is-me">
+                    <div class="fg-top">
+                      <span class="fg-face" style="background:#6366f1;">B</span>
+                      <div class="fg-info">
+                        <div class="fg-name-row"><span class="fg-name">나 (참여 중)</span><span class="fg-badge is-live">🔥 +20% XP</span></div>
+                        <span class="fg-muted">⚔️ 시즌 메인 퀘스트 집중 중</span>
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+                ${p.focusPeers.map(peer => `
+                  <div class="fg-fcard is-live">
+                    <div class="fg-top">
+                      <span class="fg-face" style="background:${peer.color};">${peer.name[0]}</span>
+                      <div class="fg-info">
+                        <div class="fg-name-row"><span class="fg-name">${escapeHtml(peer.name)}</span><span class="fg-badge is-live">${peer.min}분째 집중</span></div>
+                        <span class="fg-muted">${escapeHtml(peer.task)}</span>
+                      </div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // 1) 파티 · 친구들 탭 (실제 앱의 오늘 그룹 누적 막대 + 합산형 협동 레이드 + 최근 7일/인증/시즌 퀘스트 친구 카드)
       const myTopStat = [...activeStats()].sort((a, b) => b.xp - a.xp)[0];
       const myTopLabel = myTopStat ? `${myTopStat.emoji} ${myTopStat.name} Lv.${statInfo(myTopStat).lv}` : '✨ 성장 중';
       const mySharedQuests = state.activeQuests.filter(q => p.sharedQuestIds.includes(q.id));
+      const myDonePlanCount = p.myPlans.filter(pl => pl.done).length;
+      const maxWeekDay = Math.max(60, ...p.members.flatMap(m => m.weekMin || [60]));
+      const dayLabels = ['화', '수', '목', '금', '토', '일', '오늘'];
 
       return `
-        ${headerBar}
-        <section class="raid-card ${cleared ? 'is-cleared' : ''}" aria-label="합산형 협동 레이드">
-          <div class="raid-top">
-            <div class="raid-boss-row">
-              <div class="raid-boss-avatar">${escapeHtml(raid.bossEmoji)}</div>
-              <div>
-                <div class="raid-eyebrow">${cleared ? '🏆 PARTY RAID CLEARED' : `⚔️ 합산형 협동 레이드 · D-${raid.daysLeft}`}</div>
-                <h3 class="raid-title">${escapeHtml(raid.bossName)}</h3>
-                <p class="raid-sub">${cleared ? '파티원 모두가 힘을 합쳐 보스를 처치했어요! 보상을 확인하세요.' : escapeHtml(raid.subtitle)}</p>
-              </div>
-            </div>
-            <div class="raid-hp-box">
-              <div class="raid-hp-num">${cleared ? '0' : remainHp.toLocaleString()} <span style="font-size:0.82rem; font-weight:600; opacity:0.75;">/ ${raid.maxHp.toLocaleString()} HP</span></div>
-              <div class="raid-hp-sub">누적 합산 딜량 ${totalDmg.toLocaleString()} (${pct}%)</div>
-            </div>
-          </div>
+        <div class="fg">
+          ${topChrome}
 
-          <div class="raid-bar-wrap">
-            <div class="raid-bar-track" title="멤버별 합산 기여도">
+          <!-- 실제 앱의 오늘 그룹 누적 막대(.fg-head + .fg-stack) -->
+          <div class="fg-box fg-head">
+            <div class="fg-headline">
+              <span>오늘 우리 그룹 <strong>${formatMin(totalTodayMin)}</strong></span>
+              <b class="is-live">● ${liveCount}명 집중 중</b>
+            </div>
+            <div class="fg-stack">
               ${p.members.map(m => {
-                const w = raid.maxHp > 0 ? Math.min(100, (m.damage / raid.maxHp) * 100) : 0;
-                return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${m.damage} 데미지"></div>`;
+                const flexPct = totalTodayMin > 0 ? (m.todayMin / totalTodayMin) * 100 : 25;
+                return `<i style="flex:${flexPct.toFixed(1)} 1 0; background:${m.color};" title="${escapeHtml(m.name)} · ${formatMin(m.todayMin)}">${escapeHtml(m.name.replace(' (Me)', ''))} ${formatMin(m.todayMin)}</i>`;
               }).join('')}
             </div>
-            <div class="raid-legend">
-              ${ranked.map((m, idx) => `
-                <span class="raid-legend-item">
-                  <span class="raid-legend-dot" style="background:${m.color};"></span>
-                  <b>${idx === 0 ? '👑 ' : ''}${escapeHtml(m.name.replace(' (Me)', ''))}</b>
-                  <span style="opacity:0.8;">${m.damage} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
-                </span>
-              `).join('')}
-            </div>
           </div>
 
-          <div class="raid-meta-row">
-            <div class="raid-rewards">
-              <span class="raid-reward-pill">🎁 ${escapeHtml(raid.rewardText)}</span>
-              <span class="raid-reward-pill">⚖️ ${escapeHtml(raid.penaltyText)}</span>
+          <!-- 합산형 협동 레이드 카드 (접기/펼치기 가능) -->
+          <section class="raid-card ${cleared ? 'is-cleared' : ''}" style="margin-bottom:0;" aria-label="합산형 협동 레이드">
+            <div class="raid-top">
+              <div class="raid-boss-row">
+                <div class="raid-boss-avatar">${escapeHtml(raid.bossEmoji)}</div>
+                <div>
+                  <div class="raid-eyebrow">${cleared ? '🏆 PARTY RAID CLEARED' : `⚔️ 합산형 협동 레이드 · D-${raid.daysLeft}`}</div>
+                  <h3 class="raid-title">${escapeHtml(raid.bossName)}</h3>
+                  ${!state.raidCollapsed ? `<p class="raid-sub">${cleared ? '파티원 모두가 힘을 합쳐 보스를 처치했어요!' : escapeHtml(raid.subtitle)}</p>` : ''}
+                </div>
+              </div>
+              <div style="display:flex; align-items:flex-start; gap:10px;">
+                <div class="raid-hp-box">
+                  <div class="raid-hp-num">${cleared ? '0' : remainHp.toLocaleString()} <span style="font-size:0.8rem; font-weight:600; opacity:0.75;">/ ${raid.maxHp.toLocaleString()} HP</span></div>
+                  <div class="raid-hp-sub">합산 딜량 ${totalDmg.toLocaleString()} (${pct}%)</div>
+                </div>
+                <button type="button" class="raid-btn" id="btnToggleRaidCollapse" title="레이드 상세 접기/펼치기">${state.raidCollapsed ? '▾' : '▴'}</button>
+              </div>
             </div>
-            <div class="raid-actions">
-              ${cleared ? `
-                <button type="button" class="raid-btn is-primary" id="btnNextRaidBoss">🐉 다음 보스 소환</button>
-              ` : `
-                <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1h (-30 HP)</button>
-                <button type="button" class="raid-btn" id="btnSimFriendHit">⚡ 친구 기여 시뮬</button>
-              `}
-              <button type="button" class="raid-btn" id="btnEditRaid">⚙️ 설정</button>
-            </div>
-          </div>
 
-          <div class="raid-logs">
-            ${raid.logs.slice(0, 3).map(line => `<div>• ${escapeHtml(line)}</div>`).join('')}
-          </div>
-        </section>
-
-        <section class="section-block">
-          <div class="section-head">
-            <div class="section-title-group">
-              <h2 class="section-title">👥 파티 시즌 보드</h2>
-              <span class="section-hint">공개 설정한 이번 시즌 퀘스트와 스탯 레벨을 서로 공유해요</span>
+            <div class="raid-bar-wrap">
+              <div class="raid-bar-track">
+                ${p.members.map(m => {
+                  const w = raid.maxHp > 0 ? Math.min(100, (m.damage / raid.maxHp) * 100) : 0;
+                  return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${m.damage}"></div>`;
+                }).join('')}
+              </div>
+              <div class="raid-legend">
+                ${ranked.map((m, idx) => `
+                  <span class="raid-legend-item">
+                    <span class="raid-legend-dot" style="background:${m.color};"></span>
+                    <b>${idx === 0 ? '👑 ' : ''}${escapeHtml(m.name.replace(' (Me)', ''))}</b>
+                    <span style="opacity:0.8;">${m.damage} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
+                  </span>
+                `).join('')}
+              </div>
             </div>
-            <button type="button" class="btn-outline" id="btnOpenShareConfig">👁️ 내 공개 퀘스트 설정</button>
-          </div>
-          <div class="party-grid">
+
+            ${!state.raidCollapsed ? `
+              <div class="raid-meta-row">
+                <div class="raid-rewards">
+                  <span class="raid-reward-pill">🎁 ${escapeHtml(raid.rewardText)}</span>
+                  <span class="raid-reward-pill">⚖️ ${escapeHtml(raid.penaltyText)}</span>
+                </div>
+                <div class="raid-actions">
+                  ${cleared ? `
+                    <button type="button" class="raid-btn is-primary" id="btnNextRaidBoss">🐉 다음 보스 소환</button>
+                  ` : `
+                    <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1h (-30 HP)</button>
+                    <button type="button" class="raid-btn" id="btnSimFriendHit">⚡ 친구 기여 시뮬</button>
+                  `}
+                  <button type="button" class="raid-btn" id="btnEditRaid">⚙️ 설정</button>
+                </div>
+              </div>
+              <div class="raid-logs">
+                ${raid.logs.slice(0, 3).map(line => `<div>• ${escapeHtml(line)}</div>`).join('')}
+              </div>
+            ` : ''}
+          </section>
+
+          <!-- 친구들 카드 그리드 (실제 앱: 최근 7일 막대 + 오늘 인증 + 공개 시즌 퀘스트) -->
+          <div class="fg-grid">
             ${p.members.map(m => {
+              const weekSum = (m.weekMin || []).reduce((a, b) => a + b, 0);
+              const weekHtml = `
+                <div class="fg-week">
+                  <div class="fg-week-h"><span>최근 7일</span><span>합계 <strong>${formatMin(weekSum)}</strong></span></div>
+                  <div class="fg-bars">
+                    ${(m.weekMin || []).map((min, idx) => `
+                      <i style="height:${Math.max(3, Math.round((min / maxWeekDay) * 30))}px; background:${idx === 6 ? m.color : m.color + '44'};" title="${dayLabels[idx]} · ${formatMin(min)}"></i>
+                    `).join('')}
+                  </div>
+                  <div class="fg-days">${dayLabels.map((d, idx) => `<span class="${idx === 6 ? 'is-today' : ''}">${d}</span>`).join('')}</div>
+                </div>
+              `;
               if (m.isMe) {
                 return `
-                  <article class="party-member-card is-me">
-                    <div class="party-member-top">
-                      <div class="party-member-id">
-                        <div class="party-avatar" style="background:${m.color};">${m.initial}</div>
-                        <div>
-                          <div class="party-member-name">${escapeHtml(m.name)}</div>
-                          <div class="party-member-sub">${myTopLabel} · 오늘 ${formatMin(m.todayMin)}</div>
+                  <article class="fg-fcard is-me ${m.live ? 'is-live' : ''}">
+                    <div class="fg-top">
+                      <span class="fg-face" style="background:${m.color};">${m.initial}</span>
+                      <div class="fg-info">
+                        <div class="fg-name-row">
+                          <span class="fg-name">${escapeHtml(m.name)}</span>
+                          <span class="fg-badge is-live">● 집중 중</span>
+                          <span class="fg-badge is-auto">${myDonePlanCount}/${p.myPlans.length} 인증</span>
                         </div>
+                        <span class="fg-muted">${myTopLabel} · 오늘 ${formatMin(m.todayMin)}</span>
                       </div>
-                      <span class="d-badge d-soon">기여 ${m.damage}</span>
+                      <button type="button" class="fg-btn" data-friend-subview="my">인증 관리</button>
                     </div>
+                    ${weekHtml}
                     <div class="party-quest-list">
                       ${mySharedQuests.length ? mySharedQuests.map(q => {
                         const pr = getQuestProgress(q);
                         return `
                           <div class="party-quest-row">
-                            <div class="party-quest-head">
-                              <span>⚔️ ${escapeHtml(q.title)}</span>
-                              <span style="color:var(--primary-dark);">${pr.pct}%</span>
-                            </div>
-                            <div class="quest-bar-track" style="height:6px;"><div class="quest-bar-fill" style="width:${pr.pct}%; background:${m.color};"></div></div>
+                            <div class="party-quest-head"><span>⚔️ ${escapeHtml(q.title)}</span><span style="color:var(--primary-dark);">${pr.pct}%</span></div>
+                            <div class="quest-bar-track" style="height:5px;"><div class="quest-bar-fill" style="width:${pr.pct}%; background:${m.color};"></div></div>
                           </div>
                         `;
-                      }).join('') : `<div class="section-hint" style="padding:8px 0;">공개 중인 퀘스트가 없어요. 우측 상단에서 공개할 퀘스트를 골라보세요.</div>`}
+                      }).join('') : `<div class="fg-muted">공개 중인 시즌 퀘스트가 없어요.</div>`}
                     </div>
                   </article>
                 `;
               }
               return `
-                <article class="party-member-card">
-                  <div class="party-member-top">
-                    <div class="party-member-id">
-                      <div class="party-avatar" style="background:${m.color};">${m.initial}</div>
-                      <div>
-                        <div class="party-member-name">${escapeHtml(m.name)}</div>
-                        <div class="party-member-sub">${escapeHtml(m.topStat)} · 오늘 ${formatMin(m.todayMin)}</div>
+                <article class="fg-fcard ${m.live ? 'is-live' : ''}">
+                  <div class="fg-top">
+                    <span class="fg-face" style="background:${m.color};">${m.initial}</span>
+                    <div class="fg-info">
+                      <div class="fg-name-row">
+                        <span class="fg-name">${escapeHtml(m.name)}</span>
+                        <span class="fg-badge ${m.live ? 'is-live' : ''}">${m.live ? '● 집중 중' : '쉬는 중'}</span>
+                        <span class="fg-badge">${escapeHtml(m.checkIn)}</span>
                       </div>
+                      <span class="fg-muted">${escapeHtml(m.topStat)} · 오늘 ${formatMin(m.todayMin)}</span>
                     </div>
-                    <button type="button" class="party-cheer-btn" data-cheer-member="${m.id}">👏 응원 ${m.cheers}</button>
+                    <button type="button" class="party-cheer-btn" data-cheer-member="${m.id}">${m.live ? `👏 ${m.cheers}` : '🔔 깨우기'}</button>
                   </div>
+                  ${weekHtml}
                   <div class="party-quest-list">
                     ${m.quests.map(q => `
                       <div class="party-quest-row">
-                        <div class="party-quest-head">
-                          <span>${escapeHtml(q.title)}</span>
-                          <span style="color:var(--text-muted);">${q.pct}%</span>
-                        </div>
-                        <div class="quest-bar-track" style="height:6px;"><div class="quest-bar-fill" style="width:${q.pct}%; background:${m.color};"></div></div>
+                        <div class="party-quest-head"><span>${escapeHtml(q.title)}</span><span class="fg-muted">${q.pct}%</span></div>
+                        <div class="quest-bar-track" style="height:5px;"><div class="quest-bar-fill" style="width:${q.pct}%; background:${m.color};"></div></div>
                       </div>
                     `).join('')}
                   </div>
@@ -1588,7 +1774,7 @@
               `;
             }).join('')}
           </div>
-        </section>
+        </div>
       `;
     }
 
@@ -3394,10 +3580,41 @@
         render();
       });
       document.getElementById('btnEditRaid')?.addEventListener('click', openEditRaidModal);
-      document.getElementById('btnOpenShareConfig')?.addEventListener('click', openShareConfigModal);
+      document.getElementById('btnToggleRaidCollapse')?.addEventListener('click', () => { state.raidCollapsed = !state.raidCollapsed; render(); });
+      document.getElementById('btnCopyInviteCode')?.addEventListener('click', () => showToast(`📋 초대 코드 ${state.party.inviteCode}를 복사했어요!`));
+      document.querySelectorAll('[data-ledger-view]').forEach(btn => btn.addEventListener('click', () => { state.ledgerView = btn.dataset.ledgerView; render(); }));
+      document.querySelectorAll('[data-toggle-my-plan]').forEach(btn => btn.addEventListener('click', () => {
+        const pl = state.party.myPlans.find(x => x.id === btn.dataset.toggleMyPlan);
+        if (!pl) return;
+        pl.done = !pl.done;
+        if (pl.done) {
+          pl.rest = false;
+          const msg = dealPartyRaidDamage('me', 20, `'${pl.title}' 인증`);
+          showToast(`✅ "${pl.title}" 인증 완료!${msg}`);
+        } else {
+          showToast(`"${pl.title}" 인증을 취소했어요.`);
+        }
+        render();
+      }));
+      document.querySelectorAll('[data-rest-my-plan]').forEach(btn => btn.addEventListener('click', () => {
+        const pl = state.party.myPlans.find(x => x.id === btn.dataset.restMyPlan);
+        if (pl) { pl.rest = !pl.rest; showToast(pl.rest ? '🛌 휴식권을 사용했어요.' : '휴식권 사용을 취소했어요.'); render(); }
+      }));
+      document.querySelectorAll('[data-inline-share-quest]').forEach(cb => cb.addEventListener('change', () => {
+        const qid = cb.dataset.inlineShareQuest;
+        const set = new Set(state.party.sharedQuestIds);
+        if (cb.checked) set.add(qid); else set.delete(qid);
+        state.party.sharedQuestIds = [...set];
+        showToast(cb.checked ? '👁️ 파티 친구들에게 공개했어요.' : '🔒 파티 공개를 해제했어요.');
+        render();
+      }));
       document.querySelectorAll('[data-cheer-member]').forEach(btn => btn.addEventListener('click', () => {
         const m = state.party.members.find(x => x.id === btn.dataset.cheerMember);
-        if (m) { m.cheers += 1; showToast(`👏 ${m.name}님에게 응원을 보냈어요!`); render(); }
+        if (m) {
+          if (m.live) { m.cheers += 1; showToast(`👏 ${m.name}님에게 응원을 보냈어요!`); }
+          else { showToast(`🔔 ${m.name}님에게 깨우기 알림을 보냈어요!`); }
+          render();
+        }
       }));
     }
 
