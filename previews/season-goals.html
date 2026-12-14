@@ -527,14 +527,14 @@
     }
     .map-viewport.theme-constellation {
       background:
-        radial-gradient(ellipse at 22% 28%, rgba(99, 102, 241, 0.22) 0%, transparent 52%),
-        radial-gradient(ellipse at 78% 72%, rgba(168, 85, 247, 0.18) 0%, transparent 50%),
-        radial-gradient(ellipse at 65% 22%, rgba(14, 165, 233, 0.14) 0%, transparent 45%),
-        radial-gradient(ellipse at 50% 45%, #111836 0%, #080d1d 68%, #030610 100%);
+        radial-gradient(ellipse at 22% 28%, rgba(99, 102, 241, 0.09) 0%, transparent 50%),
+        radial-gradient(ellipse at 78% 72%, rgba(168, 85, 247, 0.07) 0%, transparent 48%),
+        radial-gradient(ellipse at 65% 22%, rgba(14, 165, 233, 0.05) 0%, transparent 44%),
+        radial-gradient(ellipse at 50% 45%, #090d1f 0%, #050814 68%, #02040a 100%);
     }
     @keyframes starTwinkle {
-      0%, 100% { opacity: 0.25; }
-      50% { opacity: 0.95; }
+      0%, 100% { opacity: 0.14; }
+      50% { opacity: 0.55; }
     }
     .bg-twinkle-1 { animation: starTwinkle 3.4s ease-in-out infinite; }
     .bg-twinkle-2 { animation: starTwinkle 4.8s ease-in-out 1.2s infinite; }
@@ -1184,9 +1184,9 @@
           penaltyText: '미달성 시 기여도 하위 1명 커피 쏘기 ☕',
           clearedRewardClaimed: false,
           logs: [
-            '민수님이 같이 집중으로 2시간 기여!',
-            '나님이 아침 책상 인증으로 0.5시간 기여!',
-            '지연님이 인문/독서 퀘스트 진행으로 1.5시간 기여!',
+            '민수님이 같이 집중으로 2 HP 데미지!',
+            '나님이 아침 책상 인증으로 0.5 HP 데미지!',
+            '지연님이 인문/독서 퀘스트 진행으로 1.5 HP 데미지!',
           ],
         },
         sharedQuestIds: ['q1', 'q2'],
@@ -1399,6 +1399,10 @@
       const v = Math.round(h * 10) / 10;
       return Number.isInteger(v) ? `${v}시간` : `${v.toFixed(1)}시간`;
     }
+    function fmtHp(v) {
+      const n = Math.round(v * 10) / 10;
+      return Number.isInteger(n) ? `${n} HP` : `${n.toFixed(1)} HP`;
+    }
     function raidPaceGuide(targetHours, days, memberCount) {
       const m = Math.max(1, memberCount);
       const d = Math.max(1, days);
@@ -1417,11 +1421,11 @@
       const applied = Math.round(Math.min(hours, raid.maxHp - beforeTotal) * 10) / 10;
       member.damage = Math.round((member.damage + applied) * 10) / 10;
       if (member.isMe) member.todayMin += Math.round(applied * 60);
-      raid.logs.unshift(`${member.name.replace(' (Me)', '')}님이 ${reasonText}으로 ${fmtHours(applied)} 기여!`);
+      raid.logs.unshift(`${member.name.replace(' (Me)', '')}님이 ${reasonText}으로 ${fmtHp(applied)} 데미지!`);
       if (raid.logs.length > 5) raid.logs.length = 5;
       const afterTotal = beforeTotal + applied;
       if (afterTotal >= raid.maxHp) return ` · 🏆 레이드 보스 "${raid.bossName}" 처치 완료!`;
-      return ` · 🐉 레이드 -${fmtHours(applied)}`;
+      return ` · 🐉 레이드 -${fmtHp(applied)}`;
     }
 
     function gainStatXp(statId, delta) {
@@ -1567,7 +1571,7 @@
                   </div>
                   <div style="display:flex; gap:6px;">
                     <button type="button" class="fg-btn ${pl.done ? '' : 'is-primary'}" data-toggle-my-plan="${pl.id}">
-                      ${pl.done ? '✓ 인증 완료 (취소)' : '✓ 인증하기 (+0.5h)'}
+                      ${pl.done ? '✓ 인증 완료 (취소)' : '✓ 인증하기 (-0.5 HP)'}
                     </button>
                     ${!pl.done ? `<button type="button" class="fg-btn" data-rest-my-plan="${pl.id}">${pl.rest ? '휴식 취소' : '🛌 휴식'}</button>` : ''}
                   </div>
@@ -1712,8 +1716,8 @@
                 </div>
                 <div style="display:flex; align-items:flex-start; gap:8px;">
                   <div class="raid-hp-box">
-                    <div class="raid-hp-num">${cleared ? '0시간' : fmtHours(remainHp)} <span style="font-size:0.8rem; font-weight:600; opacity:0.75;">/ ${fmtHours(raid.maxHp)}</span></div>
-                    <div class="raid-hp-sub">합산 ${fmtHours(totalDmg)} 달성 (${pct}%)</div>
+                    <div class="raid-hp-num">${cleared ? '0' : (Math.round(remainHp * 10) / 10)} <span style="font-size:0.8rem; font-weight:600; opacity:0.75;">/ ${fmtHp(raid.maxHp)}</span></div>
+                    <div class="raid-hp-sub">합산 ${fmtHp(totalDmg)} (${pct}%)</div>
                   </div>
                   <button type="button" class="raid-btn" id="btnToggleRaidCollapse" title="레이드 상세 접기/펼치기">${state.raidCollapsed ? '▾' : '▴'}</button>
                   <button type="button" class="raid-btn" id="btnEndRaid" title="레이드 없음 상태 미리보기">✕</button>
@@ -1724,7 +1728,7 @@
                 <div class="raid-bar-track">
                   ${p.members.map(m => {
                     const w = raid.maxHp > 0 ? Math.min(100, (m.damage / raid.maxHp) * 100) : 0;
-                    return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${fmtHours(m.damage)}"></div>`;
+                    return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${fmtHp(m.damage)}"></div>`;
                   }).join('')}
                 </div>
                 <div class="raid-legend">
@@ -1732,7 +1736,7 @@
                     <span class="raid-legend-item">
                       <span class="raid-legend-dot" style="background:${m.color};"></span>
                       <b>${idx === 0 ? '👑 ' : ''}${escapeHtml(m.name.replace(' (Me)', ''))}</b>
-                      <span style="opacity:0.8;">${fmtHours(m.damage)} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
+                      <span style="opacity:0.8;">${fmtHp(m.damage)} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
                     </span>
                   `).join('')}
                 </div>
@@ -1748,7 +1752,7 @@
                     ${cleared ? `
                       <button type="button" class="raid-btn is-primary" id="btnNextRaidBoss">🐉 다음 보스 소환</button>
                     ` : `
-                      <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1시간</button>
+                      <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1h (-1 HP)</button>
                       <button type="button" class="raid-btn" id="btnSimFriendHit">⚡ 친구 기여 시뮬</button>
                     `}
                     <button type="button" class="raid-btn" id="btnEditRaid">⚙️ 설정</button>
@@ -2642,11 +2646,11 @@
           const sy = Math.round(scene.minY - 120 + ((i * 107 + 23) % hSpan));
           const col = starColors[i % starColors.length];
           const twCls = i % 7 === 0 ? 'class="bg-twinkle-1"' : i % 11 === 0 ? 'class="bg-twinkle-2"' : i % 13 === 0 ? 'class="bg-twinkle-3"' : '';
-          if (i % 19 === 0) {
-            bgStars += `<path d="${star4Path(sx, sy, 3.6)}" fill="${col}" opacity="0.65" ${twCls} />`;
+          if (i % 23 === 0) {
+            bgStars += `<path d="${star4Path(sx, sy, 3.0)}" fill="${col}" opacity="0.35" ${twCls} />`;
           } else {
-            const sr = i % 5 === 0 ? 1.5 : i % 3 === 0 ? 1.05 : 0.7;
-            bgStars += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="${col}" opacity="${(0.18 + (i % 5) * 0.11).toFixed(2)}" ${twCls} />`;
+            const sr = i % 5 === 0 ? 1.25 : i % 3 === 0 ? 0.9 : 0.6;
+            bgStars += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="${col}" opacity="${(0.1 + (i % 5) * 0.06).toFixed(2)}" ${twCls} />`;
           }
         }
         const skyBackdrop = `
@@ -2728,14 +2732,14 @@
                 <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
               </filter>
               <radialGradient id="milkyWay" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#818cf8" stop-opacity="0.16" />
-                <stop offset="45%" stop-color="#a855f7" stop-opacity="0.08" />
-                <stop offset="100%" stop-color="#040711" stop-opacity="0" />
+                <stop offset="0%" stop-color="#818cf8" stop-opacity="0.07" />
+                <stop offset="45%" stop-color="#a855f7" stop-opacity="0.035" />
+                <stop offset="100%" stop-color="#02040a" stop-opacity="0" />
               </radialGradient>
               <radialGradient id="nebulaCyan" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.11" />
-                <stop offset="60%" stop-color="#6366f1" stop-opacity="0.04" />
-                <stop offset="100%" stop-color="#040711" stop-opacity="0" />
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.05" />
+                <stop offset="60%" stop-color="#6366f1" stop-opacity="0.02" />
+                <stop offset="100%" stop-color="#02040a" stop-opacity="0" />
               </radialGradient>
               <linearGradient id="shootGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
@@ -3694,7 +3698,7 @@
 
       document.getElementById('btnMyRaidHit')?.addEventListener('click', () => {
         const msg = dealPartyRaidDamage('me', 1, '집중 1시간');
-        showToast(`⚔️ 보스에게 1시간 기여!${msg}`);
+        showToast(`⚔️ 보스에게 1 HP 데미지!${msg}`);
         render();
       });
       document.getElementById('btnSimFriendHit')?.addEventListener('click', () => {
@@ -3702,7 +3706,7 @@
         const f = friends[Math.floor(Math.random() * friends.length)];
         const hrs = [0.5, 1, 1.5, 2][Math.floor(Math.random() * 4)];
         const msg = dealPartyRaidDamage(f.id, hrs, '퀘스트 진행');
-        showToast(`⚡ ${f.name}님이 ${fmtHours(hrs)} 기여했어요!${msg}`);
+        showToast(`⚡ ${f.name}님이 ${fmtHp(hrs)} 데미지를 넣었어요!${msg}`);
         render();
       });
       document.getElementById('btnNextRaidBoss')?.addEventListener('click', () => {
