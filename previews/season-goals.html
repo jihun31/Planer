@@ -1043,7 +1043,7 @@
 
     <nav class="tab-nav" aria-label="주요 탭">
       <button type="button" class="tab-btn" data-other-tab="기록 (기록·통제)">🕐 기록</button>
-      <button type="button" class="tab-btn tab-active" id="tabToday" data-main-tab="season">⚔️ 시즌 · 할 일</button>
+      <button type="button" class="tab-btn tab-active" id="tabToday" data-main-tab="season">⚔️ 할 일</button>
       <button type="button" class="tab-btn" data-other-tab="습관">🔁 습관</button>
       <button type="button" class="tab-btn" data-other-tab="메모">📝 메모</button>
       <button type="button" class="tab-btn" data-other-tab="여가">🎈 여가</button>
@@ -1126,23 +1126,24 @@
         raid: {
           bossEmoji: '🐉',
           bossName: '겨울방학 미루기 드래곤',
-          subtitle: '파티원 전체의 집중 시간 · 계획 인증 · 퀘스트 완료가 합산되어 보스 HP를 깎습니다!',
-          maxHp: 1000,
-          daysLeft: 18,
+          subtitle: '파티원 전체의 집중 시간 · 인증(+0.5h) · 퀘스트 진행이 합산되어 보스를 공략합니다!',
+          maxHp: 120, // 단위: 시간(h)
+          daysTotal: 14,
+          daysLeft: 14,
           rewardText: '모임 통장 42,000원으로 치킨 & 회식 🍗',
           penaltyText: '미달성 시 기여도 하위 1명 커피 쏘기 ☕',
           clearedRewardClaimed: false,
           logs: [
-            '민수님이 같이 집중 2시간 완료로 60 데미지!',
-            '나님이 아침 책상 인증 완료로 20 데미지!',
-            '지연님이 인문/독서 퀘스트 진행으로 25 데미지!',
+            '민수님이 같이 집중으로 2시간 기여!',
+            '나님이 아침 책상 인증으로 0.5시간 기여!',
+            '지연님이 인문/독서 퀘스트 진행으로 1.5시간 기여!',
           ],
         },
         sharedQuestIds: ['q1', 'q2'],
         members: [
-          { id: 'me', name: '나 (Me)', initial: 'B', color: '#6366f1', damage: 245, todayMin: 95, live: true, weekMin: [80, 110, 65, 140, 90, 125, 95], isMe: true },
+          { id: 'me', name: '나 (Me)', initial: 'B', color: '#6366f1', damage: 28.5, todayMin: 95, live: true, weekMin: [80, 110, 65, 140, 90, 125, 95], isMe: true },
           {
-            id: 'minsu', name: '민수', initial: '민', color: '#10b981', damage: 280, todayMin: 135, live: true,
+            id: 'minsu', name: '민수', initial: '민', color: '#10b981', damage: 32, todayMin: 135, live: true,
             weekMin: [120, 95, 150, 110, 130, 85, 135],
             topStat: '🤖 개발/AI Lv.5', checkIn: '2/2 인증', cheers: 3,
             quests: [
@@ -1151,7 +1152,7 @@
             ],
           },
           {
-            id: 'jiyeon', name: '지연', initial: '지', color: '#f59e0b', damage: 190, todayMin: 75, live: true,
+            id: 'jiyeon', name: '지연', initial: '지', color: '#f59e0b', damage: 22, todayMin: 75, live: true,
             weekMin: [60, 85, 70, 95, 45, 110, 75],
             topStat: '📚 인문/독서 Lv.4', checkIn: '1/2 인증', cheers: 2,
             quests: [
@@ -1160,7 +1161,7 @@
             ],
           },
           {
-            id: 'junho', name: '준호', initial: '준', color: '#ec4899', damage: 125, todayMin: 40, live: false,
+            id: 'junho', name: '준호', initial: '준', color: '#ec4899', damage: 15.5, todayMin: 40, live: false,
             weekMin: [40, 30, 80, 50, 0, 65, 40],
             topStat: '📈 투자/금융 Lv.3', checkIn: '0/2 인증', cheers: 1,
             quests: [
@@ -1344,21 +1345,33 @@
       return state.stats.find(s => s.id === statId) || state.stats[0];
     }
 
-    function dealPartyRaidDamage(memberId, dmg, reasonText) {
-      if (!dmg || dmg <= 0) return '';
+    function fmtHours(h) {
+      const v = Math.round(h * 10) / 10;
+      return Number.isInteger(v) ? `${v}시간` : `${v.toFixed(1)}시간`;
+    }
+    function raidPaceGuide(targetHours, days, memberCount) {
+      const m = Math.max(1, memberCount);
+      const d = Math.max(1, days);
+      const perMemberTotal = targetHours / m;
+      const perMemberDayMin = Math.round((perMemberTotal / d) * 60);
+      return `멤버 ${m}명 · ${d}일 기준 → 1인당 총 ${fmtHours(perMemberTotal)} (하루 평균 ${formatMin(perMemberDayMin)} 집중 수준)`;
+    }
+
+    function dealPartyRaidDamage(memberId, hours, reasonText) {
+      if (!state.raidActive || !hours || hours <= 0) return '';
       const raid = state.party.raid;
       const beforeTotal = state.party.members.reduce((s, m) => s + m.damage, 0);
       if (beforeTotal >= raid.maxHp) return '';
       const member = state.party.members.find(m => m.id === memberId);
       if (!member) return '';
-      const applied = Math.min(dmg, raid.maxHp - beforeTotal);
-      member.damage += applied;
-      if (member.isMe) member.todayMin += Math.round(applied * 1.5);
-      raid.logs.unshift(`${member.name.replace(' (Me)', '')}님이 ${reasonText}으로 ${applied} 데미지!`);
+      const applied = Math.round(Math.min(hours, raid.maxHp - beforeTotal) * 10) / 10;
+      member.damage = Math.round((member.damage + applied) * 10) / 10;
+      if (member.isMe) member.todayMin += Math.round(applied * 60);
+      raid.logs.unshift(`${member.name.replace(' (Me)', '')}님이 ${reasonText}으로 ${fmtHours(applied)} 기여!`);
       if (raid.logs.length > 5) raid.logs.length = 5;
       const afterTotal = beforeTotal + applied;
       if (afterTotal >= raid.maxHp) return ` · 🏆 레이드 보스 "${raid.bossName}" 처치 완료!`;
-      return ` · 🐉 레이드 -${applied} HP`;
+      return ` · 🐉 레이드 -${fmtHours(applied)}`;
     }
 
     function gainStatXp(statId, delta) {
@@ -1370,7 +1383,8 @@
       st.xp = Math.max(0, st.xp + finalDelta);
       st.seasonXp = Math.max(0, st.seasonXp + finalDelta);
       const afterLv = statInfo(st).lv;
-      const raidMsg = finalDelta > 0 ? dealPartyRaidDamage('me', Math.max(10, Math.round(finalDelta * 0.6)), `${st.name} 활동`) : '';
+      const raidHours = Math.max(0.5, Math.round((finalDelta / 40) * 2) / 2);
+      const raidMsg = finalDelta > 0 ? dealPartyRaidDamage('me', raidHours, `${st.name} 활동`) : '';
       if (afterLv > beforeLv) return ` · 🎉 ${st.emoji} ${st.name} Lv.${afterLv} 달성!${raidMsg}`;
       return finalDelta > 0 ? ` · ${st.emoji} +${finalDelta} XP${buffed ? ' (🔥파티+20%)' : ''}${raidMsg}` : '';
     }
@@ -1422,17 +1436,17 @@
       const subNav = document.getElementById('subtabNav');
       if (state.mainTab === 'friends') {
         const friendTabs = [
-          { id: 'friends', label: '파티 · 친구들' },
-          { id: 'my', label: '내 계획 · 인증' },
+          { id: 'friends', label: '파티' },
+          { id: 'my', label: '계획' },
           { id: 'ledger', label: '벌금' },
-          { id: 'focus', label: `같이 집중${state.party.focusBuffActive ? ' 🔥' : ''}` },
+          { id: 'focus', label: `집중${state.party.focusBuffActive ? ' 🔥' : ''}` },
         ];
         subNav.innerHTML = friendTabs.map(t =>
           `<button type="button" class="subtab-btn ${state.friendSubview === t.id ? 'subtab-active' : ''}" data-friend-subview="${t.id}" role="tab" aria-selected="${state.friendSubview === t.id}">${t.label}</button>`
         ).join('');
       } else {
         const seasonTabs = [
-          { id: 'season', label: '시즌 목표' },
+          { id: 'season', label: '목표' },
           { id: 'today', label: '할 일' },
           { id: 'calendar', label: '캘린더' },
         ];
@@ -1497,7 +1511,7 @@
                 <button type="button" aria-pressed="true">오늘 (12/15)</button>
                 <button type="button" aria-pressed="false" onclick="showToast('어제 기록은 이미 정산되었어요.')">어제</button>
               </div>
-              <span class="fg-muted">인증을 완료하면 협동 레이드 보스에게 <b>+20 데미지</b>가 자동 반영돼요!</span>
+              <span class="fg-muted">인증을 완료하면 협동 레이드 보스에게 <b>+0.5시간(30분)</b> 기여가 자동 반영돼요!</span>
             </div>
 
             <div class="fg-box">
@@ -1510,7 +1524,7 @@
                   </div>
                   <div style="display:flex; gap:6px;">
                     <button type="button" class="fg-btn ${pl.done ? '' : 'is-primary'}" data-toggle-my-plan="${pl.id}">
-                      ${pl.done ? '✓ 인증 완료 (취소)' : '✓ 인증하기 (+20 딜)'}
+                      ${pl.done ? '✓ 인증 완료 (취소)' : '✓ 인증하기 (+0.5h)'}
                     </button>
                     ${!pl.done ? `<button type="button" class="fg-btn" data-rest-my-plan="${pl.id}">${pl.rest ? '휴식 취소' : '🛌 휴식'}</button>` : ''}
                   </div>
@@ -1658,8 +1672,8 @@
                 </div>
                 <div style="display:flex; align-items:flex-start; gap:8px;">
                   <div class="raid-hp-box">
-                    <div class="raid-hp-num">${cleared ? '0' : remainHp.toLocaleString()} <span style="font-size:0.8rem; font-weight:600; opacity:0.75;">/ ${raid.maxHp.toLocaleString()} HP</span></div>
-                    <div class="raid-hp-sub">합산 딜량 ${totalDmg.toLocaleString()} (${pct}%)</div>
+                    <div class="raid-hp-num">${cleared ? '0시간' : fmtHours(remainHp)} <span style="font-size:0.8rem; font-weight:600; opacity:0.75;">/ ${fmtHours(raid.maxHp)}</span></div>
+                    <div class="raid-hp-sub">합산 ${fmtHours(totalDmg)} 달성 (${pct}%)</div>
                   </div>
                   <button type="button" class="raid-btn" id="btnToggleRaidCollapse" title="레이드 상세 접기/펼치기">${state.raidCollapsed ? '▾' : '▴'}</button>
                   <button type="button" class="raid-btn" id="btnEndRaid" title="레이드 없음 상태 미리보기">✕</button>
@@ -1670,7 +1684,7 @@
                 <div class="raid-bar-track">
                   ${p.members.map(m => {
                     const w = raid.maxHp > 0 ? Math.min(100, (m.damage / raid.maxHp) * 100) : 0;
-                    return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${m.damage}"></div>`;
+                    return `<div class="raid-bar-seg" style="width:${w.toFixed(2)}%; background:${m.color};" title="${escapeHtml(m.name)}: ${fmtHours(m.damage)}"></div>`;
                   }).join('')}
                 </div>
                 <div class="raid-legend">
@@ -1678,13 +1692,16 @@
                     <span class="raid-legend-item">
                       <span class="raid-legend-dot" style="background:${m.color};"></span>
                       <b>${idx === 0 ? '👑 ' : ''}${escapeHtml(m.name.replace(' (Me)', ''))}</b>
-                      <span style="opacity:0.8;">${m.damage} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
+                      <span style="opacity:0.8;">${fmtHours(m.damage)} (${totalDmg ? Math.round((m.damage / totalDmg) * 100) : 0}%)</span>
                     </span>
                   `).join('')}
                 </div>
               </div>
 
               ${!state.raidCollapsed ? `
+                <div style="margin-top:10px; font-size:0.75rem; color:#c7d2fe;">
+                  💡 ${escapeHtml(raidPaceGuide(raid.maxHp, raid.daysTotal || raid.daysLeft, p.members.length))}
+                </div>
                 <div class="raid-meta-row">
                   <div class="raid-rewards">
                     <span class="raid-reward-pill">🎁 ${escapeHtml(raid.rewardText)}</span>
@@ -1694,7 +1711,7 @@
                     ${cleared ? `
                       <button type="button" class="raid-btn is-primary" id="btnNextRaidBoss">🐉 다음 보스 소환</button>
                     ` : `
-                      <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1h (-30 HP)</button>
+                      <button type="button" class="raid-btn is-primary" id="btnMyRaidHit">⚔️ 내 집중 +1시간</button>
                       <button type="button" class="raid-btn" id="btnSimFriendHit">⚡ 친구 기여 시뮬</button>
                     `}
                     <button type="button" class="raid-btn" id="btnEditRaid">⚙️ 설정</button>
@@ -1711,20 +1728,6 @@
               <button type="button" class="fg-btn is-primary" id="btnStartRaid">+ 협동 레이드 시작</button>
             </div>
           `}
-
-          <!-- 2) 오늘 우리 그룹 합계 누적 막대 (레이드 아래 배치) -->
-          <div class="fg-box fg-head">
-            <div class="fg-headline">
-              <span>오늘 우리 그룹 <strong>${formatMin(totalTodayMin)}</strong></span>
-              <b class="is-live">● ${liveCount}명 집중 중</b>
-            </div>
-            <div class="fg-stack">
-              ${p.members.map(m => {
-                const flexPct = totalTodayMin > 0 ? (m.todayMin / totalTodayMin) * 100 : 25;
-                return `<i style="flex:${flexPct.toFixed(1)} 1 0; background:${m.color};" title="${escapeHtml(m.name)} · ${formatMin(m.todayMin)}">${escapeHtml(m.name.replace(' (Me)', ''))} ${formatMin(m.todayMin)}</i>`;
-              }).join('')}
-            </div>
-          </div>
 
           <!-- 친구들 카드 그리드 (실제 앱: 최근 7일 막대 + 오늘 인증 + 공개 시즌 퀘스트) -->
           <div class="fg-grid">
@@ -3551,23 +3554,24 @@
       document.getElementById('btnToggleFocusJoin')?.addEventListener('click', toggleBuff);
 
       document.getElementById('btnMyRaidHit')?.addEventListener('click', () => {
-        const msg = dealPartyRaidDamage('me', 30, '집중 1시간 완료');
-        showToast(`⚔️ 보스에게 30 데미지!${msg}`);
+        const msg = dealPartyRaidDamage('me', 1, '집중 1시간');
+        showToast(`⚔️ 보스에게 1시간 기여!${msg}`);
         render();
       });
       document.getElementById('btnSimFriendHit')?.addEventListener('click', () => {
         const friends = state.party.members.filter(m => !m.isMe);
         const f = friends[Math.floor(Math.random() * friends.length)];
-        const dmg = [25, 35, 45, 50][Math.floor(Math.random() * 4)];
-        const msg = dealPartyRaidDamage(f.id, dmg, '퀘스트 진행');
-        showToast(`⚡ ${f.name}님이 ${dmg} 데미지를 넣었어요!${msg}`);
+        const hrs = [0.5, 1, 1.5, 2][Math.floor(Math.random() * 4)];
+        const msg = dealPartyRaidDamage(f.id, hrs, '퀘스트 진행');
+        showToast(`⚡ ${f.name}님이 ${fmtHours(hrs)} 기여했어요!${msg}`);
         render();
       });
       document.getElementById('btnNextRaidBoss')?.addEventListener('click', () => {
         const r = state.party.raid;
         r.bossEmoji = r.bossEmoji === '🐉' ? '👾' : '🐉';
         r.bossName = r.bossEmoji === '👾' ? '완벽주의 거대 골렘' : '겨울방학 미루기 드래곤';
-        r.maxHp = 1200;
+        r.maxHp = 160;
+        r.daysTotal = 21;
         r.daysLeft = 21;
         state.party.members.forEach(m => { m.damage = 0; });
         r.logs = [`새 레이드 보스 "${r.bossName}"이(가) 등장했습니다!`];
@@ -3586,7 +3590,7 @@
         pl.done = !pl.done;
         if (pl.done) {
           pl.rest = false;
-          const msg = dealPartyRaidDamage('me', 20, `'${pl.title}' 인증`);
+          const msg = dealPartyRaidDamage('me', 0.5, `'${pl.title}' 인증`);
           showToast(`✅ "${pl.title}" 인증 완료!${msg}`);
         } else {
           showToast(`"${pl.title}" 인증을 취소했어요.`);
@@ -3618,24 +3622,58 @@
     const BOSS_EMOJIS = ['🐉', '👾', '👹', '🦖', '🦈', '👻', '🤖', '🔥', '🌋', '🏰', '⛰️', '🎯', '🏆', '💣'];
     function openEditRaidModal() {
       const r = state.party.raid;
+      const mCnt = state.party.members.length;
+      const curDays = r.daysTotal || r.daysLeft || 14;
       openModal(`
         <div class="modal-hdr"><span class="modal-ttl">⚙️ 협동 레이드 설정</span><button type="button" class="modal-close" data-close-modal>✕</button></div>
         <form id="raidEditForm">
           <div class="modal-bdy">
-            <div class="field-row-2">
-              <div class="field-group"><label for="rfBossEmoji">보스 이모지</label><input id="rfBossEmoji" value="${escapeHtml(r.bossEmoji)}" maxlength="4" style="text-align:center; font-size:1.1rem;" /></div>
-              <div class="field-group"><label for="rfMaxHp">목표 HP (합산)</label><input id="rfMaxHp" type="number" min="200" max="5000" step="100" value="${r.maxHp}" required /></div>
-            </div>
-            <div class="emoji-picker-row" data-emoji-group-for="rfBossEmoji">
-              ${BOSS_EMOJIS.map(em => `<button type="button" class="emoji-pick-btn ${em === r.bossEmoji ? 'is-on' : ''}" data-pick-emoji="rfBossEmoji:${em}" title="${em}">${em}</button>`).join('')}
+            <div class="field-group">
+              <label for="rfBossEmoji">보스 이모지</label>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <input id="rfBossEmoji" value="${escapeHtml(r.bossEmoji)}" maxlength="4" style="width:56px; text-align:center; font-size:1.15rem;" />
+                <div class="emoji-picker-row" data-emoji-group-for="rfBossEmoji" style="flex:1;">
+                  ${BOSS_EMOJIS.map(em => `<button type="button" class="emoji-pick-btn ${em === r.bossEmoji ? 'is-on' : ''}" data-pick-emoji="rfBossEmoji:${em}" title="${em}">${em}</button>`).join('')}
+                </div>
+              </div>
             </div>
             <div class="field-group"><label for="rfBossName">레이드 보스 / 공동 목표 이름</label><input id="rfBossName" value="${escapeHtml(r.bossName)}" required /></div>
+            <div class="field-row-2">
+              <div class="field-group"><label for="rfDays">레이드 기간 (일)</label><input id="rfDays" type="number" min="3" max="120" value="${curDays}" required /></div>
+              <div class="field-group"><label for="rfMaxHp">목표 합산 시간 (h)</label><input id="rfMaxHp" type="number" min="10" max="2000" step="5" value="${r.maxHp}" required /></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:9px 11px;">
+              <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
+                <span style="font-size:0.72rem; font-weight:700; color:var(--text-muted);">빠른 난이도:</span>
+                <button type="button" class="fg-btn" style="padding:3px 8px; font-size:0.73rem;" data-raid-preset="0.5">🟢 1인 하루 30분</button>
+                <button type="button" class="fg-btn" style="padding:3px 8px; font-size:0.73rem;" data-raid-preset="1">🟡 1인 하루 1시간</button>
+                <button type="button" class="fg-btn" style="padding:3px 8px; font-size:0.73rem;" data-raid-preset="2">🔴 1인 하루 2시간</button>
+              </div>
+              <div id="rfPaceGuide" style="font-size:0.77rem; font-weight:700; color:var(--primary-dark);">
+                💡 ${escapeHtml(raidPaceGuide(r.maxHp, curDays, mCnt))}
+              </div>
+            </div>
             <div class="field-group"><label for="rfReward">클리어 보상 (모임 통장 등)</label><input id="rfReward" value="${escapeHtml(r.rewardText)}" /></div>
             <div class="field-group"><label for="rfPenalty">미달성 규칙</label><input id="rfPenalty" value="${escapeHtml(r.penaltyText)}" /></div>
           </div>
           <div class="modal-ftr"><button type="button" class="btn-outline" data-close-modal>취소</button><button type="submit" class="btn-primary">저장</button></div>
         </form>
       `);
+      const syncPace = () => {
+        const d = Math.max(1, Number(document.getElementById('rfDays')?.value) || 14);
+        const h = Math.max(1, Number(document.getElementById('rfMaxHp')?.value) || 60);
+        const g = document.getElementById('rfPaceGuide');
+        if (g) g.textContent = `💡 ${raidPaceGuide(h, d, mCnt)}`;
+      };
+      document.getElementById('rfDays')?.addEventListener('input', syncPace);
+      document.getElementById('rfMaxHp')?.addEventListener('input', syncPace);
+      document.querySelectorAll('[data-raid-preset]').forEach(btn => btn.addEventListener('click', () => {
+        const perDay = Number(btn.dataset.raidPreset);
+        const d = Math.max(1, Number(document.getElementById('rfDays')?.value) || 14);
+        const hpInp = document.getElementById('rfMaxHp');
+        if (hpInp) hpInp.value = Math.round(mCnt * d * perDay);
+        syncPace();
+      }));
     }
 
     function openShareConfigModal() {
@@ -3929,7 +3967,10 @@
         const r = state.party.raid;
         r.bossEmoji = document.getElementById('rfBossEmoji').value.trim() || '🐉';
         r.bossName = document.getElementById('rfBossName').value.trim() || r.bossName;
-        r.maxHp = Math.max(200, Number(document.getElementById('rfMaxHp').value) || 1000);
+        const days = Math.max(3, Number(document.getElementById('rfDays').value) || 14);
+        r.daysTotal = days;
+        r.daysLeft = days;
+        r.maxHp = Math.max(10, Number(document.getElementById('rfMaxHp').value) || 120);
         r.rewardText = document.getElementById('rfReward').value.trim();
         r.penaltyText = document.getElementById('rfPenalty').value.trim();
         showToast('⚙️ 협동 레이드 설정을 저장했어요.');
