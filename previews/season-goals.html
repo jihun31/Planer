@@ -401,7 +401,7 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 16px;
       margin-bottom: 24px;
-      align-items: stretch;
+      align-items: start;
     }
 
     /* ===== 사이드 퀘스트 슬림 아코디언 리스트 ===== */
@@ -674,6 +674,7 @@
       display: flex;
       flex-direction: column;
       gap: 5px;
+      min-height: 112px;
     }
     .subquest-item {
       display: flex;
@@ -1797,13 +1798,13 @@
       const bumpLabel = q.mode !== 'check' ? `+${q.bumpStep}${q.unit}` : '';
       const isExpanded = Boolean(state.expandedMain[q.id]);
 
-      // 접힌 상태에서는 카드 높이를 일정하게 맞추기 위해 미완료 우선 최대 2개만 노출
-      const sortedPreview = [
+      // 접힘/펼침 상관없이 항상 미완료 → 완료 순으로 고정해 펼칠 때 순서가 흔들리지 않게 유지
+      const orderedSubs = [
         ...q.subquests.filter(s => !s.done),
         ...q.subquests.filter(s => s.done),
       ];
-      const visibleSubs = isExpanded ? q.subquests : sortedPreview.slice(0, 2);
-      const hiddenCount = Math.max(0, q.subquests.length - visibleSubs.length);
+      const visibleSubs = isExpanded ? orderedSubs : orderedSubs.slice(0, 3);
+      const hiddenCount = Math.max(0, orderedSubs.length - visibleSubs.length);
 
       return `
         <article class="quest-card ${prog.cleared ? 'is-cleared' : ''}">
