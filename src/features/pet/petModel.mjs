@@ -20,6 +20,8 @@ export const PET_TYPES = Object.freeze([
   { id: 'octopus', group: 'animal', label: '문어', emoji: '🎶', accent: '#e0607a', names: ['바위 곁 낮잠', '소라 듣기', '조개 박자', '북 연습', '바닥 연주', '물결 위 합주'] },
   { id: 'morten', group: 'animal', label: '모르텐', emoji: '🦢', accent: '#d9a441', names: ['깃털 속 낮잠', '거위 등에 올라타기', '날아오르기', '호숫가에서 거위 돕기', '물고기 선물', '기러기 무리 합류'] },
   { id: 'bookfox', group: 'animal', label: '책 먹는 여우', emoji: '📚', accent: '#c4511f', names: ['책 베개 낮잠', '책장에서 고르기', '책 펼쳐 읽기', '소금 후추 뿌리기', '책 먹으며 독서', '작가가 된 여우'] },
+  { id: 'deer', group: 'animal', label: '사슴', emoji: '🦌', accent: '#c98842', names: ['억새 곁 낮잠', '바람의 인사', '물떼새와 뛰기', '엉덩방아', '바람을 타고', '낮달 아래 도약'] },
+  { id: 'raccoon', group: 'animal', label: '라쿤', emoji: '🦝', accent: '#7a8c99', names: ['꼬리 베개 낮잠', '분홍 솜사탕 담그기', '빈 앞발 갸웃', '노란 솜사탕 담그기', '물속 뒤지기', '바위 위 솜사탕 한입'] },
   { id: 'maomao', group: 'character', label: '마오마오', emoji: '🌿', accent: '#2f7d5b', names: ['출근 전', '약방 출근', '약재 손질', '몰래 건 경고', '독 맛보기', '연회 단장'] },
   { id: 'frieren', group: 'character', label: '프리렌', emoji: '📖', accent: '#5b8fb9', names: ['늦잠', '마도서 수집', '미믹 소동', '투키스', '마력 해방', '푸른 꽃밭'] },
   { id: 'esther', group: 'character', label: '에스더', emoji: '🥛', accent: '#c06c84', names: ['방전', '출근 완료', '노트북으로 작업', '초코우유 짠', '멘탈 붕괴', '화이팅~!'] },

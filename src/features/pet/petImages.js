@@ -64,6 +64,18 @@ import bookfox2 from '../../assets/pets/bookfox-2.webp';
 import bookfox3 from '../../assets/pets/bookfox-3.webp';
 import bookfox4 from '../../assets/pets/bookfox-4.webp';
 import bookfox5 from '../../assets/pets/bookfox-5.webp';
+import deer0 from '../../assets/pets/deer-0.webp';
+import deer1 from '../../assets/pets/deer-1.webp';
+import deer2 from '../../assets/pets/deer-2.webp';
+import deer3 from '../../assets/pets/deer-3.webp';
+import deer4 from '../../assets/pets/deer-4.webp';
+import deer5 from '../../assets/pets/deer-5.webp';
+import raccoon0 from '../../assets/pets/raccoon-0.webp';
+import raccoon1 from '../../assets/pets/raccoon-1.webp';
+import raccoon2 from '../../assets/pets/raccoon-2.webp';
+import raccoon3 from '../../assets/pets/raccoon-3.webp';
+import raccoon4 from '../../assets/pets/raccoon-4.webp';
+import raccoon5 from '../../assets/pets/raccoon-5.webp';
 import maomao0 from '../../assets/pets/maomao-0.webp';
 import maomao1 from '../../assets/pets/maomao-1.webp';
 import maomao2 from '../../assets/pets/maomao-2.webp';
@@ -143,6 +155,8 @@ const PET_IMAGES = {
   octopus: [octopus0, octopus1, octopus2, octopus3, octopus4, octopus5],
   morten: [morten0, morten1, morten2, morten3, morten4, morten5],
   bookfox: [bookfox0, bookfox1, bookfox2, bookfox3, bookfox4, bookfox5],
+  deer: [deer0, deer1, deer2, deer3, deer4, deer5],
+  raccoon: [raccoon0, raccoon1, raccoon2, raccoon3, raccoon4, raccoon5],
   maomao: [maomao0, maomao1, maomao2, maomao3, maomao4, maomao5],
   frieren: [frieren0, frieren1, frieren2, frieren3, frieren4, frieren5],
   esther: [esther0, esther1, esther2, esther3, esther4, esther5],

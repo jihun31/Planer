@@ -79,12 +79,14 @@ service cloud.firestore {
     match /tasks/{taskId} {
       allow read, delete: if ownsDoc();
       allow create: if createsOwn(
-          ['uid', 'title', 'dueDate', 'timeSlot', 'completed', 'createdAt', 'createdAtMs'],
+          ['uid', 'title', 'dueDate', 'timeSlot', 'completed', 'createdAt', 'createdAtMs', 'questId', 'subId'],
           ['uid', 'title', 'dueDate', 'completed', 'createdAt'])
         && isText(request.resource.data.title, 1, 500)
         && (request.resource.data.dueDate == null || isDate(request.resource.data.dueDate))
         && (!('timeSlot' in request.resource.data) || request.resource.data.timeSlot in ['오전', '오후', '저녁'])
         && (!('createdAtMs' in request.resource.data) || request.resource.data.createdAtMs is int)
+        && (!('questId' in request.resource.data) || isText(request.resource.data.questId, 1, 64))
+        && (!('subId' in request.resource.data) || isText(request.resource.data.subId, 1, 64))
         && request.resource.data.completed == false
         && createdNow();
       allow update: if updatesOwn(['completed']) && request.resource.data.completed is bool;
@@ -629,7 +631,7 @@ service cloud.firestore {
     // (tests/friend-groups.test.mjs가 검사). 이전 버전 앱이 아직 plant·fire를 공유하므로 둘은 계속 받는다.
     function validSharedPet(data) {
       return (!('petType' in data) || data.petType == null
-          || data.petType in ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers', 'plant', 'fire'])
+          || data.petType in ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'deer', 'raccoon', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers', 'plant', 'fire'])
         && (!('petStage' in data) || data.petStage == null
           || (data.petStage is int && data.petStage >= 0 && data.petStage <= 5));
     }
@@ -891,8 +893,8 @@ service cloud.firestore {
               && dayMinutes(data.recentMinutes[6]));
         }
         function validPresence() {
-          // petType·petStage는 펫 공유를 넣은 버전부터 쓴다. 이전 버전 앱은 두 필드 없이 쓴다.
-          return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt', 'petType', 'petStage', 'recentMinutes'])
+          // petType·petStage·recentMinutes·sharedQuests·topStat은 선택 필드(이전 버전 앱 호환)
+          return request.resource.data.keys().hasOnly(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt', 'petType', 'petStage', 'recentMinutes', 'sharedQuests', 'topStat'])
             && request.resource.data.keys().hasAll(['uid', 'baseDate', 'studying', 'sessionStartedAt', 'activityName', 'activityColor', 'todayBaseMinutes', 'heartbeatAt'])
             && request.resource.data.uid == request.auth.uid
             && recentDay(request.resource.data.baseDate)
@@ -905,11 +907,38 @@ service cloud.firestore {
             && request.resource.data.todayBaseMinutes >= 0 && request.resource.data.todayBaseMinutes <= 1440
             && request.resource.data.heartbeatAt == request.time
             && validSharedPet(request.resource.data)
-            && validRecentMinutes(request.resource.data);
+            && validRecentMinutes(request.resource.data)
+            && (!('sharedQuests' in request.resource.data) || request.resource.data.sharedQuests == null
+              || (request.resource.data.sharedQuests is list && request.resource.data.sharedQuests.size() <= 5))
+            && (!('topStat' in request.resource.data) || request.resource.data.topStat == null
+              || isText(request.resource.data.topStat, 0, 50));
         }
         allow read: if isFriendGroupMember(groupId);
         allow create, update: if isFriendGroupMember(groupId) && uid == request.auth.uid && validPresence();
         allow delete: if isFriendGroupMember(groupId) && uid == request.auth.uid;
+      }
+
+      // 합산형 협동 레이드 (한 그룹에 raid/main 하나, 그룹 멤버 누구나 읽고 갱신)
+      match /raid/{raidId} {
+        function validRaid(d) {
+          return d.keys().hasOnly(['active', 'bossEmoji', 'bossName', 'targetHours', 'daysTotal', 'startDate', 'rewardText', 'penaltyText', 'contributions', 'logs', 'updatedBy', 'updatedAt'])
+            && d.keys().hasAll(['active', 'bossEmoji', 'bossName', 'targetHours', 'daysTotal', 'startDate', 'rewardText', 'penaltyText', 'contributions', 'logs', 'updatedBy', 'updatedAt'])
+            && d.active is bool
+            && isText(d.bossEmoji, 1, 12)
+            && isText(d.bossName, 1, 60)
+            && (d.targetHours is int || d.targetHours is float) && d.targetHours >= 1 && d.targetHours <= 5000
+            && d.daysTotal is int && d.daysTotal >= 1 && d.daysTotal <= 365
+            && isDate(d.startDate)
+            && isText(d.rewardText, 0, 120)
+            && isText(d.penaltyText, 0, 120)
+            && d.contributions is map
+            && d.logs is list && d.logs.size() <= 20
+            && d.updatedBy == request.auth.uid
+            && d.updatedAt == request.time;
+        }
+        allow read: if isFriendGroupMember(groupId);
+        allow create, update: if isFriendGroupMember(groupId) && raidId == 'main' && validRaid(request.resource.data);
+        allow delete: if isFriendGroupMember(groupId) && raidId == 'main';
       }
 
       // 모임 통장(src/features/groups/groupFund.mjs). 그룹 멤버 누구나 읽고 쓴다. 한 그룹에 통장 하나(fund/main).
@@ -1180,6 +1209,23 @@ service cloud.firestore {
           && isText(request.resource.data.token, 1, 4096)
           && request.resource.data.updatedAt == request.time;
       }
+    }
+
+    // ===== 시즌 목표 · 스탯 · 별자리 스킬 맵 (docs/intent/2026-12-14_시즌제-목표-미리보기.md) =====
+    // 계정마다 문서 하나. 시즌·스탯·스킬트리·활성/완료 퀘스트·보관함·파티 공개 목록을 저장한다.
+    match /seasonBoards/{uid} {
+      allow read, delete: if signedIn() && uid == request.auth.uid;
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['season', 'stats', 'skillTrees', 'activeQuests', 'completedQuests', 'vault', 'sharedQuestIds', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['season', 'stats', 'skillTrees', 'activeQuests', 'completedQuests', 'vault', 'sharedQuestIds', 'updatedAt'])
+        && (request.resource.data.season == null || request.resource.data.season is map)
+        && request.resource.data.stats is list && request.resource.data.stats.size() <= 30
+        && request.resource.data.skillTrees is map
+        && request.resource.data.activeQuests is list && request.resource.data.activeQuests.size() <= 60
+        && request.resource.data.completedQuests is list && request.resource.data.completedQuests.size() <= 100
+        && request.resource.data.vault is list && request.resource.data.vault.size() <= 100
+        && request.resource.data.sharedQuestIds is list && request.resource.data.sharedQuestIds.size() <= 30
+        && request.resource.data.updatedAt == request.time;
     }
 
     // ===== 매체(채널) 목록 (docs/intent/2026-12-07_매체-목록-고르기.md, 2026-12-07_매체-종류-매일-올라올때-한번.md) =====
