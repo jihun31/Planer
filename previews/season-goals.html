@@ -526,8 +526,26 @@
       transition: background 0.25s ease;
     }
     .map-viewport.theme-constellation {
-      background: radial-gradient(ellipse at 50% 45%, #131b38 0%, #090e1f 68%, #040711 100%);
+      background:
+        radial-gradient(ellipse at 22% 28%, rgba(99, 102, 241, 0.22) 0%, transparent 52%),
+        radial-gradient(ellipse at 78% 72%, rgba(168, 85, 247, 0.18) 0%, transparent 50%),
+        radial-gradient(ellipse at 65% 22%, rgba(14, 165, 233, 0.14) 0%, transparent 45%),
+        radial-gradient(ellipse at 50% 45%, #111836 0%, #080d1d 68%, #030610 100%);
     }
+    @keyframes starTwinkle {
+      0%, 100% { opacity: 0.25; }
+      50% { opacity: 0.95; }
+    }
+    .bg-twinkle-1 { animation: starTwinkle 3.4s ease-in-out infinite; }
+    .bg-twinkle-2 { animation: starTwinkle 4.8s ease-in-out 1.2s infinite; }
+    .bg-twinkle-3 { animation: starTwinkle 6.1s ease-in-out 2.5s infinite; }
+    @keyframes shootingStar {
+      0%, 84% { opacity: 0; transform: translate(0, 0); }
+      86% { opacity: 0.9; }
+      95% { opacity: 0; transform: translate(150px, 72px); }
+      100% { opacity: 0; transform: translate(150px, 72px); }
+    }
+    .shooting-star { animation: shootingStar 9.5s ease-in infinite; }
     .cosmos-group { transition: opacity 0.22s ease; }
     .map-viewport.has-cosmos-focus .cosmos-group { opacity: 0.22; }
     .map-viewport.has-cosmos-focus .cosmos-group.is-cosmos-focus { opacity: 1; }
@@ -1409,16 +1427,14 @@
     function gainStatXp(statId, delta) {
       const st = state.stats.find(s => s.id === statId);
       if (!st || !delta) return '';
-      const buffed = delta > 0 && state.party?.focusBuffActive;
-      const finalDelta = buffed ? Math.round(delta * 1.2) : delta;
       const beforeLv = statInfo(st).lv;
-      st.xp = Math.max(0, st.xp + finalDelta);
-      st.seasonXp = Math.max(0, st.seasonXp + finalDelta);
+      st.xp = Math.max(0, st.xp + delta);
+      st.seasonXp = Math.max(0, st.seasonXp + delta);
       const afterLv = statInfo(st).lv;
-      const raidHours = Math.max(0.5, Math.round((finalDelta / 40) * 2) / 2);
-      const raidMsg = finalDelta > 0 ? dealPartyRaidDamage('me', raidHours, `${st.name} 활동`) : '';
+      const raidHours = Math.max(0.5, Math.round((delta / 40) * 2) / 2);
+      const raidMsg = delta > 0 ? dealPartyRaidDamage('me', raidHours, `${st.name} 활동`) : '';
       if (afterLv > beforeLv) return ` · 🎉 ${st.emoji} ${st.name} Lv.${afterLv} 달성!${raidMsg}`;
-      return finalDelta > 0 ? ` · ${st.emoji} +${finalDelta} XP${buffed ? ' (🔥파티+20%)' : ''}${raidMsg}` : '';
+      return delta > 0 ? ` · ${st.emoji} +${delta} XP${raidMsg}` : '';
     }
 
     function getQuestProgress(q) {
@@ -1471,7 +1487,7 @@
           { id: 'friends', label: '파티' },
           { id: 'my', label: '계획' },
           { id: 'ledger', label: '벌금' },
-          { id: 'focus', label: `집중${state.party.focusBuffActive ? ' 🔥' : ''}` },
+          { id: 'focus', label: '집중 🔥' },
         ];
         subNav.innerHTML = friendTabs.map(t =>
           `<button type="button" class="subtab-btn ${state.friendSubview === t.id ? 'subtab-active' : ''}" data-friend-subview="${t.id}" role="tab" aria-selected="${state.friendSubview === t.id}">${t.label}</button>`
@@ -1525,9 +1541,6 @@
           <span class="fg-muted">멤버 ${p.members.length}명</span>
           <button type="button" class="fg-btn" id="btnCopyInviteCode">초대 코드 복사</button>
           <span class="fg-spacer"></span>
-          <button type="button" class="party-buff-btn ${p.focusBuffActive ? 'is-on' : ''}" id="btnTogglePartyBuff">
-            ${p.focusBuffActive ? '🔥 같이 집중 버프 (+20% XP)' : '💤 파티 버프 꺼짐'}
-          </button>
         </div>
       `;
 
@@ -1542,7 +1555,6 @@
                 <button type="button" aria-pressed="true">오늘 (12/15)</button>
                 <button type="button" aria-pressed="false" onclick="showToast('어제 기록은 이미 정산되었어요.')">어제</button>
               </div>
-              <span class="fg-muted">인증을 완료하면 협동 레이드 보스에게 <b>+0.5시간(30분)</b> 기여가 자동 반영돼요!</span>
             </div>
 
             <div class="fg-box">
@@ -1640,12 +1652,9 @@
             ${topChrome}
             <div class="fg-box" style="padding:16px; display:grid; gap:14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                <div>
-                  <strong style="font-size:0.96rem;">⏱️ 같이 집중 세션</strong>
-                  <div class="fg-muted" style="margin-top:2px;">2명 이상 동시에 집중하면 모든 파티원의 스탯 경험치에 <b>+20% 파티 버프</b>가 적용돼요.</div>
-                </div>
+                <strong style="font-size:0.96rem;">⏱️ 같이 집중 세션</strong>
                 <button type="button" class="fg-btn ${p.focusBuffActive ? '' : 'is-primary'}" id="btnToggleFocusJoin">
-                  ${p.focusBuffActive ? '세션에서 나가기' : '🔥 같이 집중 참여하기 (+20% XP)'}
+                  ${p.focusBuffActive ? '세션에서 나가기' : '🔥 같이 집중 참여하기'}
                 </button>
               </div>
               <div class="fg-grid">
@@ -1654,7 +1663,7 @@
                     <div class="fg-top">
                       <span class="fg-face" style="background:#6366f1;">B</span>
                       <div class="fg-info">
-                        <div class="fg-name-row"><span class="fg-name">나 (참여 중)</span><span class="fg-badge is-live">🔥 +20% XP</span></div>
+                        <div class="fg-name-row"><span class="fg-name">나 (참여 중)</span><span class="fg-badge is-live">● 집중 중</span></div>
                         <span class="fg-muted">⚔️ 시즌 메인 퀘스트 집중 중</span>
                       </div>
                     </div>
@@ -1730,9 +1739,6 @@
               </div>
 
               ${!state.raidCollapsed ? `
-                <div style="margin-top:10px; font-size:0.75rem; color:#c7d2fe;">
-                  💡 ${escapeHtml(raidPaceGuide(raid.maxHp, raid.daysTotal || raid.daysLeft, p.members.length))}
-                </div>
                 <div class="raid-meta-row">
                   <div class="raid-rewards">
                     <span class="raid-reward-pill">🎁 ${escapeHtml(raid.rewardText)}</span>
@@ -1860,7 +1866,6 @@
               <div class="season-title-row">
                 <h1 class="season-title">${escapeHtml(s.title)}</h1>
                 <span class="season-dday-pill">D-${daysLeft}</span>
-                ${state.party?.focusBuffActive ? `<button type="button" class="season-buff-chip" id="btnSeasonPartyChip" title="친구 탭 파티 레이드로 이동">🔥 파티 버프 +20% XP</button>` : ''}
               </div>
               <p class="season-period">${s.startDate} ~ ${s.endDate} · 하루 학습 목표 ${formatMin(s.dailyGoalMin)}</p>
             </div>
@@ -1901,7 +1906,6 @@
             <div class="section-hdr-left">
               <h2 class="section-title">⚔️ 메인 퀘스트</h2>
               <span class="section-count-pill">${mainQuests.length}</span>
-              <span class="section-hint">이번 시즌의 핵심 목표들입니다.</span>
             </div>
           </div>
 
@@ -1922,7 +1926,6 @@
             <div class="section-hdr-left">
               <h2 class="section-title">🌿 사이드 퀘스트</h2>
               <span class="section-count-pill" style="background:#f1f5f9; color:#475569;">${sideQuests.length}</span>
-              <span class="section-hint">가볍게 병행하는 보조 목표 · 클릭하면 펼쳐집니다.</span>
             </div>
           </div>
 
@@ -1966,7 +1969,6 @@
           <div class="vault-header-bar">
             <div class="vault-hdr-left" id="btnToggleVault">
               <span class="vault-title">📦 다음 시즌 보관함 <span class="vault-count">${state.vault.length}</span></span>
-              <span class="vault-subtitle">잠시 치워둔 관심사들 · 자유롭게 수정·삭제하거나 시즌으로 올릴 수 있어요</span>
             </div>
             <div class="vault-hdr-right">
               <button type="button" class="quest-foot-btn" id="btnOpenMapFromVault">🌳 스킬 맵 보기</button>
@@ -2628,16 +2630,43 @@
           return `M ${x} ${y - r} L ${x + ir} ${y - ir} L ${x + r} ${y} L ${x + ir} ${y + ir} L ${x} ${y + r} L ${x - ir} ${y + ir} L ${x - r} ${y} L ${x - ir} ${y - ir} Z`;
         }
 
-        // 배경 잔별 (성도 감성)
-        const wSpan = Math.max(700, scene.maxX - scene.minX + 160);
-        const hSpan = Math.max(460, scene.maxY - scene.minY + 160);
+        // 밤하늘 성도 배경 꾸미기: 은하수 성운 + 천문 아크 + 다색 반짝임 잔별 + 은은한 유성 1줄
+        const midX = Math.round((scene.minX + scene.maxX) / 2);
+        const midY = Math.round((scene.minY + scene.maxY) / 2);
+        const wSpan = Math.max(820, scene.maxX - scene.minX + 260);
+        const hSpan = Math.max(540, scene.maxY - scene.minY + 240);
+        const starColors = ['#ffffff', '#e0f2fe', '#fef3c7', '#ddd6fe', '#bfdbfe'];
         let bgStars = '';
-        for (let i = 0; i < 70; i++) {
-          const sx = Math.round(scene.minX - 80 + ((i * 137 + 41) % wSpan));
-          const sy = Math.round(scene.minY - 80 + ((i * 89 + 23) % hSpan));
-          const sr = i % 4 === 0 ? 1.3 : 0.75;
-          bgStars += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="#e2e8f0" opacity="${(0.14 + (i % 5) * 0.08).toFixed(2)}" />`;
+        for (let i = 0; i < 120; i++) {
+          const sx = Math.round(scene.minX - 130 + ((i * 173 + 41) % wSpan));
+          const sy = Math.round(scene.minY - 120 + ((i * 107 + 23) % hSpan));
+          const col = starColors[i % starColors.length];
+          const twCls = i % 7 === 0 ? 'class="bg-twinkle-1"' : i % 11 === 0 ? 'class="bg-twinkle-2"' : i % 13 === 0 ? 'class="bg-twinkle-3"' : '';
+          if (i % 19 === 0) {
+            bgStars += `<path d="${star4Path(sx, sy, 3.6)}" fill="${col}" opacity="0.65" ${twCls} />`;
+          } else {
+            const sr = i % 5 === 0 ? 1.5 : i % 3 === 0 ? 1.05 : 0.7;
+            bgStars += `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="${col}" opacity="${(0.18 + (i % 5) * 0.11).toFixed(2)}" ${twCls} />`;
+          }
         }
+        const skyBackdrop = `
+          <ellipse cx="${midX - 110}" cy="${midY - 30}" rx="${Math.round(wSpan * 0.48)}" ry="${Math.round(hSpan * 0.24)}"
+            transform="rotate(-16 ${midX} ${midY})" fill="url(#milkyWay)" pointer-events="none" />
+          <ellipse cx="${midX + 150}" cy="${midY + 60}" rx="${Math.round(wSpan * 0.32)}" ry="${Math.round(hSpan * 0.26)}"
+            fill="url(#nebulaCyan)" pointer-events="none" />
+          <circle cx="${midX}" cy="${midY}" r="${Math.round(Math.min(wSpan, hSpan) * 0.44)}"
+            fill="none" stroke="rgba(148,163,184,0.08)" stroke-width="1" stroke-dasharray="3 6" pointer-events="none" />
+          <circle cx="${midX}" cy="${midY}" r="${Math.round(Math.min(wSpan, hSpan) * 0.28)}"
+            fill="none" stroke="rgba(148,163,184,0.06)" stroke-width="1" pointer-events="none" />
+          <line x1="${midX - 420}" y1="${midY}" x2="${midX + 420}" y2="${midY}" stroke="rgba(148,163,184,0.05)" stroke-width="1" pointer-events="none" />
+          <line x1="${midX}" y1="${midY - 260}" x2="${midX}" y2="${midY + 260}" stroke="rgba(148,163,184,0.05)" stroke-width="1" pointer-events="none" />
+          ${bgStars}
+          <g class="shooting-star" pointer-events="none">
+            <line x1="${scene.minX + 60}" y1="${scene.minY + 30}" x2="${scene.minX + 118}" y2="${scene.minY + 58}"
+              stroke="url(#shootGrad)" stroke-width="1.6" stroke-linecap="round" />
+            <circle cx="${scene.minX + 118}" cy="${scene.minY + 58}" r="1.8" fill="#ffffff" />
+          </g>
+        `;
 
         const constellationGroups = scene.constellations.map(con => {
           const st = con.stat;
@@ -2698,8 +2727,22 @@
                 <feGaussianBlur stdDeviation="3.4" result="blur" />
                 <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
               </filter>
+              <radialGradient id="milkyWay" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#818cf8" stop-opacity="0.16" />
+                <stop offset="45%" stop-color="#a855f7" stop-opacity="0.08" />
+                <stop offset="100%" stop-color="#040711" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="nebulaCyan" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.11" />
+                <stop offset="60%" stop-color="#6366f1" stop-opacity="0.04" />
+                <stop offset="100%" stop-color="#040711" stop-opacity="0" />
+              </radialGradient>
+              <linearGradient id="shootGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+                <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0.95" />
+              </linearGradient>
             </defs>
-            ${bgStars}
+            ${skyBackdrop}
             ${constellationGroups}
           </svg>
         `;
@@ -3644,10 +3687,9 @@
       // 파티플레이 이벤트
       const toggleBuff = () => {
         state.party.focusBuffActive = !state.party.focusBuffActive;
-        showToast(state.party.focusBuffActive ? '🔥 같이 집중 파티 버프가 켜졌어요! (+20% XP)' : '💤 같이 집중 세션에서 나왔어요.');
+        showToast(state.party.focusBuffActive ? '🔥 같이 집중 세션에 참여했어요!' : '같이 집중 세션에서 나왔어요.');
         render();
       };
-      document.getElementById('btnTogglePartyBuff')?.addEventListener('click', toggleBuff);
       document.getElementById('btnToggleFocusJoin')?.addEventListener('click', toggleBuff);
 
       document.getElementById('btnMyRaidHit')?.addEventListener('click', () => {
