@@ -1096,7 +1096,7 @@
       subview: 'season',
       friendSubview: 'friends', // 'friends' | 'my' | 'ledger' | 'focus'
       ledgerView: 'fines', // 'fines' | 'fund'
-      raidCollapsed: false,
+      raidCollapsed: true,
       raidActive: true,
       vaultOpen: false,
       completedOpen: false,
@@ -3615,6 +3615,7 @@
       }));
     }
 
+    const BOSS_EMOJIS = ['🐉', '👾', '👹', '🦖', '🦈', '👻', '🤖', '🔥', '🌋', '🏰', '⛰️', '🎯', '🏆', '💣'];
     function openEditRaidModal() {
       const r = state.party.raid;
       openModal(`
@@ -3622,8 +3623,11 @@
         <form id="raidEditForm">
           <div class="modal-bdy">
             <div class="field-row-2">
-              <div class="field-group"><label for="rfBossEmoji">보스 이모지</label><input id="rfBossEmoji" value="${escapeHtml(r.bossEmoji)}" maxlength="4" /></div>
+              <div class="field-group"><label for="rfBossEmoji">보스 이모지</label><input id="rfBossEmoji" value="${escapeHtml(r.bossEmoji)}" maxlength="4" style="text-align:center; font-size:1.1rem;" /></div>
               <div class="field-group"><label for="rfMaxHp">목표 HP (합산)</label><input id="rfMaxHp" type="number" min="200" max="5000" step="100" value="${r.maxHp}" required /></div>
+            </div>
+            <div class="emoji-picker-row" data-emoji-group-for="rfBossEmoji">
+              ${BOSS_EMOJIS.map(em => `<button type="button" class="emoji-pick-btn ${em === r.bossEmoji ? 'is-on' : ''}" data-pick-emoji="rfBossEmoji:${em}" title="${em}">${em}</button>`).join('')}
             </div>
             <div class="field-group"><label for="rfBossName">레이드 보스 / 공동 목표 이름</label><input id="rfBossName" value="${escapeHtml(r.bossName)}" required /></div>
             <div class="field-group"><label for="rfReward">클리어 보상 (모임 통장 등)</label><input id="rfReward" value="${escapeHtml(r.rewardText)}" /></div>
