@@ -34,11 +34,11 @@ import { useFocusSessionAlerts } from './features/groups/useFocusSessionAlerts';
 import FocusSessionPopup from './components/groups/FocusSessionPopup';
 import FocusBanner from './components/groups/FocusBanner';
 import { useHabits } from './features/habits/useHabits';
-import { hasVisibleModal, isEditingTarget } from './features/navigation/keyboardShortcuts.mjs';
+import { useSubViewKeys } from './features/navigation/useSubViewKeys';
 import { useAppNavigation } from './features/navigation/useAppNavigation';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
-import { availableViews, orderTabs, stepSubView, tabAvailable, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
+import { availableViews, orderTabs, tabAvailable, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
 import { isNewAccount } from './features/navigation/tabVisibility.mjs';
 import { useMobileShortcuts } from './features/navigation/useMobileShortcuts';
 import { MobileHeader, MobileNav } from './components/mobile/MobileChrome';
@@ -279,23 +279,10 @@ function App() {
     activateView('planner');
   };
 
-  useEffect(() => {
-    if (isWebApp || loading || !user || settingsUser === user.uid) return;
-    const onKeyDown = event => {
-      if (event.key !== 'Tab' || event.repeat || event.defaultPrevented || event.isComposing
-        || event.altKey || event.ctrlKey || event.metaKey
-        || isEditingTarget(event.target) || hasVisibleModal()) return;
-      // 탭 사이는 옮기지 않고, 하위 화면이 있는 탭에서만 그 안의 화면을 바꾼다.
-      const next = stepSubView(tabs, currentView, event.shiftKey ? -1 : 1);
-      if (!next) return;
-      event.preventDefault();
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      activateView(next);
-      if (showTabHint) updateGuide({ tabHintUsed: true });
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentView, tabs, activateView, loading, settingsUser, user, showTabHint, updateGuide]);
+  useSubViewKeys(!isWebApp && !loading && Boolean(user) && settingsUser !== user.uid, tabs, currentView, next => {
+    activateView(next);
+    if (showTabHint) updateGuide({ tabHintUsed: true });
+  });
 
   const googleLogin = useGoogleLogin();
   const dataError = tasksData.error || todosData.error;
