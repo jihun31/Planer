@@ -16,6 +16,7 @@ import { PushPrompt } from './components/push/PushSettings';
 import TodayTab from "./components/tabs/TodayTab";
 import LearningSummary from './components/learning/LearningSummary';
 import TaskReminder from './components/planner/TaskReminder';
+import BlockMigrationNotice from './components/planner/BlockMigrationNotice';
 import UpdateBanner from './components/UpdateBanner';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useLearning } from './features/learning/useLearning';
@@ -54,14 +55,6 @@ import { ArrivalTab, FriendGroupsTab, HabitsTab, MediaTab, MusicGallery, NotesTa
 const NO_HABITS = [];
 
 const viewLoading = <p role="status" className="view-loading">화면을 불러오는 중…</p>;
-
-function BlockMigrationNotice({ error, retry }) {
-  if (error) return <div role="alert">
-    기존 통제 기록을 옮기지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.
-    <button type="button" onClick={retry}>다시 시도</button>
-  </div>;
-  return <p role="status">기존 통제 기록을 불러오는 중…</p>;
-}
 
 function App() {
   const { user, loading } = useAuth();
