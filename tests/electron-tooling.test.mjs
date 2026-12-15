@@ -60,10 +60,10 @@ test('link-preview blocks https to http redirect downgrade while allowing upgrad
 });
 
 test('affected-tests reports uncovered src, electron, and scripts files', () => {
-  const seasonPath = ['src', 'components', 'season', 'SeasonTab.jsx'].join('/');
-  const season = selectTests([seasonPath]);
-  assert.deepEqual(season.uncovered, [seasonPath]);
-  assert.deepEqual(season.selected, []);
+  const summaryPath = ['src', 'components', 'learning', 'LearningSummary.jsx'].join('/');
+  const summary = selectTests([summaryPath]);
+  assert.deepEqual(summary.uncovered, [summaryPath]);
+  assert.deepEqual(summary.selected, []);
 
   const runDevPath = ['electron', 'run-dev.cjs'].join('/');
   const runDev = selectTests([runDevPath]);

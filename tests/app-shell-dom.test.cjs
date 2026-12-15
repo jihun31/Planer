@@ -31,7 +31,7 @@ runDomTest(__filename,{
     await tick();noCrash();
     assert(document.querySelector('.header .user-name').textContent==='앨리스','Header user name');
     const tabs=()=>[...document.querySelectorAll('.tab-nav .tab-btn:not(.tab-add)')].map(button=>button.textContent);
-    assert(tabs().length>=3&&tabs()[0].includes('할 일')&&tabs().some(label=>label.includes('기록')),'Tabs: '+tabs());
+    assert(tabs().length>=3&&tabs()[0].includes('계획')&&tabs().some(label=>label.includes('기록')),'Tabs: '+tabs());
     assert(document.querySelector('.tab-nav .tab-add'),'Add-feature tab is missing');
     assert(mounted()===1&&shown()===1,'Only the first view should be attached: '+mounted());
 
@@ -52,7 +52,7 @@ runDomTest(__filename,{
     noCrash();
 
     // Tab / Shift+Tab은 하위 화면이 있는 탭 안에서만 화면을 바꾼다.
-    const today=[...document.querySelectorAll('.tab-nav .tab-btn')].find(button=>button.textContent.includes('할 일'));
+    const today=[...document.querySelectorAll('.tab-nav .tab-btn')].find(button=>button.textContent.includes('계획'));
     today.click();await tick();
     const current=()=>document.querySelector('.subtab-btn[aria-pressed=true]')?.dataset.view;
     assert(current()==='season','Sub-view before Tab: '+current());
