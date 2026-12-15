@@ -7,6 +7,9 @@ import { cancelFriendCheckIn, checkInFriendPlan, writeFriendPresence } from './g
 import { subscribeGroupRaid, syncGroupRaidContribution } from './useGroupRaid';
 import { computeRaidStudyDamage, computeRaidSyncPatch } from '../season/seasonModel.mjs';
 
+// 레이드 기여도가 줄어든 값을 쓰기 전에 기다리는 시간(타이머 정지 뒤 저장한 기록이 통계에 들어오는 시간).
+const RAID_DECREASE_DELAY_MS = 3000;
+
 /**
  * 가입된 친구 그룹이 있을 때 백그라운드로 동작하는 동기화 훅:
  * 1. 실시간 공부 현황(presence): 학습 타이머 시작·정지·3분 heartbeat·오늘 학습 시간 변동 시 각 그룹에 전송.
@@ -185,8 +188,9 @@ export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDat
     : 0;
 
   useEffect(() => {
-    if (!uid || !groupIdsKey || !learning?.ready || learning?.error) return;
+    if (!uid || !groupIdsKey || !learning?.ready || learning?.error) return undefined;
     const ids = groupIdsKey.split(',');
+    const decreaseTimers = [];
     for (const groupId of ids) {
       const raid = raidsById[groupId];
       if (!raid?.active) continue;
@@ -201,12 +205,18 @@ export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDat
       // 화면의 레이드로 먼저 걸러 쓰기가 필요할 때만 트랜잭션을 연다(트랜잭션 안에서 최신 문서로 다시 계산).
       const patch = computeRaidSyncPatch({ raid, uid, memberName, rawDamage: damageOf(raid) });
       if (!patch) continue;
-      const key = `${groupId}:${patch.nextMine}`;
-      if (raidInFlightRef.current.has(key)) continue;
-      raidInFlightRef.current.add(key);
-      syncGroupRaidContribution(groupId, uid, memberName, damageOf)
-        .catch(() => {})
-        .finally(() => { raidInFlightRef.current.delete(key); });
+      const write = () => {
+        const key = `${groupId}:${patch.nextMine}`;
+        if (raidInFlightRef.current.has(key)) return;
+        raidInFlightRef.current.add(key);
+        syncGroupRaidContribution(groupId, uid, memberName, damageOf)
+          .catch(() => {})
+          .finally(() => { raidInFlightRef.current.delete(key); });
+      };
+      // 타이머를 멈추면 실행 중 분이 먼저 빠지고 저장한 기록은 한 박자 늦게 들어온다. 줄어든 값은 잠깐 기다려 그 사이 다시 늘면 쓰지 않는다.
+      if (patch.delta < 0) decreaseTimers.push(setTimeout(write, RAID_DECREASE_DELAY_MS));
+      else write();
     }
+    return () => { decreaseTimers.forEach(clearTimeout); };
   }, [uid, displayName, groupIdsKey, raidsById, learning?.ready, learning?.error, raidDays, today, extraMinutes]);
 }
