@@ -1,6 +1,6 @@
 import { useCollection } from './lib/useCollection';
 import { subscribeScheduleSettings } from './features/planner/scheduleSettings';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./features/auth/useAuth";
 import { useSeasonBoard } from "./features/season/useSeasonBoard";
 import { applyStatXp, buildSharedPartySummary } from "./features/season/seasonModel.mjs";
@@ -53,48 +53,10 @@ import { introsForChanges } from './features/guide/startGuide.mjs';
 import StartChecklist from './components/guide/StartChecklist';
 import CoachBubble from './components/guide/CoachBubble';
 import FeatureIntro from './components/guide/FeatureIntro';
+import { ArrivalTab, FeatureDialog, FriendGroupsTab, HabitsTab, HelpDialog, MediaTab, MusicGallery, NotesTab, PetSettingsWindow, PlannerTab, ScheduleSettings, SeasonTab, WorksGallery, preloadLazyViews } from './features/navigation/lazyViews';
 
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
 const NO_HABITS = [];
-
-// 할 일 말고는 처음 열 때 코드를 받는다. 시작 뒤 한가할 때 미리 받아 두어 탭 전환은 기다리지 않는다.
-const lazyViews = {
-  season: () => import('./components/season/SeasonTab'),
-  media: () => import('./components/tabs/MediaTab'),
-  planner: () => import('./components/tabs/PlannerTab'),
-  habits: () => import('./components/tabs/HabitsTab'),
-  arrival: () => import('./components/tabs/ArrivalTab'),
-  notes: () => import('./components/tabs/NotesTab'),
-  groups: () => import('./components/tabs/FriendGroupsTab'),
-  settings: () => import('./components/ScheduleSettings'),
-  help: () => import('./components/HelpDialog'),
-  features: () => import('./components/FeatureDialog'),
-  petDialog: () => import('./components/pet/PetSettingsWindow'),
-  music: () => import('./features/music/MusicGallery'),
-};
-const SeasonTab = lazy(lazyViews.season);
-const MediaTab = lazy(lazyViews.media);
-const WorksGallery = lazy(() => lazyViews.media().then(module => ({ default: module.WorksGallery })));
-const PlannerTab = lazy(lazyViews.planner);
-const HabitsTab = lazy(lazyViews.habits);
-const ArrivalTab = lazy(lazyViews.arrival);
-const NotesTab = lazy(lazyViews.notes);
-const FriendGroupsTab = lazy(lazyViews.groups);
-const ScheduleSettings = lazy(lazyViews.settings);
-const HelpDialog = lazy(lazyViews.help);
-const FeatureDialog = lazy(lazyViews.features);
-const PetSettingsWindow = lazy(lazyViews.petDialog);
-const MusicGallery = lazy(lazyViews.music);
-
-function preloadLazyViews() {
-  const load = () => Object.values(lazyViews).forEach(loader => loader().catch(() => {}));
-  if (typeof window.requestIdleCallback !== 'function') {
-    const timer = setTimeout(load, 1500);
-    return () => clearTimeout(timer);
-  }
-  const handle = window.requestIdleCallback(load, { timeout: 3000 });
-  return () => window.cancelIdleCallback(handle);
-}
 
 const viewLoading = <p role="status" className="view-loading">화면을 불러오는 중…</p>;
 
