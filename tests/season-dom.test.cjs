@@ -123,18 +123,23 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>globalThis.writes.at(-1).activeQuests.some(item=>item.title==='강의 완강 + 리포트'),'Vault item was not promoted');
   `);
 
-  // 저장 실패: 낙관적 변경이 없고 화면이 깨지지 않는다
+  // 저장 실패: 낙관적 변경이 남지 않고, 오류 안내가 보이며, 열려 있던 입력창은 닫히지 않는다. 다시 저장하면 안내가 사라진다
   await step(`
     globalThis.failWrites=true;
     const count=globalThis.writes.length;
-    await wait(()=>document.querySelector('.vault-card input[placeholder]'),'Vault input missing');
-    setValue(document.querySelector('.vault-card input[placeholder]'),'저장 안 될 항목');
-    const rejection=new Promise(resolve=>window.addEventListener('unhandledrejection',event=>{event.preventDefault();resolve(true);},{once:true}));
-    button('담기').click();
-    await Promise.race([rejection,new Promise(resolve=>setTimeout(resolve,500))]);
+    button('새 퀘스트').click();
+    await wait(()=>dialog(),'Quest dialog did not open');
+    setValue(dialog().querySelector('input[placeholder^="예: 기업분석"]'),'저장 안 될 퀘스트');
+    button('추가',dialog()).click();
+    await wait(()=>document.querySelector('[role="alert"]'),'No error shown after a failed save');
+    assert(document.querySelector('[role="alert"]').textContent.includes('저장하지 못했어요'),'Error text: '+document.querySelector('[role="alert"]').textContent);
+    assert(dialog(),'Quest dialog must stay open so the input is not lost');
     assert(globalThis.writes.length===count,'A failed write must not be recorded');
-    assert(document.querySelector('.season-title'),'Season tab crashed after a failed save');
     globalThis.failWrites=false;
+    button('추가',dialog()).click();
+    await wait(()=>!dialog(),'Retry did not save');
+    assert(!document.querySelector('[role="alert"]'),'Error should clear after a successful save');
+    assert(globalThis.writes.at(-1).activeQuests.some(item=>item.title==='저장 안 될 퀘스트'),'Retry did not save the quest');
   `);
   return 'ok';
 });

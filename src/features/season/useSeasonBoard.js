@@ -8,6 +8,8 @@ export function useSeasonBoard(uid) {
   const [error, setError] = useState(null);
   const boardRef = useRef(board);
   boardRef.current = board;
+  const uidRef = useRef(uid);
+  uidRef.current = uid;
 
   useEffect(() => {
     if (!uid) {
@@ -36,9 +38,12 @@ export function useSeasonBoard(uid) {
       await saveSeasonBoard(uid, next);
       return next;
     } catch (err) {
-      setBoard(prev);
-      boardRef.current = prev;
-      setError(err);
+      // 저장하는 사이 계정이 바뀌었으면 새 계정 화면을 건드리지 않는다.
+      if (uidRef.current === uid) {
+        setBoard(prev);
+        boardRef.current = prev;
+        setError(err);
+      }
       throw err;
     }
   }, [uid]);

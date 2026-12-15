@@ -75,6 +75,15 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>board().skillTrees[stat.id][0].status==='done','Node was not marked done');
     assert(board().stats.find(item=>item.name==='러닝').xp===80,'Reward XP not applied: '+board().stats.find(item=>item.name==='러닝').xp);
     assert(map().textContent.includes('달성 표시 취소'),'Done node should offer to undo');
+    // 취소하면 받은 보상만큼 되돌아가서 달성·취소를 반복해도 XP가 늘지 않는다
+    for(let round=0;round<2;round++){
+      button('달성 표시 취소').click();
+      await wait(()=>board().skillTrees[stat.id][0].status==='ready','Node was not unmarked');
+      assert(board().stats.find(item=>item.name==='러닝').xp===0,'Undo must take the reward back: '+board().stats.find(item=>item.name==='러닝').xp);
+      button('이미 달성한 노드로 표시').click();
+      await wait(()=>board().skillTrees[stat.id][0].status==='done','Node was not marked done again');
+      assert(board().stats.find(item=>item.name==='러닝').xp===80,'Repeated marking must not add XP: '+board().stats.find(item=>item.name==='러닝').xp);
+    }
   `);
 
   // 분야 보관: 보관한 분야는 목록에서 빠지고, '+ 분야'에서 복구할 수 있다

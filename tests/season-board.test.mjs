@@ -149,7 +149,7 @@ test('useSeasonBoard: 연속 저장은 앞 저장이 반영된 보드를 기준�
   runtime.close();
 });
 
-test('useSeasonBoard: 저장이 늦게 실패해도 그 사이 바뀐 다른 계정 보드를 덮어쓰지 않는다', { todo: '버그: 계정이 바뀐 뒤 이전 계정의 저장 실패 롤백이 새 계정 화면에 이전 보드를 되살린다(useSeasonBoard.js catch 블록이 uid를 확인하지 않음)' }, async () => {
+test('useSeasonBoard: 저장이 늦게 실패해도 그 사이 바뀐 다른 계정 보드를 덮어쓰지 않는다', async () => {
   let rejectSave;
   const { use, watchers, runtime } = await loadHook({ save: () => new Promise((_, reject) => { rejectSave = reject; }) });
   use('alice');

@@ -20,7 +20,7 @@ function star4Path(x, y, r) {
   return `M ${x} ${y - r} L ${x + ir} ${y - ir} L ${x + r} ${y} L ${x + ir} ${y + ir} L ${x} ${y + r} L ${x - ir} ${y + ir} L ${x - r} ${y} L ${x - ir} ${y - ir} Z`;
 }
 
-export default function SkillMapModal({ board, progressCtx, onUpdateBoard, onClose }) {
+export default function SkillMapModal({ board, progressCtx, onUpdateBoard, failure, onClose }) {
   const [statId, setStatId] = useState('all');
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedStatId, setSelectedStatId] = useState(null);
@@ -266,7 +266,7 @@ export default function SkillMapModal({ board, progressCtx, onUpdateBoard, onClo
     const nextDone = node.status !== 'done';
     const reward = node.rewardXp ?? 80;
     onUpdateBoard(prev => {
-      const { stats } = nextDone ? applyStatXp(prev.stats, st.id, reward) : { stats: prev.stats };
+      const { stats } = applyStatXp(prev.stats, st.id, nextDone ? reward : -reward);
       return {
         ...prev,
         stats,
@@ -421,6 +421,8 @@ export default function SkillMapModal({ board, progressCtx, onUpdateBoard, onClo
           <span className="modal-ttl">🌳 성장 스탯 &amp; 스킬 트리 맵</span>
           <button type="button" className="modal-close" onClick={onClose} aria-label="닫기">✕</button>
         </div>
+
+        {failure && <p role="alert" className="habit-error">{failure}</p>}
 
         <div className="map-stat-bar">
           <button
