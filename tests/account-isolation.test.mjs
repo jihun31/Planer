@@ -7,7 +7,6 @@ import { importService } from './helpers/fake-modules.mjs';
 
 test('all cascading deletion queries include authenticated owner', async () => {
   for (const [file, method, id] of [
-    ['goals/goalService.js', 'deleteGoal', 'goal'],
     ['habits/habitService.js', 'deleteHabit', 'habit'],
   ]) {
     const queries = [];

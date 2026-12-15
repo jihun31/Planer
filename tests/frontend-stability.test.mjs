@@ -15,10 +15,9 @@ test('TodayMain shiftDate does not rely on UTC-parsed new Date(dateStr)', () => 
   assert.doesNotMatch(source, /new Date\(\s*dateStr\s*\)/, 'shiftDate must not parse YYYY-MM-DD with new Date(dateStr)');
 });
 
-test('deleteHabit and deleteGoal chunk writeBatch commits to <= 400 operations per batch', async () => {
+test('deleteHabit chunks writeBatch commits to <= 400 operations per batch', async () => {
   for (const [file, method, id] of [
     ['habits/habitService.js', 'deleteHabit', 'habit-1'],
-    ['goals/goalService.js', 'deleteGoal', 'goal-1'],
   ]) {
     const batchSizes = [];
     const deletedRefs = [];

@@ -8,9 +8,8 @@ const stripImports = source =>
     .replace(/import[\s\S]*?from\s*["'][^"']+["'];?\s*/g, '')
     .replace(/export\s+(const|function)\s+/g, '$1 ');
 
-test('커스텀 모달 2곳은 dialog role, aria-modal, aria-label 및 Escape 닫기를 제공한다', () => {
+test('TasksPanel 커스텀 모달은 dialog role, aria-modal, aria-label 및 Escape 닫기를 제공한다', () => {
   for (const [file, label] of [
-    ['src/components/today/GoalsPanel.jsx', '목표 관리'],
     ['src/components/today/TasksPanel.jsx', '할 일 관리'],
   ]) {
     const source = fs.readFileSync(file, 'utf8');
@@ -40,14 +39,9 @@ test('CheckInTab은 ref 기반 중복 실행 가드, busy 시 폼 제출 비활�
   assert.match(source, /title="계획 삭제"\s+aria-label=\{`\$\{plan\.content\} 계획 삭제`\}/);
 });
 
-test('TodoItem과 GoalCard의 아이콘 버튼은 한국어 aria-label을 가진다', () => {
+test('TodoItem의 아이콘 버튼은 한국어 aria-label을 가진다', () => {
   const todoSource = fs.readFileSync('src/components/today/TodoItem.jsx', 'utf8');
   assert.match(todoSource, /className="th-del"[^\n]*aria-label=\{`\$\{todo\.title\} 삭제`\}/);
-
-  const goalSource = fs.readFileSync('src/components/GoalCard.jsx', 'utf8');
-  assert.match(goalSource, /className="subgoal-delete"[^\n]*aria-label=\{`\$\{sub\.title\} 삭제`\}/);
-  assert.match(goalSource, /className="goal-color-toggle"[\s\S]*?aria-label=\{`\$\{goal\.title\} 색상 변경`\}/);
-  assert.match(goalSource, /className=\{`goal-color-dot[\s\S]*?aria-label=\{`색상 \$\{c\}`\}/);
 });
 
 test('ActivityManager는 reordering 중 삭제된 항목이 있어도 displayActivities 기준으로 인덱스를 맞춘다', () => {

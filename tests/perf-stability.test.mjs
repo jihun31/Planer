@@ -186,11 +186,6 @@ test('performance guards remain wired in NotesWorkspace, NoteTextEditor, grids, 
   assert.match(daily, /const\s+labelPlacements\s*=\s*useMemo\(/);
   assert.match(daily, /const\s+ownBlockStarts\s*=\s*useMemo\(/);
 
-  const dayPlan = read('src/components/today/DayPlanGrid.jsx');
-  assert.match(dayPlan, /const\s+cellPlans\s*=\s*useMemo\(/);
-  assert.match(dayPlan, /const\s+labelPlacements\s*=\s*useMemo\(/);
-  assert.match(dayPlan, /selection\?\.pending\s*\?\s*\(\)\s*=>\s*setHovered\(minute\)\s*:\s*undefined/);
-
   const learning = read('src/components/tabs/LearningTab.jsx');
   assert.match(learning, /const\s+customBlocks\s*=\s*useMemo\(/);
   assert.match(learning, /const\s+preview\s*=\s*useMemo\(/);

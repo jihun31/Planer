@@ -32,13 +32,13 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PET_ASSETS_DIR = path.resolve(__dirname, '..', 'src', 'assets', 'pets');
 
-test('펫 목록은 동물 11종·캐릭터·요루시카 순서고, SVG 펫(식물·모닥불)은 없다', () => {
-  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']);
+test('펫 목록은 동물 13종·캐릭터·요루시카 순서고, SVG 펫(식물·모닥불)은 없다', () => {
+  assert.deepEqual(PET_IDS, ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'deer', 'raccoon', 'maomao', 'frieren', 'esther', 'chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']);
   assert.equal(PET_IDS.includes('gem'), false);
   assert.equal(PET_IDS.includes('plant'), false);
   assert.equal(PET_IDS.includes('fire'), false);
   assert.deepEqual(PET_GROUPS.map(group => [group.id, group.label, PET_TYPES.filter(item => item.group === group.id).map(item => item.id)]), [
-    ['animal', '동물', ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox']],
+    ['animal', '동물', ['cat', 'owl', 'shiba', 'dragon', 'redpanda', 'pigs', 'bremen', 'hedgehog', 'octopus', 'morten', 'bookfox', 'deer', 'raccoon']],
     ['character', '캐릭터', ['maomao', 'frieren', 'esther']],
     ['yorushika', '요루시카', ['chidori', 'corgi', 'amy', 'elma', 'gento', 'gento2', 'nininsho', 'yorumembers']],
   ]);
