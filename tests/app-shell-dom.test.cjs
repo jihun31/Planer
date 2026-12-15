@@ -61,6 +61,13 @@ runDomTest(__filename,{
     setAppAuth(null);
     await wait(()=>document.querySelector('.landing-card'),'Landing did not return after sign-out');
     noCrash();
+
+    // 새 계정(처음 설치 안내가 켜지는 계정)도 첫 화면 하나로 시작한다. 새 계정은 기록만 켠 채로 시작한다.
+    setAppAuth({uid:'carol',displayName:'캐롤',metadata:{creationTime:new Date().toISOString()}});
+    await wait(()=>document.querySelector('.tab-nav .tab-btn'),'New account tabs did not render');
+    await tick();noCrash();
+    assert(mounted()===1&&shown()===1,'New account must start with one view: '+mounted());
+    assert(!document.querySelector('.subtab-nav')||document.querySelector('.subtab-btn[aria-pressed=true]'),'New account sub-view state');
     return 'ok';
   })()`);
   if(result!=='ok')throw Error(result);

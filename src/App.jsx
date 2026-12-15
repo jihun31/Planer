@@ -41,10 +41,7 @@ import { usePetPreferences } from './features/pet/usePetPreferences';
 import { useLivePet } from './features/pet/useLivePet';
 import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
 import { useTimerHandoff } from './features/planner/useTimerHandoff';
-import { useGuideState } from './features/guide/useGuideState';
-import { useStartGuide } from './features/guide/useStartGuide';
-import { useCoachMarks } from './features/guide/useCoachMarks';
-import { introsForChanges } from './features/guide/startGuide.mjs';
+import { useAppGuide } from './features/guide/useAppGuide';
 import StartChecklist from './components/guide/StartChecklist';
 import CoachBubble from './components/guide/CoachBubble';
 import FeatureIntro from './components/guide/FeatureIntro';
@@ -119,30 +116,8 @@ function App() {
     setPetDialogOpen(false);
     setSettingsUser(null);
   }, [user?.uid]);
-  // 처음 설치 안내: 시작 체크리스트와 키 힌트는 새 계정에만 보이고, 기능 소개는 어느 계정이든 화면을 처음 켤 때 한 번 본다.
-  const [guide, updateGuide] = useGuideState(user?.uid);
-  const startGuideOn = newAccount && !guide.startClosed && learning.ready;
-  const startSteps = useStartGuide({ enabled: startGuideOn, guide, updateGuide, learning, runningTimerStart });
-  const startShown = startGuideOn && (viewShown === 'planner' || viewShown === 'season');
-  const coachMarks = useCoachMarks(startShown, startShown ? startSteps.find(step => !step.done)?.id : null, viewShown);
-  const startActions = {
-    record: () => { if (viewShown === 'planner') document.querySelector('.planner-right')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else activateView('planner'); },
-    goal: () => activateView('season'),
-  };
-  const [intros, setIntros] = useState([]);
-  useEffect(() => { setIntros([]); }, [user?.uid]);
-  const handleFeatureChange = changes => {
-    setTabVisible(changes);
-    const { intros: fresh, seen } = introsForChanges(changes, tabVisibility, guide.introsSeen);
-    if (!fresh.length) return;
-    updateGuide({ introsSeen: seen });
-    setIntros(previous => [...previous, ...fresh]);
-  };
-  // 소개 카드는 기능 추가 창이 닫힌 뒤에 보인다(창이 열려 있는 동안은 모달에 가려진다).
-  const shownIntro = featuresOpen ? null : intros[0];
-  const nextIntro = () => setIntros(previous => previous.slice(1));
-  const showTabHint = newAccount && !isWebApp && !guide.tabHintUsed;
-  const arrowHint = newAccount && !isWebApp && !guide.arrowHintUsed;
+  const { updateGuide, startShown, startSteps, startActions, coachMarks, shownIntro, nextIntro, onFeatureChange, showTabHint, arrowHint } = useAppGuide({
+    uid: user?.uid, newAccount, learning, runningTimerStart, viewShown, activateView, tabVisibility, setTabVisible, featuresOpen });
   const controlVisible = tabVisibility.control;
   const { restTarget, flowRest, switchTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest } = useTimerHandoff({
     uid: user?.uid, viewShown, activateView, openView, controlVisible });
@@ -247,7 +222,7 @@ function App() {
             push={isWebApp ? push : null} />}
           {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
           {featuresOpen && <FeatureDialog tabs={orderTabs(tabOrder).filter(tab => tabAvailable(tab, tabContext))} context={tabContext} visibility={tabVisibility}
-            onChange={handleFeatureChange} order={tabOrder} onOrderChange={setTabOrder} onClose={() => setFeaturesOpen(false)} />}
+            onChange={onFeatureChange} order={tabOrder} onOrderChange={setTabOrder} onClose={() => setFeaturesOpen(false)} />}
           {petDialogOpen && <PetSettingsWindow uid={user.uid} showControl={controlVisible} prefs={petPrefs} onUpdate={updatePetPrefs}
             onClose={() => setPetDialogOpen(false)} />}
         </Suspense>
