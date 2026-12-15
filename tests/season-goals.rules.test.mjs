@@ -2,13 +2,15 @@
 import { test, before, after } from 'node:test';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 
 const ALICE = 'season-alice-uid';
 const BOB = 'season-bob-uid';
 const OUTSIDER = 'season-outsider-uid';
 const GROUP_ID = 'season-raid-group';
 const TODAY = new Date().toISOString().slice(0, 10);
+// 앱의 '오늘'(한국 시간 05:00에 바뀜). 규칙의 todayDay와 같은 기준이다.
+const KST_TODAY = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
 
 const validBoard = (extra = {}) => ({
   season: { number: 1, title: '2026 겨울방학 시즌 1', startDate: '2026-12-21', endDate: '2027-02-28' },
@@ -85,6 +87,30 @@ test('그룹 멤버만 협동 레이드(raid/main)를 읽고 수정할 수 있�
   await assertFails(setDoc(doc(db(ALICE), 'friendGroups', GROUP_ID, 'raid', 'other'), validRaid()));
   await assertFails(getDoc(refOut));
   await assertFails(setDoc(refOut, validRaid({ updatedBy: OUTSIDER })));
+  await assertSucceeds(deleteDoc(refA));
+});
+
+test('협동 레이드 기여도는 각자 자기 키만 고칠 수 있고, 비우는 것은 오늘 새로 시작할 때만 된다', async () => {
+  const refA = doc(db(ALICE), 'friendGroups', GROUP_ID, 'raid', 'main');
+  const refB = doc(db(BOB), 'friendGroups', GROUP_ID, 'raid', 'main');
+  await assertFails(setDoc(refA, validRaid({ contributions: { [ALICE]: 1, [BOB]: 5 } })));
+  await assertSucceeds(setDoc(refA, validRaid({ startDate: '2026-12-01' })));
+  // 옛 앱·새 앱의 기여도 동기화: 필드 경로로 내 키만 갱신
+  await assertSucceeds(updateDoc(refB, {
+    [`contributions.${BOB}`]: 3.2,
+    logs: ['Bob님이 집중으로 3.2 HP 데미지!', 'Alice님이 1 HP 데미지!'],
+    updatedBy: BOB,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(refB, { [`contributions.${ALICE}`]: 0, updatedBy: BOB, updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(refB, validRaid({ startDate: '2026-12-01', contributions: { [ALICE]: 1, [BOB]: 3.2 }, updatedBy: BOB })));
+  // 설정만 저장(새 앱)·화면 값 그대로 전체 저장(옛 앱)·종료
+  await assertSucceeds(updateDoc(refB, { bossName: '새 보스', targetHours: 60, updatedBy: BOB, updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(refB, validRaid({ startDate: '2026-12-01', bossName: '새 보스', contributions: { [ALICE]: 10.5, [BOB]: 3.2 }, updatedBy: BOB })));
+  await assertSucceeds(updateDoc(refB, { active: false, updatedBy: BOB, updatedAt: serverTimestamp() }));
+  // 전체 비우기는 시작일이 오늘인 새 레이드일 때만
+  await assertFails(setDoc(refB, validRaid({ startDate: '2026-12-01', contributions: {}, updatedBy: BOB })));
+  await assertSucceeds(setDoc(refB, validRaid({ startDate: KST_TODAY, contributions: {}, logs: ['새 레이드'], updatedBy: BOB })));
   await assertSucceeds(deleteDoc(refA));
 });
 

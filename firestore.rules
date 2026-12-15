@@ -918,7 +918,7 @@ service cloud.firestore {
         allow delete: if isFriendGroupMember(groupId) && uid == request.auth.uid;
       }
 
-      // 합산형 협동 레이드 (한 그룹에 raid/main 하나, 그룹 멤버 누구나 읽고 갱신)
+      // 합산형 협동 레이드 (한 그룹에 raid/main 하나, 그룹 멤버 누구나 읽고 설정을 갱신)
       match /raid/{raidId} {
         function validRaid(d) {
           return d.keys().hasOnly(['active', 'bossEmoji', 'bossName', 'targetHours', 'daysTotal', 'startDate', 'rewardText', 'penaltyText', 'contributions', 'logs', 'updatedBy', 'updatedAt'])
@@ -936,8 +936,16 @@ service cloud.firestore {
             && d.updatedBy == request.auth.uid
             && d.updatedAt == request.time;
         }
+        // 기여도(contributions)는 멤버마다 자기 uid 키만 고친다. 전체를 비우는 것은 시작일이 오늘인 새 레이드뿐이다.
+        function onlyMyContribution(before, after) {
+          return after.diff(before).affectedKeys().hasOnly([request.auth.uid]);
+        }
         allow read: if isFriendGroupMember(groupId);
-        allow create, update: if isFriendGroupMember(groupId) && raidId == 'main' && validRaid(request.resource.data);
+        allow create: if isFriendGroupMember(groupId) && raidId == 'main' && validRaid(request.resource.data)
+          && onlyMyContribution({}, request.resource.data.contributions);
+        allow update: if isFriendGroupMember(groupId) && raidId == 'main' && validRaid(request.resource.data)
+          && (onlyMyContribution(resource.data.contributions, request.resource.data.contributions)
+            || (request.resource.data.contributions.size() == 0 && todayDay(request.resource.data.startDate)));
         allow delete: if isFriendGroupMember(groupId) && raidId == 'main';
       }
 
