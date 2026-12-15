@@ -1,17 +1,20 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
 import PetArt from '../pet/PetArt';
 import { seatSlots } from '../../features/groups/focusSessionModel.mjs';
-import FocusTrain from './FocusTrain';
-import { flattenGarden } from './focus-art/gardenLayers';
-import campfire from './focus-art/campfire.svg?raw';
-import campfireProp from './focus-art/campfire-prop.svg?raw';
-import garden from './focus-art/garden.svg?raw';
-import gardenProp from './focus-art/garden-prop.svg?raw';
 
-// 테마 id → 배경 + 가운데 소품(기차 테마는 FocusTrain이 그린다). 객체를 여기서 한 번만 만들어 다시 그릴 때 SVG가 새로 끼워지지 않게 한다(전환·움직임 유지).
-const ART = {
-  campfire: { __html: campfire + campfireProp },
-  garden: { __html: flattenGarden(garden) + gardenProp },
-};
+// 그림(SVG)은 큰 파일이라 장면을 처음 보여 줄 때 받는다. 받는 동안은 그림 자리를 비워 두고, 한 번 받으면 다음부터는 바로 그린다.
+const FocusTrain = lazy(() => import('./FocusTrain'));
+let loadedArt = null;
+function useSceneArt() {
+  const [art, setArt] = useState(loadedArt);
+  useEffect(() => {
+    if (art) return undefined;
+    let alive = true;
+    import('./focus-art/sceneArt').then((m) => { loadedArt = m.ART; if (alive) setArt(m.ART); });
+    return () => { alive = false; };
+  }, [art]);
+  return art;
+}
 // 단계(0~5)마다 동트는 정도와 해
 const DAWN = [0, 0.04, 0.24, 0.52, 0.8, 1];
 const SUN = [0, 0, 0, 0.1, 0.53, 1];
@@ -62,6 +65,7 @@ function Seat({ seat, slot, done }) {
  */
 export default function FocusScene({ theme, seats, narrow, phase, stage, flame, focusing, joined, hud, floats, trip }) {
   const { slots, overflow } = seatSlots(seats.length, narrow);
+  const art = useSceneArt();
   const lit = phase !== 'lobby';
   const done = phase === 'done';
   const train = theme.id === 'train';
@@ -70,11 +74,13 @@ export default function FocusScene({ theme, seats, narrow, phase, stage, flame, 
     <div className={`fs-scene is-${theme.id}`} data-stage={stage} style={sceneVars(stage, flame, lit)} role="group"
       aria-label={`${hud.title} · ${hud.sub} · ${hud.bigLabel} ${hud.big}`}>
       {train ? (
-        <FocusTrain key={trip.key} trip={trip} phase={phase} stage={stage} ratio={joined ? focusing / joined : 0}
-          seats={seats} shown={slots.length} narrow={narrow}>{people}</FocusTrain>
+        <Suspense fallback={null}>
+          <FocusTrain key={trip.key} trip={trip} phase={phase} stage={stage} ratio={joined ? focusing / joined : 0}
+            seats={seats} shown={slots.length} narrow={narrow}>{people}</FocusTrain>
+        </Suspense>
       ) : (
         <>
-          <div className="fs-art" aria-hidden="true" dangerouslySetInnerHTML={ART[theme.id]} />
+          <div className="fs-art" aria-hidden="true" dangerouslySetInnerHTML={art?.[theme.id]} />
           {people}
         </>
       )}
