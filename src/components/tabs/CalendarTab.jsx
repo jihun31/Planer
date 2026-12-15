@@ -59,10 +59,10 @@ function EventDialog({ event, date, onSave, onDelete, onClose }) {
         <label><span>메모 <span className="calendar-muted">선택</span></span><textarea rows={4} maxLength={5000}
           value={note} placeholder="기억할 내용을 적어 두세요." onChange={e => setNote(e.target.value)} /></label>
         {!event && <div className="event-task-option">
-          <label><input type="checkbox" checked={addToTasks} onChange={e => setAddToTasks(e.target.checked)} />할 일 등록</label>
-          <p>‘할 일’ 블록에 추가하고, 선택한 날짜를 마감일로 지정합니다.<br />등록 후 일정과 할 일은 각각 수정·삭제할 수 있습니다.</p>
+          <label><input type="checkbox" checked={addToTasks} onChange={e => setAddToTasks(e.target.checked)} />나중에 할 일에 등록</label>
+          <p>‘나중에 할 일’ 블록에 추가하고, 선택한 날짜를 마감일로 지정합니다.<br />등록 후 일정과 나중에 할 일은 각각 수정·삭제할 수 있습니다.</p>
         </div>}
-        {event?.taskId && <p className="calendar-muted">할 일에도 등록한 일정입니다. 수정 내용은 캘린더에만 반영됩니다.</p>}
+        {event?.taskId && <p className="calendar-muted">나중에 할 일에도 등록한 일정입니다. 수정 내용은 캘린더에만 반영됩니다.</p>}
       </fieldset>
       {failure && <p className="calendar-error" role="alert">{failure}</p>}
       <div className="event-dialog-footer">

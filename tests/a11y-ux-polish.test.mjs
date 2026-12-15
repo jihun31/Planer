@@ -10,7 +10,7 @@ const stripImports = source =>
 
 test('TasksPanel 커스텀 모달은 dialog role, aria-modal, aria-label 및 Escape 닫기를 제공한다', () => {
   for (const [file, label] of [
-    ['src/components/today/TasksPanel.jsx', '할 일 관리'],
+    ['src/components/today/TasksPanel.jsx', '나중에 할 일 관리'],
   ]) {
     const source = fs.readFileSync(file, 'utf8');
     assert.match(source, /role="dialog"/, `${file}: role="dialog" 누락`);

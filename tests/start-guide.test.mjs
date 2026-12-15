@@ -55,6 +55,6 @@ test('새로 켠 화면만 한 번씩 소개하고, 같은 탭에서 함께 켜�
   // 습관 + 아침 도착이 함께 켜지면 한 카드, 서로 다른 탭이면 카드가 따로
   const both = introsForChanges({ habits: true, arrival: true, today: true }, visibility, ['learning']);
   assert.deepEqual(both.intros.map(intro => [intro.tabId, intro.view, intro.label, intro.items.length]),
-    [['habits', 'habits', '습관·아침 도착', 2], ['today', 'today', '할 일', 1]]);
+    [['habits', 'habits', '습관·아침 도착', 2], ['today', 'today', '오늘', 1]]);
   assert.deepEqual(both.seen, ['learning', 'habits', 'arrival', 'today']);
 });

@@ -21,7 +21,7 @@ test('six features; season·today, control, arrival, works·music and friend sub
   assert.deepEqual(HIDEABLE_IDS, ['season', 'today', 'control', 'habits', 'arrival', 'notes', 'media', 'works', 'music', 'groups', 'groups-plans', 'groups-ledger', 'groups-focus']);
   const tabs = visibleTabs(allShown, { discord: false });
   assert.deepEqual(topIds(tabs), ['today', 'time', 'habits', 'memo', 'media', 'groups']);
-  assert.deepEqual(tabs.map(tab => tab.label), ['⚔️ 할 일', '🕐 기록', '🔁 습관', '📝 메모', '🎈 여가', '👥 친구']);
+  assert.deepEqual(tabs.map(tab => tab.label), ['⚔️ 계획', '🕐 기록', '🔁 습관', '📝 메모', '🎈 여가', '👥 친구']);
   assert.deepEqual(views(tabs, 'today'), ['season', 'today']);
   assert.deepEqual(views(tabs, 'time'), ['planner', 'control']);
   assert.deepEqual(views(tabs, 'habits'), ['habits', 'arrival']);
@@ -100,7 +100,7 @@ test('Tab toggles sub-views inside a tab only, remembers the last one per tab, a
   assert.equal(resolveView(visibleTabs(allShown, {}, orderTabs(['memo', 'today', 'time'])), null), 'notes');
 });
 
-test('a saved tab order reorders navigation, survives bad data, and defaults to 할 일 leftmost', () => {
+test('a saved tab order reorders navigation, survives bad data, and defaults to 계획 leftmost', () => {
   assert.deepEqual(DEFAULT_TAB_ORDER, ['today', 'time', 'habits', 'memo', 'media', 'groups']);
   assert.deepEqual(LEGACY_TAB_ORDER, ['today', 'time', 'habits', 'memo', 'media', 'groups']);
   assert.deepEqual(readTabOrder(null, true), DEFAULT_TAB_ORDER);
@@ -181,4 +181,10 @@ test('tab order survives reopening per account and can be reset to the default',
   assert.throws(() => set('today'));
   assert.throws(() => hook(null)[1]([]));
   assert.deepEqual(events, ['planer:tab-order', 'planer:tab-order', 'planer:tab-order']);
+});
+
+test('"할 일" is not a tab or sub-view name (it belongs to the day plan and the 나중에 할 일 block)', () => {
+  const names = APP_TABS.flatMap(tab => [tab.label, ...tab.views.map(view => view.label)]);
+  assert.deepEqual(names.filter(name => name.includes('할 일')), []);
+  assert.equal(new Set(names).size, names.length);
 });

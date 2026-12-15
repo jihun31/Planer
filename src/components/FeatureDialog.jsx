@@ -62,7 +62,7 @@ export default function FeatureDialog({ tabs, context, visibility, onChange, ord
       <h2 id="feature-dialog-title">＋ 기능 추가</h2>
       <button type="button" className="help-dialog-close" aria-label="닫기" onClick={close}>×</button>
     </div>
-    <p className="feature-dialog-note">필요한 기능만 켜서 쓰세요. 꺼도 그동안의 기록은 지워지지 않고, 다시 켜면 그대로 돌아와요.</p>
+    <p className="feature-dialog-note">필요한 기능만 켜서 쓰세요. 꺼도 그동안의 기록은 삭제되지 않고, 다시 켜면 그대로 돌아와요.</p>
     <ul ref={list} className="feature-list">
       {shownIds.map(id => tabs.find(tab => tab.id === id)).map((tab, index) => {
         const views = tabViews(tab).filter(view => meetsRequirement(view, context));

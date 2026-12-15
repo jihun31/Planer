@@ -60,8 +60,8 @@ function MediaDialog({ item, defaults, today, onSave, onArchive, onUndoSeen, onD
     run(() => onSave(result.value), `저장하지 못했습니다. ${NETWORK}`);
   };
   const remove = () => {
-    if (busy || !window.confirm(`'${item.name}'을(를) 목록에서 지울까요?`)) return;
-    run(onDelete, `지우지 못했습니다. ${NETWORK}`);
+    if (busy || !window.confirm(`'${item.name}'을(를) 목록에서 삭제할까요?`)) return;
+    run(onDelete, `삭제하지 못했습니다. ${NETWORK}`);
   };
   const once = form.kind === 'once';
 

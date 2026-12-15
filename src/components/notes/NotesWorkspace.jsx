@@ -126,7 +126,7 @@ export function NotesWorkspace({ library, renderEditor }) {
     const counted = ids.every(id => Number.isFinite(library.counts?.[id]));
     const noteCount = counted ? ids.reduce((sum,id) => sum + library.counts[id],0)
       : notes.filter(note => !note.archived && ids.includes(note.folderId)).length;
-    if (!window.confirm(`'${item.name}' 폴더를 삭제할까요?\n하위 폴더 ${descendants.length}개, 메모 ${noteCount}개${counted ? '' : ' 이상'}가 함께 영구 삭제됩니다.\n휴지통이 없어 되돌릴 수 없습니다.`)) return;
+    if (!window.confirm(`'${item.name}' 폴더를 삭제할까요?\n하위 폴더 ${descendants.length}개, 메모 ${noteCount}개${counted ? '' : ' 이상'}가 함께 삭제됩니다.\n휴지통이 없어 되돌릴 수 없습니다.`)) return;
     const result = await run(() => library.deleteFolder(ids));
     if (result.ok) { if (ids.includes(folder)) selectFolder(ALL_NOTES); setMenu(null); }
   }

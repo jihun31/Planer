@@ -148,7 +148,7 @@ runDomTest(__filename, {
       const dayItem = (name) => [...document.querySelectorAll('#fg-today-plan .today-group-item')].find((li) => li.textContent.includes(name));
       const dayBox = (name) => dayItem(name)?.querySelector('input[type="checkbox"]');
       const laneOf = (name) => dayItem(name)?.closest('.today-lane')?.getAttribute('aria-label');
-      await wait(() => dayBox('영단어 50개')?.checked && laneOf('영단어 50개') === '오전 할 일', 'Group check-in should show as done in the 오전 lane');
+      await wait(() => dayBox('영단어 50개')?.checked && laneOf('영단어 50개') === '오전 계획', 'Group check-in should show as done in the 오전 lane');
       assert(dayItem('영단어 50개').textContent.includes('빡공 스터디'), 'Day plan row should show the group name');
       dayBox('영단어 50개').click();
       await wait(() => !dayBox('영단어 50개')?.checked && !dayBox('영단어 50개').disabled && rowButton('영단어 50개', '인증'), 'Unchecking in the day plan should cancel the group check-in');
@@ -160,11 +160,11 @@ runDomTest(__filename, {
       const slotGroup = () => planRow('영단어 50개').querySelector('[aria-label="하루 계획 칸"]');
       await wait(() => slotGroup(), 'Slot editor did not open');
       [...slotGroup().querySelectorAll('button')].find((b) => b.textContent === '저녁').click();
-      await wait(() => laneOf('영단어 50개') === '저녁 할 일', 'Changing the slot should move the plan to the 저녁 lane');
+      await wait(() => laneOf('영단어 50개') === '저녁 계획', 'Changing the slot should move the plan to the 저녁 lane');
       planRow('영단어 50개').querySelector('.fg-confirm input[type="checkbox"]').click();
       await wait(() => !dayItem('영단어 50개') && !slotGroup() && !planRow('영단어 50개').querySelector('.fg-confirm input[type="checkbox"]').disabled, 'Unpinning should remove the plan from the day plan');
       planRow('영단어 50개').querySelector('.fg-confirm input[type="checkbox"]').click();
-      await wait(() => laneOf('영단어 50개') === '오전 할 일', 'Pinning again should put the plan back in the 오전 lane');
+      await wait(() => laneOf('영단어 50개') === '오전 계획', 'Pinning again should put the plan back in the 오전 lane');
       [...planRow('영단어 50개').querySelectorAll('.fg-confirm button')].find((b) => b.textContent.trim() === '닫기').click();
       await wait(() => !planRow('영단어 50개').querySelector('.fg-confirm'), 'Slot editor did not close');
 
@@ -361,7 +361,7 @@ runDomTest(__filename, {
       await wait(() => log.querySelector('li'), 'Fine log did not open');
       const row = log.querySelector('li').textContent;
       assert(row.includes('앨리스2') && row.includes('+3,000원') && row.includes('미인증테스트'), 'Fine log row wrong: ' + row);
-      // 5-1. 모임 통장: 벌금 | 모임 통장 전환 → 통장 시작 → 지출 적기·고치기·지우기 → 잔액 = 시작 + 회비 + 벌금 − 지출
+      // 5-1. 모임 통장: 벌금 | 모임 통장 전환 → 통장 시작 → 지출 적기·고치기·삭제 → 잔액 = 시작 + 회비 + 벌금 − 지출
       const segBtn = (id) => document.querySelector('.fg-seg [data-ledger="' + id + '"]');
       assert(segBtn('fines')?.getAttribute('aria-pressed') === 'true', 'Fines should be the default ledger view');
       segBtn('fund').click();
@@ -410,10 +410,10 @@ runDomTest(__filename, {
       setInput(fundForm().querySelectorAll('input')[1], '8000');
       fundForm().querySelector('button[type="submit"]').click();
       await wait(() => balanceText() === expectBalance(8000), 'Expense edit not applied: ' + balanceText());
-      // 지우기는 한 번 더 확인한다
-      document.querySelector('.fg-fund-log button[aria-label="치킨 지우기"]').click();
-      await wait(() => fundBtn('지우기 확인'), 'Delete confirm missing');
-      fundBtn('지우기 확인').click();
+      // 삭제는 한 번 더 확인한다
+      document.querySelector('.fg-fund-log button[aria-label="치킨 삭제"]').click();
+      await wait(() => fundBtn('삭제 확인'), 'Delete confirm missing');
+      fundBtn('삭제 확인').click();
       await wait(() => balanceText() === expectBalance(0) && !body().includes('치킨'), 'Expense delete failed: ' + balanceText());
       // 같은 버튼에서 '수입'을 고르면 잔액에 더한다(이자 등)
       fundBtn('＋ 지출 적기').click();
@@ -425,13 +425,13 @@ runDomTest(__filename, {
       fundForm().querySelector('button[type="submit"]').click();
       await wait(() => balanceText() === expectBalance(-1234), 'Income not added: ' + balanceText());
       assert(fundRows()[0].includes('수입') && fundRows()[0].includes('이자') && fundRows()[0].includes('+1,234'), 'Income row wrong: ' + fundRows()[0]);
-      document.querySelector('.fg-fund-log button[aria-label="이자 지우기"]').click();
-      await wait(() => fundBtn('지우기 확인'), 'Income delete confirm missing');
-      fundBtn('지우기 확인').click();
+      document.querySelector('.fg-fund-log button[aria-label="이자 삭제"]').click();
+      await wait(() => fundBtn('삭제 확인'), 'Income delete confirm missing');
+      fundBtn('삭제 확인').click();
       await wait(() => balanceText() === expectBalance(0), 'Income delete failed: ' + balanceText());
       segBtn('fines').click();
       await wait(() => document.querySelector('.fg-chart svg'), 'Fine chart did not come back');
-      // 5-2. 벌금 고치기·지우기: 밥이 앨리스 벌금 한 건을 5,000원으로 고치면 누적·그래프에 바로 반영되고 앨리스에게도 보인다
+      // 5-2. 벌금 고치기·삭제: 밥이 앨리스 벌금 한 건을 5,000원으로 고치면 누적·그래프에 바로 반영되고 앨리스에게도 보인다
       const openLog = async () => {
         const box = document.querySelector('details.fg-log');
         if (!box.open) box.querySelector('summary').click();
@@ -449,7 +449,7 @@ runDomTest(__filename, {
       assert(fineInput.value === '3,000', 'Fine edit should start from the current amount: ' + fineInput.value);
       setInput(fineInput, '0');
       await tick();
-      assert(fineRow().querySelector('button[type="submit"]').disabled && fineRow().textContent.includes('지우기를 눌러'), 'Zero amount should be refused');
+      assert(fineRow().querySelector('button[type="submit"]').disabled && fineRow().textContent.includes('삭제를 눌러'), 'Zero amount should be refused');
       setInput(fineInput, '5,000');
       fineRow().querySelector('button[type="submit"]').click();
       const wonText = (n) => n.toLocaleString('ko-KR') + '원';
@@ -462,9 +462,9 @@ runDomTest(__filename, {
       await wait(() => totalText() === wonText(fineWon + 2000), 'Fine edit not synced to Alice: ' + totalText());
       // 앨리스가 지운다: 한 번 더 확인 → 내역에서 빠지고 누적에서 빠진다
       fineLog = await openLog();
-      fineRow().querySelector('button[aria-label$="벌금 지우기"]').click();
-      await wait(() => [...fineRow().querySelectorAll('button')].some((b) => b.textContent === '지우기 확인'), 'Fine delete confirm missing');
-      [...fineRow().querySelectorAll('button')].find((b) => b.textContent === '지우기 확인').click();
+      fineRow().querySelector('button[aria-label$="벌금 삭제"]').click();
+      await wait(() => [...fineRow().querySelectorAll('button')].some((b) => b.textContent === '삭제 확인'), 'Fine delete confirm missing');
+      [...fineRow().querySelectorAll('button')].find((b) => b.textContent === '삭제 확인').click();
       await wait(() => totalText() === wonText(fineWon - 3000) && !fineRow(), 'Fine delete not reflected: ' + totalText());
       assert(fineLog.querySelector('summary').textContent.includes('벌금 발생 내역 ' + (fineCount - 1) + '건'), 'Fine log count not updated');
 

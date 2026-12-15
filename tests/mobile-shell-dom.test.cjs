@@ -29,19 +29,19 @@ runDomTest(__filename,{
     await press(home,'홈 바로가기 편집');
     assert(home.querySelector('.m-editor'),'Editor did not open');
     assert(byLabel(home,'매체 위로').disabled&&byLabel(home,'친구 아래로').disabled,'Move buttons at the ends should be disabled');
-    for(const name of ['목표','기록','메모','할 일'])await press(home,name+' 추가');
+    for(const name of ['목표','기록','메모','오늘'])await press(home,name+' 추가');
     assert(home.querySelector('.m-editor').textContent.includes('모든 서비스를 홈에 두었어요'),'Every service could not be added');
-    await press(home,'할 일 위로');await press(home,'매체 삭제');
+    await press(home,'오늘 위로');await press(home,'매체 삭제');
     await press(home,'저장');
     const saved=['music','groups','season','time','today','notes'];
-    assert(JSON.stringify(cards())===JSON.stringify(['음악 갤러리','친구','목표','기록','할 일','메모']),'Saved order: '+cards());
+    assert(JSON.stringify(cards())===JSON.stringify(['음악 갤러리','친구','목표','기록','오늘','메모']),'Saved order: '+cards());
     assert(localStorage.getItem('planer:mobile-shortcuts:phone-user')===JSON.stringify(saved),'Shortcuts were not stored');
 
     // 취소하면 바꾼 것을 버린다. 모두 빼고 저장하면 빈 홈 안내가 나온다.
     await press(home,'홈 바로가기 편집');await press(home,'음악 갤러리 삭제');await press(home,'취소');
     assert(cards().length===6,'Cancel kept the change');
     await press(home,'홈 바로가기 편집');
-    for(const name of ['음악 갤러리','친구','목표','기록','할 일','메모'])await press(home,name+' 삭제');
+    for(const name of ['음악 갤러리','친구','목표','기록','오늘','메모'])await press(home,name+' 삭제');
     assert(document.activeElement?.dataset.add!==undefined,'Focus was lost after removing the last shortcut');
     await press(home,'저장');
     assert(cards().length===0&&home.textContent.includes('편집을 눌러')&&home.querySelector('.m-card-add'),'Empty home has no hint or lost the add-feature card');
@@ -50,7 +50,7 @@ runDomTest(__filename,{
     // 전체 서비스: 검색창 없이 격자로 보인다.
     const services=document.querySelector('#services');
     assert(!services.querySelector('input'),'Services page should not have a search box');
-    assert([...services.querySelectorAll('.m-tile strong')].map(item=>item.textContent).join()==='매체,음악 갤러리,목표,할 일,기록,친구,메모,기능 추가','Service grid: '+services.textContent);
+    assert([...services.querySelectorAll('.m-tile strong')].map(item=>item.textContent).join()==='매체,음악 갤러리,목표,오늘,기록,친구,메모,기능 추가','Service grid: '+services.textContent);
     assert(getComputedStyle(services.querySelector('.m-directory')).gridTemplateColumns.split(' ').length===3,'Services are not in a 3-column grid');
     services.querySelector('.m-tile[data-service=season]').click();await tick();assert(mobileCalls.at(-1)==='open:season','Tile did not open its service');
 

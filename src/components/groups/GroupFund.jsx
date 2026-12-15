@@ -301,7 +301,7 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
                 .then((ok) => ok && setConfirmDelete(null))
             }
           >
-            지우기 확인
+            삭제 확인
           </button>
           <button type="button" className="fg-btn" onClick={() => setConfirmDelete(null)}>취소</button>
         </span>
@@ -313,7 +313,7 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
         <button type="button" className="fg-fund-icon" title="고치기" aria-label={`${label} 고치기`} onClick={() => setForm({ edit: row.id })}>
           <PenIcon />
         </button>
-        <button type="button" className="fg-fund-icon is-danger" title="지우기" aria-label={`${label} 지우기`} onClick={() => setConfirmDelete(row.id)}>
+        <button type="button" className="fg-fund-icon is-danger" title="삭제" aria-label={`${label} 삭제`} onClick={() => setConfirmDelete(row.id)}>
           <TrashIcon />
         </button>
       </span>
@@ -387,8 +387,8 @@ export default function GroupFund({ groupId, uid, detail, run, busy }) {
                 type="button"
                 className="fg-fund-icon fg-fund-pen"
                 aria-pressed={editMode}
-                aria-label="지출·수입 고치기·지우기"
-                title="지출·수입 고치기·지우기"
+                aria-label="지출·수입 고치기·삭제"
+                title="지출·수입 고치기·삭제"
                 onClick={() => { setEditMode(!editMode); setConfirmDelete(null); }}
               >
                 <PenIcon />

@@ -301,7 +301,7 @@ function FineLog({ entries, nameOf, today, groupId, run, busy }) {
               <span className="fg-why">{e.reason}</span>
               {editing !== e.id && (confirmDelete === e.id ? (
                 <span className="fg-fund-row-actions">
-                  <button type="button" className="fg-btn is-danger" disabled={Boolean(busy)} onClick={() => remove(e)}>지우기 확인</button>
+                  <button type="button" className="fg-btn is-danger" disabled={Boolean(busy)} onClick={() => remove(e)}>삭제 확인</button>
                   <button type="button" className="fg-btn" onClick={() => setConfirmDelete(null)}>취소</button>
                 </span>
               ) : (
@@ -310,7 +310,7 @@ function FineLog({ entries, nameOf, today, groupId, run, busy }) {
                     onClick={() => { setEditing(e.id); setConfirmDelete(null); }}>
                     <PenIcon />
                   </button>
-                  <button type="button" className="fg-fund-icon is-danger" title="지우기" aria-label={`${label(e)} 지우기`}
+                  <button type="button" className="fg-fund-icon is-danger" title="삭제" aria-label={`${label(e)} 삭제`}
                     onClick={() => { setConfirmDelete(e.id); setEditing(null); }}>
                     <TrashIcon />
                   </button>

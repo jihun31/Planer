@@ -42,8 +42,8 @@ export function startGuideSteps({ activityCount = 0, blockCount = 0, timerDone =
 // 켜는 화면마다 한 번 보이는 짧은 소개. 키는 화면 id(appTabs.mjs)다.
 export const FEATURE_INTROS = Object.freeze({
   control: { title: '통제', text: '필요하거나 계획한 활동은 「통제」, 줄이고 싶은 낭비 시간은 「어리석음」으로 나눠 기록해요. 활동 이름을 누르면 바로 타이머가 시작돼요.', tip: 'Tab 키로 기록 ↔ 통제를 오갈 수 있어요.' },
-  season: { title: '목표', text: '기간이 정해진 시즌 안에서 메인·사이드 퀘스트와 별자리 스킬 맵을 운영하고, 리포트에서 학습 기록과 배지를 확인해요.', tip: 'Tab 키로 목표 ↔ 할 일을 오갈 수 있어요.' },
-  today: { title: '할 일', text: '하루 계획(오전·오후·저녁)과 월간 캘린더, 오늘 습관을 한 화면에서 관리해요.' },
+  season: { title: '목표', text: '기간이 정해진 시즌 안에서 메인·사이드 퀘스트와 별자리 스킬 맵을 운영하고, 리포트에서 학습 기록과 배지를 확인해요.', tip: 'Tab 키로 목표 ↔ 오늘을 오갈 수 있어요.' },
+  today: { title: '오늘', text: '하루 계획(오전·오후·저녁)과 월간 캘린더, 오늘 습관을 한 화면에서 관리해요.' },
   habits: { title: '습관', text: '이미 하는 일 뒤에 붙일 작은 행동을 습관으로 만들어요. 하루 빠져도 괜찮고, 두 번 연속만 피하면 연속 기록이 이어져요.' },
   arrival: { title: '아침 도착', text: '새벽 5시 이후 처음 시작한 활동의 시각이 그날의 도착 시각이 돼요.', tip: 'Tab 키로 습관 ↔ 아침 도착을 오갈 수 있어요.' },
   notes: { title: '메모', text: '메모를 폴더로 나눠 정리해요.' },

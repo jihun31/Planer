@@ -240,10 +240,10 @@ export function presenceDoc({
   return doc;
 }
 
-/** 고칠 벌금 금액 입력 검사. 문제가 없으면 '' (지우기는 0을 따로 쓴다) */
+/** 고칠 벌금 금액 입력 검사. 문제가 없으면 '' (삭제는 0을 따로 쓴다) */
 export function fineAmountError(amount) {
   if (!Number.isInteger(amount)) return '금액을 숫자로 적어 주세요.';
-  if (amount < 1) return '0원으로 만들려면 지우기를 눌러 주세요.';
+  if (amount < 1) return '0원으로 만들려면 삭제를 눌러 주세요.';
   if (amount > MAX_FINE_ADJUST) return `${MAX_FINE_ADJUST.toLocaleString('ko-KR')}원까지 적을 수 있어요.`;
   return '';
 }

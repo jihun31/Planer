@@ -6,7 +6,7 @@ export const MOBILE_SERVICES = [
   { id: 'media', label: '매체', icon: '📺', hint: '빈 시간에 볼 매체 고르기', views: ['media'] },
   { id: 'music', label: '음악 갤러리', icon: '🎵', hint: '오늘의 아침 음악', views: ['music'] },
   { id: 'season', label: '목표', icon: '⚔️', hint: '시즌 퀘스트와 별자리 스킬 맵', views: ['season'] },
-  { id: 'today', label: '할 일', icon: '📋', hint: '하루 계획과 캘린더', views: ['today'] },
+  { id: 'today', label: '오늘', icon: '📋', hint: '하루 계획과 캘린더', views: ['today'] },
   { id: 'time', label: '기록', icon: '🕐', hint: '공부 시간 기록 · 통제 타이머', views: ['planner', 'control'] },
   { id: 'groups', label: '친구', icon: '👥', hint: '파티 레이드 · 계획 인증 · 같이 집중', views: ['groups', 'groups-plans', 'groups-ledger', 'groups-focus'] },
   { id: 'notes', label: '메모', icon: '📝', hint: '메모장', views: ['notes'] },

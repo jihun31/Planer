@@ -28,7 +28,7 @@ export default function HabitsTab({ uid, habitsData }) {
     try { await action(); } catch { setFailure(message); }
   };
   const remove = habit => {
-    if (!window.confirm(`'${habit.name}' 습관과 기록 ${totalDone(habit)}회를 영구 삭제할까요? 되돌릴 수 없어요.`)) return;
+    if (!window.confirm(`'${habit.name}' 습관과 기록 ${totalDone(habit)}회를 삭제할까요? 되돌릴 수 없어요.`)) return;
     run(() => deleteHabit(habit.id), '습관을 삭제하지 못했어요.');
   };
 

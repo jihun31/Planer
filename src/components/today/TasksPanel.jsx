@@ -50,9 +50,9 @@ function TaskPopup({ tasks, onClose, onAdd, onDelete }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" role="dialog" aria-modal="true" aria-label="할 일 관리" onClick={e => e.stopPropagation()}>
+      <div className="modal-box" role="dialog" aria-modal="true" aria-label="나중에 할 일 관리" onClick={e => e.stopPropagation()}>
         <div className="modal-hdr">
-          <span className="modal-ttl">✅ 할 일 관리</span>
+          <span className="modal-ttl">📌 나중에 할 일 관리</span>
           <button type="button" className="modal-close" aria-label="닫기" onClick={onClose}>✕</button>
         </div>
         <div className="modal-bdy">
@@ -67,7 +67,7 @@ function TaskPopup({ tasks, onClose, onAdd, onDelete }) {
           </form>
           {error && <p role="alert" className="habit-error">{error}</p>}
           {undated.length === 0 ? (
-            <p className="today-block-empty" style={{ padding: '20px 0' }}>날짜 미지정 할 일이 없습니다</p>
+            <p className="today-block-empty" style={{ padding: '20px 0' }}>나중에 할 일이 없습니다. 날짜를 정하지 않은 일을 여기에 모아 두세요.</p>
           ) : (
             <ul className="task-list">
               {undated.map(t => <TodoItem key={t.id} todo={t} due={null} onDelete={onDelete} />)}
@@ -106,18 +106,18 @@ function AllTasksBlock({ tasks, onDelete, onManage }) {
   return (
     <div className="today-block todo-backlog">
       <div className="today-block-hdr">
-        <span className="today-block-title">✅ 할 일 <span className="today-block-count">{tasks.length}</span></span>
+        <span className="today-block-title">📌 나중에 할 일 <span className="today-block-count">{tasks.length}</span></span>
         <button className="block-manage-btn" onClick={onManage}>관리</button>
       </div>
       {tasks.length === 0 ? (
-        <p className="today-block-empty">할 일이 없습니다</p>
+        <p className="today-block-empty">날짜를 정하지 않은 일이나 마감만 있는 일을 모아 두세요. 오늘 할 거면 왼쪽 하루 계획에 넣으세요.</p>
       ) : (
         <div className="todo-groups">
           {overdue.length > 0 && <section className="todo-group todo-group-overdue" aria-label="지난 마감">
             <h3 className="todo-group-label">지난 마감 <span>{overdue.length}</span></h3>
             {list(overdue)}
           </section>}
-          {rest.length > 0 && <section className="todo-group" aria-label="할 일 목록">
+          {rest.length > 0 && <section className="todo-group" aria-label="나중에 할 일 목록">
             {overdue.length > 0 && <h3 className="todo-group-label">예정 · 기타 <span>{rest.length}</span></h3>}
             {list(rest)}
           </section>}

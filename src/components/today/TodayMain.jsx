@@ -81,7 +81,7 @@ function SlotLane({ slot, items, habits = [], groupItems = [], date, onAdd, onTo
   const { icon, cls } = SLOT_STYLE[slot];
   const count = items.length + habits.length + groupItems.length;
   return (
-    <section className={`today-lane ${cls}`} aria-label={`${slot} 할 일`}>
+    <section className={`today-lane ${cls}`} aria-label={`${slot} 계획`}>
       <h3 className="today-lane-label"><span aria-hidden="true">{icon}</span>{slot}
         {count > 0 && <span className="today-lane-count">{count}</span>}</h3>
       {count > 0 && (
@@ -93,13 +93,13 @@ function SlotLane({ slot, items, habits = [], groupItems = [], date, onAdd, onTo
       )}
       {adding ? (
         <form className="today-lane-add" onSubmit={handleAdd}>
-          <input className="today-lane-input" aria-label={`${slot} 할 일 추가`} placeholder="할 일 입력 후 Enter" autoFocus
+          <input className="today-lane-input" aria-label={`${slot} 계획 추가`} placeholder={`${slot}에 할 것 입력 후 Enter`} autoFocus
             value={title} readOnly={busy} onChange={e => setTitle(e.target.value)}
             onKeyDown={e => { if (e.key === 'Escape') close(); }}
             onBlur={() => { if (!title.trim() && !busy) close(); }} />
         </form>
       ) : (
-        <button type="button" className="today-lane-add-btn" aria-label={`${slot} 할 일 추가`} onClick={() => setAdding(true)}>+ 추가</button>
+        <button type="button" className="today-lane-add-btn" aria-label={`${slot} 계획 추가`} onClick={() => setAdding(true)}>+ 추가</button>
       )}
       {error && <p role="alert" className="habit-error">{error}</p>}
     </section>

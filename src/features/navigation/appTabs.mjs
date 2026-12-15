@@ -10,9 +10,9 @@
 // - everyViewOptional: 기능 추가 창에서 첫 보기까지 모든 보기를 따로 켜고 끈다.
 // 기본 탭 순서는 DEFAULT_TAB_ORDER다. 사용자는 기능 추가 창에서 순서를 바꿀 수 있다(탭 id로 저장).
 export const APP_TABS = [
-  { id: 'today', label: '⚔️ 할 일', desc: '시즌 목표·별자리 스킬 맵과 하루 계획·캘린더를 관리해요', views: [
+  { id: 'today', label: '⚔️ 계획', desc: '시즌 목표·별자리 스킬 맵과 하루 계획·캘린더를 관리해요', views: [
     { id: 'season', label: '목표', hideable: true, shownForNewAccount: true },
-    { id: 'today', label: '할 일', hideable: true },
+    { id: 'today', label: '오늘', hideable: true },
   ] },
   { id: 'time', label: '🕐 기록', desc: '타이머·시간표로 공부·활동 시간을 남겨요', views: [
     { id: 'planner', label: '기록' },
@@ -38,7 +38,7 @@ export const APP_TABS = [
   ] },
 ];
 
-// 기본 탭 순서: 할 일(목표·할 일)이 가장 왼쪽에 온다.
+// 기본 탭 순서: 계획(목표·오늘)이 가장 왼쪽에 온다.
 export const DEFAULT_TAB_ORDER = ['today', 'time', 'habits', 'memo', 'media', 'groups'];
 export const LEGACY_TAB_ORDER = APP_TABS.map(tab => tab.id);
 

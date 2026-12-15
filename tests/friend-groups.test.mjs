@@ -189,10 +189,10 @@ test('computeGroupLedger applies edited and deleted fines to totals, entries and
   assert.equal(applyFineAdjustments(base.byMember.a.events, []), base.byMember.a.events);
 });
 
-test('fine edit input and document match the rules (1원~MAX, 0 = 지우기)', () => {
+test('fine edit input and document match the rules (1원~MAX, 0 = 삭제)', () => {
   assert.equal(fineAmountError(5000), '');
   assert.equal(fineAmountError(MAX_FINE_ADJUST), '');
-  assert.match(fineAmountError(0), /지우기/);
+  assert.match(fineAmountError(0), /삭제/);
   assert.match(fineAmountError(MAX_FINE_ADJUST + 1), /까지/);
   assert.match(fineAmountError(NaN), /숫자/);
   assert.deepEqual(Object.keys(fineAdjustmentDoc(0, 'ts')).sort(), ['amount', 'updatedAt']);

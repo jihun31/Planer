@@ -1,4 +1,4 @@
-// 할 일 탭: 하루 계획 카드 아래에 월간 캘린더가 별도 카드로 배치되고 월별 목표 블록은 없다.
+// 계획 탭의 오늘 화면: 하루 계획 카드 아래에 월간 캘린더가 별도 카드로 배치되고 월별 목표 블록은 없다.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
 runDomTest(__filename,{

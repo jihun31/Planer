@@ -308,7 +308,7 @@ runDomTest(__filename,{
   // 하루 계획에 고정: 켠 습관만 칸을 고르고, 하루 계획과 습관 탭 어느 쪽에서 체크해도 같은 기록을 쓴다
   await step(`
     const plan=document.querySelector('#plan');
-    const lane=slot=>plan.querySelector('[aria-label="'+slot+' 할 일"]');
+    const lane=slot=>plan.querySelector('[aria-label="'+slot+' 계획"]');
     const planBox=()=>lane('저녁').querySelector('[aria-label="물 마시기 완료"]');
     assert(!plan.querySelector('.today-habit-item'),'고정하지 않은 습관은 하루 계획에 없어야 합니다.');
     (await openRow('물 마시기')).querySelector('[aria-label="수정"]').click();

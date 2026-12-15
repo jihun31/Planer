@@ -100,13 +100,13 @@ export default function LearningTab({ learning, active = false }) {
   }
   async function purgeArchivedActivity(activity) {
     const references = archivedActivityReferences(blocks,activity.id).length;
-    if (!window.confirm(`보관된 활동 '${activity.name}'을 영구 삭제할까요? 연결된 과거 기록 ${references}개에는 활동 이름과 색을 남깁니다. 이 삭제는 되돌릴 수 없습니다.`)) return;
+    if (!window.confirm(`보관된 활동 '${activity.name}'을 삭제할까요? 연결된 과거 기록 ${references}개에는 활동 이름과 색을 남깁니다. 이 삭제는 되돌릴 수 없습니다.`)) return;
     setArchiveBusyId(activity.id); setSaveError(''); setMessage('');
     try {
       await permanentlyDeleteArchivedActivity(activity.id);
       setIncludedIds(current => current.filter(id => id !== activity.id));
       setTargets(current => { const next = { ...current }; delete next[activity.id]; return next; });
-      setMessage(`'${activity.name}'을 영구 삭제했습니다. 과거 기록은 유지됩니다.`);
+      setMessage(`'${activity.name}'을 삭제했습니다. 과거 기록은 유지됩니다.`);
     } catch (err) {
       setSaveError(err.message || '보관된 활동을 삭제하지 못했습니다. 다시 시도해 주세요.');
     } finally { setArchiveBusyId(null); }
@@ -137,7 +137,7 @@ export default function LearningTab({ learning, active = false }) {
             value={targets[activity.id] ?? ''} onChange={e => setTargets(current => ({...current,[activity.id]:e.target.value}))}
             disabled={saving || !includedIds.includes(activity.id)} /> 분</label>
           {activity.archived && <button type="button" className="learning-purge" onClick={() => purgeArchivedActivity(activity)}
-            disabled={!!archiveBusyId || saving}>영구 삭제</button>}
+            disabled={!!archiveBusyId || saving}>삭제</button>}
         </div>)}</div> : <p>기록 화면에서 활동을 등록하면 여기에서 선택할 수 있습니다.</p>}
         {preview && <p className="learning-goal-preview">첫 활동 선택을 과거에 적용하면 이번 주 학습 시간이 {duration(s.weekMinutes)} → {duration(preview.weekMinutes)}로 바뀝니다.</p>}
         <p>활동별 목표는 각 활동의 진행도를 확인하는 기준입니다. 학습일 달성 여부는 위의 하루 합계 목표로 판단합니다.</p>
