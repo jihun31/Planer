@@ -190,24 +190,21 @@ export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDat
     for (const groupId of ids) {
       const raid = raidsById[groupId];
       if (!raid?.active) continue;
-      const rawDamage = computeRaidStudyDamage({
+      const damageOf = r => computeRaidStudyDamage({
         days: raidDays,
-        startDate: raid.startDate,
-        daysTotal: raid.daysTotal,
+        startDate: r.startDate,
+        daysTotal: r.daysTotal,
         today,
         extraMinutes,
       });
-      const patch = computeRaidSyncPatch({
-        raid,
-        uid,
-        memberName: displayName || '멤버',
-        rawDamage,
-      });
+      const memberName = displayName || '멤버';
+      // 화면의 레이드로 먼저 걸러 쓰기가 필요할 때만 트랜잭션을 연다(트랜잭션 안에서 최신 문서로 다시 계산).
+      const patch = computeRaidSyncPatch({ raid, uid, memberName, rawDamage: damageOf(raid) });
       if (!patch) continue;
       const key = `${groupId}:${patch.nextMine}`;
       if (raidInFlightRef.current.has(key)) continue;
       raidInFlightRef.current.add(key);
-      syncGroupRaidContribution(groupId, uid, patch.nextMine, patch.nextLogs)
+      syncGroupRaidContribution(groupId, uid, memberName, damageOf)
         .catch(() => {})
         .finally(() => { raidInFlightRef.current.delete(key); });
     }

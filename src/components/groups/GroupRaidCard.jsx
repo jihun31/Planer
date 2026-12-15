@@ -12,7 +12,7 @@ import { markOrder } from '../../features/groups/fineChart.mjs';
 import { EmojiPickerGrid, XpStepper } from '../season/EmojiColorPickers';
 
 export default function GroupRaidCard({ raidState, members }) {
-  const { raid, ready, save } = raidState;
+  const { raid, ready, start, saveSettings, end } = raidState;
   const [collapsed, setCollapsed] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -81,20 +81,16 @@ export default function GroupRaidCard({ raidState, members }) {
     if (!form.bossName.trim() || busy) return;
     setBusy(true);
     try {
-      const keepContribs = raid?.active ? (raid.contributions || {}) : {};
-      const keepLogs = raid?.active ? (raid.logs || []) : [`협동 레이드 "${form.bossName.trim()}"이(가) 시작됐어요!`];
-      await save({
-        active: true,
+      const settings = {
         bossEmoji: form.bossEmoji.trim() || '🐉',
         bossName: form.bossName.trim(),
         targetHours: Number(form.targetHours) || 60,
         daysTotal: Number(form.daysTotal) || 14,
-        startDate: raid?.active && raid.startDate ? raid.startDate : today,
         rewardText: form.rewardText.trim(),
         penaltyText: form.penaltyText.trim(),
-        contributions: keepContribs,
-        logs: keepLogs,
-      });
+      };
+      if (raid?.active) await saveSettings(settings);
+      else await start({ ...settings, startDate: today, logs: [`협동 레이드 "${settings.bossName}"이(가) 시작됐어요!`] });
       setModalOpen(false);
     } finally {
       setBusy(false);
@@ -105,7 +101,7 @@ export default function GroupRaidCard({ raidState, members }) {
     if (!raid || busy) return;
     setBusy(true);
     try {
-      await save({ ...raid, active: false });
+      await end();
     } finally {
       setBusy(false);
     }
@@ -115,13 +111,7 @@ export default function GroupRaidCard({ raidState, members }) {
     if (!raid || busy) return;
     setBusy(true);
     try {
-      await save({
-        ...raid,
-        active: true,
-        startDate: today,
-        contributions: {},
-        logs: [`새 협동 레이드 "${raid.bossName}"이(가) 시작됐어요!`],
-      });
+      await start({ ...raid, startDate: today, logs: [`새 협동 레이드 "${raid.bossName}"이(가) 시작됐어요!`] });
     } finally {
       setBusy(false);
     }
@@ -140,11 +130,14 @@ export default function GroupRaidCard({ raidState, members }) {
       color: swatchBackground(friendSwatch(colorOrder.indexOf(id))),
     };
   });
-  const totalDmg = Math.round(memberRows.reduce((s, m) => s + m.damage, 0) * 10) / 10;
+  // 나간 멤버의 기여도도 보스 체력에 들어간다(동기화의 처치 판정 computeRaidSyncPatch와 같은 합계).
+  const totalDmg = Math.round(Object.values(contribs).reduce((s, v) => s + (Number(v) || 0), 0) * 10) / 10;
   const maxHp = raid?.targetHours || 120;
   const remainHp = Math.max(0, Math.round((maxHp - totalDmg) * 10) / 10);
   const cleared = isActive && remainHp === 0;
   const pct = Math.min(100, Math.round((totalDmg / maxHp) * 100));
+  // 기여도는 목표를 넘어 저장될 수 있으므로 막대는 목표와 합계 중 큰 값을 100%로 본다.
+  const barMax = Math.max(maxHp, totalDmg);
   const ranked = [...memberRows].sort((a, b) => b.damage - a.damage);
   const elapsed = raid?.startDate ? Math.max(0, daysBetween(raid.startDate, today)) : 0;
   const daysLeft = Math.max(0, (raid?.daysTotal || 14) - elapsed);
@@ -179,7 +172,7 @@ export default function GroupRaidCard({ raidState, members }) {
           <div className="raid-bar-wrap">
             <div className="raid-bar-track">
               {memberRows.map(m => {
-                const w = maxHp > 0 ? Math.min(100, (m.damage / maxHp) * 100) : 0;
+                const w = (m.damage / barMax) * 100;
                 return (
                   <div
                     key={m.uid}

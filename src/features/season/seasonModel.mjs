@@ -373,16 +373,17 @@ export function computeRaidStudyDamage({ days = {}, startDate, daysTotal = 14, t
 
 /**
  * 현재 레이드 문서와 내 누적 공부 데미지를 비교해 갱신할 패치를 만든다.
- * 변화가 없으면 null을 반환해 불필요한 Firestore 쓰기를 막는다.
+ * 내 기여도는 다른 멤버 값과 상관없이 내 공부 기록 그대로 저장한다(목표를 넘는 부분은 화면에서만 자른다).
+ * 보스를 이미 잡았거나 변화가 없으면 null을 반환해 불필요한 Firestore 쓰기를 막는다.
  */
 export function computeRaidSyncPatch({ raid, uid, memberName, rawDamage }) {
   if (!raid?.active || !uid) return null;
   const contribs = raid.contributions && typeof raid.contributions === 'object' ? raid.contributions : {};
-  const prevMine = Math.round((Number(contribs[uid]) || 0) * 10) / 10;
-  const otherTotal = Object.entries(contribs).reduce((sum, [k, v]) => (k === uid ? sum : sum + (Number(v) || 0)), 0);
+  const total = Object.values(contribs).reduce((sum, v) => sum + (Number(v) || 0), 0);
   const target = Math.max(1, Number(raid.targetHours) || 120);
-  const maxMine = Math.max(0, Math.round((target - otherTotal) * 10) / 10);
-  const nextMine = Math.min(Math.max(0, Math.round((Number(rawDamage) || 0) * 10) / 10), maxMine);
+  if (total >= target) return null;
+  const prevMine = Math.round((Number(contribs[uid]) || 0) * 10) / 10;
+  const nextMine = Math.max(0, Math.round((Number(rawDamage) || 0) * 10) / 10);
   if (nextMine === prevMine) return null;
   const delta = Math.round((nextMine - prevMine) * 10) / 10;
   const logs = Array.isArray(raid.logs) ? raid.logs : [];

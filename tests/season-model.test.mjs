@@ -102,7 +102,7 @@ test('computeRaidStudyDamage는 레이드 기간 누적 공부 시간을 0.1 HP(
   assert.equal(computeRaidStudyDamage({ days: { '2026-12-15': { minutes: 5 } }, startDate: '2026-12-15', daysTotal: 14, today: '2026-12-15' }), 0);
 });
 
-test('computeRaidSyncPatch는 변화가 있을 때만 패치를 만들고 보스 남은 HP를 넘기지 않는다', () => {
+test('computeRaidSyncPatch는 변화가 있을 때만 패치를 만들고 내 기여도는 목표로 자르지 않는다', () => {
   const raid = {
     active: true,
     targetHours: 10,
@@ -116,13 +116,27 @@ test('computeRaidSyncPatch는 변화가 있을 때만 패치를 만들고 보스
   assert.equal(inc.nextMine, 1.3);
   assert.equal(inc.delta, 0.1);
   assert.equal(inc.nextLogs[0], '지민님이 집중으로 0.1 HP 데미지!');
-  // 보스 남은 HP(10 - 8.5 = 1.5)를 넘겨도 1.5로 캡
-  const cap = computeRaidSyncPatch({ raid, uid: 'u1', memberName: '지민', rawDamage: 3.0 });
-  assert.equal(cap.nextMine, 1.5);
-  assert.equal(cap.delta, 0.3);
+  // 보스 남은 HP(10 - 8.5 = 1.5)를 넘어도 내 공부 기록 그대로 저장(넘는 부분은 화면에서만 자른다)
+  const over = computeRaidSyncPatch({ raid, uid: 'u1', memberName: '지민', rawDamage: 3.0 });
+  assert.equal(over.nextMine, 3);
+  assert.equal(over.delta, 1.8);
+  // 보스를 이미 잡았으면(합계 >= 목표) 더 쓰지 않는다
+  const cleared = { ...raid, contributions: { u1: 3, u2: 8.5 } };
+  assert.equal(computeRaidSyncPatch({ raid: cleared, uid: 'u1', memberName: '지민', rawDamage: 4 }), null);
   // 기록 삭제 등으로 줄어든 경우 → 로그 없이 수치만 갱신
   const dec = computeRaidSyncPatch({ raid, uid: 'u1', memberName: '지민', rawDamage: 0.8 });
   assert.equal(dec.nextMine, 0.8);
   assert.equal(dec.delta, -0.4);
   assert.deepEqual(dec.nextLogs, ['기존 로그']);
+});
+
+test('computeRaidSyncPatch는 다른 멤버와 동시에 저장돼 합계가 목표를 넘어도 이미 받은 내 기여도를 깎지 않는다', () => {
+  // 목표 10에서 A 7·B 4가 거의 동시에 저장됨. A의 공부 기록은 그대로 7.
+  const raid = { active: true, targetHours: 10, contributions: { A: 7, B: 4 }, logs: [] };
+  const patch = computeRaidSyncPatch({ raid, uid: 'A', memberName: 'A', rawDamage: 7 });
+  assert.ok(patch === null || patch.nextMine >= 7, `A 기여도가 ${patch?.nextMine}로 줄었다`);
+  // 설정에서 목표를 낮춘 뒤에도 같다.
+  const lowered = { active: true, targetHours: 8, contributions: { A: 5, B: 4 }, logs: [] };
+  const patch2 = computeRaidSyncPatch({ raid: lowered, uid: 'A', memberName: 'A', rawDamage: 5 });
+  assert.ok(patch2 === null || patch2.nextMine >= 5, `A 기여도가 ${patch2?.nextMine}로 줄었다`);
 });
