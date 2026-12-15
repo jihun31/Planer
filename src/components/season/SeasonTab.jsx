@@ -10,6 +10,7 @@ import {
   computeQuestProgress,
   questDaysLeft,
   seasonTimeMetrics,
+  setSubquestDone,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, EmojiPickerGrid, XpStepper } from './EmojiColorPickers';
 import SkillMapModal from './SkillMapModal';
@@ -276,17 +277,7 @@ export default function SeasonTab({
     const targetSub = (quest.subquests || []).find(s => s.id === subId);
     if (!targetSub) return;
     const nextDone = !targetSub.done;
-    const saved = await saveBoard(prev => {
-      const { stats } = nextDone ? applyStatXp(prev.stats, quest.statId, 15) : { stats: prev.stats };
-      return {
-        ...prev,
-        stats,
-        activeQuests: prev.activeQuests.map(q => (q.id === quest.id ? {
-          ...q,
-          subquests: (q.subquests || []).map(s => (s.id === subId ? { ...s, done: nextDone } : s)),
-        } : q)),
-      };
-    });
+    const saved = await saveBoard(prev => setSubquestDone(prev, quest.id, subId, nextDone));
     if (!saved) return;
     // 오늘 할 일에 꽂혀있으면 같이 동기화
     const pinnedTask = pinnedMap.get(`${quest.id}:${subId}`);

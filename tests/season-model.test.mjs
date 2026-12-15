@@ -13,6 +13,7 @@ import {
   fmtHp,
   raidPaceGuide,
   seasonTimeMetrics,
+  setSubquestDone,
   statInfo,
   wouldCreateCycle,
 } from '../src/features/season/seasonModel.mjs';
@@ -139,4 +140,22 @@ test('computeRaidSyncPatch는 다른 멤버와 동시에 저장돼 합계가 목
   const lowered = { active: true, targetHours: 8, contributions: { A: 5, B: 4 }, logs: [] };
   const patch2 = computeRaidSyncPatch({ raid: lowered, uid: 'A', memberName: 'A', rawDamage: 5 });
   assert.ok(patch2 === null || patch2.nextMine >= 5, `A 기여도가 ${patch2?.nextMine}로 줄었다`);
+});
+
+test('setSubquestDone은 세부 단계를 완료하면 능력치에 15 XP를 주고, 해제하면 XP는 그대로 둔다', () => {
+  const board = {
+    stats: [{ id: 'invest', xp: 10, seasonXp: 0 }],
+    activeQuests: [
+      { id: 'q1', statId: 'invest', subquests: [{ id: 's1', done: false }, { id: 's2', done: false }] },
+      { id: 'q2', statId: 'invest', subquests: [{ id: 's1', done: false }] },
+    ],
+  };
+  const done = setSubquestDone(board, 'q1', 's1', true);
+  assert.equal(done.stats[0].xp, 25);
+  assert.deepEqual(done.activeQuests[0].subquests.map(s => s.done), [true, false]);
+  assert.equal(done.activeQuests[1], board.activeQuests[1]);
+  const undone = setSubquestDone(done, 'q1', 's1', false);
+  assert.equal(undone.stats[0].xp, 25);
+  assert.deepEqual(undone.activeQuests[0].subquests.map(s => s.done), [false, false]);
+  assert.equal(setSubquestDone(board, 'none', 's1', true), board);
 });

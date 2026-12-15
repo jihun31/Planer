@@ -3,7 +3,7 @@ import { subscribeScheduleSettings } from './features/planner/scheduleSettings';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./features/auth/useAuth";
 import { useSeasonBoard } from "./features/season/useSeasonBoard";
-import { applyStatXp, buildSharedPartySummary } from "./features/season/seasonModel.mjs";
+import { setSubquestDone } from "./features/season/seasonModel.mjs";
 import { useMediaList } from "./features/media/useMediaList";
 import { useTasks } from "./features/tasks/useTasks";
 import { useTodos } from "./features/todos/useTodos";
@@ -23,14 +23,9 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { useLearning } from './features/learning/useLearning';
 import { useDiscordLink, useServerInfo } from './features/discord/useDiscord';
 import { useTonkatsu } from './features/tonkatsu/useTonkatsu';
-import { useCheckInAlert, useCheckInAlertTime } from './features/tonkatsu/useCheckInAlert';
+import { useCheckInAlertTime } from './features/tonkatsu/useCheckInAlert';
 import { useMyFriendGroups } from './features/groups/useFriendGroups';
-import { useGroupBackgroundSync } from './features/groups/useGroupBackgroundSync';
-import { useMyGroupPlanData } from './features/groups/useMyGroupPlanData';
-import { toggleFriendDayPlan } from './features/groups/groupService';
-import { useGroupNudgeAlerts } from './features/groups/useGroupNudgeAlerts';
-import { useFocusSessions } from './features/groups/useFocusSessions';
-import { useFocusSessionAlerts } from './features/groups/useFocusSessionAlerts';
+import { useGroupServices } from './features/groups/useGroupServices';
 import FocusSessionPopup from './components/groups/FocusSessionPopup';
 import FocusBanner from './components/groups/FocusBanner';
 import { useHabits } from './features/habits/useHabits';
@@ -44,9 +39,8 @@ import { useMobileShortcuts } from './features/navigation/useMobileShortcuts';
 import { MobileHeader, MobileNav } from './components/mobile/MobileChrome';
 import { MobileHome, MobileServiceHeading, MobileServices } from './components/mobile/MobileHome';
 import { usePetPreferences } from './features/pet/usePetPreferences';
-import { isDayStarted, liveTodayMinutes, sharedPetFromProgress, visiblePetProgress } from './features/pet/petModel.mjs';
-import { activitySelectionForDate, countsAsLearning } from './features/learning/learningStats.mjs';
-import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart, useTimerElapsedMinutes } from './features/planner/runningTimer';
+import { useLivePet } from './features/pet/useLivePet';
+import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
 import { useGuideState } from './features/guide/useGuideState';
 import { useStartGuide } from './features/guide/useStartGuide';
 import { useCoachMarks } from './features/guide/useCoachMarks';
@@ -95,7 +89,6 @@ function App() {
   const runningTimerStart = useRunningTimerStart(user?.uid);
   const runningStudyTimer = useRunningStudyTimer(user?.uid);
   const runningActivityId = useRunningActivityId(user?.uid);
-  const studying = Boolean(runningStudyTimer);
   const [scheduleHistory, settingsReady, settingsError] = useCollection(user?.uid, subscribeScheduleSettings);
   const { currentView, currentTab, openedViews, openView, lastViewByTab, selectView, activateView, services, mobileRoute, setMobileRoute,
     routeService, mobilePage, viewShown, openService } = useAppNavigation(user?.uid, tabs);
@@ -107,94 +100,15 @@ function App() {
   const needsLearning = Boolean(openedViews.planner || openedViews.season || groupsOpened || friendGroups.groups.length > 0);
   const learning = useLearning(needsLearning && user?.uid ? user.uid : null,
     { full: Boolean(learningFull || openedViews.season || friendGroups.groups.length > 0) });
-  // 켜 둔 타이머의 기록이 오늘 학습 시간에 들어가는지: 저장된 기록과 같은 기준(학습 활동 선택·직접 입력 포함 여부).
-  const countsTimer = useMemo(() => {
-    const selection = activitySelectionForDate(learning.history, learning.stats.today);
-    const activityMap = Object.fromEntries(learning.activities.map(activity => [activity.id, activity]));
-    return metadata => countsAsLearning(learning.history, selection, activityMap, metadata);
-  }, [learning.history, learning.activities, learning.stats.today]);
-  // 공부 타이머를 켜 둔 동안 지난 분만큼 펫 단계가 실시간으로 오른다(시간 관리 타이머·친구 그룹 공유 펫).
-  const studyElapsedMinutes = useTimerElapsedMinutes(runningStudyTimer?.startTs);
-  const studyTimerCounts = Boolean(runningStudyTimer) && countsTimer(runningStudyTimer);
-  // 켜 둔 타이머의 활동에 펫을 정해 뒀으면 기본 펫 대신 그 펫이 보인다(단계는 같은 하루 목표 달성률).
-  // idlePet은 타이머가 꺼졌을 때 보일 기본 펫(앱을 닫을 때 친구에게 보낼 그림).
-  const { current: currentPet, idle: idlePet } = useMemo(() => {
-    if (!user) return { current: null, idle: null };
-    return visiblePetProgress(petPrefs, runningActivityId, {
-      todayMinutes: liveTodayMinutes({ todayMinutes: learning.stats.todayMinutes, elapsedMinutes: studyElapsedMinutes, counts: studyTimerCounts }),
-      goalMinutes: learning.stats.goal?.minutes ?? 0,
-      started: isDayStarted(learning.blocks, runningTimerStart, learning.stats.today),
-      studying,
-    });
-  }, [user, petPrefs, runningActivityId, learning.blocks, learning.stats.today, learning.stats.todayMinutes, learning.stats.goal, runningTimerStart,
-    studying, studyElapsedMinutes, studyTimerCounts]);
-  // 타이머 팝업 펫: 저장된 기록 분에서 시작해 팝업이 경과 시간만큼 단계를 올린다(경과 분을 두 번 더하지 않게 저장된 값만 넘긴다).
-  // 펫 종류는 타이머가 고른 활동으로 정한다(useTimerPet).
-  const petEnabled = Boolean(currentPet);
-  const timerPet = useMemo(() => {
-    if (!petEnabled) return null;
-    return {
-      prefs: petPrefs,
-      todayMinutes: learning.stats.todayMinutes,
-      goalMinutes: learning.stats.goal?.minutes ?? 0,
-      counts: countsTimer,
-    };
-  }, [petEnabled, petPrefs, learning.stats.todayMinutes, learning.stats.goal, countsTimer]);
-  // 친구 그룹에는 펫 종류와 지금 보이는 그림 번호를 공유한다(펫을 껐으면 null).
-  const sharedPet = useMemo(() => sharedPetFromProgress(currentPet, idlePet), [currentPet, idlePet]);
-  // 모든 그룹의 내 계획·인증: 학습 기록 자동 인증과 하루 계획에 고정한 그룹 계획이 같이 쓴다.
-  const myGroupPlanData = useMyGroupPlanData(user?.uid, friendGroups.groups);
-  useCheckInAlert(user?.uid, discordId, tonkatsu, checkInAlertTime, {
-    groups: friendGroups.groups,
-    groupsReady: friendGroups.ready,
-    groupDataById: myGroupPlanData,
-  });
-  const sharedParty = useMemo(
-    () => buildSharedPartySummary(seasonBoard.board, { blocks: learning.blocks, mediaItems: mediaList.items, season: seasonBoard.board.season }),
-    [seasonBoard.board, learning.blocks, mediaList.items],
-  );
-  useGroupBackgroundSync({
-    uid: user?.uid,
-    displayName: user?.displayName || '',
-    groups: friendGroups.groups,
-    groupDataById: myGroupPlanData,
-    learning,
-    pet: sharedPet,
-    sharedParty,
-    countsTimer,
-  });
+  const { countsTimer, currentPet, timerPet, sharedPet } = useLivePet({ signedIn: Boolean(user), petPrefs, learning, runningStudyTimer,
+    runningTimerStart, runningActivityId });
+  const { myGroupPlanData, groupPlans, toggleGroupPlan, focus, focusAlerts, focusRequest, openFocusAlert, openFocusSession } = useGroupServices({
+    user, discordId, tonkatsu, checkInAlertTime, friendGroups, learning, sharedPet, countsTimer,
+    seasonBoard, mediaItems: mediaList.items, runStart: runningStudyTimer?.startTs ?? null, activateView });
   const handleSyncQuestSub = useCallback((questId, subId, nextDone) => {
-    seasonBoard.updateBoard(prev => {
-      const quest = prev.activeQuests.find(q => q.id === questId);
-      if (!quest) return prev;
-      const { stats } = nextDone ? applyStatXp(prev.stats, quest.statId, 15) : { stats: prev.stats };
-      return {
-        ...prev,
-        stats,
-        activeQuests: prev.activeQuests.map(q => (q.id === questId ? {
-          ...q,
-          subquests: (q.subquests || []).map(s => (s.id === subId ? { ...s, done: nextDone } : s)),
-        } : q)),
-      };
-    }).catch(() => {});
+    seasonBoard.updateBoard(prev => setSubquestDone(prev, questId, subId, nextDone)).catch(() => {});
   }, [seasonBoard]);
-  // 하루 계획에 고정한 그룹 계획: 오늘 할 일 탭과 시간 관리 상단 줄이 같이 쓴다.
-  const groupPlans = useMemo(() => ({ groups: friendGroups.groups, dataById: myGroupPlanData }), [friendGroups.groups, myGroupPlanData]);
-  const toggleGroupPlan = useCallback((item, action, date) => toggleFriendDayPlan(item, action, user?.uid, date), [user?.uid]);
-  useGroupNudgeAlerts({ uid: user?.uid, groups: friendGroups.groups });
-  // 같이 집중 세션: 다른 탭에서 공부하는 동안에도 집중 시간 기록·이어 열기·알림이 돌아야 해서 앱 전체에 둔다.
-  const focus = useFocusSessions({ uid: user?.uid, groups: friendGroups.groups, runStart: runningStudyTimer?.startTs ?? null, pet: sharedPet });
-  const focusAlerts = useFocusSessionAlerts({ uid: user?.uid, focus });
-  const [focusRequest, setFocusRequest] = useState(null);
   const [shortcuts, saveShortcuts] = useMobileShortcuts(user?.uid, newAccount);
-  useEffect(() => window.electronAPI?.onCheckInAlertClick?.(() => activateView('groups-plans')), [activateView]);
-  useEffect(() => window.electronAPI?.onNudgeAlertClick?.(() => activateView('groups')), [activateView]);
-  const { dismiss: dismissFocusAlert } = focusAlerts;
-  const openFocusAlert = useCallback((item) => {
-    dismissFocusAlert(item.key);
-    setFocusRequest({ groupId: item.groupId });
-    activateView('groups-focus');
-  }, [dismissFocusAlert, activateView]);
   const push = usePush(isWebApp ? user?.uid : null);
   const signedIn = Boolean(user);
   useEffect(() => signedIn ? preloadLazyViews() : undefined, [signedIn]);
@@ -268,12 +182,6 @@ function App() {
     setTimerSwitch({ uid: user.uid, view: 'planner', activityId, quick: true });
     openView('planner');
   }, [user?.uid, openView]);
-  // 그 그룹의 같이 집중 화면을 연다(웹에서 세션 중에 공부를 시작할 때, 세션이 끝난 뒤 정지·닫기를 할 때).
-  const openFocusSession = useCallback(groupId => {
-    setFocusRequest({ groupId });
-    activateView('groups-focus');
-  }, [activateView]);
-
   const resumeAfterRest = activityId => {
     setRestTarget({ uid: user.uid, activityId });
     activateView('planner');
@@ -367,7 +275,7 @@ function App() {
       </header>}
       <UpdateBanner />
       {isWebApp && <PushPrompt push={push} />}
-      <FocusBanner banners={focusAlerts.banners} onOpen={openFocusAlert} onDismiss={dismissFocusAlert} />
+      <FocusBanner banners={focusAlerts.banners} onOpen={openFocusAlert} onDismiss={focusAlerts.dismiss} />
       <FocusSessionPopup key={user.uid} uid={user.uid} focus={focus} activities={learning.activities} blocks={learning.blocks}
         timerPet={timerPet} onStart={startFromFocusPopup} onOpenSession={openFocusSession} />
 

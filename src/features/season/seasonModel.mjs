@@ -76,6 +76,21 @@ export function applyStatXp(stats, statId, delta) {
   return { stats: next, leveledUp };
 }
 
+// 퀘스트의 세부 단계 하나를 완료·해제한 보드. 완료하면 퀘스트의 능력치에 15 XP를 준다. 퀘스트가 없으면 그대로다.
+export function setSubquestDone(board, questId, subId, nextDone) {
+  const quest = board.activeQuests.find(q => q.id === questId);
+  if (!quest) return board;
+  const { stats } = nextDone ? applyStatXp(board.stats, quest.statId, 15) : { stats: board.stats };
+  return {
+    ...board,
+    stats,
+    activeQuests: board.activeQuests.map(q => (q.id === questId ? {
+      ...q,
+      subquests: (q.subquests || []).map(s => (s.id === subId ? { ...s, done: nextDone } : s)),
+    } : q)),
+  };
+}
+
 export function daysBetween(fromDate, toDate) {
   if (!fromDate || !toDate) return 0;
   const a = new Date(`${fromDate}T00:00:00Z`).getTime();
