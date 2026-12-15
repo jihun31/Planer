@@ -8,7 +8,6 @@ import { useMediaList } from "./features/media/useMediaList";
 import { useTasks } from "./features/tasks/useTasks";
 import { useTodos } from "./features/todos/useTodos";
 import { useLegacyBlockMigration } from './features/planner/useLegacyBlockMigration';
-import { logout } from "./features/auth/authService";
 import { useGoogleLogin } from './features/auth/useGoogleLogin';
 import { LandingScreen, SplashScreen } from './components/auth/LandingScreen';
 import { isWebApp } from './lib/platform';
@@ -30,12 +29,16 @@ import FocusBanner from './components/groups/FocusBanner';
 import { useHabits } from './features/habits/useHabits';
 import { useSubViewKeys } from './features/navigation/useSubViewKeys';
 import { useAppNavigation } from './features/navigation/useAppNavigation';
+import { useAppDialogs } from './features/navigation/useAppDialogs';
 import { useTabVisibility } from './features/navigation/useTabVisibility';
 import { useTabOrder } from './features/navigation/useTabOrder';
-import { availableViews, orderTabs, tabAvailable, tabOfView, viewForTab, visibleTabs } from './features/navigation/appTabs.mjs';
+import { availableViews, orderTabs, tabOfView, visibleTabs } from './features/navigation/appTabs.mjs';
 import { isNewAccount } from './features/navigation/tabVisibility.mjs';
 import { useMobileShortcuts } from './features/navigation/useMobileShortcuts';
-import { MobileHeader, MobileNav } from './components/mobile/MobileChrome';
+import { MobileNav } from './components/mobile/MobileChrome';
+import AppHeader from './components/app/AppHeader';
+import AppTabNav from './components/app/AppTabNav';
+import AppDialogs from './components/app/AppDialogs';
 import { MobileHome, MobileServiceHeading, MobileServices } from './components/mobile/MobileHome';
 import { usePetPreferences } from './features/pet/usePetPreferences';
 import { useLivePet } from './features/pet/useLivePet';
@@ -45,7 +48,7 @@ import { useAppGuide } from './features/guide/useAppGuide';
 import StartChecklist from './components/guide/StartChecklist';
 import CoachBubble from './components/guide/CoachBubble';
 import FeatureIntro from './components/guide/FeatureIntro';
-import { ArrivalTab, FeatureDialog, FriendGroupsTab, HabitsTab, HelpDialog, MediaTab, MusicGallery, NotesTab, PetSettingsWindow, PlannerTab, ScheduleSettings, SeasonTab, WorksGallery, preloadLazyViews } from './features/navigation/lazyViews';
+import { ArrivalTab, FriendGroupsTab, HabitsTab, MediaTab, MusicGallery, NotesTab, PlannerTab, SeasonTab, WorksGallery, preloadLazyViews } from './features/navigation/lazyViews';
 
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
 const NO_HABITS = [];
@@ -78,10 +81,8 @@ function App() {
   const [learningFull, setLearningFull] = useState(false);
   const blockMigration = useLegacyBlockMigration(user?.uid);
   const serverInfo = useServerInfo(!!discord.link);
-  const [settingsUser, setSettingsUser] = useState(null);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [featuresOpen, setFeaturesOpen] = useState(false);
-  const [petDialogOpen, setPetDialogOpen] = useState(false);
+  const dialogs = useAppDialogs(user?.uid);
+  const { settingsUser, setHelpOpen, setSettingsUser, featuresOpen, setFeaturesOpen, setPetDialogOpen } = dialogs;
   const [petPrefs, updatePetPrefs] = usePetPreferences(user?.uid);
   const runningTimerStart = useRunningTimerStart(user?.uid);
   const runningStudyTimer = useRunningStudyTimer(user?.uid);
@@ -109,13 +110,6 @@ function App() {
   const push = usePush(isWebApp ? user?.uid : null);
   const signedIn = Boolean(user);
   useEffect(() => signedIn ? preloadLazyViews() : undefined, [signedIn]);
-  // 계정이 바뀌면 이전 계정에서 열어 둔 모달·선택 상태를 초기화한다.
-  useEffect(() => {
-    setHelpOpen(false);
-    setFeaturesOpen(false);
-    setPetDialogOpen(false);
-    setSettingsUser(null);
-  }, [user?.uid]);
   const { updateGuide, startShown, startSteps, startActions, coachMarks, shownIntro, nextIntro, onFeatureChange, showTabHint, arrowHint } = useAppGuide({
     uid: user?.uid, newAccount, learning, runningTimerStart, viewShown, activateView, tabVisibility, setTabVisible, featuresOpen });
   const controlVisible = tabVisibility.control;
@@ -189,64 +183,20 @@ function App() {
 
   return (
     <div className="app">
-      {isWebApp ? <MobileHeader user={user} settingsReady={settingsReady} onHelp={() => setHelpOpen(true)}
-        onSettings={() => setSettingsUser(user.uid)} onPet={() => setPetDialogOpen(true)} onLogout={logout} />
-      : <header className="header">
-        <div className="header-brand">
-          <span className="brand-icon">🗓</span>
-          <span className="brand-name">Planner</span>
-        </div>
-        <div className="header-user">
-          {user.photoURL && (
-            <img src={user.photoURL} alt="프로필" className="avatar" />
-          )}
-          <span className="user-name">{user.displayName}</span>
-          <button type="button" className="header-help" aria-label="사용법 보기" title="사용법"
-            onClick={() => setHelpOpen(true)}>?</button>
-          <button className="btn-signout" onClick={() => setSettingsUser(user.uid)} disabled={!settingsReady}>⚙ 설정</button>
-          <button className="btn-signout" onClick={() => setPetDialogOpen(true)}>🐾 펫</button>
-          <button className="btn-signout" onClick={logout}>로그아웃</button>
-        </div>
-      </header>}
+      <AppHeader user={user} settingsReady={settingsReady} onHelp={() => setHelpOpen(true)}
+        onSettings={() => setSettingsUser(user.uid)} onPet={() => setPetDialogOpen(true)} />
       <UpdateBanner />
       {isWebApp && <PushPrompt push={push} />}
       <FocusBanner banners={focusAlerts.banners} onOpen={openFocusAlert} onDismiss={focusAlerts.dismiss} />
       <FocusSessionPopup key={user.uid} uid={user.uid} focus={focus} activities={learning.activities} blocks={learning.blocks}
         timerPet={timerPet} onStart={startFromFocusPopup} onOpenSession={openFocusSession} />
 
-      <ErrorBoundary scope="창" resetKey={`${user.uid}-${settingsUser}-${helpOpen}-${featuresOpen}-${petDialogOpen}`}
-        onReset={() => { setSettingsUser(null); setHelpOpen(false); setFeaturesOpen(false); setPetDialogOpen(false); }}>
-        <Suspense fallback={null}>
-          {settingsUser === user.uid && <ScheduleSettings key={user.uid} uid={user.uid} history={scheduleHistory}
-            ready={settingsReady} error={settingsError} onClose={() => setSettingsUser(null)} discord={discord} serverInfo={serverInfo}
-            push={isWebApp ? push : null} />}
-          {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
-          {featuresOpen && <FeatureDialog tabs={orderTabs(tabOrder).filter(tab => tabAvailable(tab, tabContext))} context={tabContext} visibility={tabVisibility}
-            onChange={onFeatureChange} order={tabOrder} onOrderChange={setTabOrder} onClose={() => setFeaturesOpen(false)} />}
-          {petDialogOpen && <PetSettingsWindow uid={user.uid} showControl={controlVisible} prefs={petPrefs} onUpdate={updatePetPrefs}
-            onClose={() => setPetDialogOpen(false)} />}
-        </Suspense>
-      </ErrorBoundary>
-      {!isWebApp && <nav className="tab-nav">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            className={`tab-btn ${currentTab?.id === tab.id ? "tab-active" : ""}`}
-            onClick={() => activateView(viewForTab(tab, lastViewByTab))}
-          >
-            {tab.label}
-          </button>
-        ))}
-        <button type="button" className="tab-btn tab-add" onClick={() => setFeaturesOpen(true)}>＋ 기능 추가</button>
-        {/* 선택한 탭에 하위 화면이 있으면 탭 바 오른쪽 끝에서 전환한다(본문 위에 줄을 더 만들지 않는다). */}
-        {currentTab && currentTab.views.length > 1 && <div className="subtab-nav" role="group" aria-label={`${currentTab.label} 화면 선택`}>
-          {currentTab.views.map(view => <button key={view.id} type="button" aria-pressed={currentView === view.id} data-view={view.id}
-            className={`subtab-btn ${currentView === view.id ? 'subtab-active' : ''}`} onClick={() => activateView(view.id)}>
-            {view.label}
-          </button>)}
-          {showTabHint && <kbd className="key-hint" title="키보드 Tab 키로도 화면을 바꿀 수 있어요">Tab</kbd>}
-        </div>}
-      </nav>}
+      <AppDialogs uid={user.uid} dialogs={dialogs} schedule={{ history: scheduleHistory, ready: settingsReady, error: settingsError }}
+        discord={discord} serverInfo={serverInfo} push={push}
+        features={{ tabOrder, setTabOrder, tabContext, tabVisibility, onChange: onFeatureChange }}
+        pet={{ showControl: controlVisible, prefs: petPrefs, onUpdate: updatePetPrefs }} />
+      {!isWebApp && <AppTabNav tabs={tabs} currentTab={currentTab} currentView={currentView} lastViewByTab={lastViewByTab}
+        activateView={activateView} showTabHint={showTabHint} onAddFeature={() => setFeaturesOpen(true)} />}
 
       <main className="main">
         {dataError && <p role="alert">

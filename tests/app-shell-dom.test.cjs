@@ -35,6 +35,16 @@ runDomTest(__filename,{
     assert(document.querySelector('.tab-nav .tab-add'),'Add-feature tab is missing');
     assert(mounted()===1&&shown()===1,'Only the first view should be attached: '+mounted());
 
+    // 머리줄의 도움말과 탭 줄의 기능 추가는 각각 창을 연다. 닫으면 창이 사라진다.
+    document.querySelector('.header-help').click();
+    await wait(()=>document.querySelector('dialog.help-dialog[open]'),'Help dialog did not open');
+    document.querySelector('dialog.help-dialog .help-dialog-close').click();
+    await wait(()=>!document.querySelector('dialog.help-dialog'),'Help dialog did not close');
+    document.querySelector('.tab-nav .tab-add').click();
+    await wait(()=>document.querySelector('dialog.feature-dialog[open]'),'Feature dialog did not open');
+    document.querySelector('dialog.feature-dialog .help-dialog-close').click();
+    await wait(()=>!document.querySelector('dialog.feature-dialog'),'Feature dialog did not close');
+
     // 다른 탭을 누르면 그 화면이 붙고, 먼저 본 화면은 숨긴 채 남는다.
     const record=[...document.querySelectorAll('.tab-nav .tab-btn')].find(button=>button.textContent.includes('기록'));
     record.click();await wait(()=>mounted()===2,'Record view was not attached');
