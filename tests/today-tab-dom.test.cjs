@@ -17,6 +17,31 @@ runDomTest(__filename,{
     assert(cards.length>=2,'Calendar card is missing');
     assert(!cards[0].contains(cal()),'Calendar should be in a separate card below day plan');
     assert(!goals(),'월별 목표 should be removed');
+
+    // 우측 '할 일' 카드 너비, 수정/삭제 버튼 크기·간격, 인라인 수정 폼 넘침 여부 확인
+    const side=document.querySelector('.today-side');
+    const backlog=document.querySelector('.todo-backlog');
+    assert(side&&backlog,'Todo backlog card is missing');
+    const sideRect=side.getBoundingClientRect();
+    assert(sideRect.width>=250&&sideRect.width<=285,'Sidebar width should be compact: '+sideRect.width);
+    const editBtn=backlog.querySelector('.task-actions .th-edit');
+    const delBtn=backlog.querySelector('.task-actions .th-del');
+    assert(editBtn&&delBtn,'Todo action buttons are missing');
+    const editRect=editBtn.getBoundingClientRect();
+    const delRect=delBtn.getBoundingClientRect();
+    assert(editRect.width<=24&&editRect.height<=24,'Edit button should be compact: '+editRect.width+'x'+editRect.height);
+    assert(delRect.width<=24&&delRect.height<=24,'Delete button should be compact: '+delRect.width+'x'+delRect.height);
+    const btnGap=delRect.left-editRect.right;
+    assert(btnGap>=0&&btnGap<=4.5,'Gap between edit and delete buttons should be tight: '+btnGap);
+
+    editBtn.click();
+    await wait(()=>backlog.querySelector('.task-edit-form'),'Inline todo edit form did not open');
+    const cardRect=backlog.getBoundingClientRect();
+    const form=backlog.querySelector('.task-edit-form');
+    for(const el of form.querySelectorAll('input,button')){
+      const r=el.getBoundingClientRect();
+      assert(r.right<=cardRect.right+1,'Edit form control overflows backlog card: '+el.className+' '+r.right+'>'+cardRect.right);
+    }
     return 'ok';
   })()`);
   if(result!=='ok')throw Error(result);

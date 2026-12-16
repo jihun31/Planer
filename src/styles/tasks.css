@@ -26,7 +26,7 @@
 .task-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 7px 9px;
   background: var(--bg);
   border-radius: var(--radius-sm);
@@ -60,6 +60,23 @@
   padding: 2px 5px;
   border-radius: 4px;
   flex-shrink: 0;
+  white-space: nowrap;
+}
+.task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.task-actions .th-edit,
+.task-actions .th-del {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 .due-overdue { background: #fee2e2; color: #b91c1c; }
 .due-today   { background: #fef3c7; color: #92400e; }
@@ -94,7 +111,7 @@
 /* 하루 계획(넓게) + 오른쪽 열(습관·할 일·목표) */
 .today-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-columns: minmax(0, 1fr) minmax(256px, 276px);
   gap: 16px;
   align-items: start;
 }
@@ -437,9 +454,13 @@
 .todo-group-later > summary { display: list-item; cursor: pointer; }
 .todo-group-later[open] > summary { margin-bottom: 4px; }
 
+.todo-backlog { padding: 12px 14px; }
+.todo-backlog .today-block-hdr { padding-bottom: 8px; margin-bottom: 8px; }
+.todo-backlog .todo-groups { gap: 10px; }
 .todo-backlog .task-list { padding: 0; gap: 0; }
 .todo-backlog .task-item {
-  padding: 10px 2px;
+  gap: 6px;
+  padding: 7px 2px;
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--border);
@@ -589,10 +610,11 @@
 .th-edit{background:none;border:none;color:var(--text-light);cursor:pointer;font-size:.72rem;padding:3px 5px;border-radius:4px;flex-shrink:0;transition:all .12s}
 .th-edit:hover{color:var(--primary);background:var(--bg)}
 .task-item.task-editing{flex-direction:column;align-items:stretch;gap:6px}
-.task-edit-form{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
-.task-edit-form .task-edit-title{flex:1 1 140px;padding:6px 10px;font-size:.84rem}
-.task-edit-form .form-input-date{flex:0 0 auto}
-.task-edit-save,.task-edit-cancel{border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.75rem;padding:5px 9px;cursor:pointer;flex-shrink:0}
+.task-edit-form{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.task-edit-form .task-edit-title{flex:1 1 140px;min-width:0;padding:6px 9px;font-size:.83rem}
+.task-edit-form .form-input-date{flex:1 1 116px;min-width:0;max-width:100%;padding:5px 7px;font-size:.78rem}
+.task-edit-save,.task-edit-cancel{border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.75rem;padding:5px 8px;cursor:pointer;flex-shrink:0}
+.todo-backlog .task-edit-form .task-edit-title{flex-basis:100%}
 .task-edit-save{border-color:var(--primary);background:var(--primary);color:#fff}
 .task-edit-save:disabled,.task-edit-cancel:disabled{opacity:.55;cursor:default}
 .task-edit-error{margin:0;color:var(--red);font-size:.75rem}

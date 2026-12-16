@@ -46,8 +46,10 @@ export default function TodoItem({ todo, due, onDelete }) {
         onChange={() => onDelete(todo.id)} aria-label={`${todo.title} 완료 후 삭제`} />
       <span className="task-title">{todo.title}</span>
       {due && <span className={`task-due ${due.cls}`}>{due.text}</span>}
-      <button type="button" className="th-edit" title="수정" aria-label={`${todo.title} 수정`} onClick={start}>✎</button>
-      <button type="button" className="th-del" title="삭제" aria-label={`${todo.title} 삭제`} onClick={() => onDelete(todo.id)}>✕</button>
+      <span className="task-actions">
+        <button type="button" className="th-edit" title="수정" aria-label={`${todo.title} 수정`} onClick={start}>✎</button>
+        <button type="button" className="th-del" title="삭제" aria-label={`${todo.title} 삭제`} onClick={() => onDelete(todo.id)}>✕</button>
+      </span>
     </li>
   );
 }

@@ -31,6 +31,8 @@ html.web-app .day-plan-timetable .ds-table { min-width: 720px; }
   /* 넓은 표·격자는 가로로 밀어서 본다 */
   html.web-app table { display: block; max-width: 100%; overflow-x: auto; }
   html.web-app input, html.web-app select, html.web-app textarea { font-size: 16px; } /* iPhone이 입력할 때 확대하지 않게 */
+  html.web-app .task-actions { gap: 4px; }
+  html.web-app .task-actions .th-edit, html.web-app .task-actions .th-del { width: 28px; height: 28px; }
 }
 
 /* ----- 휴대폰 웹앱 화면 틀: 머리줄·프로필 메뉴·아래 메뉴 (components/mobile) ----- */
