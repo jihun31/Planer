@@ -948,7 +948,6 @@
       flex-shrink: 0;
     }
     .mabi-main-hdr.is-tinted {
-      box-shadow: inset 0 3px 0 var(--tree-color);
       background: linear-gradient(180deg, color-mix(in srgb, var(--tree-color) 5%, white), var(--surface));
     }
     .mabi-tab-btn .mabi-focus-fire { margin-left: 4px; }
@@ -1263,7 +1262,7 @@
 
     .mabi-pts-meta {
       display: flex;
-      justify-content: space-between;
+      justify-content: flex-end;
       align-items: center;
       font-size: 0.78rem;
       color: var(--text-muted);
@@ -1330,8 +1329,9 @@
       font-weight: 800;
       padding: 1px 7px;
       border-radius: 999px;
-      background: #ecfdf5;
-      color: #047857;
+      background: #fef3c7;
+      border: 1px solid #fde68a;
+      color: #b45309;
       white-space: nowrap;
     }
     .mabi-edit-form { flex-wrap: wrap; }
@@ -1424,13 +1424,6 @@
       cursor: pointer;
     }
     .mabi-done-toggle:hover { border-color: var(--primary); color: var(--text); }
-
-    .mabi-tier-guide {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      padding-top: 10px;
-      border-top: 1px dashed var(--border);
-    }
 
     /* 시즌 결산: 이번 시즌 승급한 스킬 */
     .promo-highlight {
@@ -2234,7 +2227,7 @@
     }
 
     function milestoneChip(item) {
-      return `★${clampDifficulty(item.difficulty)} · +${milestonePts(item)} pt`;
+      return `★${clampDifficulty(item.difficulty)}`;
     }
 
     // 현재 랭크에서 완료한 이정표 pt 합계 (지난 랭크 달성분은 이력으로만 남음)
@@ -2260,9 +2253,9 @@
     function renderDifficultySelect(id, value) {
       const cur = clampDifficulty(value);
       return `
-        <label class="mabi-diff-select" title="난이도가 높을수록 완료 시 수련치가 많이 올라요">
+        <label class="mabi-diff-select" title="난이도별 수련치: ★1 +20pt ~ ★5 +100pt">
           <select id="${id}" aria-label="이정표 난이도">
-            ${[1, 2, 3, 4, 5].map(d => `<option value="${d}" ${d === cur ? 'selected' : ''}>★${d} · +${d * PTS_PER_DIFFICULTY} pt</option>`).join('')}
+            ${[1, 2, 3, 4, 5].map(d => `<option value="${d}" ${d === cur ? 'selected' : ''}>★${d}</option>`).join('')}
           </select>
         </label>
       `;
@@ -2288,15 +2281,6 @@
     function rankTitle(rankIdx) {
       const idx = rankIdx || 0;
       return [...RANK_TITLES].reverse().find(t => idx >= t.from).title;
-    }
-    function nextRankTitle(rankIdx) {
-      const idx = rankIdx || 0;
-      return RANK_TITLES.find(t => t.from > idx) || null;
-    }
-    function rankTitleGuide(rankIdx) {
-      const next = nextRankTitle(rankIdx);
-      const cur = `현재 ${rankTitle(rankIdx)} 티어`;
-      return next ? `${cur} · ${rankLabel(next.from)} 도달 시 '${next.title}' 티어 해금` : `${cur} · 최고 티어 달성`;
     }
 
     // 예전 형식(pts·bonusPct·done·max) 이정표를 난이도(1~5) + 완료 체크 형식으로 맞춤
@@ -3300,7 +3284,7 @@
           <div class="mabi-train-left">
             <button type="button" class="mabi-check" data-mabi-check="${key}" title="완료 체크" aria-label="${escapeHtml(it.title)} 완료"></button>
             <span class="mabi-train-title">${escapeHtml(it.title)}</span>
-            <span class="mabi-bonus-chip">${milestoneChip(it)}</span>
+            <span class="mabi-bonus-chip" title="+${milestonePts(it)} pt">${milestoneChip(it)}</span>
           </div>
           <div class="mabi-train-actions">
             <button type="button" class="mabi-act-btn is-icon" data-mabi-edit-item="${it.id}" title="이정표 수정">✏️</button>
@@ -3346,7 +3330,6 @@
 
           <div>
             <div class="mabi-pts-meta">
-              <span>현재 수련치 <small>· 이번 랭크 활동 ${sk.rankHours || 0}h (1h = +${PTS_PER_HOUR} pt)</small></span>
               <span class="mabi-pts-right">
                 <strong>${curPts} / ${reqPts} pt</strong>
                 ${isMax ? '' : `<button type="button" class="mabi-act-btn is-mini" data-mabi-log-hour="${st.id}:${sk.id}" title="활동 시간 자동 누적 체험">+1h 기록</button>`}
@@ -3378,7 +3361,7 @@
                       <div class="mabi-train-left">
                         <span class="mabi-check is-checked" aria-hidden="true">✓</span>
                         <span class="mabi-train-title">${escapeHtml(it.title)}</span>
-                        <span class="mabi-bonus-chip">${milestoneChip(it)}</span>
+                        <span class="mabi-bonus-chip" title="+${milestonePts(it)} pt">${milestoneChip(it)}</span>
                       </div>
                       <button type="button" class="mabi-act-btn" data-mabi-undo="${st.id}:${sk.id}:${it.id}">↺ 복구</button>
                     </div>
@@ -3393,8 +3376,6 @@
             ${renderDifficultySelect('mabiNewItemDifficulty', 2)}
             <button type="submit" class="btn-outline">+ 추가</button>
           </form>
-
-          <div class="mabi-tier-guide">${rankTitleGuide(sk.rankIdx)}</div>
         </div>
       `;
     }
@@ -3461,13 +3442,11 @@
 
       const editingStat = state.mapEditingStatId ? state.stats.find(s => s.id === state.mapEditingStatId) : null;
       const isSingle = st?.kind === 'single' && skills.length <= 1;
-      const totalHours = visibleStats.reduce((a, s) => a + domainHours(s.id), 0);
 
       openModal(`
         <div class="modal-hdr">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <span class="modal-ttl">📖 스킬 도감</span>
-            <span class="preview-pill" style="background:#eef2ff; color:#4338ca; border-color:#c7d2fe;">총 누적 ${totalHours}h · 달성 항목 숨김</span>
           </div>
           <button type="button" class="modal-close" data-close-modal>✕</button>
         </div>
@@ -3584,7 +3563,7 @@
                 <div class="mabi-main-title">
                   <span class="mabi-tint-ico">${st.emoji}</span>
                   <span>${escapeHtml(st.name)}</span>
-                  <span class="mabi-rank-pill tier-${rankTier(isSingle ? (selectedSkill?.rankIdx || 0) : domainRankIdx(st.id))}">${isSingle ? rankLabel(selectedSkill?.rankIdx || 0) : `종합 ${rankLabel(domainRankIdx(st.id))}`}</span>
+                  <span class="mabi-rank-pill tier-${rankTier(isSingle ? (selectedSkill?.rankIdx || 0) : domainRankIdx(st.id))}">${rankLabel(isSingle ? (selectedSkill?.rankIdx || 0) : domainRankIdx(st.id))}</span>
                   <span class="mabi-kind-badge">누적 ${domainHours(st.id)}h</span>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
