@@ -875,8 +875,16 @@
     /* 전체 탭: 카드 그리드 ([Image #2] 스타일) */
     .mabi-all-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
+    }
+    .mabi-all-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 16px 0;
+    }
+    @media (max-width: 720px) {
+      .mabi-all-grid { grid-template-columns: 1fr !important; }
     }
     .mabi-all-card {
       border: 1.5px solid var(--border);
@@ -971,10 +979,39 @@
       color: #92400e;
       white-space: nowrap;
     }
-    .mabi-rank-pill.is-master {
-      background: #ede9fe;
+    /* 랭크 티어 시각 진화: 브론즈 → 실버/블루 → 골드/앰버 → 프리즘/보라 */
+    .mabi-rank-pill.tier-bronze { background: #f5ede4; color: #8a5a32; }
+    .mabi-rank-pill.tier-silver { background: #e0edff; color: #1d4ed8; }
+    .mabi-rank-pill.tier-gold { background: #fef3c7; color: #92400e; box-shadow: inset 0 0 0 1px #fcd34d; }
+    .mabi-rank-pill.tier-prism {
+      background: linear-gradient(90deg, #ede9fe, #fce7f3, #e0f2fe);
       color: #5b21b6;
+      box-shadow: inset 0 0 0 1px #c4b5fd;
     }
+    .mabi-bar-fill.tier-bronze { background: #b7814f; }
+    .mabi-bar-fill.tier-silver { background: #3b82f6; }
+    .mabi-bar-fill.tier-gold { background: #f59e0b; }
+    .mabi-bar-fill.tier-prism { background: linear-gradient(90deg, #8b5cf6, #ec4899, #0ea5e9); }
+    .mabi-all-card.tier-silver { border-color: #bfdbfe; }
+    .mabi-all-card.tier-gold { border-color: #fcd34d; background: linear-gradient(180deg, #fffbeb, var(--surface) 45%); }
+    .mabi-all-card.tier-prism { border-color: #c4b5fd; background: linear-gradient(180deg, #f5f3ff, var(--surface) 45%); }
+    .mabi-detail-panel.tier-silver { border-top: 3px solid #3b82f6; }
+    .mabi-detail-panel.tier-gold { border-top: 3px solid #f59e0b; }
+    .mabi-detail-panel.tier-prism { border-top: 3px solid #8b5cf6; }
+    .mabi-detail-panel.tier-bronze { border-top: 3px solid #b7814f; }
+    .mabi-title-chip {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background: var(--surface);
+      white-space: nowrap;
+    }
+    .mabi-title-chip.tier-silver { border-color: #bfdbfe; color: #1d4ed8; }
+    .mabi-title-chip.tier-gold { border-color: #fcd34d; color: #92400e; }
+    .mabi-title-chip.tier-prism { border-color: #c4b5fd; color: #6d28d9; }
     .mabi-side-add {
       margin-top: 6px;
       padding: 8px 10px;
@@ -1105,7 +1142,7 @@
       background: var(--tree-color, var(--primary));
       transition: width 0.22s ease;
     }
-    .mabi-bar-fill.is-ready { background: #10b981; }
+    .mabi-bar-fill.is-ready { background: #10b981 !important; }
 
     .mabi-detail-panel {
       background: var(--surface);
@@ -1166,6 +1203,8 @@
       margin-bottom: 5px;
     }
     .mabi-pts-meta strong { color: var(--text); font-size: 0.84rem; }
+    .mabi-pts-meta small { font-size: 0.72rem; color: var(--text-light); }
+    .mabi-pts-right { display: inline-flex; align-items: center; gap: 8px; }
 
     .mabi-train-list {
       display: flex;
@@ -1186,9 +1225,78 @@
       opacity: 0.65;
       background: #f8fafc;
     }
+    .mabi-train-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
     .mabi-train-title {
       font-size: 0.84rem;
       font-weight: 700;
+      color: var(--text);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mabi-check {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      border: 1.5px solid #cbd5e1;
+      background: var(--surface);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .mabi-check:hover { border-color: #10b981; background: #ecfdf5; }
+    .mabi-check.is-checked { background: #10b981; border-color: #10b981; cursor: default; }
+    .mabi-bonus-chip {
+      flex-shrink: 0;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      color: #047857;
+      white-space: nowrap;
+    }
+    .mabi-edit-form { flex-wrap: wrap; }
+    .mabi-edit-form > input[type="text"] {
+      flex: 1;
+      min-width: 160px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 0.8rem;
+      background: var(--surface);
+      color: var(--text);
+    }
+    .mabi-pct-input {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .mabi-inline-form .mabi-pct-input input,
+    .mabi-pct-input input {
+      flex: 0 0 56px;
+      min-width: 0;
+      width: 56px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 6px;
+      font-size: 0.8rem;
+      text-align: right;
+      background: var(--surface);
       color: var(--text);
     }
     .mabi-train-meta {
@@ -1217,7 +1325,11 @@
     }
     .mabi-act-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary-dark); background: var(--primary-light); }
     .mabi-act-btn.is-quest { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
-    .mabi-act-btn.is-linked { background: #fef3c7; border-color: #f59e0b; color: #92400e; cursor: default; }
+    .mabi-act-btn.is-linked { background: #fef3c7; border-color: #fcd34d; color: #92400e; cursor: default; }
+    .mabi-act-btn.is-icon { padding: 4px 7px; }
+    .mabi-act-btn.is-mini { padding: 2px 8px; font-size: 0.7rem; }
+    .mabi-act-btn.is-danger { color: #b91c1c; }
+    .mabi-act-btn.is-danger:hover:not(:disabled) { border-color: #fca5a5; color: #b91c1c; background: #fef2f2; }
     .mabi-act-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .mabi-done-toggle {
@@ -1236,15 +1348,39 @@
     }
     .mabi-done-toggle:hover { border-color: var(--primary); color: var(--text); }
 
-    .mabi-bonus-box {
-      padding: 10px 12px;
-      border-radius: 9px;
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      font-size: 0.78rem;
+    .mabi-tier-guide {
+      font-size: 0.75rem;
       color: var(--text-muted);
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
     }
-    .mabi-bonus-box strong { color: var(--text); }
+
+    /* 시즌 결산: 이번 시즌 승급한 스킬 */
+    .promo-highlight {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .promo-highlight-hdr { display: flex; justify-content: space-between; align-items: center; font-size: 0.86rem; }
+    .promo-highlight-hdr span { font-size: 0.74rem; color: var(--text-muted); font-weight: 700; }
+    .promo-empty { font-size: 0.78rem; color: var(--text-muted); }
+    .promo-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.82rem;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: var(--bg);
+    }
+    .promo-name { font-weight: 700; }
+    .promo-ranks { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); }
+    .promo-date { font-size: 0.72rem; color: var(--text-light); }
 
     .mabi-inline-form {
       display: flex;
@@ -1663,6 +1799,11 @@
       mapStatId: 'all',
       mapSelectedSkillId: 'sk-inv-corp',
       mapShowDoneItems: false,
+      mapEditingItemId: null,
+      // 이번 시즌 승급 기록 (리포트 · 결산 하이라이트)
+      seasonPromotions: [
+        { statId: 'ai', skillName: 'LLM · 에이전트', fromRank: 7, toRank: 8, date: '2026-12-28' },
+      ],
       mapEditingStatId: null,
       mapShowAddStat: false,
       mapShowAddSubSkill: false,
@@ -1690,7 +1831,6 @@
         invest: [
           {
             id: 'sk-inv-corp', icon: '🔎', name: '기업 분석', rankIdx: 7, hours: 48,
-            bonus: '투자 인사이트 +2, 리포트 완성도 +1',
             items: [
               { id: 'mi-inv-1', title: '재무제표 3종 기초 읽기 완료', pts: 20, done: 1, max: 1, mode: 'media', unit: '강', target: 10 },
               { id: 'mi-inv-2', title: '기업분석 강의 완강 & 3개 기업 리포트', pts: 35, done: 1, max: 2, questId: 'q-stock', mode: 'media', unit: '강', target: 24 },
@@ -1700,7 +1840,6 @@
           },
           {
             id: 'sk-inv-macro', icon: '🌐', name: '매크로', rankIdx: 4, hours: 24,
-            bonus: '거시 흐름 파악 +2',
             items: [
               { id: 'mi-mac-1', title: 'FOMC 의사록 핵심 요약 정리', pts: 25, done: 2, max: 4, mode: 'check', unit: '', target: 0 },
               { id: 'mi-mac-2', title: '금리 · 환율 · 유동성 사이클 도서 완독', pts: 50, done: 0, max: 1, mode: 'media', unit: '권', target: 2 },
@@ -1708,7 +1847,6 @@
           },
           {
             id: 'sk-inv-psych', icon: '🧠', name: '투자 심리', rankIdx: 2, hours: 14,
-            bonus: '원칙 준수력 +2',
             items: [
               { id: 'mi-psy-1', title: '나만의 매매 원칙 10개 정립', pts: 40, done: 1, max: 1, mode: 'check', unit: '', target: 0 },
               { id: 'mi-psy-2', title: '인지편향 복기 노트 5회 작성', pts: 20, done: 1, max: 5, mode: 'check', unit: '', target: 0 },
@@ -1718,7 +1856,6 @@
         ai: [
           {
             id: 'sk-ai-agent', icon: '🤖', name: 'LLM · 에이전트', rankIdx: 8, hours: 52,
-            bonus: '설계력 +2, 자동화 감각 +2',
             items: [
               { id: 'mi-ai-1', title: 'LLM API & 도구 호출 기초 실습', pts: 25, done: 1, max: 1, mode: 'record', unit: 'h', target: 15 },
               { id: 'mi-ai-2', title: 'AI 에이전트 사이드 프로젝트 MVP 배포', pts: 40, done: 1, max: 2, questId: 'q-ai', mode: 'record', unit: 'h', target: 40 },
@@ -1727,7 +1864,6 @@
           },
           {
             id: 'sk-ai-cs', icon: '💻', name: 'CS 기초', rankIdx: 5, hours: 31,
-            bonus: '기초 체력 +3',
             items: [
               { id: 'mi-cs-1', title: '운영체제(OSTEP) 핵심 챕터 정리', pts: 25, done: 2, max: 4, mode: 'record', unit: 'h', target: 25 },
               { id: 'mi-cs-2', title: '네트워크 · DB 핵심 개념 노트', pts: 25, done: 1, max: 3, mode: 'check', unit: '', target: 0 },
@@ -1737,7 +1873,6 @@
         guitar: [
           {
             id: 'sk-gt-tech', icon: '🎸', name: '주법 연습', rankIdx: 5, hours: 28,
-            bonus: '운지 정확도 +2, 리듬감 +1',
             items: [
               { id: 'mi-gt-1', title: '기본 코드 전환 & 아르페지오 70BPM', pts: 30, done: 1, max: 1, mode: 'check', unit: '', target: 0 },
               { id: 'mi-gt-2', title: '핑거스타일 1곡 완주 (Autumn Leaves)', pts: 40, done: 1, max: 2, questId: 'q-guitar', mode: 'check', unit: '', target: 0 },
@@ -1746,14 +1881,12 @@
           },
           {
             id: 'sk-gt-copy', icon: '🎵', name: '곡 카피', rankIdx: 3, hours: 17,
-            bonus: '청음 +2',
             items: [
               { id: 'mi-gc-1', title: '좋아하는 곡 1절 카피 완료', pts: 35, done: 1, max: 3, mode: 'check', unit: '', target: 0 },
             ],
           },
           {
             id: 'sk-gt-theory', icon: '🎼', name: '코드 · 이론', rankIdx: 2, hours: 10,
-            bonus: '화성 이해도 +2',
             items: [
               { id: 'mi-gth-1', title: '재즈 보이싱 & II-V-I 3개 키 연습', pts: 35, done: 1, max: 3, mode: 'check', unit: '', target: 0 },
             ],
@@ -1762,14 +1895,12 @@
         lang: [
           {
             id: 'sk-lg-listen', icon: '🎧', name: '듣기', rankIdx: 3, hours: 16,
-            bonus: '청해 감각 +2',
             items: [
               { id: 'mi-ll-1', title: '자막 없이 영상/팟캐스트 10편 듣기', pts: 15, done: 4, max: 10, mode: 'media', unit: '편', target: 10 },
             ],
           },
           {
             id: 'sk-lg-read', icon: '📰', name: '읽기', rankIdx: 3, hours: 14,
-            bonus: '독해 속도 +2',
             items: [
               { id: 'mi-lr-1', title: '원서 · 뉴스 아티클 20편 정독', pts: 10, done: 4, max: 20, mode: 'media', unit: '편', target: 20 },
               { id: 'mi-lr-2', title: 'JLPT N2 단어장 1회독', pts: 40, done: 0, max: 1, mode: 'check', unit: '', target: 0 },
@@ -1777,14 +1908,12 @@
           },
           {
             id: 'sk-lg-speak', icon: '🗣️', name: '말하기', rankIdx: 2, hours: 7,
-            bonus: '표현력 +2',
             items: [
               { id: 'mi-ls-1', title: '쉐도잉 20분 세션 10회', pts: 15, done: 2, max: 10, mode: 'check', unit: '', target: 0 },
             ],
           },
           {
             id: 'sk-lg-write', icon: '✍️', name: '쓰기', rankIdx: 1, hours: 5,
-            bonus: '문장력 +2',
             items: [
               { id: 'mi-lw-1', title: '짧은 외국어 일기 14일 작성', pts: 10, done: 3, max: 14, mode: 'check', unit: '', target: 0 },
             ],
@@ -1793,7 +1922,6 @@
         book: [
           {
             id: 'sk-bk-main', icon: '📚', name: '독서', rankIdx: 4, hours: 38,
-            bonus: '사고 깊이 +2, 어휘력 +1',
             items: [
               { id: 'mi-bk-1', title: '독서 메모 루틴 3권 정착', pts: 30, done: 1, max: 1, mode: 'media', unit: '권', target: 3 },
               { id: 'mi-bk-2', title: '《인간 본성의 법칙》 완독 & 1p 서평', pts: 40, done: 1, max: 2, questId: 'q-book1', mode: 'media', unit: 'p', target: 640 },
@@ -1804,7 +1932,6 @@
         workout: [
           {
             id: 'sk-wo-main', icon: '🏃', name: '운동', rankIdx: 3, hours: 24,
-            bonus: '기초 체력 +3, 집중 지구력 +1',
             items: [
               { id: 'mi-wo-1', title: '주 3회 운동 루틴 4주 유지', pts: 25, done: 2, max: 4, mode: 'check', unit: '', target: 0 },
               { id: 'mi-wo-2', title: '5km 러닝 쉬지 않고 완주', pts: 50, done: 0, max: 1, mode: 'check', unit: '', target: 0 },
@@ -2004,10 +2131,83 @@
       return idx === MABI_RANKS.length - 1 ? '1랭크 ★' : `${r}랭크`;
     }
 
-    function skillPts(skill) {
-      const sum = (skill?.items || []).reduce((acc, it) => acc + (it.done || 0) * (it.pts || 0), 0);
-      return Math.min(100, Number(sum.toFixed(2)));
+    // 랭크별 필요 활동 시간: 연습 4h부터 1랭크 직전까지 점진 증가
+    function rankRequiredHours(rankIdx) {
+      return 4 + Math.max(0, rankIdx || 0) * 3;
     }
+
+    // 현재 랭크에서 완료한 이정표 보너스(%) 합계
+    function skillBonusPct(skill) {
+      return (skill?.items || [])
+        .filter(it => it.completed && it.completedAtRank === skill.rankIdx)
+        .reduce((acc, it) => acc + (it.bonusPct || 0), 0);
+    }
+
+    function skillTimePct(skill) {
+      if (!skill) return 0;
+      return Math.round(((skill.rankHours || 0) / rankRequiredHours(skill.rankIdx)) * 100);
+    }
+
+    // 수련치(0~100 정수) = 활동 시간 자동 누적 + 이정표 완료 보너스
+    function skillPts(skill) {
+      if (!skill) return 0;
+      return Math.min(100, skillTimePct(skill) + skillBonusPct(skill));
+    }
+
+    // 랭크 티어(시각 진화): 연습~A 브론즈 → 9~5 실버 → 4~2 골드 → 1랭크 프리즘
+    function rankTier(rankIdx) {
+      const idx = rankIdx || 0;
+      if (idx >= MABI_RANKS.length - 1) return 'prism';
+      if (idx >= 12) return 'gold';
+      if (idx >= 7) return 'silver';
+      return 'bronze';
+    }
+
+    // 구간 자동 칭호
+    const RANK_TITLES = [
+      { from: 0, title: '입문' },
+      { from: 3, title: '수련생' },
+      { from: 7, title: '숙련가' },
+      { from: 12, title: '전문가' },
+      { from: 15, title: '마스터' },
+    ];
+    function rankTitle(rankIdx) {
+      const idx = rankIdx || 0;
+      return [...RANK_TITLES].reverse().find(t => idx >= t.from).title;
+    }
+    function nextRankTitle(rankIdx) {
+      const idx = rankIdx || 0;
+      return RANK_TITLES.find(t => t.from > idx) || null;
+    }
+    function rankTitleGuide(rankIdx) {
+      const next = nextRankTitle(rankIdx);
+      const cur = `현재 ${rankTitle(rankIdx)} 티어`;
+      return next ? `${cur} · ${rankLabel(next.from)} 도달 시 '${next.title}' 티어 해금` : `${cur} · 최고 티어 달성`;
+    }
+
+    // 예전 형식(pts·done·max) 이정표를 보너스 % + 완료 체크 형식으로 맞춤
+    function normalizeSkill(sk) {
+      if (sk.rankHours == null) sk.rankHours = Math.floor(rankRequiredHours(sk.rankIdx) * 0.4);
+      sk.items = (sk.items || []).map(it => {
+        const completed = it.completed ?? ((it.done || 0) >= (it.max || 1));
+        const out = {
+          id: it.id,
+          title: it.title,
+          bonusPct: Math.round(it.bonusPct ?? it.pts ?? 20),
+          completed,
+          mode: it.mode, unit: it.unit, target: it.target,
+        };
+        if (it.questId) out.questId = it.questId;
+        if (completed) out.completedAtRank = it.completedAtRank ?? sk.rankIdx;
+        return out;
+      });
+      delete sk.bonus;
+      return sk;
+    }
+    function normalizeSkillBook() {
+      Object.values(state.skillBook).forEach(list => list.forEach(normalizeSkill));
+    }
+    normalizeSkillBook();
 
     function domainSkills(statId) {
       return state.skillBook[statId] || [];
@@ -2025,8 +2225,7 @@
     }
 
     function isItemDone(item) {
-      if (item.questId && state.completedQuests.some(q => q.id === item.questId)) return true;
-      return (item.done || 0) >= (item.max || 1);
+      return Boolean(item.completed);
     }
 
     function isItemLinkedActive(item) {
@@ -2046,7 +2245,10 @@
         for (const sk of state.skillBook[statId]) {
           for (const it of sk.items) {
             if (it.questId === questId) {
-              it.done = it.max;
+              if (!it.completed) {
+                it.completed = true;
+                it.completedAtRank = sk.rankIdx;
+              }
               return `${sk.name} 수련치 반영!`;
             }
           }
@@ -2067,7 +2269,7 @@
           { id: 'friends', label: '파티' },
           { id: 'my', label: '계획' },
           { id: 'ledger', label: '벌금' },
-          { id: 'focus', label: '집중 🔥' },
+          { id: 'focus', label: '집중' },
         ];
         subNav.innerHTML = friendTabs.map(t =>
           `<button type="button" class="subtab-btn ${state.friendSubview === t.id ? 'subtab-active' : ''}" data-friend-subview="${t.id}" role="tab" aria-selected="${state.friendSubview === t.id}">${t.label}</button>`
@@ -2234,7 +2436,7 @@
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                 <strong style="font-size:0.96rem;">⏱️ 같이 집중 세션</strong>
                 <button type="button" class="fg-btn ${p.focusBuffActive ? '' : 'is-primary'}" id="btnToggleFocusJoin">
-                  ${p.focusBuffActive ? '세션에서 나가기' : '🔥 같이 집중 참여하기'}
+                  ${p.focusBuffActive ? '세션에서 나가기' : '같이 집중 참여하기'}
                 </button>
               </div>
               <div class="fg-grid">
@@ -2470,7 +2672,7 @@
 
             <div class="season-stat-box is-clickable" id="btnStreakMetric" title="주간 학습·히트맵 보기">
               <span class="season-stat-label">꾸준함 · 이번 주</span>
-              <span class="season-stat-val"><span class="streak-pill">🔥 ${s.streakDays}일</span> <small style="font-size:0.76rem; font-weight:600; color:var(--text-muted);">${formatMin(s.weekMinutes)}</small></span>
+              <span class="season-stat-val"><span class="streak-pill">${s.streakDays}일 연속</span> <small style="font-size:0.76rem; font-weight:600; color:var(--text-muted);">${formatMin(s.weekMinutes)}</small></span>
             </div>
 
             <div class="season-stat-box">
@@ -2956,15 +3158,53 @@
         name: st.kind === 'single' ? st.name : `${st.name} 기초`,
         rankIdx: 1,
         hours: 0,
-        bonus: `${st.name} 숙련도 +2`,
+        rankHours: 0,
         items: [
-          { id: `mi-${id}-1`, title: `${st.name} 첫 번째 이정표`, pts: 25, done: 0, max: 4, mode: 'check', unit: '', target: 0 },
+          { id: `mi-${id}-1`, title: `${st.name} 첫 번째 이정표`, bonusPct: 25, completed: false, mode: 'check', unit: '', target: 0 },
         ],
       }];
       return st;
     }
 
     // ===== B안 + 마비노기 PC 원작 스타일 스킬 도감 모달 =====
+    function renderMilestoneRow(st, sk, it) {
+      const key = `${st.id}:${sk.id}:${it.id}`;
+      if (state.mapEditingItemId === it.id) {
+        return `
+          <form class="mabi-train-item mabi-edit-form" id="mabiEditItemForm" data-stat-id="${st.id}" data-skill-id="${sk.id}" data-item-id="${it.id}">
+            <input type="text" id="mabiEditItemTitle" value="${escapeHtml(it.title)}" required aria-label="이정표 제목" />
+            <label class="mabi-pct-input">
+              <span>+</span>
+              <input type="number" id="mabiEditItemBonus" min="1" max="100" step="1" value="${it.bonusPct}" aria-label="보너스 %" />
+              <span>%</span>
+            </label>
+            <div class="mabi-train-actions">
+              <button type="button" class="mabi-act-btn is-danger" data-mabi-delete-item="${key}">삭제</button>
+              <button type="button" class="mabi-act-btn" data-mabi-edit-cancel>취소</button>
+              <button type="submit" class="mabi-act-btn is-quest">저장</button>
+            </div>
+          </form>
+        `;
+      }
+      const linked = isItemLinkedActive(it);
+      return `
+        <div class="mabi-train-item">
+          <div class="mabi-train-left">
+            <button type="button" class="mabi-check" data-mabi-check="${key}" title="완료 체크" aria-label="${escapeHtml(it.title)} 완료"></button>
+            <span class="mabi-train-title">${escapeHtml(it.title)}</span>
+            <span class="mabi-bonus-chip">+${it.bonusPct}%</span>
+          </div>
+          <div class="mabi-train-actions">
+            <button type="button" class="mabi-act-btn is-icon" data-mabi-edit-item="${it.id}" title="이정표 수정">✏️</button>
+            ${linked
+              ? `<span class="mabi-act-btn is-linked">시즌 진행 중</span>`
+              : `<button type="button" class="mabi-act-btn is-quest" data-skill-launch="${key}:main" title="이번 시즌 메인 퀘스트로 등록">⚔️ 메인</button>
+                 <button type="button" class="mabi-act-btn" data-skill-launch="${key}:side" title="이번 시즌 사이드 퀘스트로 등록">🌿 사이드</button>`}
+          </div>
+        </div>
+      `;
+    }
+
     function renderSkillDetailPanel(st, sk) {
       if (!sk) {
         return `<div class="mabi-detail-panel"><div class="empty-tier-box">하위 스킬을 선택하거나 추가해 보세요.</div></div>`;
@@ -2973,19 +3213,22 @@
       const isMax = sk.rankIdx >= MABI_RANKS.length - 1;
       const canRankUp = pts >= 100 && !isMax;
       const nextRank = isMax ? '마스터' : rankLabel(sk.rankIdx + 1);
+      const tier = rankTier(sk.rankIdx);
+      const reqHours = rankRequiredHours(sk.rankIdx);
       const activeItems = sk.items.filter(it => !isItemDone(it));
       const doneItems = sk.items.filter(it => isItemDone(it));
 
       return `
-        <div class="mabi-detail-panel" style="--tree-color:${st.color};">
+        <div class="mabi-detail-panel tier-${tier}" style="--tree-color:${st.color};">
           <div class="mabi-detail-head">
             <div>
               <div class="mabi-detail-title">
                 <span>${sk.icon || st.emoji}</span>
                 <span>${escapeHtml(sk.name)}</span>
-                <span class="mabi-rank-pill ${isMax ? 'is-master' : ''}">${rankLabel(sk.rankIdx)}</span>
+                <span class="mabi-rank-pill tier-${tier}">${rankLabel(sk.rankIdx)}</span>
+                <span class="mabi-title-chip tier-${tier}">${rankTitle(sk.rankIdx)}</span>
               </div>
-              <div class="mabi-detail-sub">합계 100.00 달성 시 승급 (전부 채울 필요 없음) · 누적 ${sk.hours || 0}시간</div>
+              <div class="mabi-detail-sub">누적 ${sk.hours || 0}시간</div>
             </div>
             <button type="button" class="mabi-rankup-btn" data-mabi-rankup="${st.id}:${sk.id}" ${canRankUp ? '' : 'disabled'}>
               ${isMax ? '마스터 완료 ★' : `랭크 업 → ${nextRank}`}
@@ -2994,52 +3237,39 @@
 
           <div>
             <div class="mabi-pts-meta">
-              <span>현재 수련치</span>
-              <strong>${pts.toFixed(2)} / 100.00</strong>
+              <span>현재 수련치 <small>· 이번 랭크 ${sk.rankHours || 0} / ${reqHours}h</small></span>
+              <span class="mabi-pts-right">
+                <strong>${pts} / 100</strong>
+                ${isMax ? '' : `<button type="button" class="mabi-act-btn is-mini" data-mabi-log-hour="${st.id}:${sk.id}" title="활동 시간 자동 누적 체험">+1h 기록</button>`}
+              </span>
             </div>
             <div class="mabi-bar-track">
-              <div class="mabi-bar-fill ${pts >= 100 ? 'is-ready' : ''}" style="width:${pts}%;"></div>
+              <div class="mabi-bar-fill tier-${tier} ${pts >= 100 ? 'is-ready' : ''}" style="width:${pts}%;"></div>
             </div>
           </div>
 
           <div class="mabi-train-list">
             ${activeItems.length === 0 ? `
               <div class="empty-tier-box" style="padding:14px;">
-                진행 중인 이정표/수련 항목을 모두 달성했습니다! 아래에서 새 이정표를 추가하거나 <b>랭크 업</b>을 진행해 보세요.
+                진행 중인 이정표가 없어요. 아래에서 새 이정표를 추가해 보세요.
               </div>
-            ` : activeItems.map(it => {
-              const linked = isItemLinkedActive(it);
-              return `
-                <div class="mabi-train-item">
-                  <div style="min-width:0;">
-                    <div class="mabi-train-title">${escapeHtml(it.title)}</div>
-                    <div class="mabi-train-meta">+${Number(it.pts).toFixed(1)} · ${it.done}/${it.max}회${linked ? ' · 🔥 이번 시즌 퀘스트 연동 중' : ''}</div>
-                  </div>
-                  <div class="mabi-train-actions">
-                    <button type="button" class="mabi-act-btn" data-mabi-train="${st.id}:${sk.id}:${it.id}">수련 +1</button>
-                    ${linked
-                      ? `<span class="mabi-act-btn is-linked">🔥 시즌 진행 중</span>`
-                      : `<button type="button" class="mabi-act-btn is-quest" data-skill-launch="${st.id}:${sk.id}:${it.id}:main" title="이번 시즌 메인 퀘스트로 등록">⚔️ 메인</button>
-                         <button type="button" class="mabi-act-btn" data-skill-launch="${st.id}:${sk.id}:${it.id}:side" title="이번 시즌 사이드 퀘스트로 등록">🌿 사이드</button>`}
-                  </div>
-                </div>
-              `;
-            }).join('')}
+            ` : activeItems.map(it => renderMilestoneRow(st, sk, it)).join('')}
           </div>
 
           ${doneItems.length > 0 ? `
             <div>
               <button type="button" class="mabi-done-toggle" data-toggle-mabi-done>
-                <span>🏆 달성한 이정표 · 수련 항목 보기 (${doneItems.length})</span>
+                <span>🏆 달성한 이정표 보기 (${doneItems.length})</span>
                 <span>${state.mapShowDoneItems ? '접기 ▲' : '펼치기 ▼'}</span>
               </button>
               ${state.mapShowDoneItems ? `
                 <div class="mabi-train-list" style="margin-top:8px;">
                   ${doneItems.map(it => `
                     <div class="mabi-train-item is-done">
-                      <div style="min-width:0;">
-                        <div class="mabi-train-title">✓ ${escapeHtml(it.title)}</div>
-                        <div class="mabi-train-meta">+${Number(it.pts).toFixed(1)} · ${it.done}/${it.max}회 완료</div>
+                      <div class="mabi-train-left">
+                        <span class="mabi-check is-checked" aria-hidden="true">✓</span>
+                        <span class="mabi-train-title">${escapeHtml(it.title)}</span>
+                        <span class="mabi-bonus-chip">+${it.bonusPct}%</span>
                       </div>
                       <button type="button" class="mabi-act-btn" data-mabi-undo="${st.id}:${sk.id}:${it.id}">↺ 복구</button>
                     </div>
@@ -3050,16 +3280,66 @@
           ` : ''}
 
           <form class="mabi-inline-form" id="mabiAddItemForm" data-stat-id="${st.id}" data-skill-id="${sk.id}">
-            <input type="text" id="mabiNewItemTitle" placeholder="+ 새 이정표 / 수련 항목 추가 (예: 기업 리포트 1편 작성)" required />
-            <input type="number" id="mabiNewItemPts" min="5" max="100" step="5" value="25" style="flex:0 0 74px; min-width:74px;" title="1회당 수련치" />
-            <input type="number" id="mabiNewItemMax" min="1" max="20" step="1" value="2" style="flex:0 0 64px; min-width:64px;" title="목표 횟수" />
+            <input type="text" id="mabiNewItemTitle" placeholder="+ 새 이정표 추가 (예: 기업 리포트 1편 작성)" required />
+            <label class="mabi-pct-input" title="완료 시 보너스 수련치">
+              <span>+</span>
+              <input type="number" id="mabiNewItemBonus" min="1" max="100" step="1" value="25" aria-label="보너스 %" />
+              <span>%</span>
+            </label>
             <button type="submit" class="btn-outline">+ 추가</button>
           </form>
 
-          <div class="mabi-bonus-box">
-            다음 승급 보너스: <strong>${escapeHtml(sk.bonus || `${sk.name} 숙련도 +2`)}</strong>
-          </div>
+          <div class="mabi-tier-guide">${rankTitleGuide(sk.rankIdx)}</div>
         </div>
+      `;
+    }
+
+    // 카드 개수에 맞춰 빈 칸 없이 채우는 열 수: 1개 1열, 2·4개 2열, 그 외 3열
+    function allGridColumns(n) {
+      if (n === 1) return '1fr';
+      if (n === 2 || n === 4) return 'repeat(2, minmax(0, 1fr))';
+      return 'repeat(3, minmax(0, 1fr))';
+    }
+
+    function renderAllCard(s) {
+      const list = domainSkills(s.id);
+      const single = s.kind === 'single' && list.length <= 1;
+      const hot = domainHasSeasonQuest(s.id);
+      const rIdx = single ? (list[0]?.rankIdx || 0) : domainRankIdx(s.id);
+      const tier = rankTier(rIdx);
+      return `
+        <button type="button" class="mabi-all-card tier-${tier}" data-map-stat="${s.id}" style="--tree-color:${s.color};">
+          <div class="mabi-all-card-head">
+            <span class="mabi-all-card-name">
+              <span>${s.emoji}</span>
+              <span>${escapeHtml(s.name)}</span>
+              ${hot ? '<span class="mabi-season-tag">시즌</span>' : ''}
+            </span>
+            <span class="mabi-rank-pill tier-${tier}">${rankLabel(rIdx)}</span>
+          </div>
+          <div class="mabi-all-card-meta">누적 ${domainHours(s.id)}시간</div>
+          ${single ? `
+            <div style="margin-top:auto; padding-top:6px;">
+              <div class="mabi-bar-track">
+                <div class="mabi-bar-fill tier-${tier} ${skillPts(list[0]) >= 100 ? 'is-ready' : ''}" style="width:${skillPts(list[0])}%;"></div>
+              </div>
+            </div>
+          ` : `
+            <div class="mabi-mini-subs">
+              ${list.map(sk => {
+                const pts = skillPts(sk);
+                const skHot = skillHasSeasonQuest(sk);
+                return `
+                  <div class="mabi-mini-row">
+                    <span class="mabi-mini-name ${skHot ? 'is-hot' : ''}">${escapeHtml(sk.name)}</span>
+                    <div class="mabi-bar-track"><div class="mabi-bar-fill tier-${rankTier(sk.rankIdx)} ${pts >= 100 ? 'is-ready' : ''}" style="width:${pts}%;"></div></div>
+                    <span class="mabi-mini-rank">${rankLabel(sk.rankIdx)}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </button>
       `;
     }
 
@@ -3100,7 +3380,7 @@
               return `
                 <button type="button" class="mabi-tab-btn ${active ? 'is-active' : ''}" data-map-stat="${s.id}">
                   <span>${s.emoji} ${escapeHtml(s.name)}</span>
-                  ${hot ? '<span title="시즌 집중 중">🔥</span>' : ''}
+                  ${hot ? '<span class="mabi-season-tag">시즌</span>' : ''}
                 </button>
               `;
             }).join('')}
@@ -3183,51 +3463,16 @@
                 </form>
               </div>
             ` : state.mapStatId === 'all' ? `
-              <!-- 전체 탭: 카드 그리드 ([Image #2] 스타일) -->
+              <!-- 전체 탭: 세부 스킬 분야 / 단일 스킬 분야 구역 + 빈 칸 없는 자동 열 수 -->
               <div class="mabi-main-body">
-                <div class="mabi-all-grid">
-                  ${visibleStats.map(s => {
-                    const list = domainSkills(s.id);
-                    const single = s.kind === 'single' && list.length <= 1;
-                    const hot = domainHasSeasonQuest(s.id);
-                    const rIdx = single ? (list[0]?.rankIdx || 0) : domainRankIdx(s.id);
-                    const isMaster = rIdx >= MABI_RANKS.length - 1;
-                    return `
-                      <button type="button" class="mabi-all-card" data-map-stat="${s.id}" style="--tree-color:${s.color};">
-                        <div class="mabi-all-card-head">
-                          <span class="mabi-all-card-name">
-                            <span>${s.emoji}</span>
-                            <span>${escapeHtml(s.name)}</span>
-                            ${hot ? '<span class="mabi-season-tag">시즌</span>' : ''}
-                          </span>
-                          <span class="mabi-rank-pill ${isMaster ? 'is-master' : ''}">${rankLabel(rIdx)}</span>
-                        </div>
-                        <div class="mabi-all-card-meta">누적 ${domainHours(s.id)}시간 · ${single ? '단일 누적' : `하위 ${list.length}개`}</div>
-                        ${single ? `
-                          <div style="margin-top:auto; padding-top:6px;">
-                            <div class="mabi-bar-track">
-                              <div class="mabi-bar-fill ${skillPts(list[0]) >= 100 ? 'is-ready' : ''}" style="width:${skillPts(list[0])}%;"></div>
-                            </div>
-                          </div>
-                        ` : `
-                          <div class="mabi-mini-subs">
-                            ${list.map(sk => {
-                              const pts = skillPts(sk);
-                              const skHot = skillHasSeasonQuest(sk);
-                              return `
-                                <div class="mabi-mini-row">
-                                  <span class="mabi-mini-name ${skHot ? 'is-hot' : ''}">${skHot ? '🔥 ' : ''}${escapeHtml(sk.name)}</span>
-                                  <div class="mabi-bar-track"><div class="mabi-bar-fill ${pts >= 100 ? 'is-ready' : ''}" style="width:${pts}%;"></div></div>
-                                  <span class="mabi-mini-rank">${rankLabel(sk.rankIdx)}</span>
-                                </div>
-                              `;
-                            }).join('')}
-                          </div>
-                        `}
-                      </button>
-                    `;
-                  }).join('')}
-                </div>
+                ${[
+                  visibleStats.filter(s => !(s.kind === 'single' && domainSkills(s.id).length <= 1)),
+                  visibleStats.filter(s => s.kind === 'single' && domainSkills(s.id).length <= 1),
+                ].filter(group => group.length > 0).map(group => `
+                  <div class="mabi-all-grid" style="grid-template-columns:${allGridColumns(group.length)};">
+                    ${group.map(renderAllCard).join('')}
+                  </div>
+                `).join('<div class="mabi-all-divider"></div>')}
               </div>
             ` : st ? `
               <!-- 개별 분야 탭: 마비노기 PC 원작 2단 보드 ([Image #1] 스타일) -->
@@ -3235,8 +3480,8 @@
                 <div class="mabi-main-title">
                   <span>${st.emoji}</span>
                   <span>${escapeHtml(st.name)}</span>
-                  <span class="mabi-rank-pill ${domainRankIdx(st.id) >= MABI_RANKS.length - 1 ? 'is-master' : ''}">${isSingle ? rankLabel(selectedSkill?.rankIdx || 0) : `종합 ${rankLabel(domainRankIdx(st.id))}`}</span>
-                  <span class="mabi-kind-badge">${isSingle ? '1단 단일 스킬' : `하위 스킬 ${skills.length}개`} · 누적 ${domainHours(st.id)}h</span>
+                  <span class="mabi-rank-pill tier-${rankTier(isSingle ? (selectedSkill?.rankIdx || 0) : domainRankIdx(st.id))}">${isSingle ? rankLabel(selectedSkill?.rankIdx || 0) : `종합 ${rankLabel(domainRankIdx(st.id))}`}</span>
+                  <span class="mabi-kind-badge">누적 ${domainHours(st.id)}h</span>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
                   ${isSingle ? `<button type="button" class="quest-foot-btn" data-convert-multi="${st.id}">+ 하위 스킬로 세분화</button>` : ''}
@@ -3250,18 +3495,18 @@
                     <div class="mabi-skill-list">
                       ${skills.map(sk => {
                         const pts = skillPts(sk);
-                        const isMaster = sk.rankIdx >= MABI_RANKS.length - 1;
+                        const tier = rankTier(sk.rankIdx);
                         const hot = skillHasSeasonQuest(sk);
                         return `
-                          <button type="button" class="mabi-skill-row ${sk.id === selectedSkill?.id ? 'is-selected' : ''}" data-select-skill="${sk.id}">
+                          <button type="button" class="mabi-skill-row tier-${tier} ${sk.id === selectedSkill?.id ? 'is-selected' : ''}" data-select-skill="${sk.id}">
                             <div class="mabi-skill-ico">${sk.icon || st.emoji}</div>
                             <div class="mabi-skill-row-info">
                               <div class="mabi-skill-row-top">
-                                <span class="mabi-skill-name">${escapeHtml(sk.name)}${hot ? ' 🔥' : ''}</span>
-                                <span class="mabi-rank-pill ${isMaster ? 'is-master' : ''}">${rankLabel(sk.rankIdx)}</span>
+                                <span class="mabi-skill-name">${escapeHtml(sk.name)}${hot ? ' <span class="mabi-season-tag">시즌</span>' : ''}</span>
+                                <span class="mabi-rank-pill tier-${tier}">${rankLabel(sk.rankIdx)}</span>
                               </div>
                               <div class="mabi-bar-track">
-                                <div class="mabi-bar-fill ${pts >= 100 ? 'is-ready' : ''}" style="width:${pts}%;"></div>
+                                <div class="mabi-bar-fill tier-${tier} ${pts >= 100 ? 'is-ready' : ''}" style="width:${pts}%;"></div>
                               </div>
                             </div>
                           </button>
@@ -3470,8 +3715,33 @@
           </div>
           <div class="wrapup-stats">
             <div class="wrapup-stat"><strong>${cleared} / ${list.length}</strong><span>클리어한 퀘스트</span></div>
-            <div class="wrapup-stat"><strong>🔥 ${state.season.streakDays}일</strong><span>연속 학습 기록</span></div>
+            <div class="wrapup-stat"><strong>${state.season.streakDays}일</strong><span>연속 학습 기록</span></div>
             <div class="wrapup-stat"><strong>${formatMin(state.season.weekMinutes)}</strong><span>이번 주 누적 학습</span></div>
+          </div>
+          <div class="promo-highlight">
+            <div class="promo-highlight-hdr">
+              <strong>이번 시즌 승급한 스킬</strong>
+              <span>${state.seasonPromotions.length}회</span>
+            </div>
+            ${state.seasonPromotions.length === 0 ? `
+              <div class="promo-empty">아직 승급한 스킬이 없어요. 스킬 도감에서 수련치 100을 채우면 여기에 기록돼요.</div>
+            ` : [...state.seasonPromotions].reverse().map(p => {
+              const st = getStat(p.statId);
+              const tier = rankTier(p.toRank);
+              const titleUp = rankTitle(p.toRank) !== rankTitle(p.fromRank);
+              return `
+                <div class="promo-row">
+                  <span class="promo-name">${st ? st.emoji : '✨'} ${escapeHtml(p.skillName)}</span>
+                  <span class="promo-ranks">
+                    <span class="mabi-rank-pill tier-${rankTier(p.fromRank)}">${rankLabel(p.fromRank)}</span>
+                    <span>→</span>
+                    <span class="mabi-rank-pill tier-${tier}">${rankLabel(p.toRank)}</span>
+                    ${titleUp ? `<span class="mabi-title-chip tier-${tier}">${rankTitle(p.toRank)} 해금</span>` : ''}
+                  </span>
+                  <span class="promo-date">${p.date.slice(5).replace('-', '/')}</span>
+                </div>
+              `;
+            }).join('')}
           </div>
           <div style="display:flex; flex-direction:column; gap:8px;">
             ${list.map(({ q, prog, archived }) => `
@@ -3492,7 +3762,7 @@
         bodyHtml = `
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <div><strong style="font-size:0.92rem;">이번 주 학습 막대</strong><p style="font-size:0.76rem; color:var(--text-muted);">하루 목표 ${formatMin(state.season.dailyGoalMin)} 달성일은 초록색입니다.</p></div>
-            <span class="d-badge d-clear">🔥 ${state.season.streakDays}일 연속</span>
+            <span class="d-badge d-clear">${state.season.streakDays}일 연속</span>
           </div>
           <div class="week-bars">
             ${state.weekDailyMinutes.map((m, i) => {
@@ -3515,7 +3785,7 @@
         const badges = [
           { icon: '🥉', title: '주간 10시간 몰입', sub: '달성 완료', earned: true },
           { icon: '🥈', title: '주간 15시간 몰입', sub: `${formatMin(state.season.weekMinutes)} / 15h`, earned: state.season.weekMinutes >= 900 },
-          { icon: '🔥', title: '7일 연속 학습', sub: '달성 완료', earned: true },
+          { icon: '📅', title: '7일 연속 학습', sub: '달성 완료', earned: true },
           { icon: '💎', title: '14일 연속 학습', sub: `${state.season.streakDays} / 14일`, earned: state.season.streakDays >= 14 },
           { icon: '⚔️', title: '시즌 첫 퀘스트 클리어', sub: cleared > 0 ? '달성 완료' : '진행 중', earned: cleared > 0 },
           { icon: '🌳', title: '스탯 Lv.6 돌파', sub: '개발/AI 달성', earned: true },
@@ -3826,7 +4096,7 @@
       // 파티플레이 이벤트
       const toggleBuff = () => {
         state.party.focusBuffActive = !state.party.focusBuffActive;
-        showToast(state.party.focusBuffActive ? '🔥 같이 집중 세션에 참여했어요!' : '같이 집중 세션에서 나왔어요.');
+        showToast(state.party.focusBuffActive ? '같이 집중 세션에 참여했어요!' : '같이 집중 세션에서 나왔어요.');
         render();
       };
       document.getElementById('btnToggleFocusJoin')?.addEventListener('click', toggleBuff);
@@ -3897,7 +4167,7 @@
       }));
     }
 
-    const BOSS_EMOJIS = ['🐉', '👾', '👹', '🦖', '🦈', '👻', '🤖', '🔥', '🌋', '🏰', '⛰️', '🎯', '🏆', '💣'];
+    const BOSS_EMOJIS = ['🐉', '👾', '👹', '🦖', '🦈', '👻', '🤖', '🌋', '🏰', '⛰️', '🎯', '🏆', '💣'];
     function openEditRaidModal() {
       const r = state.party.raid;
       const mCnt = state.party.members.length;
@@ -4003,6 +4273,7 @@
       if (selectSkillBtn) {
         state.mapSelectedSkillId = selectSkillBtn.dataset.selectSkill;
         state.mapShowDoneItems = false;
+        state.mapEditingItemId = null;
         openSkillMapModal(state.mapStatId);
         return;
       }
@@ -4011,32 +4282,66 @@
         openSkillMapModal(state.mapStatId);
         return;
       }
-      const trainBtn = e.target.closest('[data-mabi-train]');
-      if (trainBtn) {
-        const [statId, skillId, itemId] = trainBtn.dataset.mabiTrain.split(':');
+      const findMabiItem = (key) => {
+        const [statId, skillId, itemId] = key.split(':');
         const sk = domainSkills(statId).find(s => s.id === skillId);
-        const it = sk?.items.find(i => i.id === itemId);
-        if (sk && it && it.done < it.max) {
-          it.done++;
+        return { statId, sk, it: sk?.items.find(i => i.id === itemId) };
+      };
+      const logHourBtn = e.target.closest('[data-mabi-log-hour]');
+      if (logHourBtn) {
+        const [statId, skillId] = logHourBtn.dataset.mabiLogHour.split(':');
+        const sk = domainSkills(statId).find(s => s.id === skillId);
+        if (sk) {
           sk.hours = (sk.hours || 0) + 1;
+          sk.rankHours = (sk.rankHours || 0) + 1;
           const xpNote = gainStatXp(statId, 15);
-          if (it.done >= it.max) {
-            showToast(`✓ "${it.title}" 달성 완료! (달성 항목으로 숨김)${xpNote}`);
-          } else {
-            showToast(`✨ ${sk.name} 수련 +1 (${skillPts(sk).toFixed(1)} / 100.0)${xpNote}`);
-          }
+          showToast(`⏱️ ${sk.name} 활동 1시간 기록 (수련치 ${skillPts(sk)} / 100)${xpNote}`);
           render();
+          openSkillMapModal(state.mapStatId);
+        }
+        return;
+      }
+      const checkBtn = e.target.closest('[data-mabi-check]');
+      if (checkBtn) {
+        const { statId, sk, it } = findMabiItem(checkBtn.dataset.mabiCheck);
+        if (sk && it && !it.completed) {
+          it.completed = true;
+          it.completedAtRank = sk.rankIdx;
+          const xpNote = gainStatXp(statId, 15);
+          showToast(`✓ "${it.title}" 완료! 수련치 +${it.bonusPct}% (달성 항목으로 숨김)${xpNote}`);
+          render();
+          openSkillMapModal(state.mapStatId);
+        }
+        return;
+      }
+      const editItemBtn = e.target.closest('[data-mabi-edit-item]');
+      if (editItemBtn) {
+        state.mapEditingItemId = editItemBtn.dataset.mabiEditItem;
+        openSkillMapModal(state.mapStatId);
+        return;
+      }
+      if (e.target.closest('[data-mabi-edit-cancel]')) {
+        state.mapEditingItemId = null;
+        openSkillMapModal(state.mapStatId);
+        return;
+      }
+      const deleteItemBtn = e.target.closest('[data-mabi-delete-item]');
+      if (deleteItemBtn) {
+        const { sk, it } = findMabiItem(deleteItemBtn.dataset.mabiDeleteItem);
+        if (sk && it) {
+          sk.items = sk.items.filter(i => i.id !== it.id);
+          state.mapEditingItemId = null;
+          showToast(`🗑️ "${it.title}" 이정표를 삭제했어요.`);
           openSkillMapModal(state.mapStatId);
         }
         return;
       }
       const undoBtn = e.target.closest('[data-mabi-undo]');
       if (undoBtn) {
-        const [statId, skillId, itemId] = undoBtn.dataset.mabiUndo.split(':');
-        const sk = domainSkills(statId).find(s => s.id === skillId);
-        const it = sk?.items.find(i => i.id === itemId);
-        if (sk && it && it.done > 0) {
-          it.done = Math.max(0, it.done - 1);
+        const { sk, it } = findMabiItem(undoBtn.dataset.mabiUndo);
+        if (sk && it && it.completed) {
+          it.completed = false;
+          delete it.completedAtRank;
           showToast(`↺ "${it.title}"을(를) 진행 중 목록으로 복구했어요.`);
           openSkillMapModal(state.mapStatId);
         }
@@ -4047,10 +4352,18 @@
         const [statId, skillId] = rankupBtn.dataset.mabiRankup.split(':');
         const sk = domainSkills(statId).find(s => s.id === skillId);
         if (sk && skillPts(sk) >= 100 && sk.rankIdx < MABI_RANKS.length - 1) {
+          const fromRank = sk.rankIdx;
+          const fromTitle = rankTitle(fromRank);
           sk.rankIdx++;
-          sk.items.forEach(it => { it.done = 0; });
+          sk.rankHours = 0;
+          state.seasonPromotions.push({
+            statId, skillName: sk.name, fromRank, toRank: sk.rankIdx,
+            date: new Date().toISOString().slice(0, 10),
+          });
           const xpNote = gainStatXp(statId, 60);
-          showToast(`🎉 ${sk.icon || ''} ${sk.name} ${rankLabel(sk.rankIdx)} 승급!${xpNote}`);
+          const newTitle = rankTitle(sk.rankIdx);
+          const titleNote = newTitle !== fromTitle ? ` · '${newTitle}' 티어 해금!` : '';
+          showToast(`🎉 ${sk.icon || ''} ${sk.name} ${rankLabel(sk.rankIdx)} 승급!${titleNote}${xpNote}`);
           render();
           openSkillMapModal(state.mapStatId);
         }
@@ -4231,10 +4544,9 @@
         const list = (state.skillBook[statId] ||= []);
         const newSk = {
           id: `sk-${Date.now()}`,
-          icon, name, rankIdx: 1, hours: 0,
-          bonus: `${name} 숙련도 +2`,
+          icon, name, rankIdx: 1, hours: 0, rankHours: 0,
           items: [
-            { id: `mi-${Date.now()}-1`, title: `${name} 첫 번째 이정표`, pts: 25, done: 0, max: 4, mode: 'check', unit: '', target: 0 },
+            { id: `mi-${Date.now()}-1`, title: `${name} 첫 번째 이정표`, bonusPct: 25, completed: false, mode: 'check', unit: '', target: 0 },
           ],
         };
         list.push(newSk);
@@ -4248,13 +4560,25 @@
         const statId = e.target.dataset.statId;
         const skillId = e.target.dataset.skillId;
         const title = document.getElementById('mabiNewItemTitle')?.value.trim();
-        const pts = Math.max(5, Math.min(100, Number(document.getElementById('mabiNewItemPts')?.value) || 25));
-        const max = Math.max(1, Math.min(20, Number(document.getElementById('mabiNewItemMax')?.value) || 2));
+        const bonusPct = Math.max(1, Math.min(100, Math.round(Number(document.getElementById('mabiNewItemBonus')?.value) || 25)));
         const sk = domainSkills(statId).find(s => s.id === skillId);
         if (!sk || !title) return;
-        sk.items.push({ id: `mi-${Date.now()}`, title, pts, done: 0, max, mode: 'check', unit: '', target: 0 });
+        sk.items.push({ id: `mi-${Date.now()}`, title, bonusPct, completed: false, mode: 'check', unit: '', target: 0 });
         showToast(`+ "${title}" 이정표를 추가했어요.`);
         openSkillMapModal(statId);
+      }
+      if (e.target.id === 'mabiEditItemForm') {
+        e.preventDefault();
+        const sk = domainSkills(e.target.dataset.statId).find(s => s.id === e.target.dataset.skillId);
+        const it = sk?.items.find(i => i.id === e.target.dataset.itemId);
+        const title = document.getElementById('mabiEditItemTitle')?.value.trim();
+        if (!it || !title) return;
+        it.title = title;
+        it.bonusPct = Math.max(1, Math.min(100, Math.round(Number(document.getElementById('mabiEditItemBonus')?.value) || it.bonusPct)));
+        state.mapEditingItemId = null;
+        showToast(`✏️ "${title}" 이정표를 수정했어요.`);
+        openSkillMapModal(e.target.dataset.statId);
+        return;
       }
       if (e.target.id === 'raidEditForm') {
         e.preventDefault();
@@ -4368,7 +4692,7 @@
     });
     document.getElementById('simOpenMap').addEventListener('click', () => openSkillMapModal(state.mapStatId, true));
     document.getElementById('simOpenReport').addEventListener('click', () => openReportModal('summary'));
-    document.getElementById('simReset').addEventListener('click', () => { state = INITIAL_STATE(); showToast('↺ 초기 샘플 상태로 되돌렸어요.'); render(); });
+    document.getElementById('simReset').addEventListener('click', () => { state = INITIAL_STATE(); normalizeSkillBook(); showToast('↺ 초기 샘플 상태로 되돌렸어요.'); render(); });
 
     render();
   </script>
