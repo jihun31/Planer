@@ -1,4 +1,4 @@
-// 시즌 목표 보드(seasonBoards) · 협동 레이드(friendGroups/.../raid) · tasks 마일스톤 연동 · 사슴/라쿤 펫 규칙 테스트
+// 시즌 목표 보드(seasonBoards: 옛 skillTrees·새 skillBook) · 협동 레이드(friendGroups/.../raid) · tasks 마일스톤 연동 · 사슴/라쿤 펫 규칙 테스트
 import { test, before, after } from 'node:test';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
@@ -73,6 +73,26 @@ test('본인만 seasonBoards를 생성·읽기·수정·삭제할 수 있다', a
   await assertFails(getDoc(doc(guest(), 'seasonBoards', ALICE)));
   await assertFails(setDoc(ref, validBoard({ extra: 1 })));
   await assertFails(setDoc(ref, validBoard({ updatedAt: Timestamp.fromMillis(0) })));
+  await assertSucceeds(deleteDoc(ref));
+});
+
+test('seasonBoards는 옛 모양(skillTrees)과 새 모양(skillBook·seasonPromotions)을 모두 받는다', async () => {
+  const ref = doc(db(ALICE), 'seasonBoards', ALICE);
+  const { skillTrees, ...withoutTrees } = validBoard();
+  const skillBook = { invest: [{ id: 'sk-1', icon: '🔎', name: '기업 분석', rankIdx: 1, hours: 0, rankHours: 0, carryPts: 0, items: [] }] };
+  const promotion = { statId: 'invest', skillName: '기업 분석', fromRank: 1, toRank: 2, date: '2026-12-16' };
+  await assertSucceeds(setDoc(ref, validBoard()));
+  await assertSucceeds(setDoc(ref, { ...withoutTrees, skillBook, seasonPromotions: [promotion] }));
+  await assertSucceeds(setDoc(ref, { ...withoutTrees, skillTrees, skillBook, seasonPromotions: [] }));
+  await assertSucceeds(setDoc(ref, withoutTrees));
+  await assertFails(setDoc(ref, { ...withoutTrees, skillBook: [] }));
+  await assertFails(setDoc(ref, { ...withoutTrees, skillTrees: [] }));
+  await assertFails(setDoc(ref, { ...withoutTrees, seasonPromotions: { a: promotion } }));
+  await assertSucceeds(setDoc(ref, { ...withoutTrees, skillBook, seasonPromotions: Array.from({ length: 100 }, () => promotion) }));
+  await assertFails(setDoc(ref, { ...withoutTrees, skillBook, seasonPromotions: Array.from({ length: 101 }, () => promotion) }));
+  const withoutStats = { ...withoutTrees };
+  delete withoutStats.stats;
+  await assertFails(setDoc(ref, { ...withoutStats, skillBook }));
   await assertSucceeds(deleteDoc(ref));
 });
 

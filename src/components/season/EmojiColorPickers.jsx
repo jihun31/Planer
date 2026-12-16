@@ -74,3 +74,8 @@ export function XpStepper({ value, onChange, min = 10, max = 200, step = 10, for
     </span>
   );
 }
+
+// Windows 이모지 패널 단축키 안내
+export function EmojiWinHint() {
+  return <span className="emoji-win-hint"><kbd>Win</kbd> + <kbd>.</kbd></span>;
+}

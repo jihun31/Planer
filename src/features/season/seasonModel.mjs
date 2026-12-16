@@ -1,9 +1,6 @@
-// 시즌제 목표 · 스탯 · 별자리 스킬 맵 · 협동 레이드 공용 순수 모델
+// 시즌제 목표 · 스탯 · 마비노기식 스킬 도감 · 협동 레이드 공용 순수 모델
 import { isStudyBlock } from '../planner/blockKind.mjs';
 import { dateShift } from '../learning/learningStats.mjs';
-
-export const NODE_W = 186;
-export const NODE_H = 84;
 
 export const STAT_PALETTE = Object.freeze([
   '#6366f1', '#3b82f6', '#0ea5e9', '#14b8a6', '#10b981', '#84cc16',
@@ -22,32 +19,190 @@ export const BOSS_EMOJIS = Object.freeze([
 ]);
 
 export const STARTER_STATS = Object.freeze([
-  { id: 'stat-study', emoji: '📚', name: '공부/지식', color: '#6366f1', xp: 0, seasonXp: 0, archived: false },
-  { id: 'stat-dev', emoji: '💻', name: '개발/작업', color: '#10b981', xp: 0, seasonXp: 0, archived: false },
-  { id: 'stat-hobby', emoji: '🎨', name: '취미/창작', color: '#f59e0b', xp: 0, seasonXp: 0, archived: false },
-  { id: 'stat-health', emoji: '🏃', name: '운동/건강', color: '#ec4899', xp: 0, seasonXp: 0, archived: false },
+  { id: 'stat-study', emoji: '📚', name: '공부/지식', color: '#6366f1', kind: 'multi', xp: 0, seasonXp: 0, archived: false },
+  { id: 'stat-dev', emoji: '💻', name: '개발/작업', color: '#10b981', kind: 'multi', xp: 0, seasonXp: 0, archived: false },
+  { id: 'stat-hobby', emoji: '🎨', name: '취미/창작', color: '#f59e0b', kind: 'multi', xp: 0, seasonXp: 0, archived: false },
+  { id: 'stat-health', emoji: '🏃', name: '운동/건강', color: '#ec4899', kind: 'single', xp: 0, seasonXp: 0, archived: false },
 ]);
 
-const EMPTY_SEASON_BOARD = Object.freeze({
-  season: null,
-  stats: [],
-  skillTrees: {},
-  activeQuests: [],
-  completedQuests: [],
-  vault: [],
-  sharedQuestIds: [],
-});
+// 스탯 없는 퀘스트의 중립 색·아이콘
+export const NEUTRAL_QUEST_COLOR = '#64748b';
+export const MAX_FOCUS_STATS = 2;
+export const SUBQUEST_XP = 5;
+const SKILL_HOUR_XP = 15;
+const MILESTONE_XP = 15;
+const RANK_UP_XP = 60;
+const MAX_PROMOTIONS = 100;
+
+const isPlainObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const nonNegative = v => Math.max(0, Number(v) || 0);
+const round1 = v => Math.round(v * 10) / 10;
+
+// ===== 마비노기식 역순 랭크 · 수련치(pt) =====
+const RANKS = ['연습', 'F', 'E', 'D', 'C', 'B', 'A', '9', '8', '7', '6', '5', '4', '3', '2', '1'];
+// 랭크별 승급 필요 수련치: 초반은 빠르게, 9랭크 이후 가파르게
+const RANK_REQ_PTS = [30, 50, 70, 100, 140, 180, 220, 280, 340, 420, 500, 600, 750, 900, 1100, 1400];
+const MAX_RANK = RANKS.length - 1;
+const PTS_PER_HOUR = 10;
+const PTS_PER_DIFFICULTY = 20;
+const RANK_TITLES = [[15, '마스터'], [12, '전문가'], [7, '숙련가'], [3, '수련생'], [0, '입문']];
+
+const clampRank = r => Math.max(0, Math.min(MAX_RANK, Math.round(Number(r) || 0)));
+
+export function rankLabel(rankIdx) {
+  const idx = clampRank(rankIdx);
+  if (idx === 0) return RANKS[0];
+  return idx === MAX_RANK ? '1랭크 ★' : `${RANKS[idx]}랭크`;
+}
+
+export function rankReqPts(rankIdx) {
+  return RANK_REQ_PTS[clampRank(rankIdx)];
+}
+
+// 시각 진화: 연습~A 브론즈 → 9~5 실버 → 4~2 골드 → 1랭크 프리즘
+export function rankTier(rankIdx) {
+  const idx = clampRank(rankIdx);
+  if (idx === MAX_RANK) return 'prism';
+  if (idx >= 12) return 'gold';
+  if (idx >= 7) return 'silver';
+  return 'bronze';
+}
+
+export function rankTitle(rankIdx) {
+  const idx = clampRank(rankIdx);
+  return RANK_TITLES.find(([from]) => idx >= from)[1];
+}
+
+export const isMaxRank = skill => clampRank(skill?.rankIdx) === MAX_RANK;
+
+function clampDifficulty(d) {
+  return Math.max(1, Math.min(5, Math.round(Number(d) || 1)));
+}
+
+export function milestonePts(item) {
+  return clampDifficulty(item?.difficulty) * PTS_PER_DIFFICULTY;
+}
+
+// 이월 pt + 이번 랭크 활동 시간 × 10 + 이번 랭크에서 달성한 이정표 pt (지난 랭크 달성분은 이력으로만 남는다)
+export function skillRawPts(skill) {
+  if (!skill) return 0;
+  const milestones = (skill.items || [])
+    .filter(it => it.completed && it.completedAtRank === skill.rankIdx)
+    .reduce((acc, it) => acc + milestonePts(it), 0);
+  return nonNegative(skill.carryPts) + Math.round(nonNegative(skill.rankHours) * PTS_PER_HOUR) + milestones;
+}
+
+export function skillPct(skill) {
+  if (!skill) return 0;
+  return Math.min(100, Math.round((skillRawPts(skill) / rankReqPts(skill.rankIdx)) * 100));
+}
+
+export function canRankUp(skill) {
+  return Boolean(skill) && !isMaxRank(skill) && skillRawPts(skill) >= rankReqPts(skill.rankIdx);
+}
+
+export function domainRankIdx(skills) {
+  if (!skills?.length) return 0;
+  return Math.round(skills.reduce((acc, sk) => acc + (sk.rankIdx || 0), 0) / skills.length);
+}
+
+export function domainHours(skills) {
+  return round1((skills || []).reduce((acc, sk) => acc + nonNegative(sk.hours), 0));
+}
+
+// 단일 분야(하위 스킬 1개 이하)는 1단 보드로 보인다
+export const isSingleDomain = (stat, skills) => stat?.kind === 'single' && (skills?.length || 0) <= 1;
+
+// ===== 스킬 도감 데이터 =====
+function createSkill(icon, name, seed) {
+  return {
+    id: `sk-${seed}`,
+    icon: icon || '✨',
+    name,
+    rankIdx: 1,
+    hours: 0,
+    rankHours: 0,
+    carryPts: 0,
+    items: [{ id: `mi-${seed}-1`, title: `${name} 첫 번째 이정표`, difficulty: 1, completed: false }],
+  };
+}
+
+function defaultSkillFor(stat) {
+  return createSkill(stat.emoji, stat.kind === 'single' ? stat.name : `${stat.name} 기초`, `${stat.id}-1`);
+}
+
+function normalizeItem(it, rankIdx) {
+  const completed = Boolean(it.completed);
+  return {
+    id: String(it.id || ''),
+    title: String(it.title || ''),
+    difficulty: clampDifficulty(it.difficulty),
+    completed,
+    ...(completed ? { completedAtRank: Number.isInteger(it.completedAtRank) ? it.completedAtRank : rankIdx } : {}),
+    ...(it.questId ? { questId: String(it.questId) } : {}),
+  };
+}
+
+function normalizeSkill(sk) {
+  const rankIdx = clampRank(sk.rankIdx);
+  return {
+    id: String(sk.id || ''),
+    icon: String(sk.icon || ''),
+    name: String(sk.name || ''),
+    rankIdx,
+    hours: nonNegative(sk.hours),
+    rankHours: nonNegative(sk.rankHours),
+    carryPts: nonNegative(sk.carryPts),
+    items: (Array.isArray(sk.items) ? sk.items : []).filter(isPlainObject).map(it => normalizeItem(it, rankIdx)),
+  };
+}
+
+// 옛 별자리 스킬트리 노드 → 분야 기본 스킬의 이정표. 달성한 노드는 시작 랭크보다 낮은 랭크 이력으로 남겨 수련치를 부풀리지 않는다.
+function skillFromTree(stat, nodes) {
+  const skill = defaultSkillFor(stat);
+  skill.name = stat.name;
+  skill.items = nodes.filter(isPlainObject).map((n, idx) => normalizeItem({
+    id: n.id || `mi-${stat.id}-tree-${idx}`,
+    title: n.title || `${stat.name} 이정표`,
+    difficulty: Math.round((Number(n.rewardXp) || 40) / 40),
+    completed: n.status === 'done',
+    completedAtRank: 0,
+    questId: n.questId,
+  }, 0));
+  return skill;
+}
+
+function normalizeSkillBook(raw, stats) {
+  const book = isPlainObject(raw.skillBook) ? raw.skillBook : null;
+  const trees = isPlainObject(raw.skillTrees) ? raw.skillTrees : {};
+  return Object.fromEntries(stats.map(st => {
+    const list = book?.[st.id];
+    if (Array.isArray(list) && list.length) return [st.id, list.filter(isPlainObject).map(normalizeSkill)];
+    if (!book && Array.isArray(trees[st.id]) && trees[st.id].length) return [st.id, [skillFromTree(st, trees[st.id])]];
+    return [st.id, [defaultSkillFor(st)]];
+  }));
+}
+
+function normalizeFocus(ids, stats) {
+  const valid = new Set(activeStatsOf(stats).map(s => s.id));
+  return [...new Set(Array.isArray(ids) ? ids : [])].filter(id => valid.has(id)).slice(0, MAX_FOCUS_STATS);
+}
 
 export function normalizeSeasonBoard(raw) {
-  if (!raw || typeof raw !== 'object') return { ...EMPTY_SEASON_BOARD, stats: [], skillTrees: {}, activeQuests: [], completedQuests: [], vault: [], sharedQuestIds: [] };
+  const src = isPlainObject(raw) ? raw : {};
+  const stats = (Array.isArray(src.stats) ? src.stats : [])
+    .filter(isPlainObject)
+    .map(st => ({ ...st, kind: st.kind === 'single' ? 'single' : 'multi' }));
+  const season = isPlainObject(src.season) ? { ...src.season, focusStatIds: normalizeFocus(src.season.focusStatIds, stats) } : null;
   return {
-    season: raw.season && typeof raw.season === 'object' ? { ...raw.season } : null,
-    stats: Array.isArray(raw.stats) ? raw.stats : [],
-    skillTrees: raw.skillTrees && typeof raw.skillTrees === 'object' && !Array.isArray(raw.skillTrees) ? raw.skillTrees : {},
-    activeQuests: Array.isArray(raw.activeQuests) ? raw.activeQuests : [],
-    completedQuests: Array.isArray(raw.completedQuests) ? raw.completedQuests : [],
-    vault: Array.isArray(raw.vault) ? raw.vault : [],
-    sharedQuestIds: Array.isArray(raw.sharedQuestIds) ? raw.sharedQuestIds : [],
+    season,
+    stats,
+    skillBook: normalizeSkillBook(src, stats),
+    seasonPromotions: (Array.isArray(src.seasonPromotions) ? src.seasonPromotions : []).filter(isPlainObject).slice(-MAX_PROMOTIONS),
+    activeQuests: Array.isArray(src.activeQuests) ? src.activeQuests : [],
+    completedQuests: Array.isArray(src.completedQuests) ? src.completedQuests : [],
+    vault: Array.isArray(src.vault) ? src.vault : [],
+    sharedQuestIds: Array.isArray(src.sharedQuestIds) ? src.sharedQuestIds : [],
   };
 }
 
@@ -62,10 +217,12 @@ export function statInfo(st) {
   return { lv, inLv, pct: inLv };
 }
 
+// 스탯을 연결하지 않은 퀘스트(statId '')는 XP 없이 그대로 둔다.
 export function applyStatXp(stats, statId, delta) {
+  if (!statId || !delta) return { stats: stats || [], leveledUp: null };
   let leveledUp = null;
   const next = (stats || []).map(st => {
-    if (st.id !== statId || !delta) return st;
+    if (st.id !== statId) return st;
     const beforeLv = statInfo(st).lv;
     const xp = Math.max(0, (st.xp || 0) + delta);
     const seasonXp = Math.max(0, (st.seasonXp || 0) + delta);
@@ -76,11 +233,11 @@ export function applyStatXp(stats, statId, delta) {
   return { stats: next, leveledUp };
 }
 
-// 퀘스트의 세부 단계 하나를 완료·해제한 보드. 완료하면 퀘스트의 능력치에 15 XP를 준다. 퀘스트가 없으면 그대로다.
+// 퀘스트의 세부 단계 하나를 완료·해제한 보드. 완료하면 퀘스트의 능력치에 5 XP를 준다. 퀘스트가 없으면 그대로다.
 export function setSubquestDone(board, questId, subId, nextDone) {
   const quest = board.activeQuests.find(q => q.id === questId);
   if (!quest) return board;
-  const { stats } = nextDone ? applyStatXp(board.stats, quest.statId, 15) : { stats: board.stats };
+  const { stats } = nextDone ? applyStatXp(board.stats, quest.statId, SUBQUEST_XP) : { stats: board.stats };
   return {
     ...board,
     stats,
@@ -89,6 +246,146 @@ export function setSubquestDone(board, questId, subId, nextDone) {
       subquests: (q.subquests || []).map(s => (s.id === subId ? { ...s, done: nextDone } : s)),
     } : q)),
   };
+}
+
+// ===== 스킬 도감 보드 갱신 (모두 새 보드를 돌려주고, 바뀐 게 없으면 같은 보드를 돌려준다) =====
+function mapSkill(board, statId, skillId, fn) {
+  const list = board.skillBook?.[statId];
+  if (!list?.some(sk => sk.id === skillId)) return board;
+  return { ...board, skillBook: { ...board.skillBook, [statId]: list.map(sk => (sk.id === skillId ? fn(sk) : sk)) } };
+}
+
+const withXp = (board, statId, delta) => ({ ...board, stats: applyStatXp(board.stats, statId, delta).stats });
+
+export function addStat(board, { name, emoji, color, kind }) {
+  const stat = {
+    id: `stat-${Date.now()}`,
+    emoji: (emoji || '').trim() || '✨',
+    name: name.trim(),
+    color: color || STAT_PALETTE[board.stats.length % STAT_PALETTE.length],
+    kind: kind === 'single' ? 'single' : 'multi',
+    xp: 0,
+    seasonXp: 0,
+    archived: false,
+  };
+  return {
+    stat,
+    board: { ...board, stats: [...board.stats, stat], skillBook: { ...board.skillBook, [stat.id]: [defaultSkillFor(stat)] } },
+  };
+}
+
+export function addSkill(board, statId, icon, name) {
+  const skill = createSkill(icon, name, Date.now());
+  return { skill, board: { ...board, skillBook: { ...board.skillBook, [statId]: [...(board.skillBook?.[statId] || []), skill] } } };
+}
+
+export function logSkillHour(board, statId, skillId) {
+  const next = mapSkill(board, statId, skillId, sk => ({ ...sk, hours: round1(sk.hours + 1), rankHours: round1(sk.rankHours + 1) }));
+  return next === board ? board : withXp(next, statId, SKILL_HOUR_XP);
+}
+
+export function addMilestone(board, statId, skillId, title, difficulty) {
+  const item = { id: `mi-${Date.now()}`, title, difficulty: clampDifficulty(difficulty), completed: false };
+  return mapSkill(board, statId, skillId, sk => ({ ...sk, items: [...sk.items, item] }));
+}
+
+export function editMilestone(board, statId, skillId, itemId, title, difficulty) {
+  return mapSkill(board, statId, skillId, sk => ({
+    ...sk,
+    items: sk.items.map(it => (it.id === itemId ? { ...it, title, difficulty: clampDifficulty(difficulty) } : it)),
+  }));
+}
+
+export function deleteMilestone(board, statId, skillId, itemId) {
+  return mapSkill(board, statId, skillId, sk => ({ ...sk, items: sk.items.filter(it => it.id !== itemId) }));
+}
+
+function markItem(it, done, rankIdx) {
+  if (done) return { ...it, completed: true, completedAtRank: rankIdx };
+  const { completedAtRank: _drop, ...rest } = it;
+  return { ...rest, completed: false };
+}
+
+// 이정표 완료 체크는 분야에 15 XP, 복구하면 그만큼 되돌려 체크·복구를 반복해도 XP가 늘지 않는다.
+export function setMilestoneDone(board, statId, skillId, itemId, done) {
+  const item = board.skillBook?.[statId]?.find(sk => sk.id === skillId)?.items.find(it => it.id === itemId);
+  if (!item || item.completed === done) return board;
+  const next = mapSkill(board, statId, skillId, sk => ({
+    ...sk,
+    items: sk.items.map(it => (it.id === itemId ? markItem(it, done, sk.rankIdx) : it)),
+  }));
+  return withXp(next, statId, done ? MILESTONE_XP : -MILESTONE_XP);
+}
+
+// 승급: 필요 수련치를 넘은 만큼은 다음 랭크로 이월한다(최고 랭크는 0). 이월분만으로 다음 랭크를 채우면 바로 또 승급할 수 있다.
+export function rankUpSkill(board, statId, skillId, date) {
+  const skill = board.skillBook?.[statId]?.find(sk => sk.id === skillId);
+  if (!canRankUp(skill)) return board;
+  const toRank = skill.rankIdx + 1;
+  const overflow = Math.max(0, skillRawPts(skill) - rankReqPts(skill.rankIdx));
+  const next = mapSkill(board, statId, skillId, sk => ({
+    ...sk,
+    rankIdx: toRank,
+    rankHours: 0,
+    carryPts: toRank === MAX_RANK ? 0 : overflow,
+  }));
+  const promotion = { statId, skillName: skill.name, fromRank: skill.rankIdx, toRank, date };
+  return { ...withXp(next, statId, RANK_UP_XP), seasonPromotions: [...(board.seasonPromotions || []), promotion].slice(-MAX_PROMOTIONS) };
+}
+
+export function isItemLinkedActive(item, activeQuests) {
+  return Boolean(item?.questId && (activeQuests || []).some(q => q.id === item.questId));
+}
+
+// 이정표를 이번 시즌 메인/사이드 퀘스트로 올린다.
+export function launchMilestoneQuest(board, { statId, skillId, itemId, tier, today }) {
+  const stat = board.stats.find(s => s.id === statId);
+  const skill = board.skillBook?.[statId]?.find(sk => sk.id === skillId);
+  const item = skill?.items.find(it => it.id === itemId);
+  if (!stat || !item || isItemLinkedActive(item, board.activeQuests)) return board;
+  const id = `q-skill-${Date.now()}`;
+  const quest = {
+    id,
+    tier,
+    statId,
+    emoji: skill.icon || stat.emoji || '🎯',
+    color: stat.color || NEUTRAL_QUEST_COLOR,
+    title: item.title,
+    mode: 'check',
+    activityId: '',
+    mediaId: '',
+    current: 0,
+    target: 10,
+    unit: '시간',
+    rewardXp: tier === 'main' ? 80 : 40,
+    startDate: today,
+    dueDate: board.season?.endDate || '',
+    subquests: [
+      { id: `sq-${id}-1`, title: `${item.title} 시작하기`, done: false },
+      { id: `sq-${id}-2`, title: '핵심 결과물 정리 및 마무리', done: false },
+    ],
+  };
+  const next = mapSkill(board, statId, skillId, sk => ({
+    ...sk,
+    items: sk.items.map(it => (it.id === itemId ? { ...it, questId: id } : it)),
+  }));
+  return { ...next, activeQuests: [...next.activeQuests, quest] };
+}
+
+// 퀘스트를 시즌 완료로 기록하면 연결된 이정표도 현재 랭크에서 달성한 것으로 표시한다(XP는 퀘스트 보상으로 이미 받는다).
+export function completeLinkedMilestone(board, questId) {
+  for (const [statId, skills] of Object.entries(board.skillBook || {})) {
+    for (const sk of skills) {
+      const item = sk.items.find(it => it.questId === questId);
+      if (!item) continue;
+      if (item.completed) return board;
+      return mapSkill(board, statId, sk.id, s => ({
+        ...s,
+        items: s.items.map(it => (it.id === item.id ? markItem(it, true, s.rankIdx) : it)),
+      }));
+    }
+  }
+  return board;
 }
 
 export function daysBetween(fromDate, toDate) {
@@ -157,167 +454,6 @@ export function computeQuestProgress(quest, { blocks = [], mediaItems = [], seas
   const done = subs.filter(s => s.done).length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return { pct, label: total ? `${done} / ${total} 완료` : '세부 단계 없음', cleared: total > 0 && done === total, current: done, target: total };
-}
-
-// ===== 스킬 트리 DAG 유틸 =====
-
-export function effectiveNodeStatus(node, nodes) {
-  if (node.status === 'done' || node.status === 'active') return node.status;
-  if (!node.parents || node.parents.length === 0) return 'ready';
-  const allDone = node.parents.every(pid => {
-    const p = nodes.find(n => n.id === pid);
-    return p && p.status === 'done';
-  });
-  return allDone ? 'ready' : 'locked';
-}
-
-function computeNodeDepths(nodes) {
-  const map = new Map(nodes.map(n => [n.id, n]));
-  const depth = {};
-  const visiting = new Set();
-  function dfs(id) {
-    if (depth[id] !== undefined) return depth[id];
-    if (visiting.has(id)) return 0;
-    visiting.add(id);
-    const n = map.get(id);
-    if (!n || !n.parents || n.parents.length === 0) depth[id] = 0;
-    else depth[id] = Math.max(...n.parents.map(pid => (map.has(pid) ? dfs(pid) + 1 : 0)));
-    visiting.delete(id);
-    return depth[id];
-  }
-  nodes.forEach(n => dfs(n.id));
-  return depth;
-}
-
-export function wouldCreateCycle(nodes, fromId, toId) {
-  if (fromId === toId) return true;
-  const map = new Map(nodes.map(n => [n.id, n]));
-  const visited = new Set();
-  const stack = [fromId];
-  while (stack.length) {
-    const cur = stack.pop();
-    if (cur === toId) return true;
-    if (visited.has(cur)) continue;
-    visited.add(cur);
-    const node = map.get(cur);
-    if (node?.parents) node.parents.forEach(pid => stack.push(pid));
-  }
-  return false;
-}
-
-export function autoLayoutTree(nodes) {
-  const depth = computeNodeDepths(nodes);
-  const byDepth = new Map();
-  nodes.forEach(n => {
-    const d = depth[n.id] || 0;
-    if (!byDepth.has(d)) byDepth.set(d, []);
-    byDepth.get(d).push(n);
-  });
-  const colGap = 248;
-  const rowGap = 114;
-  const maxColCount = Math.max(1, ...[...byDepth.values()].map(g => g.length));
-  const totalH = Math.max(260, maxColCount * rowGap);
-  const next = nodes.map(n => ({ ...n }));
-  const byId = new Map(next.map(n => [n.id, n]));
-
-  byDepth.forEach((group, d) => {
-    const startY = Math.round((totalH - group.length * rowGap) / 2) + 24;
-    group.forEach((orig, idx) => {
-      const target = byId.get(orig.id);
-      target.x = 36 + d * colGap;
-      target.y = startY + idx * rowGap;
-    });
-  });
-  return next;
-}
-
-export function computeTreeBounds(nodes) {
-  if (!nodes.length) return { minX: 0, minY: 0, maxX: 480, maxY: 320 };
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  nodes.forEach(n => {
-    const x = Number(n.x) || 0;
-    const y = Number(n.y) || 0;
-    minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x + NODE_W);
-    maxY = Math.max(maxY, y + NODE_H);
-  });
-  return { minX: minX - 30, minY: minY - 30, maxX: maxX + 30, maxY: maxY + 30 };
-}
-
-export function computeConstellationLayout(stats, skillTrees, activeQuests, progressCtx) {
-  const statsList = activeStatsOf(stats);
-  const N = Math.max(1, statsList.length);
-  const cols = N <= 2 ? N : N <= 4 ? 2 : 3;
-  const cellW = 290;
-  const cellH = 215;
-
-  const items = [];
-  const edges = [];
-  const constellations = [];
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-
-  statsList.forEach((st, sIdx) => {
-    const row = Math.floor(sIdx / cols);
-    const col = sIdx % cols;
-    const rowCount = Math.min(cols, N - row * cols);
-    const rowOffset = ((cols - rowCount) * cellW) / 2;
-    const baseX = col * cellW + rowOffset;
-    const baseY = row * cellH;
-
-    const nodes = skillTrees?.[st.id] || [];
-    const depths = computeNodeDepths(nodes);
-    const byDepth = new Map();
-    nodes.forEach(n => {
-      const d = depths[n.id] ?? 0;
-      if (!byDepth.has(d)) byDepth.set(d, []);
-      byDepth.get(d).push(n);
-    });
-
-    const posById = {};
-    const stepX = 68;
-    const localPts = [];
-
-    byDepth.forEach((group, d) => {
-      group.forEach((node, i) => {
-        const zig = ((d + sIdx) % 2 === 0 ? -1 : 1) * 16;
-        const spreadY = group.length === 1 ? zig : (i - (group.length - 1) / 2) * 58 + zig * 0.4;
-        const x = Math.round(baseX + d * stepX + ((i % 2) * 10));
-        const y = Math.round(baseY + 88 + spreadY);
-        posById[node.id] = { x, y };
-        localPts.push({ x, y });
-        minX = Math.min(minX, x - 40);
-        minY = Math.min(minY, y - 55);
-        maxX = Math.max(maxX, x + 55);
-        maxY = Math.max(maxY, y + 40);
-
-        const status = effectiveNodeStatus(node, nodes);
-        const linked = node.questId && (activeQuests || []).find(q => q.id === node.questId);
-        items.push({ stat: st, node, x, y, status, prog: linked ? computeQuestProgress(linked, progressCtx) : null });
-      });
-    });
-
-    const cx = localPts.length ? Math.round(localPts.reduce((s, p) => s + p.x, 0) / localPts.length) : baseX + 60;
-    const topY = localPts.length ? Math.min(...localPts.map(p => p.y)) - 34 : baseY + 32;
-    constellations.push({ stat: st, lx: cx, ly: topY });
-    minY = Math.min(minY, topY - 22);
-
-    nodes.forEach(node => {
-      const status = effectiveNodeStatus(node, nodes);
-      (node.parents || []).forEach(pid => {
-        const p = posById[pid];
-        const c = posById[node.id];
-        if (!p || !c) return;
-        edges.push({ stat: st, x1: p.x, y1: p.y, x2: c.x, y2: c.y, status });
-      });
-    });
-  });
-
-  if (!Number.isFinite(minX)) { minX = -100; minY = -100; maxX = 400; maxY = 300; }
-  return {
-    minX: minX - 24, minY: minY - 16, maxX: maxX + 24, maxY: maxY + 24,
-    items, edges, constellations,
-  };
 }
 
 // ===== 친구 파티 공유 요약 & 레이드 포맷 =====

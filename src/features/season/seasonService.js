@@ -17,7 +17,8 @@ export async function saveSeasonBoard(uid, board) {
   await setDoc(doc(db, 'seasonBoards', uid), {
     season: clean.season,
     stats: clean.stats.slice(0, 30),
-    skillTrees: clean.skillTrees,
+    skillBook: clean.skillBook,
+    seasonPromotions: clean.seasonPromotions,
     activeQuests: clean.activeQuests.slice(0, 60),
     completedQuests: clean.completedQuests.slice(0, 100),
     vault: clean.vault.slice(0, 100),

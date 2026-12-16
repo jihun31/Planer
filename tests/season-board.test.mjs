@@ -25,7 +25,7 @@ test('시즌 보드 구독: uid가 없으면 Firestore를 열지 않고, 문서�
   const unsubscribe = service.subscribeSeasonBoard('alice', board => boards.push(board), error => errors.push(error));
   assert.equal(calls.snapshots[0].ref, 'seasonBoards/alice');
   calls.snapshots[0].next({ exists: () => false });
-  assert.deepEqual(boards[0], { season: null, stats: [], skillTrees: {}, activeQuests: [], completedQuests: [], vault: [], sharedQuestIds: [] });
+  assert.deepEqual(boards[0], { season: null, stats: [], skillBook: {}, seasonPromotions: [], activeQuests: [], completedQuests: [], vault: [], sharedQuestIds: [] });
   calls.snapshots[0].next({ exists: () => true, data: () => ({ season: { title: '겨울' }, stats: 'broken', activeQuests: { 0: 'x' }, vault: null }) });
   assert.equal(boards[1].season.title, '겨울');
   assert.deepEqual([boards[1].stats, boards[1].activeQuests, boards[1].vault], [[], [], []]);
@@ -43,14 +43,15 @@ test('시즌 보드 저장: 계정 문서 하나에 허용 필드만, 개수 상
 
   const many = (count, prefix) => Array.from({ length: count }, (_, index) => ({ id: `${prefix}${index}` }));
   await service.saveSeasonBoard('alice', {
-    season: { number: 1, title: '겨울' }, stats: many(40, 's'), skillTrees: { s0: [] },
+    season: { number: 1, title: '겨울' }, stats: many(40, 's'), skillTrees: { s0: [] }, seasonPromotions: many(120, 'p'),
     activeQuests: many(80, 'q'), completedQuests: many(150, 'c'), vault: many(150, 'v'), sharedQuestIds: many(50, 'z'),
     uid: 'mallory', extra: '규칙이 거절할 필드',
   });
   const { ref, data } = calls.writes[0];
   assert.equal(ref, 'seasonBoards/alice');
-  assert.deepEqual(Object.keys(data).sort(), ['activeQuests', 'completedQuests', 'season', 'sharedQuestIds', 'skillTrees', 'stats', 'updatedAt', 'vault']);
-  assert.deepEqual([data.stats.length, data.activeQuests.length, data.completedQuests.length, data.vault.length, data.sharedQuestIds.length], [30, 60, 100, 100, 30]);
+  assert.deepEqual(Object.keys(data).sort(), ['activeQuests', 'completedQuests', 'season', 'seasonPromotions', 'sharedQuestIds', 'skillBook', 'stats', 'updatedAt', 'vault']);
+  assert.deepEqual([data.stats.length, data.activeQuests.length, data.completedQuests.length, data.vault.length, data.sharedQuestIds.length, data.seasonPromotions.length], [30, 60, 100, 100, 30, 100]);
+  assert.equal(data.skillBook.s0.length, 1, '옛 skillTrees만 있던 분야도 skillBook 첫 스킬로 옮겨 저장한다');
   assert.equal(data.updatedAt, 'SERVER_TIME');
 
   await service.saveSeasonBoard('alice', null);

@@ -1219,16 +1219,19 @@ service cloud.firestore {
       }
     }
 
-    // ===== 시즌 목표 · 스탯 · 별자리 스킬 맵 (docs/intent/2026-12-14_시즌제-목표-미리보기.md) =====
-    // 계정마다 문서 하나. 시즌·스탯·스킬트리·활성/완료 퀘스트·보관함·파티 공개 목록을 저장한다.
+    // ===== 시즌 목표 · 스탯 · 스킬 도감 (docs/intent/2026-12-14_시즌제-목표-미리보기.md) =====
+    // 계정마다 문서 하나. 시즌·스탯·스킬 도감(skillBook)·승급 기록(seasonPromotions)·활성/완료 퀘스트·보관함·파티 공개 목록을 저장한다.
+    // 옛 앱은 별자리 스킬트리(skillTrees)를 저장하고 새 앱은 skillBook을 저장하므로 둘 다 선택 필드로 받는다.
     match /seasonBoards/{uid} {
       allow read, delete: if signedIn() && uid == request.auth.uid;
       allow create, update: if signedIn() && uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['season', 'stats', 'skillTrees', 'activeQuests', 'completedQuests', 'vault', 'sharedQuestIds', 'updatedAt'])
-        && request.resource.data.keys().hasAll(['season', 'stats', 'skillTrees', 'activeQuests', 'completedQuests', 'vault', 'sharedQuestIds', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['season', 'stats', 'skillTrees', 'skillBook', 'seasonPromotions', 'activeQuests', 'completedQuests', 'vault', 'sharedQuestIds', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['season', 'stats', 'activeQuests', 'completedQuests', 'vault', 'sharedQuestIds', 'updatedAt'])
         && (request.resource.data.season == null || request.resource.data.season is map)
         && request.resource.data.stats is list && request.resource.data.stats.size() <= 30
-        && request.resource.data.skillTrees is map
+        && (!('skillTrees' in request.resource.data) || request.resource.data.skillTrees is map)
+        && (!('skillBook' in request.resource.data) || request.resource.data.skillBook is map)
+        && (!('seasonPromotions' in request.resource.data) || (request.resource.data.seasonPromotions is list && request.resource.data.seasonPromotions.size() <= 100))
         && request.resource.data.activeQuests is list && request.resource.data.activeQuests.size() <= 60
         && request.resource.data.completedQuests is list && request.resource.data.completedQuests.size() <= 100
         && request.resource.data.vault is list && request.resource.data.vault.size() <= 100

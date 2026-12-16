@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { dateShift, duration, weekStart } from '../../features/learning/learningStats.mjs';
-import { activeStatsOf, computeQuestProgress, statInfo } from '../../features/season/seasonModel.mjs';
+import { activeStatsOf, computeQuestProgress, rankLabel, rankTier, rankTitle, statInfo } from '../../features/season/seasonModel.mjs';
 import LearningTab from '../tabs/LearningTab';
 
 export default function SeasonReportModal({ board, learning, progressCtx, onClose }) {
@@ -18,6 +18,8 @@ export default function SeasonReportModal({ board, learning, progressCtx, onClos
   const avgPct = progs.length ? Math.round(progs.reduce((acc, x) => acc + x.p.pct, 0) / progs.length) : 0;
   const actStats = activeStatsOf(board.stats);
   const topStat = [...actStats].sort((a, b) => (b.seasonXp || 0) - (a.seasonXp || 0))[0];
+  const promotions = [...(board.seasonPromotions || [])].reverse();
+  const statById = new Map((board.stats || []).map(s => [s.id, s]));
 
   const ls = learning?.stats;
   const week0 = ls ? weekStart(ls.today) : '';
@@ -27,9 +29,9 @@ export default function SeasonReportModal({ board, learning, progressCtx, onClos
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box report-modal-box" role="dialog" aria-modal="true" aria-label="시즌 리포트 및 학습 기록" onClick={e => e.stopPropagation()}>
+      <div className="modal-box report-modal-box" role="dialog" aria-modal="true" aria-label="시즌 결산" onClick={e => e.stopPropagation()}>
         <div className="modal-hdr">
-          <span className="modal-ttl">📊 리포트 · 결산</span>
+          <span className="modal-ttl">📊 결산</span>
           <button type="button" className="modal-close" onClick={onClose} aria-label="닫기">✕</button>
         </div>
 
@@ -41,7 +43,7 @@ export default function SeasonReportModal({ board, learning, progressCtx, onClos
             📈 주간 요약
           </button>
           <button type="button" role="tab" aria-selected={tab === 'learning'} className={`report-tab-btn ${tab === 'learning' ? 'is-active' : ''}`} onClick={() => setTab('learning')}>
-            🌱 학습 기록 · 목표 · 배지
+            📊 히트맵
           </button>
         </div>
 
@@ -61,6 +63,32 @@ export default function SeasonReportModal({ board, learning, progressCtx, onClos
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>최고 성장 분야</div>
                   <strong style={{ fontSize: '0.98rem' }}>{topStat ? `${topStat.emoji} ${topStat.name}` : '—'}</strong>
                 </div>
+              </div>
+
+              <div className="promo-highlight">
+                <div className="promo-highlight-hdr">
+                  <strong>이번 시즌 승급한 스킬</strong>
+                  <span>{promotions.length}회</span>
+                </div>
+                {promotions.length === 0 ? (
+                  <div className="promo-empty">아직 승급한 스킬이 없어요. 스킬 도감에서 수련치를 채워 랭크 업하면 여기에 기록돼요.</div>
+                ) : promotions.map((p, idx) => {
+                  const st = statById.get(p.statId);
+                  const tier = rankTier(p.toRank);
+                  const titleUp = rankTitle(p.toRank) !== rankTitle(p.fromRank);
+                  return (
+                    <div key={`${p.date}-${p.skillName}-${idx}`} className="promo-row">
+                      <span className="promo-name">{st ? st.emoji : '✨'} {p.skillName}</span>
+                      <span className="promo-ranks">
+                        <span className={`mabi-rank-pill tier-${rankTier(p.fromRank)}`}>{rankLabel(p.fromRank)}</span>
+                        <span>→</span>
+                        <span className={`mabi-rank-pill tier-${tier}`}>{rankLabel(p.toRank)}</span>
+                        {titleUp && <span className={`mabi-title-chip tier-${tier}`}>{rankTitle(p.toRank)} 해금</span>}
+                      </span>
+                      <span className="promo-date">{String(p.date || '').slice(5).replace('-', '/')}</span>
+                    </div>
+                  );
+                })}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -104,7 +132,7 @@ export default function SeasonReportModal({ board, learning, progressCtx, onClos
                 </div>
                 <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 14px' }}>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>연속 목표 달성</div>
-                  <strong style={{ fontSize: '1.15rem', color: '#d97706' }}>🔥 {ls.streak || 0}일</strong>
+                  <strong style={{ fontSize: '1.15rem', color: '#d97706' }}>{ls.streak || 0}일</strong>
                 </div>
                 <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 14px' }}>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>하루 학습 목표</div>

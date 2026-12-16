@@ -12,9 +12,16 @@ const today=todayStr();
 globalThis.writes=[];globalThis.failWrites=false;globalThis.reportOpened=0;
 const stats=STARTER_STATS.map(stat=>({...stat}));
 const activeBoard=()=>normalizeSeasonBoard({
-  season:{number:1,title:'겨울 시즌',startDate:addDays(today,-10),endDate:addDays(today,50)},
+  season:{number:1,title:'겨울 시즌',startDate:addDays(today,-10),endDate:addDays(today,50),focusStatIds:['stat-study']},
   stats,
-  skillTrees:Object.fromEntries(stats.map(stat=>[stat.id,[{id:`st-${stat.id}-1`,x:40,y:120,parents:[],title:`${stat.name} 첫 단계`,desc:'',status:'ready',rewardXp:80}]])),
+  // 공부 분야만 하위 스킬 2개, 나머지 분야는 normalizeSeasonBoard가 첫 스킬을 만든다
+  skillBook:{'stat-study':[
+    {id:'sk-corp',icon:'🔎',name:'기업 분석',rankIdx:1,hours:4,rankHours:4,carryPts:0,items:[
+      {id:'mi-1',title:'재무제표 읽기',difficulty:1,completed:false},
+      {id:'mi-2',title:'리포트 1편',difficulty:3,completed:false},
+      {id:'mi-old',title:'예전 이정표',difficulty:2,completed:true,completedAtRank:0}]},
+    {id:'sk-macro',icon:'🌐',name:'매크로',rankIdx:7,hours:30,rankHours:0,carryPts:0,items:[]}]},
+  seasonPromotions:[{statId:'stat-study',skillName:'기업 분석',fromRank:0,toRank:1,date:addDays(today,-3)}],
   activeQuests:[{id:'q-main',tier:'main',statId:'stat-study',emoji:'📚',color:'#6366f1',title:'강의 완강',mode:'check',target:10,unit:'강',rewardXp:80,startDate:today,dueDate:addDays(today,30),subquests:[{id:'sq-1',title:'1~5강',done:false}]}],
 });
 const boards={loading:{ready:false},error:{ready:true,error:new Error('offline')},empty:{ready:true,board:normalizeSeasonBoard(null)},active:{ready:true,board:activeBoard()}};

@@ -1,4 +1,5 @@
-// 스킬 맵 모달 화면: 분야 추가·보관·복구, 가지 추가, 노드 수정·삭제·달성 표시, 마지막 노드는 지울 수 없음.
+// 스킬 도감 모달 화면: 상단 탭·전체 카드 그리드·집중 분야 🔥, +1h 기록·랭크 업, 이정표 체크·복구·수정·삭제·추가·퀘스트 연동,
+// 하위 스킬 추가, 단일 분야 세분화, 분야 추가·보관·복구·삭제.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
 runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window:{width:1280,height:900}},async({win})=>{
@@ -8,99 +9,165 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     const wait=async(predicate,message)=>{const start=Date.now();while(!predicate()){if(Date.now()-start>5000)throw Error(message);await new Promise(resolve=>setTimeout(resolve,20));}};
     const map=()=>document.querySelector('.skill-map-modal');
     const button=(text,root=map())=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim().includes(text));
-    const byTitle=(title,root=map())=>root.querySelector('[title="'+title+'"]');
-    const setValue=(input,value)=>{const proto=input instanceof HTMLTextAreaElement?HTMLTextAreaElement:HTMLInputElement;Object.getOwnPropertyDescriptor(proto.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));};
+    const setValue=(input,value)=>{const proto=input instanceof HTMLSelectElement?HTMLSelectElement:HTMLInputElement;Object.getOwnPropertyDescriptor(proto.prototype,'value').set.call(input,value);input.dispatchEvent(new Event(input instanceof HTMLSelectElement?'change':'input',{bubbles:true}));};
     const board=()=>globalThis.writes.at(-1);
-    const statButton=name=>[...map().querySelectorAll('.map-stat-btn')].find(item=>item.textContent.includes(name));
+    const tab=name=>[...map().querySelectorAll('.mabi-tab-btn')].find(item=>item.textContent.includes(name));
+    const skill=(statId,skillId)=>board().skillBook[statId].find(item=>item.id===skillId);
+    const study=()=>board().stats.find(item=>item.id==='stat-study');
+    const detail=()=>map().querySelector('.mabi-detail-panel');
+    const row=title=>[...map().querySelectorAll('.mabi-train-item')].find(item=>item.textContent.includes(title));
     ${code}
-  })()`);
+  })()`).catch(error=>{throw Error(`${code.trim().split(/\r?\n/)[0]} → ${error.message}`);});
 
-  // 열면 '전체' 보기: 분야 4개 + 전체 + 분야 추가 버튼
+  // 열면 '전체' 탭: 전체 + 분야 4개 + 분야 추가, 🔥는 집중 분야에만, 세부/단일 분야 구역이 빈 칸 없는 열 수로 나뉜다
   await step(`
-    [...document.querySelectorAll('button')].find(item=>item.textContent.includes('스킬 맵')).click();
-    await wait(map,'Skill map did not open');
-    assert(map().querySelectorAll('.map-stat-btn').length===6,'Expected all + 4 stats + add button');
-    assert(map().textContent.includes('4개 별자리'),'Stat count missing');
+    button('스킬 도감',document).click();
+    await wait(map,'Skill book did not open');
+    assert(map().querySelector('.modal-ttl').textContent==='📖 스킬 도감','Title wrong');
+    assert(map().querySelectorAll('.mabi-tab-btn').length===6,'Expected all + 4 stats + add tab');
+    assert(tab('전체').classList.contains('is-active'),'All tab should be active');
+    assert(tab('공부').textContent.includes('🔥')&&!tab('개발').textContent.includes('🔥'),'🔥 only on focus stats');
+    const grids=[...map().querySelectorAll('.mabi-all-grid')];
+    assert(grids.length===2&&grids[0].classList.contains('is-cols-3')&&grids[1].classList.contains('is-cols-1'),'Grid groups wrong: '+grids.map(g=>g.className).join('|'));
+    assert(grids[1].textContent.includes('운동'),'Single stat should sit in the second group');
+    assert(map().querySelectorAll('.mabi-all-card.is-focus').length===1,'Focus card highlight missing');
+    assert(!/하위 \\d+개|단일 누적/.test(map().textContent),'Card badges should be gone');
   `);
 
-  // 분야 추가: 이름이 비면 저장 안 됨, 저장하면 분야와 첫 단계 노드가 함께 생기고 그 분야로 이동
+  // 분야 탭: 하위 스킬 목록 + 상세 보드. +1h 기록으로 50 pt를 채우면 랭크 업이 열리고, 승급하면 기록이 남는다
   await step(`
-    button('+ 분야').click();
-    await wait(()=>map().querySelector('input[placeholder^="예: 투자"]'),'Add-stat form did not open');
-    map().querySelector('form').requestSubmit();
+    tab('공부').click();
+    await wait(()=>map().querySelectorAll('.mabi-skill-row').length===2,'Skill list missing');
+    assert(!map().querySelector('.mabi-main-hdr').textContent.includes('종합'),'Domain header must not say 종합');
+    assert(detail().textContent.includes('40 / 50 pt'),'Points wrong: '+detail().textContent);
+    assert(detail().querySelector('.mabi-title-chip').textContent==='입문','Title chip wrong');
+    assert(button('랭크 업').disabled,'Rank up should be locked below the requirement');
+    assert(!detail().textContent.includes('현재 수련치'),'Old progress caption should be gone');
+    button('+1h 기록').click();
+    await wait(()=>globalThis.writes.length===1,'Hour was not saved');
+    assert(skill('stat-study','sk-corp').hours===5&&study().xp===15,'Hour save wrong');
+    await wait(()=>!button('랭크 업').disabled,'Rank up did not unlock');
+    assert(button('랭크 업').textContent.includes('E랭크'),'Next rank label wrong');
+    button('랭크 업').click();
+    await wait(()=>skill('stat-study','sk-corp').rankIdx===2,'Rank up not saved');
+    const sk=skill('stat-study','sk-corp');
+    assert(sk.rankHours===0&&sk.carryPts===0,'Rank reset wrong: '+JSON.stringify(sk));
+    assert(board().seasonPromotions.length===2&&board().seasonPromotions[1].toRank===2,'Promotion not recorded');
+    assert(study().xp===75,'Rank up XP wrong: '+study().xp);
+    await wait(()=>map().querySelector('[role="status"]')?.textContent.includes('승급'),'No promotion notice');
+  `);
+
+  // 이정표: ★ 칩(포인트 숫자 없이), 체크하면 달성 목록으로 가고 복구하면 돌아오며 XP도 되돌린다
+  await step(`
+    const chip=row('재무제표 읽기').querySelector('.mabi-bonus-chip');
+    assert(chip.textContent==='★1'&&chip.title==='+20 pt','Chip wrong: '+chip.textContent+' '+chip.title);
+    row('재무제표 읽기').querySelector('.mabi-check').click();
+    await wait(()=>skill('stat-study','sk-corp').items.find(item=>item.id==='mi-1').completed,'Milestone not completed');
+    assert(skill('stat-study','sk-corp').items.find(item=>item.id==='mi-1').completedAtRank===2,'completedAtRank wrong');
+    assert(study().xp===90,'Milestone XP wrong');
+    await wait(()=>!row('재무제표 읽기'),'Completed milestone should hide');
+    button('달성한 이정표 보기').click();
+    await wait(()=>row('재무제표 읽기')?.classList.contains('is-done'),'Done list did not open');
+    button('복구',row('재무제표 읽기')).click();
+    await wait(()=>!skill('stat-study','sk-corp').items.find(item=>item.id==='mi-1').completed,'Milestone not restored');
+    assert(study().xp===75,'Restore must take XP back');
+    await wait(()=>row('재무제표 읽기')&&!row('재무제표 읽기').classList.contains('is-done'),'Restored milestone should be back in progress');
+  `);
+
+  // 이정표 수정(제목·★)·삭제·추가
+  await step(`
+    row('재무제표 읽기').querySelector('[title="이정표 수정"]').click();
+    await wait(()=>map().querySelector('.mabi-edit-form'),'Edit form missing');
+    const form=map().querySelector('.mabi-edit-form');
+    setValue(form.querySelector('input'),'재무제표 3종 읽기');
+    setValue(form.querySelector('select'),'4');
+    button('저장',form).click();
+    await wait(()=>skill('stat-study','sk-corp').items.find(item=>item.id==='mi-1').title==='재무제표 3종 읽기','Edit not saved');
+    assert(skill('stat-study','sk-corp').items.find(item=>item.id==='mi-1').difficulty===4,'Difficulty not saved');
+    await wait(()=>row('재무제표 3종 읽기')?.querySelector('[title="이정표 수정"]'),'Edited row missing');
+    row('재무제표 3종 읽기').querySelector('[title="이정표 수정"]').click();
+    await wait(()=>map().querySelector('.mabi-edit-form'),'Edit form missing again');
+    button('삭제',map().querySelector('.mabi-edit-form')).click();
+    await wait(()=>!skill('stat-study','sk-corp').items.some(item=>item.id==='mi-1'),'Milestone not deleted');
+    const add=map().querySelector('.mabi-inline-form');
+    setValue(add.querySelector('input'),'DCF 시트 작성');
+    setValue(add.querySelector('select'),'5');
+    button('+ 추가',add).click();
+    await wait(()=>skill('stat-study','sk-corp').items.some(item=>item.title==='DCF 시트 작성'&&item.difficulty===5),'Milestone not added');
+  `);
+
+  // 이정표 → 메인 퀘스트: 퀘스트가 생기고 도감이 닫힌다. 다시 열면 '퀘스트 연동됨'
+  await step(`
+    button('⚔️ 메인',row('리포트 1편')).click();
+    await wait(()=>!map(),'Skill book should close after launching');
+    const quest=board().activeQuests.find(item=>item.title==='리포트 1편');
+    assert(quest&&quest.tier==='main'&&quest.statId==='stat-study','Quest not created: '+JSON.stringify(quest));
+    assert(skill('stat-study','sk-corp').items.find(item=>item.id==='mi-2').questId===quest.id,'Milestone not linked');
+    button('스킬 도감',document).click();
+    await wait(map,'Skill book did not reopen');
+    tab('공부').click();
+    await wait(()=>row('리포트 1편'),'Milestone row missing');
+    assert(row('리포트 1편').textContent.includes('퀘스트 연동됨'),'Linked label missing');
+  `);
+
+  // 하위 스킬 추가 → 새 스킬이 선택된다
+  await step(`
+    button('+ 하위 스킬 추가').click();
+    await wait(()=>map().querySelector('.mabi-sub-form'),'Sub-skill form missing');
+    assert(map().querySelector('.mabi-sub-form .emoji-win-hint'),'Win + . hint missing');
+    setValue(map().querySelector('.mabi-sub-form input[placeholder]'),'밸류에이션');
+    button('추가',map().querySelector('.mabi-sub-form')).click();
+    await wait(()=>board().skillBook['stat-study'].length===3,'Sub-skill not saved');
+    await wait(()=>map().querySelector('.mabi-skill-row.is-selected')?.textContent.includes('밸류에이션'),'New sub-skill not selected');
+  `);
+
+  // 단일 분야: 1단 보드, '+ 하위 스킬로 세분화'로 2단 분야가 된다
+  await step(`
+    tab('운동').click();
+    await wait(()=>map().querySelector('.mabi-pc-grid.is-single'),'Single board missing');
+    assert(!map().querySelector('.mabi-skill-list'),'Single board must not list sub-skills');
+    button('하위 스킬로 세분화').click();
+    await wait(()=>board().stats.find(item=>item.id==='stat-health').kind==='multi','Convert not saved');
+    await wait(()=>map().querySelector('.mabi-sub-form'),'Sub-skill form should open after converting');
+  `);
+
+  // 분야 추가: 이름이 비면 저장 안 됨, 단일 분야로 만들면 첫 스킬과 함께 생기고 그 탭으로 이동
+  await step(`
+    const count=globalThis.writes.length;
+    button('+ 분야 추가').click();
+    await wait(()=>map().querySelector('.mabi-stat-form'),'Add-stat form missing');
+    assert(map().querySelector('.mabi-stat-form .emoji-win-hint').textContent.includes('Win'),'Win + . hint missing');
+    map().querySelector('.mabi-stat-form').requestSubmit();
     await new Promise(resolve=>setTimeout(resolve,100));
-    assert(globalThis.writes.length===0,'Blank stat name must not save');
-    setValue(map().querySelector('input[placeholder^="예: 투자"]'),'러닝');
-    button('분야 추가하기').click();
-    await wait(()=>globalThis.writes.length===1,'Stat was not saved');
-    const saved=board();const stat=saved.stats.find(item=>item.name==='러닝');
-    assert(stat&&stat.xp===0&&stat.archived===false,'New stat saved wrong: '+JSON.stringify(stat));
-    assert(saved.skillTrees[stat.id].length===1&&saved.skillTrees[stat.id][0].title==='러닝 첫 단계','Root node missing');
-    await wait(()=>statButton('러닝')?.classList.contains('is-active'),'Map did not switch to the new stat');
-    assert(map().textContent.includes('러닝 첫 단계'),'New root node is not visible');
-  `);
-
-  // 가지 추가: 이름이 비면 버튼이 막히고, 추가하면 부모에 연결된 새 노드가 생긴다
-  await step(`
-    const input=map().querySelector('input[placeholder^="다음 단계"]');
-    assert(button('가지 추가').disabled,'Branch button should be disabled without a name');
-    setValue(input,'5km 완주');
-    await wait(()=>!button('가지 추가').disabled,'Branch button did not enable');
-    button('가지 추가').click();
-    await wait(()=>globalThis.writes.length===2,'Branch was not saved');
-    const stat=board().stats.find(item=>item.name==='러닝');const nodes=board().skillTrees[stat.id];
-    const root=nodes.find(item=>item.title==='러닝 첫 단계');const child=nodes.find(item=>item.title==='5km 완주');
-    assert(nodes.length===2&&child.parents.join()===root.id,'Branch must link to its parent: '+JSON.stringify(nodes));
-  `);
-
-  // 노드 수정 → 완료 처리 → 삭제하면 다른 노드의 부모 연결에서도 빠진다
-  await step(`
-    byTitle('노드 수정').click();
-    await wait(()=>map().querySelector('form input[required]:not([placeholder])'),'Node edit form missing');
-    const titleInput=map().querySelector('form input[required]:not([placeholder])');
-    setValue(titleInput,'5km 완주 ✓');
-    button('저장',map().querySelector('form')).click();
-    await wait(()=>board().skillTrees[board().stats.find(item=>item.name==='러닝').id].some(item=>item.title==='5km 완주 ✓'),'Node title was not saved');
+    assert(globalThis.writes.length===count,'Blank stat name must not save');
+    setValue(map().querySelector('.mabi-stat-form input[placeholder]'),'러닝');
+    setValue(map().querySelector('.mabi-stat-form select'),'single');
+    button('분야 만들기').click();
+    await wait(()=>board().stats.some(item=>item.name==='러닝'),'Stat not saved');
     const stat=board().stats.find(item=>item.name==='러닝');
-    byTitle('노드 삭제')?.click();
-    await wait(()=>board().skillTrees[stat.id].length===1,'Node was not deleted');
-    assert(board().skillTrees[stat.id].every(item=>(item.parents||[]).length===0),'Deleted node left a dangling parent link');
+    assert(stat.kind==='single'&&board().skillBook[stat.id][0].name==='러닝','New stat skill wrong');
+    await wait(()=>tab('러닝')?.classList.contains('is-active'),'Did not switch to the new stat');
   `);
 
-  // 달성 표시: 보상 XP가 분야에 더해지고 노드가 done이 된다. 마지막 남은 노드에는 삭제 버튼이 없어 빈 분야가 생기지 않는다
+  // 분야 보관 → 탭에서 빠지고 '+ 분야 추가'에서 복구, 삭제는 확인 후 지운다
   await step(`
-    const stat=board().stats.find(item=>item.name==='러닝');
-    assert(!byTitle('노드 삭제'),'The last node of a stat must not be deletable');
-    button('이미 달성한 노드로 표시').click();
-    await wait(()=>board().skillTrees[stat.id][0].status==='done','Node was not marked done');
-    assert(board().stats.find(item=>item.name==='러닝').xp===80,'Reward XP not applied: '+board().stats.find(item=>item.name==='러닝').xp);
-    assert(map().textContent.includes('달성 표시 취소'),'Done node should offer to undo');
-    // 취소하면 받은 보상만큼 되돌아가서 달성·취소를 반복해도 XP가 늘지 않는다
-    for(let round=0;round<2;round++){
-      button('달성 표시 취소').click();
-      await wait(()=>board().skillTrees[stat.id][0].status==='ready','Node was not unmarked');
-      assert(board().stats.find(item=>item.name==='러닝').xp===0,'Undo must take the reward back: '+board().stats.find(item=>item.name==='러닝').xp);
-      button('이미 달성한 노드로 표시').click();
-      await wait(()=>board().skillTrees[stat.id][0].status==='done','Node was not marked done again');
-      assert(board().stats.find(item=>item.name==='러닝').xp===80,'Repeated marking must not add XP: '+board().stats.find(item=>item.name==='러닝').xp);
-    }
-  `);
-
-  // 분야 보관: 보관한 분야는 목록에서 빠지고, '+ 분야'에서 복구할 수 있다
-  await step(`
-    statButton('러닝').click();
-    await wait(()=>statButton('러닝').classList.contains('is-active'),'Stat did not activate');
-    const edit=byTitle('분야 편집');
-    assert(edit,'Stat edit button missing');
-    edit.click();
-    await wait(()=>button('보관함으로 숨기기'),'Archive button missing');
-    button('보관함으로 숨기기').click();
-    await wait(()=>board().stats.find(item=>item.name==='러닝').archived===true,'Stat was not archived');
-    await wait(()=>!statButton('러닝'),'Archived stat is still listed');
-    button('+ 분야').click();
-    await wait(()=>button('복구'),'Archived stat list missing');
-    button('복구').click();
-    await wait(()=>board().stats.find(item=>item.name==='러닝').archived===false,'Stat was not restored');
+    button('분야 설정').click();
+    await wait(()=>button('📦 보관'),'Archive button missing');
+    button('📦 보관').click();
+    await wait(()=>board().stats.find(item=>item.name==='러닝').archived===true,'Stat not archived');
+    await wait(()=>!tab('러닝'),'Archived stat still listed');
+    button('+ 분야 추가').click();
+    await wait(()=>button('러닝'),'Archived stat list missing');
+    button('러닝').click();
+    await wait(()=>board().stats.find(item=>item.name==='러닝').archived===false,'Stat not restored');
+    await wait(()=>tab('러닝')?.classList.contains('is-active'),'Restored stat tab missing');
+    window.confirm=()=>true;
+    button('분야 설정').click();
+    await wait(()=>button('🗑️ 삭제'),'Delete button missing');
+    button('🗑️ 삭제').click();
+    await wait(()=>!board().stats.some(item=>item.name==='러닝'),'Stat not deleted');
+    const id=Object.keys(board().skillBook).find(key=>key.startsWith('stat-')&&!board().stats.some(s=>s.id===key));
+    assert(!id,'Deleted stat skills should be removed');
   `);
   return 'ok';
 });
