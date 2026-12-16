@@ -1,5 +1,5 @@
 // 스킬 도감 모달 화면: 상단 탭·전체 카드 그리드·집중 분야 🔥, +1h 기록·랭크 업, 이정표 체크·복구·수정·삭제·추가·퀘스트 연동,
-// 하위 스킬 추가, 단일 분야 세분화, 분야 추가·보관·복구·삭제.
+// 하위 스킬 추가, 단일 분야 세분화·되돌리기, 분야 순서 변경, 분야 추가·보관·복구·삭제.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
 runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window:{width:1280,height:900}},async({win})=>{
@@ -32,6 +32,8 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(grids[1].textContent.includes('운동'),'Single stat should sit in the second group');
     assert(map().querySelectorAll('.mabi-all-card.is-focus').length===1,'Focus card highlight missing');
     assert(!/하위 \\d+개|단일 누적/.test(map().textContent),'Card badges should be gone');
+    const dev=[...map().querySelectorAll('.mabi-all-card')].find(card=>card.textContent.includes('개발'));
+    assert(dev.querySelector('.mabi-mini-empty')?.textContent.includes('하위 스킬'),'Empty 2-level card should hint adding a sub-skill');
   `);
 
   // 분야 탭: 하위 스킬 목록 + 상세 보드. +1h 기록으로 50 pt를 채우면 랭크 업이 열리고, 승급하면 기록이 남는다
@@ -129,6 +131,45 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     button('하위 스킬로 세분화').click();
     await wait(()=>board().stats.find(item=>item.id==='stat-health').kind==='multi','Convert not saved');
     await wait(()=>map().querySelector('.mabi-sub-form'),'Sub-skill form should open after converting');
+    // 하위 스킬이 1개뿐이면 다시 단일 스킬로 되돌릴 수 있고, 그 스킬의 기록은 그대로 남는다
+    const before=board().skillBook['stat-health'][0];
+    button('단일 스킬로 전환').click();
+    await wait(()=>board().stats.find(item=>item.id==='stat-health').kind==='single','Convert back not saved');
+    assert(JSON.stringify(board().skillBook['stat-health'])===JSON.stringify([before]),'Skill must be kept as is');
+    await wait(()=>map().querySelector('.mabi-pc-grid.is-single'),'Single board should come back');
+    assert(!button('단일 스킬로 전환'),'Single stat must not offer converting to single');
+  `);
+
+  // 하위 스킬이 없는 2단 분야: 안내가 보이고, 단일 스킬로 바꾸면 빈 이정표의 단일 스킬이 생긴다. 하위 스킬이 2개 이상이면 버튼이 없다
+  await step(`
+    tab('개발').click();
+    await wait(()=>map().querySelector('.mabi-skill-list'),'Skill list missing');
+    assert(!map().querySelector('.mabi-skill-row'),'Empty 2-level stat should have no skills');
+    assert(detail().textContent.includes('하위 스킬 추가'),'Empty detail hint missing: '+detail().textContent);
+    button('단일 스킬로 전환').click();
+    await wait(()=>board().stats.find(item=>item.id==='stat-dev').kind==='single','Empty convert not saved');
+    const [only]=board().skillBook['stat-dev'];
+    assert(board().skillBook['stat-dev'].length===1&&only.name==='개발/작업'&&only.items.length===0,'Empty convert skill wrong: '+JSON.stringify(only));
+    tab('공부').click();
+    await wait(()=>map().querySelectorAll('.mabi-skill-row').length===3,'Study skills missing');
+    assert(!button('단일 스킬로 전환'),'Stat with 2+ sub-skills must not offer converting');
+  `);
+
+  // 분야 순서: 첫 분야는 앞으로 못 가고, 뒤로 보내면 탭·전체 카드 순서가 바로 바뀐다
+  await step(`
+    const move=dir=>map().querySelector('[aria-label="분야를 '+dir+'로 이동"]');
+    assert(move('앞으').disabled&&!move('뒤').disabled,'First stat arrows wrong');
+    move('뒤').click();
+    await wait(()=>board().stats[1].id==='stat-study','Order not saved: '+board().stats.map(item=>item.id));
+    assert(!move('앞으').disabled,'Moved stat should be able to go back');
+    move('뒤').click();
+    await wait(()=>board().stats.map(item=>item.id).join()==='stat-dev,stat-hobby,stat-study,stat-health','Second move not saved: '+board().stats.map(item=>item.id));
+    const names=()=>[...map().querySelectorAll('.mabi-tab-btn')].map(item=>item.textContent.replace(/[^가-힣/]/g,''));
+    await wait(()=>names().slice(1,5).join()==='개발/작업,취미/창작,공부/지식,운동/건강','Tabs not reordered: '+names());
+    tab('전체').click();
+    await wait(()=>map().querySelector('.mabi-all-card'),'All cards missing');
+    const cards=[...map().querySelectorAll('.mabi-all-grid')[0].querySelectorAll('.mabi-all-card')].map(item=>item.textContent);
+    assert(cards[0].includes('취미')&&cards[1].includes('공부'),'All-tab order wrong: '+cards);
   `);
 
   // 분야 추가: 이름이 비면 저장 안 됨, 단일 분야로 만들면 첫 스킬과 함께 생기고 그 탭으로 이동
@@ -137,6 +178,8 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     button('+ 분야 추가').click();
     await wait(()=>map().querySelector('.mabi-stat-form'),'Add-stat form missing');
     assert(map().querySelector('.mabi-stat-form .emoji-win-hint').textContent.includes('Win'),'Win + . hint missing');
+    const kinds=[...map().querySelectorAll('.mabi-stat-form select option')].map(item=>item.textContent);
+    assert(kinds.join('|')==='2단 재능 (하위 스킬로 세분화)|1단 단일 스킬 (바로 누적)','Kind options wrong: '+kinds);
     map().querySelector('.mabi-stat-form').requestSubmit();
     await new Promise(resolve=>setTimeout(resolve,100));
     assert(globalThis.writes.length===count,'Blank stat name must not save');
@@ -145,7 +188,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     button('분야 만들기').click();
     await wait(()=>board().stats.some(item=>item.name==='러닝'),'Stat not saved');
     const stat=board().stats.find(item=>item.name==='러닝');
-    assert(stat.kind==='single'&&board().skillBook[stat.id][0].name==='러닝','New stat skill wrong');
+    assert(stat.kind==='single'&&board().skillBook[stat.id][0].name==='러닝'&&board().skillBook[stat.id][0].items.length===0,'New stat skill wrong');
     await wait(()=>tab('러닝')?.classList.contains('is-active'),'Did not switch to the new stat');
   `);
 

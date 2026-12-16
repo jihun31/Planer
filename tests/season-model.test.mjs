@@ -10,9 +10,13 @@ import {
   computeQuestProgress,
   computeRaidStudyDamage,
   computeRaidSyncPatch,
+  convertStatToSingle,
+  difficultyOfXp,
+  difficultyPts,
   fmtHp,
   launchMilestoneQuest,
   logSkillHour,
+  moveStatOrder,
   normalizeSeasonBoard,
   raidPaceGuide,
   rankLabel,
@@ -259,16 +263,54 @@ test('normalizeSeasonBoard: 옛 skillTrees 사용자는 노드를 이정표로 �
   ]);
   assert.equal(skillRawPts(skill), 0, '옛 달성 노드는 이력으로만 남고 수련치를 부풀리지 않는다');
   assert.equal(board.skillBook.b[0].name, '운동');
-  assert.equal(board.skillBook.c[0].name, '기타 기초');
+  assert.deepEqual(board.skillBook.c, [], '2단 분야는 하위 스킬 없이 시작한다');
   assert.deepEqual(board.seasonPromotions, []);
   // skillBook이 있으면 skillTrees는 보지 않는다
   const kept = normalizeSeasonBoard({ stats: [{ id: 'a', name: '투자' }], skillBook: { a: [{ id: 'sk', name: '분석', rankIdx: 40, hours: -3, items: [{ id: 'm', title: 't', difficulty: 9, completed: true }] }] }, skillTrees: { a: [{ id: 'n1' }] } });
   assert.deepEqual(kept.skillBook.a[0], { id: 'sk', icon: '', name: '분석', rankIdx: 15, hours: 0, rankHours: 0, carryPts: 0, items: [{ id: 'm', title: 't', difficulty: 5, completed: true, completedAtRank: 15 }] });
 });
 
-test('addStat은 분야와 첫 하위 스킬·이정표를 함께 만든다', () => {
+test('addStat: 단일 분야는 이정표 없는 스킬 하나로, 2단 분야는 하위 스킬 없이 시작하고 저장 후에도 그대로다', () => {
   const { stat, board } = addStat(normalizeSeasonBoard({ stats: [] }), { name: ' 독서 ', emoji: '', color: '', kind: 'single' });
   assert.deepEqual([stat.name, stat.emoji, stat.kind, stat.xp, stat.archived], ['독서', '✨', 'single', 0, false]);
+  assert.equal(board.skillBook[stat.id].length, 1);
   assert.equal(board.skillBook[stat.id][0].name, '독서');
-  assert.equal(board.skillBook[stat.id][0].items.length, 1);
+  assert.deepEqual(board.skillBook[stat.id][0].items, []);
+  const multi = addStat(board, { name: '투자', kind: 'multi' });
+  assert.deepEqual(multi.board.skillBook[multi.stat.id], []);
+  assert.deepEqual(normalizeSeasonBoard(multi.board).skillBook[multi.stat.id], []);
+  // 단일 분야의 스킬이 비어 저장돼 있으면 다시 만든다
+  assert.equal(normalizeSeasonBoard({ stats: [stat], skillBook: { [stat.id]: [] } }).skillBook[stat.id][0].name, '독서');
+});
+
+test('convertStatToSingle: 하위 스킬이 1개 이하인 2단 분야만 단일 분야로 되돌리고 기록을 보존한다', () => {
+  const skill = { id: 'sk', icon: '📈', name: '매크로', rankIdx: 4, hours: 12, rankHours: 3, carryPts: 7, items: [{ id: 'm', title: '리포트', difficulty: 3, completed: true, completedAtRank: 4 }] };
+  const board = normalizeSeasonBoard({
+    stats: [{ id: 'one', name: '투자', emoji: '💰' }, { id: 'none', name: '언어', emoji: '🌍' }, { id: 'two', name: '음악' }, { id: 'solo', name: '독서', kind: 'single' }],
+    skillBook: { one: [skill], none: [], two: [skill, { ...skill, id: 'sk2' }], solo: [skill] },
+  });
+  const one = convertStatToSingle(board, 'one');
+  assert.equal(one.stats.find(s => s.id === 'one').kind, 'single');
+  assert.deepEqual(one.skillBook.one, board.skillBook.one);
+  const none = convertStatToSingle(board, 'none');
+  assert.equal(none.stats.find(s => s.id === 'none').kind, 'single');
+  assert.deepEqual(none.skillBook.none.map(sk => [sk.name, sk.icon, sk.rankIdx, sk.items.length]), [['언어', '🌍', 1, 0]]);
+  assert.equal(convertStatToSingle(board, 'two'), board, '하위 스킬이 2개 이상이면 그대로');
+  assert.equal(convertStatToSingle(board, 'solo'), board, '이미 단일 분야면 그대로');
+  assert.equal(convertStatToSingle(board, 'ghost'), board);
+});
+
+test('moveStatOrder: 보관하지 않은 분야끼리 자리를 바꾸고 보관 분야는 제자리, 끝에서는 그대로다', () => {
+  const board = normalizeSeasonBoard({ stats: [{ id: 'a' }, { id: 'x', archived: true }, { id: 'b' }, { id: 'c' }] });
+  const ids = b => b.stats.map(s => s.id).join();
+  assert.equal(ids(moveStatOrder(board, 'a', 1)), 'b,x,a,c');
+  assert.equal(ids(moveStatOrder(board, 'c', -1)), 'a,x,c,b');
+  assert.equal(moveStatOrder(board, 'a', -1), board);
+  assert.equal(moveStatOrder(board, 'c', 1), board);
+  assert.equal(moveStatOrder(board, 'x', 1), board);
+});
+
+test('퀘스트 난이도: ★1~★5는 20~100 XP, 옛 보상 XP는 가장 가까운 난이도로 읽는다', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(difficultyPts), [20, 40, 60, 80, 100]);
+  assert.deepEqual([80, 40, 50, 150, 10, undefined].map(difficultyOfXp), [4, 2, 3, 5, 1, 2]);
 });

@@ -13,12 +13,14 @@ import {
   applyStatXp,
   completeLinkedMilestone,
   computeQuestProgress,
+  difficultyOfXp,
+  difficultyPts,
   normalizeSeasonBoard,
   questDaysLeft,
   seasonTimeMetrics,
   setSubquestDone,
 } from '../../features/season/seasonModel.mjs';
-import { ColorSwatchPicker, EmojiPickerGrid, EmojiWinHint, XpStepper } from './EmojiColorPickers';
+import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
 import SkillMapModal from './SkillMapModal';
 import SeasonReportModal from './SeasonReportModal';
 import '../../styles/season.css';
@@ -135,7 +137,7 @@ export default function SeasonTab({
     mediaId: '',
     target: 20,
     unit: '시간',
-    rewardXp: 80,
+    difficulty: 4,
     dueDate: '',
     subText: '',
   });
@@ -218,7 +220,7 @@ export default function SeasonTab({
       mediaId: progressMedia[0]?.id || '',
       target: 20,
       unit: '시간',
-      rewardXp: 80,
+      difficulty: 4,
       dueDate: board.season?.endDate || '',
       subText: '',
     });
@@ -238,7 +240,7 @@ export default function SeasonTab({
       mediaId: q.mediaId || '',
       target: q.target || 20,
       unit: q.unit || '시간',
-      rewardXp: q.rewardXp ?? 80,
+      difficulty: difficultyOfXp(q.rewardXp),
       dueDate: q.dueDate || board.season?.endDate || '',
       subText: '',
     });
@@ -278,7 +280,7 @@ export default function SeasonTab({
             mediaId: qForm.mode === 'media' ? qForm.mediaId : '',
             target: Number(qForm.target) || 10,
             unit: qForm.mode === 'record' ? '시간' : qForm.unit,
-            rewardXp: qForm.rewardXp,
+            rewardXp: difficultyPts(qForm.difficulty),
             dueDate: qForm.dueDate,
           } : q)),
         };
@@ -303,7 +305,7 @@ export default function SeasonTab({
         current: 0,
         target: Number(qForm.target) || 10,
         unit: qForm.mode === 'record' ? '시간' : qForm.unit,
-        rewardXp: qForm.rewardXp,
+        rewardXp: difficultyPts(qForm.difficulty),
         startDate: today,
         dueDate: qForm.dueDate || prev.season?.endDate || '',
         subquests: subs,
@@ -908,8 +910,8 @@ export default function SeasonTab({
 
               <div className="season-field-row-2">
                 <div className="season-field">
-                  <span>완료 보상 경험치</span>
-                  <XpStepper value={qForm.rewardXp} onChange={rewardXp => setQForm(f => ({ ...f, rewardXp }))} />
+                  <span>난이도 (완료 보상)</span>
+                  <DifficultySelect label="퀘스트 난이도" unit="XP" value={qForm.difficulty} onChange={difficulty => setQForm(f => ({ ...f, difficulty }))} />
                 </div>
                 <label className="season-field">
                   마감일

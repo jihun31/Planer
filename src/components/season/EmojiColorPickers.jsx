@@ -1,4 +1,4 @@
-import { STAT_EMOJI_GROUPS, STAT_PALETTE } from '../../features/season/seasonModel.mjs';
+import { STAT_EMOJI_GROUPS, STAT_PALETTE, difficultyPts } from '../../features/season/seasonModel.mjs';
 
 export function EmojiPickerGrid({ value, onChange, groups = STAT_EMOJI_GROUPS, flatList = null }) {
   if (flatList) {
@@ -65,13 +65,24 @@ export function ColorSwatchPicker({ value, onChange }) {
   );
 }
 
-export function XpStepper({ value, onChange, min = 10, max = 200, step = 10, format = v => `+${v} XP` }) {
+export function XpStepper({ value, onChange, min, max, step, format }) {
   return (
     <span className="xp-stepper">
       <button type="button" onClick={() => onChange(Math.max(min, Math.round((value - step) * 10) / 10))}>−</button>
       <span style={{ color: 'var(--primary-dark, #4f46e5)' }}>{format(value)}</span>
       <button type="button" onClick={() => onChange(Math.min(max, Math.round((value + step) * 10) / 10))}>+</button>
     </span>
+  );
+}
+
+// 난이도 ★1~★5 선택. unit을 주면 보상(+20~+100)을 함께 보여 준다.
+export function DifficultySelect({ value, onChange, label, unit }) {
+  return (
+    <label className="mabi-diff-select" title={`난이도별 보상: ★1 +20 ${unit || 'pt'} ~ ★5 +100 ${unit || 'pt'}`}>
+      <select aria-label={label} value={value} onChange={e => onChange(Number(e.target.value))}>
+        {[1, 2, 3, 4, 5].map(d => <option key={d} value={d}>★{d}{unit ? ` · +${difficultyPts(d)} ${unit}` : ''}</option>)}
+      </select>
+    </label>
   );
 }
 

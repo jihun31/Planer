@@ -43,7 +43,7 @@ test('시즌 보드 저장: 계정 문서 하나에 허용 필드만, 개수 상
 
   const many = (count, prefix) => Array.from({ length: count }, (_, index) => ({ id: `${prefix}${index}` }));
   await service.saveSeasonBoard('alice', {
-    season: { number: 1, title: '겨울' }, stats: many(40, 's'), skillTrees: { s0: [] }, seasonPromotions: many(120, 'p'),
+    season: { number: 1, title: '겨울' }, stats: many(40, 's'), skillTrees: { s0: [{ id: 'n1', title: '노드' }] }, seasonPromotions: many(120, 'p'),
     activeQuests: many(80, 'q'), completedQuests: many(150, 'c'), vault: many(150, 'v'), sharedQuestIds: many(50, 'z'),
     uid: 'mallory', extra: '규칙이 거절할 필드',
   });

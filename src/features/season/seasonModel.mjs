@@ -79,8 +79,12 @@ function clampDifficulty(d) {
   return Math.max(1, Math.min(5, Math.round(Number(d) || 1)));
 }
 
+// 난이도 ★1~★5 → 20~100. 이정표 수련치(pt)와 퀘스트 보상 XP가 같은 눈금을 쓴다.
+export const difficultyPts = d => clampDifficulty(d) * PTS_PER_DIFFICULTY;
+export const difficultyOfXp = xp => clampDifficulty(Math.round((Number(xp) || 40) / PTS_PER_DIFFICULTY));
+
 export function milestonePts(item) {
-  return clampDifficulty(item?.difficulty) * PTS_PER_DIFFICULTY;
+  return difficultyPts(item?.difficulty);
 }
 
 // 이월 pt + 이번 랭크 활동 시간 × 10 + 이번 랭크에서 달성한 이정표 pt (지난 랭크 달성분은 이력으로만 남는다)
@@ -123,12 +127,13 @@ function createSkill(icon, name, seed) {
     hours: 0,
     rankHours: 0,
     carryPts: 0,
-    items: [{ id: `mi-${seed}-1`, title: `${name} 첫 번째 이정표`, difficulty: 1, completed: false }],
+    items: [],
   };
 }
 
-function defaultSkillFor(stat) {
-  return createSkill(stat.emoji, stat.kind === 'single' ? stat.name : `${stat.name} 기초`, `${stat.id}-1`);
+// 단일 분야가 쓰는 스킬 하나(분야 이름 그대로). 2단 분야는 하위 스킬 없이 시작한다.
+function singleSkillFor(stat) {
+  return createSkill(stat.emoji, stat.name, `${stat.id}-1`);
 }
 
 function normalizeItem(it, rankIdx) {
@@ -159,8 +164,7 @@ function normalizeSkill(sk) {
 
 // 옛 별자리 스킬트리 노드 → 분야 기본 스킬의 이정표. 달성한 노드는 시작 랭크보다 낮은 랭크 이력으로 남겨 수련치를 부풀리지 않는다.
 function skillFromTree(stat, nodes) {
-  const skill = defaultSkillFor(stat);
-  skill.name = stat.name;
+  const skill = singleSkillFor(stat);
   skill.items = nodes.filter(isPlainObject).map((n, idx) => normalizeItem({
     id: n.id || `mi-${stat.id}-tree-${idx}`,
     title: n.title || `${stat.name} 이정표`,
@@ -177,9 +181,9 @@ function normalizeSkillBook(raw, stats) {
   const trees = isPlainObject(raw.skillTrees) ? raw.skillTrees : {};
   return Object.fromEntries(stats.map(st => {
     const list = book?.[st.id];
-    if (Array.isArray(list) && list.length) return [st.id, list.filter(isPlainObject).map(normalizeSkill)];
+    if (Array.isArray(list) && (list.length || st.kind === 'multi')) return [st.id, list.filter(isPlainObject).map(normalizeSkill)];
     if (!book && Array.isArray(trees[st.id]) && trees[st.id].length) return [st.id, [skillFromTree(st, trees[st.id])]];
-    return [st.id, [defaultSkillFor(st)]];
+    return [st.id, st.kind === 'single' ? [singleSkillFor(st)] : []];
   }));
 }
 
@@ -270,8 +274,31 @@ export function addStat(board, { name, emoji, color, kind }) {
   };
   return {
     stat,
-    board: { ...board, stats: [...board.stats, stat], skillBook: { ...board.skillBook, [stat.id]: [defaultSkillFor(stat)] } },
+    board: { ...board, stats: [...board.stats, stat], skillBook: { ...board.skillBook, [stat.id]: stat.kind === 'single' ? [singleSkillFor(stat)] : [] } },
   };
+}
+
+// 하위 스킬이 1개 이하인 2단 분야를 단일 분야로 되돌린다. 남은 스킬은 랭크·시간·이정표·이월 pt를 그대로 쓴다.
+export function convertStatToSingle(board, statId) {
+  const stat = board.stats.find(s => s.id === statId);
+  const skills = board.skillBook?.[statId] || [];
+  if (stat?.kind !== 'multi' || skills.length > 1) return board;
+  return {
+    ...board,
+    stats: board.stats.map(s => (s.id === statId ? { ...s, kind: 'single' } : s)),
+    skillBook: { ...board.skillBook, [statId]: skills.length ? skills : [singleSkillFor(stat)] },
+  };
+}
+
+// 보관하지 않은 분야끼리 자리를 바꾼다. 보관한 분야는 제자리에 둔다.
+export function moveStatOrder(board, statId, delta) {
+  const order = activeStatsOf(board.stats);
+  const from = order.findIndex(s => s.id === statId);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= order.length) return board;
+  [order[from], order[to]] = [order[to], order[from]];
+  let i = 0;
+  return { ...board, stats: board.stats.map(s => (s.archived ? s : order[i++])) };
 }
 
 export function addSkill(board, statId, icon, name) {

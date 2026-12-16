@@ -373,6 +373,7 @@
   cursor: pointer;
 }
 .quest-foot-btn:hover { border-color: var(--primary, #6366f1); color: var(--primary-dark, #4f46e5); }
+.quest-foot-btn:disabled { opacity: 0.4; cursor: default; border-color: var(--border, #e2e8f0); color: var(--text-muted, #475569); }
 .quest-foot-btn.is-clear-cta {
   background: #10b981;
   border-color: #10b981;
@@ -666,6 +667,7 @@
 .mabi-mini-subs { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--border, #e2e8f0); }
 .mabi-mini-row { display: grid; grid-template-columns: 1fr 56px 46px; align-items: center; gap: 8px; font-size: 0.76rem; }
 .mabi-mini-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted, #64748b); }
+.mabi-mini-empty { font-size: 0.76rem; color: var(--text-muted, #64748b); }
 .mabi-mini-rank { text-align: right; font-size: 0.72rem; font-weight: 700; color: var(--text-muted, #64748b); }
 .mabi-tint-ico {
   display: inline-grid;
@@ -1209,6 +1211,9 @@
   color: var(--text, #0f172a);
   background: #fff;
 }
+/* 시즌 팝업(퀘스트·시즌 설정·레이드) 하단 버튼 줄: 취소·확인은 오른쪽 아래, 삭제 같은 위험 버튼은 왼쪽 */
+.modal-ftr { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--border, #e2e8f0); flex-shrink: 0; }
+.modal-ftr > .is-danger { margin-right: auto; }
 .season-field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 @media (max-width: 960px) {

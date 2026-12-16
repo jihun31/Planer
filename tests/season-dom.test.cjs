@@ -24,7 +24,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(document.querySelector('.season-empty-card h2').textContent.includes('첫 번째 시즌'),'First-season form missing');
   `);
 
-  // 첫 시즌 시작: 기본 4개 분야와 분야마다 첫 하위 스킬이 저장된다. 집중 분야는 2개까지만 고를 수 있다. 이름이 비면 저장하지 않는다
+  // 첫 시즌 시작: 기본 4개 분야가 저장된다(2단 분야는 하위 스킬 없이, 단일 분야는 스킬 하나로). 집중 분야는 2개까지만 고를 수 있다. 이름이 비면 저장하지 않는다
   await step(`
     const before=globalThis.writes.length;
     setValue(document.querySelector('.season-empty-card input[placeholder]'),'   ');
@@ -42,7 +42,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     const saved=globalThis.writes.at(-1);
     assert(saved.season.title==='새 시즌'&&saved.season.number===1,'Season saved wrong: '+JSON.stringify(saved.season));
     assert(saved.stats.length===4,'Starter stats missing');
-    assert(saved.stats.every(stat=>saved.skillBook[stat.id]?.length===1),'Every starter stat needs a first skill');
+    assert(saved.stats.every(stat=>saved.skillBook[stat.id]?.length===(stat.kind==='single'?1:0)),'Starter skills wrong: '+JSON.stringify(saved.skillBook));
     assert(saved.season.focusStatIds.join()==='stat-study,stat-dev','Focus stats saved wrong: '+JSON.stringify(saved.season.focusStatIds));
     await wait(()=>document.querySelector('.season-title')?.textContent==='새 시즌','Board did not switch to the active season');
   `);
@@ -82,7 +82,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>!dialog(),'Report did not close');
   `);
 
-  // 퀘스트 추가: 제목이 비면 저장 안 됨, 새 분야를 만들면 분야·첫 노드도 같이 저장, 세부 퀘스트는 줄바꿈으로 나뉜다
+  // 퀘스트 추가: 새 분야를 만들면 분야도 같이 저장, 난이도 ★가 보상 XP(★×20)가 되고, 세부 퀘스트는 줄바꿈으로 나뉜다. 취소·추가는 오른쪽 아래
   await step(`
     button('새 퀘스트').click();
     await wait(()=>dialog(),'Quest dialog did not open');
@@ -93,15 +93,24 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     setValue(form.querySelector('input[placeholder^="분야 이름"]'),'러닝');
     setValue(form.querySelector('input[placeholder^="예: 기업분석"]'),'10km 달리기');
     setValue(form.querySelector('textarea'),'5km 완주\\n\\n8km 완주');
+    const diff=form.querySelector('select[aria-label="퀘스트 난이도"]');
+    assert(diff.value==='4'&&[...diff.options].map(item=>item.textContent).join('|')==='★1 · +20 XP|★2 · +40 XP|★3 · +60 XP|★4 · +80 XP|★5 · +100 XP','Difficulty select wrong');
+    assert(!form.querySelector('.xp-stepper'),'XP stepper should be gone');
+    setValue(diff,'5');
+    const ftr=form.querySelector('.modal-ftr');
+    const ftrBox=ftr.getBoundingClientRect();
+    const [cancel,add]=[...ftr.querySelectorAll('button')].map(item=>item.getBoundingClientRect());
+    assert(getComputedStyle(ftr).justifyContent==='flex-end'&&ftrBox.right-add.right<=24&&cancel.left-ftrBox.left>ftrBox.width/2,'Footer buttons should sit at the bottom right');
     button('추가',form).click();
     await wait(()=>!dialog(),'Quest dialog did not close after save');
     const saved=globalThis.writes.at(-1);
     const quest=saved.activeQuests.find(item=>item.title==='10km 달리기');
     assert(quest,'New quest not saved');
     assert(quest.subquests.map(item=>item.title).join('|')==='5km 완주|8km 완주','Subquests wrong: '+JSON.stringify(quest.subquests));
+    assert(quest.rewardXp===100,'Difficulty reward wrong: '+quest.rewardXp);
     const stat=saved.stats.find(item=>item.name==='러닝');
     assert(stat&&quest.statId===stat.id,'New stat not linked');
-    assert(saved.skillBook[stat.id]?.length===1,'New stat needs a first skill');
+    assert(saved.skillBook[stat.id]?.length===0,'New 2-level stat should start without sub-skills');
     assert(saved.activeQuests.length===2,'Existing quest was lost');
   `);
 
@@ -132,6 +141,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>dialog(),'Edit dialog did not open');
     const input=dialog().querySelector('input[placeholder^="예: 기업분석"]');
     assert(input.value==='강의 완강','Edit form should be prefilled: '+input.value);
+    assert(dialog().querySelector('select[aria-label="퀘스트 난이도"]').value==='4','Edit should start from the nearest difficulty (80 XP → ★4)');
     setValue(input,'강의 완강 + 리포트');
     button('저장',dialog()).click();
     await wait(()=>!dialog(),'Edit dialog did not close');

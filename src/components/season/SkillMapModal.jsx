@@ -6,6 +6,7 @@ import {
   addSkill,
   addStat,
   canRankUp,
+  convertStatToSingle,
   deleteMilestone,
   domainHours,
   domainRankIdx,
@@ -16,6 +17,7 @@ import {
   launchMilestoneQuest,
   logSkillHour,
   milestonePts,
+  moveStatOrder,
   rankLabel,
   rankReqPts,
   rankTier,
@@ -25,9 +27,7 @@ import {
   skillPct,
   skillRawPts,
 } from '../../features/season/seasonModel.mjs';
-import { ColorSwatchPicker, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
-
-const DIFFICULTIES = [1, 2, 3, 4, 5];
+import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
 
 function RankPill({ rankIdx }) {
   return <span className={`mabi-rank-pill tier-${rankTier(rankIdx)}`}>{rankLabel(rankIdx)}</span>;
@@ -39,16 +39,6 @@ function SkillBar({ skill }) {
     <div className="mabi-bar-track">
       <div className={`mabi-bar-fill tier-${rankTier(skill?.rankIdx)} ${pct >= 100 ? 'is-ready' : ''}`} style={{ width: `${pct}%` }} />
     </div>
-  );
-}
-
-function DifficultySelect({ value, onChange }) {
-  return (
-    <label className="mabi-diff-select" title="난이도별 수련치: ★1 +20pt ~ ★5 +100pt">
-      <select aria-label="이정표 난이도" value={value} onChange={e => onChange(Number(e.target.value))}>
-        {DIFFICULTIES.map(d => <option key={d} value={d}>★{d}</option>)}
-      </select>
-    </label>
   );
 }
 
@@ -68,8 +58,8 @@ function StatForm({ draft, setDraft, withKind, onSubmit, children }) {
         <label className="season-field">
           구조 선택
           <select value={draft.kind} onChange={e => setDraft(d => ({ ...d, kind: e.target.value }))}>
-            <option value="multi">2단 재능 (하위 스킬로 세분화 — 예: 주식, 언어, 기타)</option>
-            <option value="single">1단 단일 스킬 (바로 누적 — 예: 독서, 운동)</option>
+            <option value="multi">2단 재능 (하위 스킬로 세분화)</option>
+            <option value="single">1단 단일 스킬 (바로 누적)</option>
           </select>
         </label>
       )}
@@ -220,6 +210,15 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
     say(`✨ "${st.name}" 분야를 하위 스킬 구조로 전환했어요.`);
   };
 
+  const handleConvertSingle = async () => {
+    const ok = await onUpdateBoard(prev => convertStatToSingle(prev, st.id));
+    if (!ok) return;
+    setShowAddSub(false);
+    say(`✨ "${st.name}" 분야를 단일 스킬로 전환했어요.`);
+  };
+
+  const handleMoveStat = delta => onUpdateBoard(prev => moveStatOrder(prev, st.id, delta));
+
   const handleAddSub = async e => {
     e.preventDefault();
     const name = subDraft.name.trim();
@@ -297,7 +296,7 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
       return (
         <form key={it.id} className="mabi-train-item mabi-edit-form" onSubmit={e => handleSaveItem(e, sk, it)}>
           <input type="text" value={itemDraft.title} onChange={e => setItemDraft(d => ({ ...d, title: e.target.value }))} required aria-label="이정표 제목" />
-          <DifficultySelect value={itemDraft.difficulty} onChange={difficulty => setItemDraft(d => ({ ...d, difficulty }))} />
+          <DifficultySelect label="이정표 난이도" value={itemDraft.difficulty} onChange={difficulty => setItemDraft(d => ({ ...d, difficulty }))} />
           <div className="mabi-train-actions">
             <button type="button" className="mabi-act-btn is-danger" onClick={() => handleDeleteItem(sk, it)}>삭제</button>
             <button type="button" className="mabi-act-btn" onClick={() => setEditingItemId(null)}>취소</button>
@@ -329,7 +328,7 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
   };
 
   const renderDetail = sk => {
-    if (!sk) return <div className="mabi-detail-panel"><div className="season-empty-box">하위 스킬을 선택하거나 추가해 보세요.</div></div>;
+    if (!sk) return <div className="mabi-detail-panel"><div className="season-empty-box">아직 하위 스킬이 없어요. <b>+ 하위 스킬 추가</b>로 시작해 보세요.</div></div>;
     const tier = rankTier(sk.rankIdx);
     const maxed = isMaxRank(sk);
     const ready = canRankUp(sk);
@@ -393,7 +392,7 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
 
         <form className="mabi-inline-form" onSubmit={e => handleAddItem(e, sk)}>
           <input type="text" value={newItem.title} onChange={e => setNewItem(d => ({ ...d, title: e.target.value }))} placeholder="+ 새 이정표 추가 (예: 기업 리포트 1편 작성)" required />
-          <DifficultySelect value={newItem.difficulty} onChange={difficulty => setNewItem(d => ({ ...d, difficulty }))} />
+          <DifficultySelect label="이정표 난이도" value={newItem.difficulty} onChange={difficulty => setNewItem(d => ({ ...d, difficulty }))} />
           <button type="submit" className="season-btn-outline">+ 추가</button>
         </form>
       </div>
@@ -420,6 +419,7 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
           <div className="mabi-all-card-bar"><SkillBar skill={list[0]} /></div>
         ) : (
           <div className="mabi-mini-subs">
+            {list.length === 0 && <span className="mabi-mini-empty">+ 하위 스킬을 추가해 보세요</span>}
             {list.map(sk => (
               <div key={sk.id} className="mabi-mini-row">
                 <span className="mabi-mini-name">{sk.name}</span>
@@ -503,6 +503,7 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
     );
   } else {
     const headRank = single ? (selected?.rankIdx || 0) : domainRankIdx(skills);
+    const order = actStats.indexOf(st);
     body = (
       <>
         <div className="mabi-main-hdr is-tinted" style={{ '--tree-color': st.color }}>
@@ -513,7 +514,10 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
             <span className="mabi-kind-badge">누적 {domainHours(skills)}h</span>
           </div>
           <div className="mabi-hdr-actions">
+            <button type="button" className="quest-foot-btn" title="분야 순서를 앞으로" aria-label="분야를 앞으로 이동" disabled={order === 0} onClick={() => handleMoveStat(-1)}>←</button>
+            <button type="button" className="quest-foot-btn" title="분야 순서를 뒤로" aria-label="분야를 뒤로 이동" disabled={order === actStats.length - 1} onClick={() => handleMoveStat(1)}>→</button>
             {single && <button type="button" className="quest-foot-btn" onClick={handleConvertMulti}>+ 하위 스킬로 세분화</button>}
+            {st.kind === 'multi' && skills.length <= 1 && <button type="button" className="quest-foot-btn" onClick={handleConvertSingle}>단일 스킬로 전환</button>}
             <button type="button" className="quest-foot-btn" onClick={() => openEditStat(st)}>✏️ 분야 설정</button>
           </div>
         </div>
