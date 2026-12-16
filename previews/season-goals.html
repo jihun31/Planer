@@ -824,77 +824,144 @@
     .inspector-badge.ready { background: #fef3c7; color: #92400e; }
     .inspector-badge.locked { background: #e2e8f0; color: #475569; }
 
-    /* ===== B안 + 마비노기 PC 원작 스타일 스킬 도감 모달 ===== */
+    /* ===== 상단 탭바 + 전체 카드 그리드 + 마비노기 PC 원작 스타일 스킬 도감 모달 ===== */
     .mabi-shell {
-      display: grid;
-      grid-template-columns: 224px minmax(0, 1fr);
+      display: flex;
+      flex-direction: column;
       flex: 1;
       min-height: 0;
       background: var(--bg);
     }
-    @media (max-width: 780px) {
-      .mabi-shell { grid-template-columns: 1fr; }
-    }
-    .mabi-sidebar {
-      border-right: 1px solid var(--border);
+    .mabi-top-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 12px 20px;
       background: #f8fafc;
-      padding: 14px 12px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .mabi-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .mabi-tab-btn:hover { background: #eef2f7; color: var(--text); }
+    .mabi-tab-btn.is-active {
+      background: var(--text);
+      color: #ffffff;
+      border-color: var(--text);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+    }
+    .mabi-tab-btn.is-add {
+      border-style: dashed;
+      border-color: #cbd5e1;
+      background: transparent;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+    .mabi-tab-btn.is-add:hover { border-color: var(--primary); color: var(--primary-dark); background: var(--primary-light); }
+
+    /* 전체 탭: 카드 그리드 ([Image #2] 스타일) */
+    .mabi-all-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .mabi-all-card {
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 14px 15px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+    }
+    .mabi-all-card:hover {
+      border-color: var(--tree-color, var(--primary));
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
+      transform: translateY(-1px);
+    }
+    .mabi-all-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .mabi-all-card-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.94rem;
+      font-weight: 800;
+    }
+    .mabi-season-tag {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .mabi-all-card-meta {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+    .mabi-mini-subs {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      overflow-y: auto;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
     }
-    .mabi-side-lbl {
-      font-size: 0.7rem;
-      font-weight: 800;
-      color: var(--text-light);
-      letter-spacing: 0.04em;
-      padding: 2px 8px 4px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .mabi-domain-btn {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      width: 100%;
-      padding: 9px 10px;
-      border-radius: 10px;
-      border: 1.5px solid transparent;
-      background: transparent;
-      color: var(--text);
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
-      transition: background 0.14s, border-color 0.14s;
-    }
-    .mabi-domain-btn:hover { background: #eef2f7; }
-    .mabi-domain-btn.is-active {
-      background: var(--surface);
-      border-color: var(--tree-color, var(--primary));
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-      font-weight: 800;
-    }
-    .mabi-domain-left {
-      display: flex;
+    .mabi-mini-row {
+      display: grid;
+      grid-template-columns: 1fr 56px 46px;
       align-items: center;
       gap: 8px;
-      min-width: 0;
+      font-size: 0.76rem;
     }
-    .mabi-domain-name {
+    .mabi-mini-name {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      color: var(--text-muted);
     }
-    .mabi-domain-meta {
-      display: flex;
+    .mabi-mini-name.is-hot { color: var(--text); font-weight: 700; }
+    .mabi-mini-rank { text-align: right; font-size: 0.72rem; font-weight: 700; color: var(--text-muted); }
+
+    .emoji-win-hint {
+      font-size: 0.7rem;
+      color: var(--text-light);
+      font-weight: 600;
+      display: inline-flex;
       align-items: center;
       gap: 4px;
-      flex-shrink: 0;
     }
+    .emoji-win-hint kbd {
+      font-family: inherit;
+      font-size: 0.67rem;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+    }
+
     .mabi-rank-pill {
       font-size: 0.7rem;
       font-weight: 800;
@@ -1592,8 +1659,8 @@
           },
         ],
       },
-      // 스킬 도감 상태 (B안 + 마비노기 PC 원작 스타일)
-      mapStatId: 'invest',
+      // 스킬 도감 상태 (상단 탭바 + 전체 카드 그리드 + 마비노기 PC 원작 스타일)
+      mapStatId: 'all',
       mapSelectedSkillId: 'sk-inv-corp',
       mapShowDoneItems: false,
       mapEditingStatId: null,
@@ -2842,6 +2909,9 @@
     function renderEmojiPickerBox(inputId, selectedEmoji) {
       return `
         <div class="emoji-picker-box" data-emoji-group-for="${inputId}">
+          <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:2px;">
+            <span class="emoji-win-hint">직접 입력: <kbd>Win</kbd> + <kbd>.</kbd> 로 이모지 열기</span>
+          </div>
           ${STAT_EMOJI_GROUPS.map(([label, list]) => `
             <div>
               <span class="emoji-group-lbl">${label}</span>
@@ -2996,8 +3066,9 @@
     function openSkillMapModal(statId = state.mapStatId) {
       const visibleStats = activeStats();
       const archivedStats = state.stats.filter(s => s.archived);
-      const validStat = visibleStats.find(s => s.id === statId) || visibleStats[0];
-      state.mapStatId = validStat ? validStat.id : 'invest';
+      const isAll = statId === 'all' || (!statId && state.mapStatId === 'all');
+      const validStat = isAll ? null : (visibleStats.find(s => s.id === statId) || visibleStats[0]);
+      state.mapStatId = isAll ? 'all' : (validStat ? validStat.id : 'all');
 
       const st = validStat;
       const skills = st ? domainSkills(st.id) : [];
@@ -3006,44 +3077,37 @@
 
       const editingStat = state.mapEditingStatId ? state.stats.find(s => s.id === state.mapEditingStatId) : null;
       const isSingle = st?.kind === 'single' && skills.length <= 1;
+      const totalHours = visibleStats.reduce((a, s) => a + domainHours(s.id), 0);
 
       openModal(`
         <div class="modal-hdr">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <span class="modal-ttl">📖 스킬 도감 · 마비노기식 수련 &amp; 이정표</span>
-            <span class="preview-pill" style="background:#eef2ff; color:#4338ca; border-color:#c7d2fe;">달성 항목 자동 숨김</span>
+            <span class="modal-ttl">📖 스킬 도감</span>
+            <span class="preview-pill" style="background:#eef2ff; color:#4338ca; border-color:#c7d2fe;">총 누적 ${totalHours}h · 달성 항목 숨김</span>
           </div>
           <button type="button" class="modal-close" data-close-modal>✕</button>
         </div>
 
         <div class="mabi-shell">
-          <!-- 좌측: 도메인 사이드바 (B안) -->
-          <aside class="mabi-sidebar" aria-label="스킬 분야 목록">
-            <div class="mabi-side-lbl">
-              <span>내 관심 분야 (${visibleStats.length})</span>
-              <span>총 ${visibleStats.reduce((a, s) => a + domainHours(s.id), 0)}h</span>
-            </div>
+          <!-- 상단 가로 탭바 ([Image #1] 스타일) -->
+          <div class="mabi-top-tabs" role="tablist" aria-label="관심 분야 선택">
+            <button type="button" class="mabi-tab-btn ${state.mapStatId === 'all' && !state.mapShowAddStat && !editingStat ? 'is-active' : ''}" data-map-stat="all">
+              전체
+            </button>
             ${visibleStats.map(s => {
               const hot = domainHasSeasonQuest(s.id);
-              const rIdx = domainRankIdx(s.id);
-              const isMaster = rIdx >= MABI_RANKS.length - 1;
+              const active = state.mapStatId === s.id && !state.mapShowAddStat && !editingStat;
               return `
-                <button type="button" class="mabi-domain-btn ${s.id === st?.id ? 'is-active' : ''}" data-map-stat="${s.id}" style="--tree-color:${s.color};">
-                  <span class="mabi-domain-left">
-                    <span>${s.emoji}</span>
-                    <span class="mabi-domain-name">${escapeHtml(s.name)}</span>
-                    ${hot ? '<span title="이번 시즌 퀘스트 집중 중">🔥</span>' : ''}
-                  </span>
-                  <span class="mabi-domain-meta">
-                    <span class="mabi-rank-pill ${isMaster ? 'is-master' : ''}">${rankLabel(rIdx)}</span>
-                  </span>
+                <button type="button" class="mabi-tab-btn ${active ? 'is-active' : ''}" data-map-stat="${s.id}">
+                  <span>${s.emoji} ${escapeHtml(s.name)}</span>
+                  ${hot ? '<span title="시즌 집중 중">🔥</span>' : ''}
                 </button>
               `;
             }).join('')}
-            <button type="button" class="mabi-side-add" data-open-add-stat>+ 새 분야 추가</button>
-          </aside>
+            <button type="button" class="mabi-tab-btn is-add" data-open-add-stat>+ 분야 추가</button>
+          </div>
 
-          <!-- 우측: 마비노기 PC 원작 스타일 메인 보드 -->
+          <!-- 본문 영역 -->
           <div class="mabi-main">
             ${state.mapShowAddStat ? `
               <div class="mabi-main-hdr">
@@ -3064,7 +3128,7 @@
                     </select>
                   </div>
                   <div class="field-group">
-                    <label for="newStatEmoji">이모지</label>
+                    <label for="newStatEmoji">이모지 <span class="emoji-win-hint" style="margin-left:6px;"><kbd>Win</kbd> + <kbd>.</kbd></span></label>
                     <input id="newStatEmoji" value="✨" style="width:76px; text-align:center;" />
                     ${renderEmojiPickerBox('newStatEmoji', '✨')}
                   </div>
@@ -3098,7 +3162,7 @@
                     <input id="editStatName" value="${escapeHtml(editingStat.name)}" required />
                   </div>
                   <div class="field-group">
-                    <label for="editStatEmoji">이모지</label>
+                    <label for="editStatEmoji">이모지 <span class="emoji-win-hint" style="margin-left:6px;"><kbd>Win</kbd> + <kbd>.</kbd></span></label>
                     <input id="editStatEmoji" value="${escapeHtml(editingStat.emoji)}" style="width:76px; text-align:center;" />
                     ${renderEmojiPickerBox('editStatEmoji', editingStat.emoji)}
                   </div>
@@ -3118,7 +3182,55 @@
                   </div>
                 </form>
               </div>
+            ` : state.mapStatId === 'all' ? `
+              <!-- 전체 탭: 카드 그리드 ([Image #2] 스타일) -->
+              <div class="mabi-main-body">
+                <div class="mabi-all-grid">
+                  ${visibleStats.map(s => {
+                    const list = domainSkills(s.id);
+                    const single = s.kind === 'single' && list.length <= 1;
+                    const hot = domainHasSeasonQuest(s.id);
+                    const rIdx = single ? (list[0]?.rankIdx || 0) : domainRankIdx(s.id);
+                    const isMaster = rIdx >= MABI_RANKS.length - 1;
+                    return `
+                      <button type="button" class="mabi-all-card" data-map-stat="${s.id}" style="--tree-color:${s.color};">
+                        <div class="mabi-all-card-head">
+                          <span class="mabi-all-card-name">
+                            <span>${s.emoji}</span>
+                            <span>${escapeHtml(s.name)}</span>
+                            ${hot ? '<span class="mabi-season-tag">시즌</span>' : ''}
+                          </span>
+                          <span class="mabi-rank-pill ${isMaster ? 'is-master' : ''}">${rankLabel(rIdx)}</span>
+                        </div>
+                        <div class="mabi-all-card-meta">누적 ${domainHours(s.id)}시간 · ${single ? '단일 누적' : `하위 ${list.length}개`}</div>
+                        ${single ? `
+                          <div style="margin-top:auto; padding-top:6px;">
+                            <div class="mabi-bar-track">
+                              <div class="mabi-bar-fill ${skillPts(list[0]) >= 100 ? 'is-ready' : ''}" style="width:${skillPts(list[0])}%;"></div>
+                            </div>
+                          </div>
+                        ` : `
+                          <div class="mabi-mini-subs">
+                            ${list.map(sk => {
+                              const pts = skillPts(sk);
+                              const skHot = skillHasSeasonQuest(sk);
+                              return `
+                                <div class="mabi-mini-row">
+                                  <span class="mabi-mini-name ${skHot ? 'is-hot' : ''}">${skHot ? '🔥 ' : ''}${escapeHtml(sk.name)}</span>
+                                  <div class="mabi-bar-track"><div class="mabi-bar-fill ${pts >= 100 ? 'is-ready' : ''}" style="width:${pts}%;"></div></div>
+                                  <span class="mabi-mini-rank">${rankLabel(sk.rankIdx)}</span>
+                                </div>
+                              `;
+                            }).join('')}
+                          </div>
+                        `}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
             ` : st ? `
+              <!-- 개별 분야 탭: 마비노기 PC 원작 2단 보드 ([Image #1] 스타일) -->
               <div class="mabi-main-hdr">
                 <div class="mabi-main-title">
                   <span>${st.emoji}</span>
@@ -3158,9 +3270,12 @@
 
                       ${state.mapShowAddSubSkill ? `
                         <form id="addSubSkillForm" data-stat-id="${st.id}" class="mabi-detail-panel" style="padding:12px; gap:8px;">
-                          <div style="font-size:0.78rem; font-weight:800;">+ 새 하위 스킬 추가</div>
+                          <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size:0.78rem; font-weight:800;">+ 새 하위 스킬 추가</span>
+                            <span class="emoji-win-hint"><kbd>Win</kbd> + <kbd>.</kbd></span>
+                          </div>
                           <div style="display:flex; gap:6px;">
-                            <input id="newSubSkillIcon" value="${st.emoji}" style="width:44px; text-align:center; border:1px solid var(--border); border-radius:7px; padding:6px;" />
+                            <input id="newSubSkillIcon" value="${st.emoji}" title="이모지 (Win + .)" style="width:44px; text-align:center; border:1px solid var(--border); border-radius:7px; padding:6px;" />
                             <input id="newSubSkillName" placeholder="예: 매크로, 말하기, 아르페지오" required style="flex:1; border:1px solid var(--border); border-radius:7px; padding:6px 8px; font-size:0.82rem;" />
                           </div>
                           <div style="display:flex; gap:6px; justify-content:flex-end;">
@@ -3792,7 +3907,7 @@
         <form id="raidEditForm">
           <div class="modal-bdy">
             <div class="field-group">
-              <label for="rfBossEmoji">보스 이모지</label>
+              <label for="rfBossEmoji">보스 이모지 <span class="emoji-win-hint" style="margin-left:6px;"><kbd>Win</kbd> + <kbd>.</kbd></span></label>
               <div style="display:flex; gap:8px; align-items:center;">
                 <input id="rfBossEmoji" value="${escapeHtml(r.bossEmoji)}" maxlength="4" style="width:56px; text-align:center; font-size:1.15rem;" />
                 <div class="emoji-picker-row" data-emoji-group-for="rfBossEmoji" style="flex:1;">
