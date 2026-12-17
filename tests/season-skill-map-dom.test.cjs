@@ -1,5 +1,5 @@
 // 스킬 도감 모달 화면: 상단 탭·전체 카드 그리드·집중 분야 🔥, +1h 기록·랭크 업, 이정표 체크·복구·수정·삭제·추가·퀘스트 연동,
-// 하위 스킬 추가, 단일 분야 세분화·되돌리기, 분야 순서 변경, 분야 추가·보관·복구·삭제.
+// 하위 스킬 추가·수정·삭제, 단일 분야 세분화·되돌리기, 분야 순서 변경, 분야 추가·보관·복구·삭제.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
 runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window:{width:1280,height:900}},async({win})=>{
@@ -117,10 +117,57 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     button('+ 하위 스킬 추가').click();
     await wait(()=>map().querySelector('.mabi-sub-form'),'Sub-skill form missing');
     assert(map().querySelector('.mabi-sub-form .emoji-win-hint'),'Win + . hint missing');
+    const pick=map().querySelectorAll('.mabi-sub-form .emoji-pick-btn')[1];
+    assert(pick,'Emoji picker missing in add form');
+    pick.click();
+    await wait(()=>map().querySelector('.mabi-sub-form [aria-label="하위 스킬 이모지"]').value===pick.textContent.trim(),'Picked emoji not filled');
     setValue(map().querySelector('.mabi-sub-form input[placeholder]'),'밸류에이션');
     button('추가',map().querySelector('.mabi-sub-form')).click();
     await wait(()=>board().skillBook['stat-study'].length===3,'Sub-skill not saved');
     await wait(()=>map().querySelector('.mabi-skill-row.is-selected')?.textContent.includes('밸류에이션'),'New sub-skill not selected');
+  `);
+
+  // 하위 스킬 수정(이름·이모지, 기록은 그대로) → 다른 하위 스킬을 고르면 수정 폼이 닫힌다 → 삭제는 확인 후 지우고 남은 첫 스킬을 고른다
+  await step(`
+    const editBtn=()=>detail().querySelector('[title="하위 스킬 수정"]');
+    const form=()=>map().querySelector('.mabi-skill-edit-form');
+    const id=board().skillBook['stat-study'].find(item=>item.name==='밸류에이션').id;
+    const before=skill('stat-study',id);
+    editBtn().click();
+    await wait(form,'Sub-skill edit form missing');
+    assert(form().querySelector('.emoji-win-hint')&&form().querySelector('.emoji-pick-btn'),'Win + . hint or picker missing');
+    assert(form().querySelector('[aria-label="하위 스킬 이름"]').value==='밸류에이션','Edit form should start with the name');
+    setValue(form().querySelector('[aria-label="하위 스킬 이름"]'),'DCF 밸류에이션');
+    setValue(form().querySelector('[aria-label="하위 스킬 이모지"]'),'🧮');
+    button('저장',form()).click();
+    await wait(()=>skill('stat-study',id).name==='DCF 밸류에이션','Sub-skill edit not saved');
+    assert(JSON.stringify({...skill('stat-study',id),name:before.name,icon:before.icon})===JSON.stringify(before),'Edit must keep records');
+    assert(skill('stat-study',id).icon==='🧮','Icon not saved');
+    await wait(()=>!form()&&map().querySelector('.mabi-skill-row.is-selected')?.textContent.includes('🧮'),'Edited row not shown');
+    assert(detail().querySelector('.mabi-detail-title').textContent.includes('DCF 밸류에이션'),'Detail title not updated');
+    editBtn().click();
+    await wait(form,'Edit form did not reopen');
+    map().querySelector('.mabi-skill-row').click();
+    await wait(()=>!form(),'Edit form should close when switching sub-skills');
+    [...map().querySelectorAll('.mabi-skill-row')].find(item=>item.textContent.includes('DCF')).click();
+    await wait(()=>map().querySelector('.mabi-skill-row.is-selected')?.textContent.includes('DCF'),'Edited skill not selected');
+    window.confirm=()=>false;
+    editBtn().click();
+    await wait(form,'Edit form missing before delete');
+    button('삭제',form()).click();
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert(skill('stat-study',id),'Cancelled confirm must not delete');
+    window.confirm=()=>true;
+    button('삭제',form()).click();
+    await wait(()=>!skill('stat-study',id),'Sub-skill not deleted');
+    await wait(()=>map().querySelectorAll('.mabi-skill-row').length===2,'Deleted row still listed');
+    await wait(()=>map().querySelector('.mabi-skill-row.is-selected')===map().querySelector('.mabi-skill-row'),'First sub-skill should be selected');
+    assert(!form(),'Edit form should close after delete');
+    tab('개발').click();
+    await wait(()=>map().querySelector('.mabi-skill-list')&&!map().querySelector('.mabi-skill-row'),'Dev stat not shown');
+    assert(!detail().querySelector('[title="하위 스킬 수정"]'),'Empty stat must not offer editing');
+    tab('공부').click();
+    await wait(()=>map().querySelectorAll('.mabi-skill-row').length===2,'Study skills missing');
   `);
 
   // 단일 분야: 1단 보드, '+ 하위 스킬로 세분화'로 2단 분야가 된다
@@ -151,7 +198,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     const [only]=board().skillBook['stat-dev'];
     assert(board().skillBook['stat-dev'].length===1&&only.name==='개발/작업'&&only.items.length===0,'Empty convert skill wrong: '+JSON.stringify(only));
     tab('공부').click();
-    await wait(()=>map().querySelectorAll('.mabi-skill-row').length===3,'Study skills missing');
+    await wait(()=>map().querySelectorAll('.mabi-skill-row').length===2,'Study skills missing');
     assert(!button('단일 스킬로 전환'),'Stat with 2+ sub-skills must not offer converting');
   `);
 

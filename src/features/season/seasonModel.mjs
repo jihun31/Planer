@@ -306,6 +306,23 @@ export function addSkill(board, statId, icon, name) {
   return { skill, board: { ...board, skillBook: { ...board.skillBook, [statId]: [...(board.skillBook?.[statId] || []), skill] } } };
 }
 
+// 하위 스킬의 이름·이모지만 바꾼다. 빈 값은 그대로 두고, 랭크·시간·이월 pt·이정표는 건드리지 않는다.
+export function updateSubSkill(board, statId, skillId, { name, icon }) {
+  const nextName = (name || '').trim();
+  const nextIcon = (icon || '').trim();
+  const statEmoji = board.stats.find(s => s.id === statId)?.emoji || '';
+  return mapSkill(board, statId, skillId, sk => ({ ...sk, name: nextName || sk.name, icon: nextIcon || sk.icon || statEmoji }));
+}
+
+// 2단 분야의 하위 스킬을 지운다. 단일 분야의 스킬은 분야 설정에서 분야째 지운다.
+// 지운 스킬의 이정표와 연동된 퀘스트는 그대로 남고, 완료해도 completeLinkedMilestone이 찾을 이정표가 없어 보드를 그대로 돌려준다.
+export function deleteSubSkill(board, statId, skillId) {
+  const stat = board.stats.find(s => s.id === statId);
+  const list = board.skillBook?.[statId];
+  if (!stat || stat.kind === 'single' || !list?.some(sk => sk.id === skillId)) return board;
+  return { ...board, skillBook: { ...board.skillBook, [statId]: list.filter(sk => sk.id !== skillId) } };
+}
+
 export function logSkillHour(board, statId, skillId) {
   const next = mapSkill(board, statId, skillId, sk => ({ ...sk, hours: round1(sk.hours + 1), rankHours: round1(sk.rankHours + 1) }));
   return next === board ? board : withXp(next, statId, SKILL_HOUR_XP);

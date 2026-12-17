@@ -856,6 +856,7 @@
 }
 .mabi-sub-form-row .mabi-emoji-input { width: 44px; }
 .mabi-sub-form-row input:not(.mabi-emoji-input) { flex: 1; min-width: 0; }
+.mabi-skill-edit-form { display: flex; flex-direction: column; gap: 8px; }
 .mabi-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .mabi-detail-title { font-size: 1.04rem; font-weight: 800; color: var(--text, #0f172a); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .mabi-detail-sub { font-size: 0.76rem; color: var(--text-muted, #64748b); margin-top: 3px; }

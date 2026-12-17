@@ -11,6 +11,7 @@ import {
   computeRaidStudyDamage,
   computeRaidSyncPatch,
   convertStatToSingle,
+  deleteSubSkill,
   difficultyOfXp,
   difficultyPts,
   fmtHp,
@@ -30,6 +31,7 @@ import {
   skillPct,
   skillRawPts,
   statInfo,
+  updateSubSkill,
 } from '../src/features/season/seasonModel.mjs';
 
 test('statInfo와 applyStatXp는 100 XP 단위로 레벨을 올린다', () => {
@@ -313,4 +315,34 @@ test('moveStatOrder: 보관하지 않은 분야끼리 자리를 바꾸고 보관
 test('퀘스트 난이도: ★1~★5는 20~100 XP, 옛 보상 XP는 가장 가까운 난이도로 읽는다', () => {
   assert.deepEqual([1, 2, 3, 4, 5].map(difficultyPts), [20, 40, 60, 80, 100]);
   assert.deepEqual([80, 40, 50, 150, 10, undefined].map(difficultyOfXp), [4, 2, 3, 5, 1, 2]);
+});
+
+test('updateSubSkill: 이름·이모지만 바꾸고 빈 값은 그대로 두며, 랭크·시간·이월 pt·이정표는 보존한다', () => {
+  const board = launchMilestoneQuest(bookBoard(), { statId: 'invest', skillId: 'sk-1', itemId: 'm1', tier: 'main', today: '2026-12-16' });
+  const before = board.skillBook.invest[0];
+  const next = updateSubSkill(board, 'invest', 'sk-1', { name: ' 재무 분석 ', icon: '📊' });
+  assert.deepEqual(next.skillBook.invest[0], { ...before, name: '재무 분석', icon: '📊' });
+  const blank = updateSubSkill(next, 'invest', 'sk-1', { name: '  ', icon: '' });
+  assert.deepEqual([blank.skillBook.invest[0].name, blank.skillBook.invest[0].icon], ['재무 분석', '📊']);
+  const noIcon = normalizeSeasonBoard({ stats: [{ id: 'a', emoji: '🎸' }], skillBook: { a: [{ id: 's', name: '기타' }] } });
+  assert.equal(updateSubSkill(noIcon, 'a', 's', { name: '', icon: '' }).skillBook.a[0].icon, '🎸', '이모지가 없으면 분야 이모지를 쓴다');
+  assert.equal(updateSubSkill(board, 'invest', 'ghost', { name: 'x', icon: '' }), board);
+});
+
+test('deleteSubSkill: 2단 분야의 하위 스킬만 지우고, 연동 퀘스트는 남아 완료해도 에러가 없다', () => {
+  let board = normalizeSeasonBoard({
+    ...bookBoard(),
+    stats: [...bookBoard().stats, { id: 'solo', name: '독서', kind: 'single' }],
+    skillBook: { ...bookBoard().skillBook, invest: [...bookBoard().skillBook.invest, { id: 'sk-2', name: '매크로' }] },
+  });
+  board = launchMilestoneQuest(board, { statId: 'invest', skillId: 'sk-1', itemId: 'm1', tier: 'main', today: '2026-12-16' });
+  const quest = board.activeQuests[0];
+  const next = deleteSubSkill(board, 'invest', 'sk-1');
+  assert.deepEqual(next.skillBook.invest.map(sk => sk.id), ['sk-2']);
+  assert.deepEqual(next.activeQuests, board.activeQuests, '연동 퀘스트는 그대로 남는다');
+  assert.equal(completeLinkedMilestone(next, quest.id), next);
+  assert.deepEqual(deleteSubSkill(deleteSubSkill(next, 'invest', 'sk-2'), 'invest', 'none').skillBook.invest, []);
+  assert.equal(deleteSubSkill(board, 'solo', board.skillBook.solo[0].id), board, '단일 분야의 스킬은 지우지 않는다');
+  assert.equal(deleteSubSkill(board, 'invest', 'ghost'), board);
+  assert.equal(deleteSubSkill(board, 'ghost', 'sk-1'), board);
 });

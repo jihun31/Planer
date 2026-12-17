@@ -8,6 +8,7 @@ import {
   canRankUp,
   convertStatToSingle,
   deleteMilestone,
+  deleteSubSkill,
   domainHours,
   domainRankIdx,
   editMilestone,
@@ -26,6 +27,7 @@ import {
   setMilestoneDone,
   skillPct,
   skillRawPts,
+  updateSubSkill,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
 
@@ -77,6 +79,24 @@ function StatForm({ draft, setDraft, withKind, onSubmit, children }) {
   );
 }
 
+// 하위 스킬 추가·수정 공용 폼: 이모지·이름 칸과 이모지 선택, 그 아래는 children
+function SubSkillForm({ className, title, draft, setDraft, onSubmit, children }) {
+  return (
+    <form className={className} onSubmit={onSubmit}>
+      <div className="mabi-sub-form-hdr">
+        <span>{title}</span>
+        <EmojiWinHint />
+      </div>
+      <div className="mabi-sub-form-row">
+        <input value={draft.icon} onChange={e => setDraft(d => ({ ...d, icon: e.target.value }))} title="이모지 (Win + .)" aria-label="하위 스킬 이모지" className="mabi-emoji-input" />
+        <input value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="예: 매크로, 말하기, 아르페지오" aria-label="하위 스킬 이름" required />
+      </div>
+      <EmojiPickerGrid value={draft.icon} onChange={icon => setDraft(d => ({ ...d, icon }))} />
+      {children}
+    </form>
+  );
+}
+
 export default function SkillMapModal({ board, today, onUpdateBoard, failure, onNotice, onClose }) {
   const [statId, setStatId] = useState('all');
   const [selectedSkillId, setSelectedSkillId] = useState(null);
@@ -87,6 +107,8 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
   const [editingItemId, setEditingItemId] = useState(null);
   const [statDraft, setStatDraft] = useState({ name: '', emoji: '✨', color: STAT_PALETTE[0], kind: 'multi' });
   const [subDraft, setSubDraft] = useState({ icon: '', name: '' });
+  const [editingSkillId, setEditingSkillId] = useState(null);
+  const [skillDraft, setSkillDraft] = useState({ icon: '', name: '' });
   const [itemDraft, setItemDraft] = useState({ title: '', difficulty: 2 });
   const [newItem, setNewItem] = useState({ title: '', difficulty: 2 });
   const [notice, setNotice] = useState('');
@@ -124,6 +146,7 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
     setShowAddSub(false);
     setShowDone(false);
     setEditingItemId(null);
+    setEditingSkillId(null);
     setSelectedSkillId(null);
   };
 
@@ -240,6 +263,31 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
     setSelectedSkillId(id);
     setShowDone(false);
     setEditingItemId(null);
+    setEditingSkillId(null);
+  };
+
+  const openEditSkill = sk => {
+    setSkillDraft({ icon: sk.icon || st.emoji || '', name: sk.name });
+    setEditingSkillId(sk.id);
+  };
+
+  const handleSaveSkill = async (e, sk) => {
+    e.preventDefault();
+    const name = skillDraft.name.trim();
+    if (!name) return;
+    const icon = skillDraft.icon.trim() || sk.icon || st.emoji;
+    const ok = await onUpdateBoard(prev => updateSubSkill(prev, st.id, sk.id, skillDraft));
+    if (!ok) return;
+    setEditingSkillId(null);
+    say(`✏️ 하위 스킬 "${icon} ${name}" 정보를 수정했어요.`);
+  };
+
+  const handleDeleteSkill = async sk => {
+    if (!window.confirm(`'${sk.name}' 하위 스킬과 이정표를 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
+    const ok = await onUpdateBoard(prev => deleteSubSkill(prev, st.id, sk.id));
+    if (!ok) return;
+    selectSkill(null);
+    say(`🗑️ 하위 스킬 "${sk.name}"을(를) 삭제했어요.`);
   };
 
   const handleLogHour = async sk => {
@@ -336,20 +384,35 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
     const done = sk.items.filter(it => it.completed);
     return (
       <div className={`mabi-detail-panel tier-${tier}`}>
-        <div className="mabi-detail-head">
-          <div>
-            <div className="mabi-detail-title">
-              <span className="mabi-tint-ico">{sk.icon || st.emoji}</span>
-              <span>{sk.name}</span>
-              <RankPill rankIdx={sk.rankIdx} />
-              <span className={`mabi-title-chip tier-${tier}`}>{rankTitle(sk.rankIdx)}</span>
+        {editingSkillId === sk.id ? (
+          <SubSkillForm className="mabi-skill-edit-form" title="✏️ 하위 스킬 수정" draft={skillDraft} setDraft={setSkillDraft} onSubmit={e => handleSaveSkill(e, sk)}>
+            <div className="mabi-form-actions is-split">
+              <div>
+                <button type="button" className="quest-foot-btn is-danger" onClick={() => handleDeleteSkill(sk)}>🗑️ 삭제</button>
+              </div>
+              <div>
+                <button type="button" className="season-btn-outline" onClick={() => setEditingSkillId(null)}>취소</button>
+                <button type="submit" className="season-btn-primary">저장</button>
+              </div>
             </div>
-            <div className="mabi-detail-sub">누적 {sk.hours}시간</div>
+          </SubSkillForm>
+        ) : (
+          <div className="mabi-detail-head">
+            <div>
+              <div className="mabi-detail-title">
+                <span className="mabi-tint-ico">{sk.icon || st.emoji}</span>
+                <span>{sk.name}</span>
+                <RankPill rankIdx={sk.rankIdx} />
+                <span className={`mabi-title-chip tier-${tier}`}>{rankTitle(sk.rankIdx)}</span>
+                {!single && <button type="button" className="mabi-act-btn is-icon" title="하위 스킬 수정" aria-label={`${sk.name} 하위 스킬 수정`} onClick={() => openEditSkill(sk)}>✏️</button>}
+              </div>
+              <div className="mabi-detail-sub">누적 {sk.hours}시간</div>
+            </div>
+            <button type="button" className={`mabi-rankup-btn ${ready ? 'is-ready' : ''}`} disabled={!ready} onClick={() => handleRankUp(sk)}>
+              {maxed ? '마스터 완료 ★' : `랭크 업 → ${rankLabel(sk.rankIdx + 1)}`}
+            </button>
           </div>
-          <button type="button" className={`mabi-rankup-btn ${ready ? 'is-ready' : ''}`} disabled={!ready} onClick={() => handleRankUp(sk)}>
-            {maxed ? '마스터 완료 ★' : `랭크 업 → ${rankLabel(sk.rankIdx + 1)}`}
-          </button>
-        </div>
+        )}
 
         <div>
           <div className="mabi-pts-meta">
@@ -538,20 +601,12 @@ export default function SkillMapModal({ board, today, onUpdateBoard, failure, on
                   </button>
                 ))}
                 {showAddSub ? (
-                  <form className="mabi-detail-panel mabi-sub-form" onSubmit={handleAddSub}>
-                    <div className="mabi-sub-form-hdr">
-                      <span>+ 새 하위 스킬 추가</span>
-                      <EmojiWinHint />
-                    </div>
-                    <div className="mabi-sub-form-row">
-                      <input value={subDraft.icon} onChange={e => setSubDraft(d => ({ ...d, icon: e.target.value }))} title="이모지 (Win + .)" aria-label="하위 스킬 이모지" className="mabi-emoji-input" />
-                      <input value={subDraft.name} onChange={e => setSubDraft(d => ({ ...d, name: e.target.value }))} placeholder="예: 매크로, 말하기, 아르페지오" required />
-                    </div>
+                  <SubSkillForm className="mabi-detail-panel mabi-sub-form" title="+ 새 하위 스킬 추가" draft={subDraft} setDraft={setSubDraft} onSubmit={handleAddSub}>
                     <div className="mabi-form-actions">
                       <button type="button" className="quest-foot-btn" onClick={() => setShowAddSub(false)}>취소</button>
                       <button type="submit" className="season-btn-primary">추가</button>
                     </div>
-                  </form>
+                  </SubSkillForm>
                 ) : (
                   <button type="button" className="mabi-side-add" onClick={() => { setSubDraft({ icon: st.emoji || '', name: '' }); setShowAddSub(true); }}>+ 하위 스킬 추가</button>
                 )}
