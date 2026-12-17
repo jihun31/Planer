@@ -26,9 +26,9 @@ function ActivityBadges({ activities, selected, onSelect, label }) {
   </div>;
 }
 
-// 한 줄: 제한 없음·10·15·30분 버튼, 끝에 분 입력 칸(쓰면 그 값을 고른 것으로 본다).
+// 한 줄: 제한 없음·10·15·30분 버튼, 끝에 분 입력 칸(쓰면 그 값을 고른 것으로 본다). 버튼에 없는 시간은 입력 칸에 넣어 연다.
 function DurationPicker({ value, onChange }) {
-  const [custom, setCustom] = useState(false);
+  const [custom, setCustom] = useState(isDuration(value) && !presets.includes(value));
   return <div className="study-gap-actions study-gap-ranges planer-rest-times" role="group" aria-label="시간 선택">
     {presets.map(minutes => <button type="button" key={minutes ?? 'open'} aria-pressed={!custom && value === minutes}
       onClick={() => { setCustom(false); onChange(minutes); }}>{minutes === null ? '제한 없음' : `${minutes}분`}</button>)}
@@ -38,9 +38,9 @@ function DurationPicker({ value, onChange }) {
   </div>;
 }
 
-// 휴식 계획: 휴식 시간 → 휴식 뒤 돌아갈 시간 관리 활동 → 복귀 후 첫 행동. 휴식 이름은 늘 '휴식'이다.
-export function RestSetup({ onStart, onCancel, returnActivities }) {
-  const [minutes, setMinutes] = useState(null);
+// 휴식 계획: 휴식 시간(마지막으로 고른 시간) → 휴식 뒤 돌아갈 시간 관리 활동 → 복귀 후 첫 행동. 휴식 이름은 늘 '휴식'이다.
+export function RestSetup({ store, onStart, onCancel, returnActivities }) {
+  const [minutes, setMinutes] = useState(store.minutes);
   const [action, setAction] = useState('');
   const [returnActivityId, setReturnActivityId] = useState('');
   const returnActivity = returnActivities.find(item => item.id === returnActivityId);

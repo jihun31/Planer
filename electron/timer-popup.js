@@ -305,7 +305,10 @@ function openPanel(view, prompt = null) {
   if (view === 'plan') {
     const finished = prompt?.finished;
     const planner = data.idleView.groups.find((group) => group.view === 'planner');
-    always.plan = { minutes: 'open', custom: '', returnId: planner?.activities.some((item) => item.id === finished?.activityId) ? finished.activityId : '', action: '' };
+    // 마지막으로 고른 시간을 고른 채로 연다(버튼에 없는 시간은 입력 칸에).
+    const last = data.idleView.restMinutes;
+    const minutes = last == null ? 'open' : [10, 15, 30].includes(last) ? last : 'custom';
+    always.plan = { minutes, custom: minutes === 'custom' ? String(last) : '', returnId: planner?.activities.some((item) => item.id === finished?.activityId) ? finished.activityId : '', action: '' };
   }
   renderAlways();
 }

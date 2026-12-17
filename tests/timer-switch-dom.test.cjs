@@ -84,12 +84,12 @@ runDomTest(__filename,{
     assert(button(setup(),'강의').getAttribute('aria-pressed')==='false','Return activity should start unselected');
     assert(!button(setup(),'휴식 시작').disabled,'Optional fields blocked a timed rest');
 
-    // 휴식 시간은 한 줄: 제한 없음(기본 선택)·10·15·30분, 끝에 분 입력 칸. 입력 칸에 쓰면 그 값을 고른 것으로 본다.
+    // 휴식 시간은 한 줄: 제한 없음·10·15·30분, 끝에 분 입력 칸. 마지막으로 고른 시간(처음은 10분)이 골라져 있고, 입력 칸에 쓰면 그 값을 고른 것으로 본다.
     const times=setup().querySelector('.planer-rest-times');
     const row=[...times.children].map(item=>item.tagName==='INPUT'?'입력':item.textContent);
     assert(JSON.stringify(row)===JSON.stringify(['제한 없음','10분','15분','30분','입력']),'Unexpected duration row: '+JSON.stringify(row));
     const unlimited=button(setup(),'제한 없음');
-    assert(unlimited.getAttribute('aria-pressed')==='true','Unlimited is not selected by default');
+    assert(button(setup(),'10분').getAttribute('aria-pressed')==='true'&&unlimited.getAttribute('aria-pressed')==='false','The default rest time is not the stored one');
     const custom=times.querySelector('input');
     const typeMinutes=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(custom,value);custom.dispatchEvent(new Event('input',{bubbles:true}));};
     typeMinutes('0');await wait(()=>button(setup(),'휴식 시작').disabled,'Invalid custom minutes were accepted');
@@ -405,5 +405,15 @@ runDomTest(__filename,{
     throw Error('Stop prompt popup mismatch: '+JSON.stringify(promptState));
   await new Promise(resolve=>setTimeout(resolve,100));
   if(!always.some(command=>command.type==='end'))throw Error('Esc did not end the stop prompt: '+JSON.stringify(always));
+  // 휴식 계획은 마지막으로 고른 시간을 고른 채로 연다(버튼에 없는 시간은 입력 칸에).
+  const lastData=idleData(null);lastData.idleView.restMinutes=25;
+  popup.webContents.send('timer:data',lastData);
+  const lastState=await popup.webContents.executeJavaScript(`(async()=>{
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,80));await wait();
+    const find=text=>[...document.querySelectorAll('#always button')].find(button=>button.textContent===text);
+    find('다른 활동…').click();await wait();find('휴식').click();await wait();
+    const input=document.querySelector('.durs input');
+    return {pressed:[...document.querySelectorAll('.durs button[aria-pressed="true"]')].length,value:input.value,on:input.className};})()`);
+  if(lastState.pressed!==0||lastState.value!=='25'||lastState.on!=='on')throw Error('Popup rest plan ignored the last time: '+JSON.stringify(lastState));
   return {...result,unlimitedPopup:true,popupCompact:true,overtimePopup:true,idlePopup:true,stopPromptPopup:true};
 });

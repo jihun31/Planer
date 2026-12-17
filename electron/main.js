@@ -254,7 +254,9 @@ function readAlwaysPopup(raw) {
     } : null,
     rest: Number.isInteger(asked.rest?.minutes) && asked.rest.minutes >= 1 && asked.rest.minutes <= 1440 ? { minutes: asked.rest.minutes } : null,
   } : null;
-  return { groups, recent, prompt, compact: raw.compact === true, position: timerPositionOf(raw.position) };
+  // restMinutes: 휴식 계획 칸이 처음 고르고 있을 시간(마지막으로 고른 시간, null이면 제한 없음)
+  const restMinutes = Number.isInteger(raw.restMinutes) && raw.restMinutes >= 1 && raw.restMinutes <= 1440 ? raw.restMinutes : null;
+  return { groups, recent, prompt, restMinutes, compact: raw.compact === true, position: timerPositionOf(raw.position) };
 }
 
 // size: 멈춤 팝업이 다음 활동·휴식 계획 칸을 펼칠 때 요청한 { width, height }.
@@ -304,7 +306,7 @@ function showTimerState(win, focus) {
     key: focusPopup.key, title: focusPopup.title, durationMin: focusPopup.durationMin, endTs: focusPopup.endTs,
     choices: focusPopup.choices, choice: focusPopup.choice, again: focusPopup.again,
   } : null;
-  const idleView = idle ? { groups: alwaysPopup.groups, recent: alwaysPopup.recent, prompt: alwaysPopup.prompt, since: idleSince } : null;
+  const idleView = idle ? { groups: alwaysPopup.groups, recent: alwaysPopup.recent, prompt: alwaysPopup.prompt, restMinutes: alwaysPopup.restMinutes, since: idleSince } : null;
   win.webContents.send('timer:data', { ...data, session, idleView, pet: art ? { src: art.src, width: art.width } : null });
   if (!art || idle) return;
   const next = (timerMode === 'session' ? focusPet : timerPet).schedule.find(entry => entry.at > Date.now());

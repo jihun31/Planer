@@ -5,6 +5,8 @@ export const color = '#6366f1';
 export const presets = [null, 10, 15, 30];
 export const minute = 60_000;
 export const keyFor = uid => `planer:rest-plan:v1:${uid}`;
+// 휴식 계획을 저장하면 보내는 창 이벤트(마지막으로 고른 시간을 다른 곳이 따라간다).
+export const planChangeEvent = 'planer:rest-plan';
 export const isRestName = name => typeof name === 'string' && name.normalize('NFKC').trim() === restName;
 export const findRest = activities => activities.find(activity => isRestName(activity.name));
 const isMinutes = value => Number.isInteger(value) && value >= 1 && value <= 1440;

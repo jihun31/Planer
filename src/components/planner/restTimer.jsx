@@ -3,7 +3,7 @@ import { controlColor } from '../../features/planner/controlColors.mjs';
 import { timerSegments } from '../../features/planner/scheduleTime.mjs';
 import {
   color, findRest, hasEnded, isDuration, isRestName,
-  keyFor, minute, optionId, read, restName, sessionKey,
+  keyFor, minute, optionId, planChangeEvent, read, restName, sessionKey,
 } from './restTimerCore.mjs';
 import { RestDialog, RestFloat, RestReview, RestSetup, Shortcut } from './RestTimerViews';
 import '../../styles/rest-timer.css';
@@ -76,6 +76,8 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     setError('');
     current.current = next;
     setStore(next);
+    // 팝업 '항상'의 휴식 계획이 마지막으로 고른 시간을 따라가게 알린다(useAlwaysTimerPopup).
+    window.dispatchEvent(new Event(planChangeEvent));
     return true;
   }
 
@@ -189,13 +191,13 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   }
 
   // 기록 타이머를 정지한 순간 설정 창 없이 바로 휴식을 시작한다(Flowtime 연결, 팝업의 휴식 계획).
-  // 기본 휴식 시간(store.minutes)은 직접 고른 값으로 남겨 둔다. minutes가 null이면 제한 없이 쉰다.
-  function startNow({ minutes, returnActivityId, action = '' }) {
+  // 기본 휴식 시간(store.minutes)은 직접 고른 값으로 남겨 둔다(remember: 팝업 휴식 계획에서 직접 고른 시간이면 저장). minutes가 null이면 제한 없이 쉰다.
+  function startNow({ minutes, returnActivityId, action = '', remember = false }) {
     if (!enabled || editingRef.current || current.current.session || !isDuration(minutes) || typeof action !== 'string') return false;
     const startTs = Date.now();
     const returnId = availableActivities.some(item => item.id === returnActivityId) ? returnActivityId : undefined;
     const endTs = minutes === null ? null : startTs + minutes * minute;
-    if (!save({ ...current.current, session: { startTs, endTs, name: restName, action: action.trim().slice(0, 150), returnActivityId: returnId } })) return false;
+    if (!save({ ...current.current, ...(remember ? { minutes } : {}), session: { startTs, endTs, name: restName, action: action.trim().slice(0, 150), returnActivityId: returnId } })) return false;
     lock();
     setObservedTime(startTs);
     window.electronAPI?.minimizeMain?.();
@@ -254,7 +256,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   }
 
   const panel = editing ? <RestDialog key="setup" mode="setup" title="휴식 계획" error={error} onCancel={cancel}>
-    <RestSetup returnActivities={availableActivities} onStart={start} onCancel={cancel} />
+    <RestSetup store={store} returnActivities={availableActivities} onStart={start} onCancel={cancel} />
   </RestDialog> : reviewing ? <RestDialog key="review" mode="review" title={session.action ? '복귀 후 첫 행동' : '휴식 종료'} error={error}
     reveal={session.stopped === true && !session.finalizing}>
     <RestReview action={session.action} saving={saving} finalizing={session.finalizing}
