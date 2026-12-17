@@ -7,9 +7,16 @@ runDomTest(__filename,{
   timeout:60000,
   window:{width:1200,height:900,offscreen:true},
 },async({win})=>{
+  // CI Windows 러너(1024x768)에서도 OS 화면 크기에 잘리지 않고 데스크톱 2열 레이아웃(>1100px)을 검증한다.
+  win.webContents.enableDeviceEmulation({
+    screenPosition:'desktop',
+    screenSize:{width:1280,height:900},
+    viewSize:{width:1280,height:900},
+  });
   const result=await win.webContents.executeJavaScript(`(async()=>{
     const assert=(condition,message)=>{if(!condition)throw Error(message);};
     const wait=async(predicate,message='UI timed out')=>{const start=performance.now();while(!predicate()){if(performance.now()-start>8000)throw Error(message);await new Promise(resolve=>setTimeout(resolve,20));}};
+    await wait(()=>window.innerWidth>=1200,'Desktop viewport did not apply: '+window.innerWidth);
     const cal=()=>document.querySelector('.calendar-workspace');
     const goals=()=>[...document.querySelectorAll('.today-block-title')].some(item=>item.textContent.includes('월별 목표'));
     await wait(()=>cal()&&document.querySelector('.today-plan-card'),'Today tab did not render');
