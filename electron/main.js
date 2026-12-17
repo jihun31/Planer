@@ -28,6 +28,9 @@ let timerPetTimeout = null;
 // 우클릭 메뉴의 '팝업 숨기기': 지금 타이머·휴식·멈춤 동안만 창을 숨긴다.
 // 앱의 '팝업 다시 띄우기'를 누르거나, 다른 활동을 시작·정지·휴식하면 다시 보인다.
 let popupHidden = false;
+let timerRunning = false;
+// npm run install:local이 `Planer.exe --quit-for-install`로 켜 둔 앱을 끈다(second-instance로 받는다).
+const QUIT_FOR_INSTALL = '--quit-for-install';
 let clearRestReminder = () => {};
 let stopAutoUpdate = () => {};
 
@@ -495,6 +498,8 @@ ipcMain.handle('notes:youtube-title', async (event,id) => {
 ipcMain.on('window:minimize-main', event => { if (fromMain(event)) mainWindow.minimize(); });
 // 내려가 있는 앱에 확인 창(학습 사이 빈 시간 기록 등)이 뜨면 앞으로 가져온다.
 ipcMain.on('window:reveal-main', event => { if (fromMain(event)) revealMain(); });
+// 켜 둔 기록·통제 타이머가 있는지(메모리에만 있어 앱을 끄면 사라진다). 설치 종료 요청 때 본다.
+ipcMain.on('timer:running', (event, running) => { if (fromMain(event)) timerRunning = running === true; });
 // 타이머 팝업을 여는 유일한 통로. 타이머를 시작할 때는 메인 창을 내리고,
 // 이미 도는 타이머를 팝업으로 옮길 때는 { minimize: false }로 창을 그대로 둔다.
 ipcMain.handle('timer:start', (event, data, options) => {
@@ -746,8 +751,19 @@ ipcMain.on('focus:end-alert', (event, data) => {
   notification.on('close', () => { if (nudgeNotifications.get('focus-end') === notification) nudgeNotifications.delete('focus-end'); });
   notification.show();
 });
+// 켜 둔 타이머가 있으면 끄지 않고 알린다. 설치 스크립트는 앱이 꺼지지 않으면 설치를 멈춘다.
+function quitForInstall() {
+  if (!timerRunning) { app.quit(); return; }
+  if (!Notification.isSupported()) return;
+  new Notification({
+    title: '업데이트 설치를 미뤘어요',
+    body: '타이머가 켜져 있어 Planner를 끄지 않았어요. 타이머를 멈춘 뒤 다시 설치해 주세요.',
+    silent: true,
+  }).show();
+}
 app.on('second-instance', (_event, argv) => {
-  if (argv.some(require('./checkin-toast.cjs').isCheckInUrl)) openCheckIn();
+  if (argv.includes(QUIT_FOR_INSTALL)) quitForInstall();
+  else if (argv.some(require('./checkin-toast.cjs').isCheckInUrl)) openCheckIn();
   else if (argv.some(require('./nudge-toast.cjs').isFriendsUrl)) openFriends();
   else revealMain();
 });

@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 function launchMain() {
-  const handlers = new Map(), invokes = new Map(), windows = [], notifications = [];
+  const handlers = new Map(), invokes = new Map(), windows = [], notifications = [], appEvents = new Map(), quits = [];
   class FakeWindow {
     constructor({ width, height, show = true }) {
       this.events = new Map(); this.loadEvents = new Map(); this.dead = false; this.sent = []; this.visible = show;
@@ -55,7 +55,7 @@ function launchMain() {
     __dirname: path.resolve('electron'),
     require(name) {
       if (name === 'electron') return {
-        app: { isPackaged: false, whenReady: () => ({ then: fn => fn() }), on() {}, setAppUserModelId() {}, requestSingleInstanceLock: () => true, quit() {} },
+        app: { isPackaged: false, whenReady: () => ({ then: fn => fn() }), on: (name, cb) => appEvents.set(name, cb), setAppUserModelId() {}, requestSingleInstanceLock: () => true, quit: () => quits.push(1) },
         BrowserWindow: FakeWindow, shell: { openExternal: () => Promise.resolve() },
         ipcMain: { on: (key, cb) => handlers.set(key, cb), handle: (key, cb) => invokes.set(key, cb) },
         powerMonitor: { on() {} }, Notification: FakeNotification,
@@ -83,7 +83,7 @@ function launchMain() {
   vm.runInNewContext(fs.readFileSync('electron/main.js', 'utf8'), context);
   const main = windows[0];
   const eventFor = win => ({ sender: win.webContents, senderFrame: win.webContents.mainFrame });
-  return { handlers, invokes, windows, notifications, main, eventFor };
+  return { handlers, invokes, windows, notifications, main, eventFor, appEvents, quits };
 }
 
 const SESSION = { key: 'g1/s1', title: '벼락치기', durationMin: 25, choices: [{ id: 'lecture', name: '강의' }, { id: 'math', name: '수학' }], choice: 'math',
@@ -346,4 +346,24 @@ test('팝업 우클릭 메뉴: 자리·최소화를 바로 바꿔 앱에 저장�
   await timer(5000);
   assert.equal(popup.visible, true, 'Next timer did not bring back the hidden popup');
   assert.deepEqual(hidden(), [true, false, true, false]);
+});
+
+test('설치 종료 요청: 켜 둔 타이머가 없으면 앱을 끄고, 있으면 끄지 않고 알린다', () => {
+  const { handlers, notifications, main, eventFor, appEvents, quits } = launchMain();
+  const secondInstance = appEvents.get('second-instance');
+
+  // 메인 창만 타이머 상태를 알릴 수 있다.
+  handlers.get('timer:running')({ sender: {}, senderFrame: {} }, true);
+  secondInstance({}, ['Planer.exe', '--quit-for-install']);
+  assert.equal(quits.length, 1);
+
+  handlers.get('timer:running')(eventFor(main), true);
+  secondInstance({}, ['Planer.exe', '--quit-for-install']);
+  assert.equal(quits.length, 1, 'Quit while a timer was running');
+  assert.equal(notifications.at(-1).options.title, '업데이트 설치를 미뤘어요');
+  assert.equal(notifications.at(-1).shown, true);
+
+  handlers.get('timer:running')(eventFor(main), false);
+  secondInstance({}, ['Planer.exe', '--quit-for-install']);
+  assert.equal(quits.length, 2);
 });

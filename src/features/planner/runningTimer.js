@@ -12,6 +12,8 @@ const notify = () => {
   cachedStudyUid = null;
   cachedStudySnapshot = null;
   listeners.forEach((listener) => listener());
+  // 켜 둔 타이머는 메모리에만 있어 앱을 끄면 사라진다. 설치 스크립트의 종료 요청을 거절할 수 있게 PC 앱에 알린다.
+  globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0);
 };
 
 export function publishRunningTimer(uid, startTs, meta = null) {
