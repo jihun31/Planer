@@ -391,6 +391,19 @@
   letter-spacing: 0.02em;
 }
 
+/* 팝업 우클릭 메뉴로 숨긴 동안만 보이는 '팝업 다시 띄우기' */
+.timer-popup-show {
+  width: 100%;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.timer-popup-show:hover { color: var(--text); border-color: var(--primary); }
+
 .timer-btn-start {
   background: var(--border);
   border: 1.5px solid var(--border);
@@ -971,6 +984,7 @@
 
 .float-timer-left { left:16px; right:auto; }
 .float-timer-top-left { left:16px; right:auto; top:16px; bottom:auto; }
+.float-timer-top-right { top:16px; bottom:auto; }
 
 .float-timer-compact {
   min-width: 136px;
@@ -1162,9 +1176,10 @@
 .focus-end-toast b { display: block; font-size: 12px; }
 .focus-end-toast-left { left: 16px; right: auto; }
 .focus-end-toast-low { bottom: 92px; }
-/* 왼쪽 위 팝업이면 카드 아래에 띄운다 */
+/* 위쪽 팝업이면 카드 아래에 띄운다 */
 .focus-end-toast-top-left { left: 16px; right: auto; top: 160px; bottom: auto; }
-.focus-end-toast-top-left.focus-end-toast-low { top: 92px; }
+.focus-end-toast-top-right { top: 160px; bottom: auto; }
+.focus-end-toast-top-left.focus-end-toast-low, .focus-end-toast-top-right.focus-end-toast-low { top: 92px; }
 
 /* ===== 로딩 ===== */
 .planner-loading {

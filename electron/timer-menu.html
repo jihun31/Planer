@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline';">
+  <title>팝업 메뉴</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: #2b2b2b; }
+    body { font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; color: #fff; font-size: 13px; user-select: none; overflow: hidden; }
+    #menu { width: 176px; padding: 6px; border: 1px solid #3d3d3d; }
+    .label { font-size: 11px; color: #aaa; padding: 2px 6px 6px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 4px 4px; }
+    .cell { height: 44px; border-radius: 6px; border: 1px solid #444; background: #333; position: relative; cursor: default; }
+    .cell:hover, .cell:focus-visible { background: #3d3d3d; outline: none; }
+    .cell[aria-checked="true"] { border-color: #748ffc; background: #34406a; }
+    .cell i { position: absolute; width: 18px; height: 11px; border-radius: 2px; background: #888; }
+    .cell[aria-checked="true"] i { background: #91a7ff; }
+    .cell[data-position="top-left"] i { left: 6px; top: 6px; }
+    .cell[data-position="top-right"] i { right: 6px; top: 6px; }
+    .cell[data-position="left"] i { left: 6px; bottom: 6px; }
+    .cell[data-position="right"] i { right: 6px; bottom: 6px; }
+    .sep { height: 1px; background: #3d3d3d; margin: 4px; }
+    .item { display: flex; align-items: center; width: 100%; height: 30px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
+    .item:hover, .item:focus-visible { background: #3d3d3d; outline: none; }
+    .check { width: 28px; text-align: center; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="menu" role="menu" aria-label="타이머 팝업 메뉴">
+    <div class="label" id="position-label">위치</div>
+    <div class="grid" role="group" aria-labelledby="position-label">
+      <button type="button" class="cell" role="menuitemradio" data-position="top-left" title="왼쪽 위" aria-label="왼쪽 위"><i></i></button>
+      <button type="button" class="cell" role="menuitemradio" data-position="top-right" title="오른쪽 위" aria-label="오른쪽 위"><i></i></button>
+      <button type="button" class="cell" role="menuitemradio" data-position="left" title="왼쪽 아래" aria-label="왼쪽 아래"><i></i></button>
+      <button type="button" class="cell" role="menuitemradio" data-position="right" title="오른쪽 아래" aria-label="오른쪽 아래"><i></i></button>
+    </div>
+    <div class="sep"></div>
+    <button type="button" class="item" role="menuitemcheckbox" id="compact"><span class="check" id="compact-check"></span>최소화</button>
+    <button type="button" class="item" role="menuitem" id="hide"><span class="check"></span>팝업 숨기기</button>
+  </div>
+  <script src="timer-menu.js"></script>
+</body>
+</html>

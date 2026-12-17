@@ -45,6 +45,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onAlwaysPopupCommand: cb => listen('timer:always-command', cb),
   sendAlwaysCommand: command => ipcRenderer.send('timer:always-command', command),
   revealMain: () => ipcRenderer.send('window:reveal-main'),
+  // 팝업 우클릭 메뉴: 고른 자리·최소화({ position } | { compact })를 설정에 저장하게 받고, 숨긴 팝업을 다시 띄운다.
+  onTimerPopupLook: cb => listen('timer:popup-look', cb),
+  onTimerPopupHidden: cb => listen('timer:popup-hidden', cb),
+  getTimerPopupHidden: () => ipcRenderer.invoke('timer:popup-hidden'),
+  showTimerPopup: () => ipcRenderer.send('timer:show-popup'),
   onTimerData: (cb) => listen('timer:data', cb),
   minimizeMain: () => ipcRenderer.send('window:minimize-main'),
   getUpdateState: () => ipcRenderer.invoke('update:get-state'),

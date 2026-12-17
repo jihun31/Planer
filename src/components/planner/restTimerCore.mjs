@@ -1,12 +1,13 @@
 export const optionId = '__planer_builtin_rest__';
 export const restName = '휴식';
 export const color = '#6366f1';
-export const presets = [5, 10, 15, 30];
+// 휴식 시간 버튼: 제한 없음(null, 휴식 계획의 기본)·10·15·30분, 그 뒤에 분 입력 칸.
+export const presets = [null, 10, 15, 30];
 export const minute = 60_000;
 export const keyFor = uid => `planer:rest-plan:v1:${uid}`;
 export const isRestName = name => typeof name === 'string' && name.normalize('NFKC').trim() === restName;
 export const findRest = activities => activities.find(activity => isRestName(activity.name));
-export const isMinutes = value => Number.isInteger(value) && value >= 1 && value <= 1440;
+const isMinutes = value => Number.isInteger(value) && value >= 1 && value <= 1440;
 export const isDuration = value => value === null || isMinutes(value);
 export const hasEnded = (session, now) => session.endTs !== null && session.endTs <= now;
 export const sessionKey = session => `${session.startTs}:${session.endTs}`;

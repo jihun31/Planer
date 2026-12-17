@@ -28,7 +28,7 @@ function launchMain() {
     once(name, cb) { this.events.set(name, cb); }
     loadURL(address) { this.webContents.mainFrame.url = address; }
     setSize(w, h) { this.size = [w, h]; }
-    setResizable() {}
+    setResizable() {} setAlwaysOnTop(...args) { this.onTop = args; } setBounds(bounds) { this.bounds = bounds; }
     isDestroyed() { return this.dead; }
     isMinimized() { return !!this.minimized; }
     isVisible() { return this.visible; }
@@ -60,12 +60,18 @@ function launchMain() {
         ipcMain: { on: (key, cb) => handlers.set(key, cb), handle: (key, cb) => invokes.set(key, cb) },
         powerMonitor: { on() {} }, Notification: FakeNotification,
         session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
-        screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayMatching: () => display },
+        screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayMatching: () => display, getDisplayNearestPoint: () => display },
       };
       if (name === 'node:path') return path;
       if (name === 'node:url') return url;
       if (name === 'node:fs') return { readFileSync() { throw Error('No OAuth config'); } };
       if (name === './google-auth.cjs') return {};
+      // 우클릭 메뉴 창은 같은 가짜 electron으로 실행한다.
+      if (name === './timer-menu.cjs') {
+        const module = { exports: {} };
+        vm.runInNewContext(fs.readFileSync('electron/timer-menu.cjs', 'utf8'), { ...context, module, exports: module.exports });
+        return module.exports;
+      }
       if (name === './window-state.cjs') return { loadWindowState: () => ({ bounds: { width: 1280, height: 800 }, maximized: false }), trackWindowState() {} };
       if (name === './note-image-store.cjs') return { registerNoteImages() {} };
       if (name === './gallery-store.cjs') return { createGalleryStore: () => ({ watch: () => () => {} }), registerGalleryIpc() {} };
@@ -222,6 +228,8 @@ test('팝업 항상: 멈춤 팝업이 타이머·휴식과 한 창으로 이어�
   main.minimized = true;
   command({ type: 'app' });
   assert.equal(main.minimized, false, '✕ on the idle popup did not reveal the app');
+  assert.equal(popup.visible, false, '✕ on the idle popup left the popup open');
+  assert.equal(main.sent.filter(x => x.name === 'timer:popup-hidden').at(-1).data, true);
 
   // 정지 요청(휴식 버튼 포함)이 오면 팝업에 넘기고, 그때만 일한 만큼 휴식을 넘긴다.
   handlers.get('timer:always')(eventFor(main), always({ prompt: { key: 'k1', finished: { name: '개발', color: '#8b5cf6', seconds: 490, activityId: 'dev' }, rest: { minutes: 5 } } }));
@@ -233,6 +241,7 @@ test('팝업 항상: 멈춤 팝업이 타이머·휴식과 한 창으로 이어�
   await invokes.get('timer:start')(eventFor(main), { actName: '개발', color: '#8b5cf6', startTs: Date.now(), startLabel: '13:00' });
   assert.equal(windows.length, 2, 'Starting a timer opened a second popup');
   assert.equal(popup.last().mode, undefined);
+  assert.equal(popup.visible, true, 'Starting a timer did not bring back the popup closed with ✕');
   main.minimized = true;
   handlers.get('timer:stop-from-popup')(eventFor(popup), { reveal: false });
   assert.equal(popup.dead, false);
@@ -244,8 +253,10 @@ test('팝업 항상: 멈춤 팝업이 타이머·휴식과 한 창으로 이어�
   handlers.get('timer:stop-from-popup')(eventFor(popup), { reveal: true });
   assert.equal(main.minimized, false, '✕ did not reveal the app');
   assert.equal(popup.last().mode, 'idle');
+  assert.equal(popup.visible, false, '✕ left the idle popup open');
   // 앱에서 정지해도 창을 닫지 않고 멈춤으로 바꾼다.
   await invokes.get('timer:start')(eventFor(main), { actName: '개발', color: '#8b5cf6', startTs: Date.now(), startLabel: '13:00' });
+  assert.equal(popup.visible, true);
   handlers.get('timer:close')(eventFor(main));
   assert.equal(popup.dead, false);
   assert.equal(popup.last().mode, 'idle');
@@ -268,4 +279,71 @@ test('팝업 항상: 멈춤 팝업이 타이머·휴식과 한 창으로 이어�
   // 끄면 멈춤 창을 닫는다.
   handlers.get('timer:always')(eventFor(main), null);
   assert.equal(popup.dead, true);
+});
+
+test('팝업 우클릭 메뉴: 자리·최소화를 바로 바꿔 앱에 저장하게 알리고, 숨긴 팝업은 앱이나 다음 타이머에 다시 뜬다', async () => {
+  const { handlers, invokes, windows, main, eventFor } = launchMain();
+  const timer = startTs => invokes.get('timer:start')(eventFor(main), { actName: '개발', color: '#8b5cf6', startTs, startLabel: '13:00', position: 'right' });
+  await timer(1000);
+  const popup = windows[1];
+  popup.ready();
+  const looks = () => main.sent.filter(x => x.name === 'timer:popup-look').map(x => ({ ...x.data }));
+  const hidden = () => main.sent.filter(x => x.name === 'timer:popup-hidden').map(x => x.data);
+  const openMenu = point => {
+    handlers.get('timer:menu')(eventFor(popup), point);
+    const menu = windows.at(-1);
+    menu.ready();
+    return menu;
+  };
+
+  // 끌어서 옮기는 칸 우클릭: Windows 기본 메뉴 대신 메뉴 창을 지금 자리·최소화와 함께 띄운다.
+  let prevented = false;
+  popup.events.get('system-context-menu')({ preventDefault: () => { prevented = true; } }, { x: 900, y: 700 });
+  assert.equal(prevented, true, 'Windows system menu still opens');
+  const menu = windows[2];
+  assert.equal(menu.visible, false);
+  menu.ready();
+  assert.deepEqual({ ...menu.sent.at(-1).data }, { position: 'right', compact: false });
+  handlers.get('timer-menu:size')(eventFor(menu), { width: 176, height: 200 });
+  assert.equal(menu.visible, true);
+  assert.deepEqual({ ...menu.bounds }, { x: 824, y: 600, width: 176, height: 200 }, 'Menu was not kept on screen');
+  // 메뉴 창이 아닌 곳에서 온 선택은 무시한다.
+  handlers.get('timer-menu:choose')(eventFor(popup), { type: 'position', position: 'top-left' });
+  assert.equal(menu.dead, false);
+  handlers.get('timer-menu:choose')(eventFor(menu), { type: 'position', position: 'top-right' });
+  assert.equal(menu.dead, true);
+  assert.deepEqual([...popup.position], [1000 - 176 - 28, 16], 'Popup did not move to the top right');
+  assert.deepEqual(looks(), [{ position: 'top-right' }]);
+
+  // 최소화는 켜고 끈다. 메뉴 창을 다시 열면 앞의 메뉴는 닫는다.
+  const first = openMenu({ x: 10, y: 10 });
+  const second = openMenu({ x: 10, y: 10 });
+  assert.equal(first.dead, true);
+  assert.deepEqual({ ...second.sent.at(-1).data }, { position: 'top-right', compact: false });
+  handlers.get('timer-menu:choose')(eventFor(second), { type: 'compact' });
+  assert.equal(popup.last().compact, true);
+  assert.deepEqual([...popup.size], [136, 66]);
+  assert.deepEqual(looks().at(-1), { compact: true });
+  handlers.get('timer-menu:choose')(eventFor(openMenu({ x: 10, y: 10 })), { type: 'position', position: 'nowhere' });
+  assert.equal(looks().length, 2, 'Unknown position was accepted');
+
+  // 숨기기: 같은 타이머를 다시 보내도 숨긴 채, 앱의 '팝업 다시 띄우기'로 다시 뜬다.
+  handlers.get('timer-menu:choose')(eventFor(openMenu({ x: 10, y: 10 })), { type: 'hide' });
+  assert.equal(popup.visible, false);
+  assert.deepEqual(hidden(), [true]);
+  assert.equal(await invokes.get('timer:popup-hidden')(eventFor(main)), true);
+  assert.equal(await invokes.get('timer:popup-hidden')(eventFor(popup)), false, 'Hidden state leaked to the popup');
+  await timer(1000);
+  assert.equal(popup.visible, false, 'Resending the same timer showed the hidden popup');
+  handlers.get('timer:show-popup')(eventFor(popup));
+  assert.equal(popup.visible, false, 'Popup could show itself');
+  handlers.get('timer:show-popup')(eventFor(main));
+  assert.equal(popup.visible, true);
+  assert.deepEqual(hidden(), [true, false]);
+
+  // 다시 숨겨도 다음 타이머를 시작하면 다시 뜬다.
+  handlers.get('timer-menu:choose')(eventFor(openMenu({ x: 10, y: 10 })), { type: 'hide' });
+  await timer(5000);
+  assert.equal(popup.visible, true, 'Next timer did not bring back the hidden popup');
+  assert.deepEqual(hidden(), [true, false, true, false]);
 });

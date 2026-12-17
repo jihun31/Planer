@@ -82,14 +82,14 @@ runDomTest(__filename, {
     [...control.querySelectorAll('.act-chip-start')].find(b=>b.textContent==='휴식').click();
     const setup=()=>document.querySelector('dialog.planer-rest-setup[open]');
     await wait(()=>setup(),'Rest setup did not open');
-    [...setup().querySelectorAll('button')].find(b=>b.textContent==='5분').click();
+    [...setup().querySelectorAll('button')].find(b=>b.textContent==='10분').click();
     await tick();
     [...setup().querySelectorAll('button')].find(b=>b.textContent==='휴식 시작').click();
     const rest=()=>document.querySelector('.float-timer-rest');
     await wait(()=>rest(),'Rest card did not appear');
     assert(!card(),'Session card overlaps the rest card');
     assert(focusPopupOpened.length===1,'Starting a rest opened the session screen');
-    assert(/^0?[45]:\\d\\d$/.test(rest().querySelector('.ft-time').textContent),'Rest countdown: '+rest().querySelector('.ft-time').textContent);
+    assert(/^0?(9|10):\\d\\d$/.test(rest().querySelector('.ft-time').textContent),'Rest countdown: '+rest().querySelector('.ft-time').textContent);
     assert(/^🔥 세션 2[34]:\\d\\d 남음$/.test(rest().querySelector('.ft-label')?.textContent),'Rest session line: '+rest().querySelector('.ft-label')?.textContent);
     rest().querySelector('.ft-stop').click();
     const review=()=>document.querySelector('dialog.planer-rest-review[open]');

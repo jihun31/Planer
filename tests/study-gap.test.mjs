@@ -62,7 +62,7 @@ function timerHarness(enabled,prepare,control = false) {
   let cursor = 0, now = ts(22,12);
   class Clock extends Date {static now(){return now;}}
   const context = vm.createContext({useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,Date:Clock,clockLabel,timerSegments,controlColor,COLORS:['#6366f1'],CUSTOM_ID:'__custom__',activeTimerOwner:null,
-    useTimerPopupMode:()=>['off'],recordRecentActivity:()=>{},setAlwaysPrompt:()=>{},useTimerCompactPreference:()=>[true],useTimerPopupPosition:()=>['right'],useStudyGapPreference:()=>[enabled],prepareStudyGap:prepare,
+    useTimerPopupMode:()=>['off'],recordRecentActivity:()=>{},setAlwaysPrompt:()=>{},usePopupHidden:()=>false,showPopupAgain:()=>{},useTimerCompactPreference:()=>[true],useTimerPopupPosition:()=>['right'],useStudyGapPreference:()=>[enabled],prepareStudyGap:prepare,
     flowRestMinutes:()=>null,useFocusPopup:()=>null,useFocusLiveEnd:()=>null,
     restTimer:{useTimer:()=>({busy:false,active:false}),useReturnTimer(){},isRestName:()=>false,findRest:()=>undefined},
     useState(initial){const index = cursor++;if (!(index in slots)) slots[index] = initial;return [slots[index],value=>{slots[index]=typeof value==='function'?value(slots[index]):value;}];},

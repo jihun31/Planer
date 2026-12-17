@@ -127,7 +127,7 @@ test('timer-popup uses dedicated minimal preload, strict CSP, and external scrip
       },
     }),
   });
-  assert.deepEqual(Object.keys(api).sort(), ['onTimerData', 'sendAlwaysCommand', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
+  assert.deepEqual(Object.keys(api).sort(), ['onTimerData', 'openPopupMenu', 'sendAlwaysCommand', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
   let received = null;
   const cleanup = api.onTimerData((data) => { received = data; });
   listeners.get('timer:data')({ sender: 'privileged' }, { actName: 'Study' });
@@ -155,7 +155,7 @@ test('timer-popup uses dedicated minimal preload, strict CSP, and external scrip
 
   const popupJs = fs.readFileSync(path.join(root, 'electron/timer-popup.js'), 'utf8');
   const usedApis = new Set([...popupJs.matchAll(/window\.electronAPI\.(\w+)/g)].map((m) => m[1]));
-  assert.deepEqual([...usedApis].sort(), ['onTimerData', 'sendAlwaysCommand', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
+  assert.deepEqual([...usedApis].sort(), ['onTimerData', 'openPopupMenu', 'sendAlwaysCommand', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
 
   const main = fs.readFileSync(path.join(root, 'electron/main.js'), 'utf8');
   assert.match(main, /preload:\s*path\.join\(__dirname,\s*'timer-popup-preload\.cjs'\)/);

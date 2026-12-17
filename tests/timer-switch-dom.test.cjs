@@ -84,12 +84,19 @@ runDomTest(__filename,{
     assert(button(setup(),'강의').getAttribute('aria-pressed')==='false','Return activity should start unselected');
     assert(!button(setup(),'휴식 시작').disabled,'Optional fields blocked a timed rest');
 
-    const custom=button(setup(),'직접 입력');
+    // 휴식 시간은 한 줄: 제한 없음(기본 선택)·10·15·30분, 끝에 분 입력 칸. 입력 칸에 쓰면 그 값을 고른 것으로 본다.
+    const times=setup().querySelector('.planer-rest-times');
+    const row=[...times.children].map(item=>item.tagName==='INPUT'?'입력':item.textContent);
+    assert(JSON.stringify(row)===JSON.stringify(['제한 없음','10분','15분','30분','입력']),'Unexpected duration row: '+JSON.stringify(row));
     const unlimited=button(setup(),'제한 없음');
-    assert(custom.nextElementSibling===unlimited,'Unlimited duration is out of order');
-    custom.click();await wait(()=>button(setup(),'휴식 시작').disabled);
-    unlimited.click();await wait(()=>!button(setup(),'휴식 시작').disabled);
-    assert(unlimited.getAttribute('aria-pressed')==='true'&&!setup().querySelector('[type="number"]'),'Unlimited duration still shows custom entry');
+    assert(unlimited.getAttribute('aria-pressed')==='true','Unlimited is not selected by default');
+    const custom=times.querySelector('input');
+    const typeMinutes=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(custom,value);custom.dispatchEvent(new Event('input',{bubbles:true}));};
+    typeMinutes('0');await wait(()=>button(setup(),'휴식 시작').disabled,'Invalid custom minutes were accepted');
+    assert(unlimited.getAttribute('aria-pressed')==='false'&&custom.classList.contains('is-on'),'Typing did not select the custom entry');
+    typeMinutes('25');await wait(()=>!button(setup(),'휴식 시작').disabled,'Typed minutes were not accepted');
+    unlimited.click();await wait(()=>unlimited.getAttribute('aria-pressed')==='true');
+    assert(custom.value===''&&!custom.classList.contains('is-on'),'Choosing a button kept the typed minutes');
     const {plannerDate,timerSegments}=await import('../../src/features/planner/scheduleTime.mjs');
     const [year,month,day]=plannerDate().split('-').map(Number);
     const realNow=Date.now;
@@ -110,8 +117,8 @@ runDomTest(__filename,{
     assert(!review().querySelector('.planer-rest-action'),'An empty return action was displayed');
     assert(timerSwitchSaves.length===savesBeforeRest,'A rest waiting for review was already saved');
 
-    button(review(),'휴식 연장').click();await wait(()=>button(review(),'5분'));
-    button(review(),'5분').click();await wait(()=>!button(review(),'연장 시작').disabled);
+    button(review(),'휴식 연장').click();await wait(()=>button(review(),'10분'));
+    button(review(),'10분').click();await wait(()=>!button(review(),'연장 시작').disabled);
     button(review(),'연장 시작').click();
     await wait(()=>popups.length>1&&reminders.length,'Timed extension did not schedule a deadline');
     const timed=popups.at(-1);
@@ -367,13 +374,14 @@ runDomTest(__filename,{
     state.chips=[...root.querySelectorAll('.group .chip')].map(chip=>chip.textContent);
     find('휴식').click();await wait();
     state.plan=root.querySelector('.panel-title')?.textContent;
+    state.durs=[...root.querySelectorAll('.durs > *')].map(item=>item.tagName==='INPUT'?'입력':item.textContent+(item.getAttribute('aria-pressed')==='true'?'*':''));
     find('15분').click();await wait();find('강의').click();await wait();
     const action=root.querySelector('input.action');action.value='책상 정리';action.dispatchEvent(new Event('input'));
     find('휴식 시작').click();await wait();
     state.back=document.body.dataset.panel;
     return state;})()`);
   if(idleState.pause!=='❚❚'||idleState.name!=='멈춤'||idleState.ago!=='멈춘 지 5분'||JSON.stringify(idleState.quick)!=='["▶ 개발"]'||idleState.timerHidden!=='none'
-    ||idleState.panel!=='true'||idleState.title!=='시작할 활동'||JSON.stringify(idleState.chips)!=='["강의","개발","휴식","유튜브"]'||idleState.plan!=='휴식 계획'||idleState.back!=='false')
+    ||idleState.panel!=='true'||idleState.title!=='시작할 활동'||JSON.stringify(idleState.chips)!=='["강의","개발","휴식","유튜브"]'||idleState.plan!=='휴식 계획'||JSON.stringify(idleState.durs)!=='["제한 없음*","10분","15분","30분","입력"]'||idleState.back!=='false')
     throw Error('Idle popup mismatch: '+JSON.stringify(idleState));
   await new Promise(resolve=>setTimeout(resolve,100));
   const picked=always.find(command=>command.type==='pick'),rest=always.find(command=>command.type==='rest');

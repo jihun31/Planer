@@ -265,10 +265,13 @@
     .actions button:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; }
     .field { display: grid; gap: 5px; font-size: 0.72rem; color: #1e293b; }
     .field .sub { color: #64748b; font-size: 0.66rem; }
-    .durs { display: flex; flex-wrap: wrap; gap: 4px; background: #f1f5f9; border-radius: 7px; padding: 6px; }
+    .durs { display: flex; flex-wrap: nowrap; gap: 4px; background: #f1f5f9; border-radius: 7px; padding: 6px; }
     .durs button { font-size: 0.68rem; padding: 4px 7px; border-radius: 6px; border: 1px solid #e2e8f0; background: #fff; color: #1e293b; cursor: pointer; }
     .durs button[aria-pressed="true"] { background: #6366f1; border-color: #6366f1; color: #fff; }
-    .durs input { width: 52px; font-size: 0.68rem; padding: 3px 5px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .durs button { white-space: nowrap; }
+    .durs input { width: 0; flex: 1; min-width: 38px; font-size: 0.68rem; padding: 3px 5px; border: 1px solid #cbd5e1; border-radius: 6px; -moz-appearance: textfield; }
+    .durs input::-webkit-inner-spin-button, .durs input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .durs input.on { border-color: #6366f1; box-shadow: 0 0 0 1px #6366f1; }
     .field input.action { font-size: 0.72rem; padding: 6px 8px; border: 1.5px solid #e2e8f0; border-radius: 7px; user-select: text; }
     .field input.action:focus { outline: none; border-color: #f59e0b; }
   </style>

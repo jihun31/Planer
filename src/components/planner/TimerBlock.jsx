@@ -19,6 +19,7 @@ import { useFocusLiveEnd, useFocusPopup } from '../../features/groups/focusPopup
 import { focusPopupClock, focusPopupView } from '../../features/groups/focusPopupModel.mjs';
 import FocusPopupCard from './FocusPopupCard';
 import { GUIDE_STOP_TIMER_EVENT } from '../../features/guide/startGuide.mjs';
+import { showPopupAgain, usePopupHidden } from '../../features/planner/timerPopupWindow';
 
 let activeTimerOwner = null;
 
@@ -60,6 +61,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const popupEnabled = popupMode !== 'off';
   const [compactEnabled] = useTimerCompactPreference(uid);
   const [popupPosition] = useTimerPopupPosition(uid);
+  // 팝업 우클릭 메뉴의 '팝업 숨기기'로 숨긴 동안 정지 버튼 아래에 '팝업 다시 띄우기'를 보인다.
+  const popupHidden = usePopupHidden();
   const [studyGapEnabled] = useStudyGapPreference(uid);
   // 기록 타이머를 정지하면 저장한 뒤 일한 시간에 맞춘 휴식을 통제 화면에서 바로 시작한다.
   const flowRestApplied = useRef(null);
@@ -487,6 +490,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
 
       {focusScreen && running && !focusOpen && <button type="button" className="btn-signout timer-focus-open" onClick={() => setFocusOpen(true)}>
         집중 화면 열기</button>}
+      {popupHidden && <button type="button" className="timer-popup-show" onClick={showPopupAgain}>⧉ 팝업 다시 띄우기</button>}
 
       {saveError && <p role="alert">{saveError}<button disabled={saving} onClick={savePending}>다시 저장</button></p>}
       {desktopError && <p role="alert">{desktopError}</p>}

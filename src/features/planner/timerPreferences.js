@@ -58,9 +58,9 @@ export function useStudyGapPreference(uid) {
   return useBooleanPreference(uid ? `planer:study-gap-control:${uid}` : null, false);
 }
 
-// 팝업 자리: 왼쪽 아래(left)·오른쪽 아래(right, 기본)·왼쪽 위(top-left). electron/main.js도 같은 값을 받는다.
+// 팝업 자리: 왼쪽 위(top-left)·오른쪽 위(top-right)·왼쪽 아래(left)·오른쪽 아래(right, 기본). electron/main.js도 같은 값을 받는다.
 export function useTimerPopupPosition(uid) {
-  return useChoicePreference(uid ? `planer:timer-popup-position:${uid}` : null, ['left','right','top-left'], () => 'right');
+  return useChoicePreference(uid ? `planer:timer-popup-position:${uid}` : null, ['left','right','top-left','top-right'], () => 'right');
 }
 
 // 타이머 팝업을 콤팩트한 크기로 표시한다. 기본은 끔.

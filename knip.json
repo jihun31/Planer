@@ -5,6 +5,7 @@
     "electron/preload.cjs",
     "electron/gallery*.js",
     "electron/timer-popup.js",
+    "electron/timer-menu.js",
     "web/sw.js",
     "scripts/*.mjs",
     "tests/**/*.{mjs,cjs,js}"

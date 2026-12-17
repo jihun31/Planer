@@ -285,11 +285,18 @@ function node(tag, props = {}, children = []) {
 }
 
 const sendAlways = (command) => window.electronAPI.sendAlwaysCommand(command);
+
+// 버튼·글자 위 우클릭도 끌어서 옮기는 칸과 같은 팝업 메뉴(자리·최소화·팝업 숨기기)를 띄운다. 입력 칸은 기본 메뉴(붙여넣기 등)를 둔다.
+document.addEventListener('contextmenu', (event) => {
+  if (event.target.closest?.('input')) return;
+  event.preventDefault();
+  window.electronAPI.openPopupMenu?.({ x: event.screenX, y: event.screenY });
+});
 const chip = (activity, onclick, extra = {}) => node('button', { type: 'button', class: 'chip' + (extra.cls ? ' ' + extra.cls : ''),
   style: '--k:' + activity.color, title: extra.title, 'aria-pressed': extra.pressed, onclick }, [node('i'), node('span', { text: (extra.prefix || '') + activity.name })]);
 const pick = (activity) => { always.view = 'idle'; always.panelPrompt = null; sendAlways({ type: 'pick', view: activity.view, activityId: activity.id }); renderAlways(); };
 const header = (children) => node('div', { class: 'header' }, children);
-const closeButton = () => node('button', { type: 'button', class: 'close-btn', title: '앱 열기', text: '✕', onclick: () => sendAlways({ type: 'app' }) });
+const closeButton = () => node('button', { type: 'button', class: 'close-btn', title: '팝업 닫고 앱 열기', text: '✕', onclick: () => sendAlways({ type: 'app' }) });
 const minutesSince = (now) => Math.max(0, Math.floor((now - data.idleView.since) / 60000));
 
 function openPanel(view, prompt = null) {
@@ -298,7 +305,7 @@ function openPanel(view, prompt = null) {
   if (view === 'plan') {
     const finished = prompt?.finished;
     const planner = data.idleView.groups.find((group) => group.view === 'planner');
-    always.plan = { minutes: prompt?.rest?.minutes ?? 10, custom: '', returnId: planner?.activities.some((item) => item.id === finished?.activityId) ? finished.activityId : '', action: '' };
+    always.plan = { minutes: 'open', custom: '', returnId: planner?.activities.some((item) => item.id === finished?.activityId) ? finished.activityId : '', action: '' };
   }
   renderAlways();
 }
@@ -358,27 +365,32 @@ function renderSwitch(root) {
 
 function renderPlan(root) {
   const plan = always.plan;
-  const durations = [5, 10, 15, 30].map((minutes) => node('button', { type: 'button', 'aria-pressed': String(plan.minutes === minutes), text: minutes + '분',
-    onclick: () => { plan.minutes = minutes; renderAlways(); } }));
-  const customInput = plan.minutes === 'custom' ? node('input', { type: 'number', min: '1', max: '1440', placeholder: '분', value: plan.custom, 'aria-label': '분 직접 입력' }) : null;
-  customInput?.addEventListener('input', () => { plan.custom = customInput.value; });
+  // 휴식 시간: 제한 없음(기본)·10·15·30분·입력 칸을 한 줄에. 입력 칸에 쓰면 그 값을 고른 것으로 본다.
+  const durations = ['open', 10, 15, 30].map((minutes) => node('button', { type: 'button', 'aria-pressed': String(plan.minutes === minutes),
+    text: minutes === 'open' ? '제한 없음' : minutes + '분', onclick: () => { plan.minutes = minutes; plan.custom = ''; renderAlways(); } }));
+  const customInput = node('input', { type: 'number', min: '1', max: '1440', placeholder: '입력', value: plan.custom, 'aria-label': '분 직접 입력',
+    class: plan.minutes === 'custom' ? 'on' : '' });
+  customInput.addEventListener('input', () => {
+    plan.custom = customInput.value;
+    plan.minutes = 'custom';
+    customInput.className = 'on';
+    durations.forEach((button) => button.setAttribute('aria-pressed', 'false'));
+  });
   const planner = data.idleView.groups.find((group) => group.view === 'planner');
   const action = node('input', { class: 'action', maxlength: '150', placeholder: '예: 보고서 파일 열기', value: plan.action, 'aria-label': '복귀 후 첫 행동' });
   action.addEventListener('input', () => { plan.action = action.value; });
   const start = () => {
     const minutes = plan.minutes === 'open' ? null : plan.minutes === 'custom' ? Number(plan.custom) : plan.minutes;
-    if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) { customInput?.focus(); return; }
+    if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) { customInput.focus(); return; }
     sendAlways({ type: 'rest', minutes, returnActivityId: plan.returnId || null, action: plan.action.trim() });
     closePanel();
   };
   action.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) start(); });
-  customInput?.addEventListener('keydown', (event) => { if (event.key === 'Enter') start(); });
+  customInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') start(); });
   root.append(
     header([node('button', { type: 'button', class: 'back-btn', title: '뒤로', text: '←', onclick: () => openPanel('switch', always.panelPrompt) }),
       node('span', { class: 'panel-title', text: '휴식 계획' }), closeButton()]),
-    node('div', { class: 'field' }, [node('span', { text: '휴식 시간' }), node('div', { class: 'durs' }, [...durations,
-      customInput || node('button', { type: 'button', 'aria-pressed': 'false', text: '직접 입력', onclick: () => { plan.minutes = 'custom'; renderAlways(); el('always').querySelector('input[type=number]')?.focus(); } }),
-      node('button', { type: 'button', 'aria-pressed': String(plan.minutes === 'open'), text: '제한 없음', onclick: () => { plan.minutes = 'open'; renderAlways(); } })])]),
+    node('div', { class: 'field' }, [node('span', { text: '휴식 시간' }), node('div', { class: 'durs' }, [...durations, customInput])]),
     planner?.activities.length ? node('div', { class: 'field' }, [node('span', {}, [document.createTextNode('시간 관리 활동 '), node('span', { class: 'sub', text: '· 휴식 뒤 돌아갈 활동' })]),
       node('div', { class: 'chips' }, planner.activities.map((activity) => chip(activity, () => { plan.returnId = plan.returnId === activity.id ? '' : activity.id; renderAlways(); },
         { pressed: String(plan.returnId === activity.id) })))]) : null,

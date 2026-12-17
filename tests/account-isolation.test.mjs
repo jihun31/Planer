@@ -155,6 +155,7 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
       if (name === 'node:url') return urlModule;
       if (name === 'node:fs') return { readFileSync() { throw Error('No OAuth config'); } };
       if (name === './google-auth.cjs') return {};
+      if (name === './timer-menu.cjs') return { openTimerMenu() {}, closeTimerMenu() {}, POSITIONS: ['top-left', 'top-right', 'left', 'right'] };
       if (name === './window-state.cjs') return { loadWindowState: () => ({ bounds: { width: 1280, height: 800 }, maximized: false }), trackWindowState() {} };
       if (name === './rest-reminder.cjs') return restReminder;
       if (name === './checkin-toast.cjs') return createRequire(import.meta.url)('../electron/checkin-toast.cjs');

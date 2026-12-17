@@ -254,7 +254,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   }
 
   const panel = editing ? <RestDialog key="setup" mode="setup" title="휴식 계획" error={error} onCancel={cancel}>
-    <RestSetup store={store} returnActivities={availableActivities} onStart={start} onCancel={cancel} />
+    <RestSetup returnActivities={availableActivities} onStart={start} onCancel={cancel} />
   </RestDialog> : reviewing ? <RestDialog key="review" mode="review" title={session.action ? '복귀 후 첫 행동' : '휴식 종료'} error={error}
     reveal={session.stopped === true && !session.finalizing}>
     <RestReview action={session.action} saving={saving} finalizing={session.finalizing}

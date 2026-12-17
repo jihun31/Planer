@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { readDesktopConfig, startGoogleLogin } = require('./google-auth.cjs');
+const { openTimerMenu, closeTimerMenu, POSITIONS: TIMER_POSITIONS } = require('./timer-menu.cjs');
 
 const isDev = !app.isPackaged;
 const mainUrl = isDev ? 'http://localhost:5173/' : pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
@@ -24,6 +25,9 @@ let idlePanelSize = null;
 // 타이머 팝업 펫: { arts: 그림 번호별 { src, ratio, width } | null, schedule: [{ at, art }] }. 펫이 없으면 null.
 let timerPet = null;
 let timerPetTimeout = null;
+// 우클릭 메뉴의 '팝업 숨기기': 지금 타이머·휴식·멈춤 동안만 창을 숨긴다.
+// 앱의 '팝업 다시 띄우기'를 누르거나, 다른 활동을 시작·정지·휴식하면 다시 보인다.
+let popupHidden = false;
 let clearRestReminder = () => {};
 let stopAutoUpdate = () => {};
 
@@ -221,8 +225,8 @@ function readFocusPopup(raw) {
   };
 }
 
-// 팝업 자리: 왼쪽 아래(left)·오른쪽 아래(right, 기본)·왼쪽 위(top-left). src/features/planner/timerPreferences.js와 같은 값.
-const timerPositionOf = (value) => (value === 'left' || value === 'top-left' ? value : 'right');
+// 팝업 자리: 왼쪽 위(top-left)·오른쪽 위(top-right)·왼쪽 아래(left)·오른쪽 아래(right, 기본). src/features/planner/timerPreferences.js와 같은 값.
+const timerPositionOf = (value) => (TIMER_POSITIONS.includes(value) ? value : 'right');
 
 // 팝업 '항상' 요청 검사: 다음 활동 배지 묶음(기록·통제), 멈춤 팝업의 최근 활동(2개), 정지 후 요청(prompt).
 const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
@@ -270,7 +274,9 @@ function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0, size =
   win.setResizable(true);
   win.setSize(popupWidth, popupHeight);
   win.setResizable(false);
-  win.setPosition(position === 'right' ? x + width - popupWidth - sideMargin : x + sideMargin, position === 'top-left' ? y + 16 : y + height - popupHeight - 16);
+  const right = position === 'right' || position === 'top-right';
+  const top = position === 'top-left' || position === 'top-right';
+  win.setPosition(right ? x + width - popupWidth - sideMargin : x + sideMargin, top ? y + 16 : y + height - popupHeight - 16);
 }
 
 // 펫 그림이 있으면 창 크기를 그림에 맞추고, 다음 단계로 바뀌는 시각에 다시 맞추도록 예약한다.
@@ -289,7 +295,7 @@ function showTimerState(win, focus) {
   placeTimerWindow(win, isRest, compact, position, art?.width ?? 0, idle ? idlePanelSize : null);
   // 세션 팝업의 ✕는 창만 숨긴다(휴식 팝업은 휴식 쪽 숨기기를 따른다).
   if (focusPopup && !isRest) {
-    if (focusPopup.hidden) win.hide();
+    if (focusPopup.hidden || popupHidden) win.hide();
     else if (!win.isVisible() && !win.webContents.isLoading()) win.showInactive();
   }
   if (focus) win.focus();
@@ -319,6 +325,10 @@ function createTimerWindow(data) {
       (!Number.isSafeInteger(data.endTs) || data.endTs < data.startTs)))) return false;
   if (timerWindow && !timerWindow.isDestroyed() && timerMode !== 'session' && timerMode !== 'idle' && isRest !== (timerMode === 'rest')) return false;
   const wasSession = timerMode === 'session';
+  // 새 타이머·휴식이면 숨겨 둔 팝업을 다시 보인다(같은 타이머를 다시 보낸 것은 그대로).
+  const fresh = timerMode !== (isRest ? 'rest' : 'elapsed') || timerState?.startTs !== data.startTs;
+  const unhide = fresh && popupHidden;
+  if (fresh) setPopupHidden(false);
   timerMode = isRest ? 'rest' : 'elapsed';
   idlePanelSize = null;
   const safeData = {
@@ -336,6 +346,7 @@ function createTimerWindow(data) {
     if (isRest && data.reveal && !timerWindow.webContents.isLoading()) timerWindow.show();
     // 세션 팝업 창에서 휴식을 시작하면 숨겨 둔 창도 휴식 팝업으로 다시 보인다.
     else if (isRest && wasSession && !timerWindow.webContents.isLoading()) timerWindow.showInactive();
+    else if (unhide && !timerWindow.webContents.isLoading() && !(focusPopup?.hidden && !isRest)) timerWindow.showInactive();
     showTimerState(timerWindow, !isRest);
     return true;
   }
@@ -359,6 +370,11 @@ function buildTimerWindow(isRest, isCompact, position, petWidth, inactive) {
   win.webContents.once('did-finish-load', () => {
     if (!win.isDestroyed()) showTimerState(win, false);
   });
+  // 끌어서 옮기는 칸을 우클릭하면 Windows 기본 메뉴 대신 팝업 메뉴를 띄운다.
+  win.on('system-context-menu', (event, point) => {
+    event.preventDefault();
+    openPopupMenu(point);
+  });
   if (inactive) win.once('ready-to-show', () => { if (!win.isDestroyed() && !(timerMode !== 'rest' && focusPopup?.hidden)) win.showInactive(); });
   win.loadURL(timerUrl);
   win.on('close', () => {
@@ -373,6 +389,8 @@ function buildTimerWindow(isRest, isCompact, position, petWidth, inactive) {
     timerWindow = null;
     timerPet = null;
     clearTimeout(timerPetTimeout);
+    closeTimerMenu();
+    setPopupHidden(false);
   });
   placeTimerWindow(win, isRest, isCompact, position, petWidth);
   return win;
@@ -381,6 +399,7 @@ function buildTimerWindow(isRest, isCompact, position, petWidth, inactive) {
 // 팝업 '항상': 타이머·휴식·세션이 없으면 창을 닫지 않고 멈춤 팝업으로 바꾼다(창이 없으면 포커스를 뺏지 않고 연다).
 function showIdle() {
   if (timerMode !== 'idle') { idleSince = Date.now(); idlePanelSize = null; }
+  setPopupHidden(false);
   timerMode = 'idle';
   timerState = null;
   timerPet = null;
@@ -394,10 +413,42 @@ function showIdle() {
 
 // 타이머를 끄거나 휴식이 끝났는데 세션 팝업이 있으면 창을 닫지 않고 세션 팝업(타이머 꺼짐)으로 바꾼다.
 function showSessionOnly() {
+  setPopupHidden(false);
   timerMode = 'session';
   timerState = null;
   timerPet = null;
   if (timerWindow && !timerWindow.isDestroyed() && !timerWindow.webContents.isLoading()) showTimerState(timerWindow, false);
+}
+
+function setPopupHidden(hidden) {
+  if (popupHidden === hidden) return;
+  popupHidden = hidden;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('timer:popup-hidden', hidden);
+}
+
+function hidePopup() {
+  if (!timerWindow || timerWindow.isDestroyed()) return;
+  setPopupHidden(true);
+  timerWindow.hide();
+}
+
+// 지금 팝업의 자리·최소화(showTimerState와 같은 순서로 고른다).
+function currentPopupLook() {
+  const state = timerState ?? focusPopup ?? (timerMode === 'idle' ? alwaysPopup : null);
+  return { position: state?.position ?? 'right', compact: state?.compact === true };
+}
+
+// 우클릭 메뉴: 자리·최소화는 지금 팝업에 바로 반영하고 앱의 설정(이 기기·계정)에도 저장하게 알린다. 숨기기는 창만 숨긴다.
+function openPopupMenu(point) {
+  if (!timerWindow || timerWindow.isDestroyed() || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
+  openTimerMenu(point, currentPopupLook(), choice => {
+    if (!timerWindow || timerWindow.isDestroyed()) return;
+    if (choice.type === 'hide') { hidePopup(); return; }
+    const look = choice.type === 'position' ? { position: choice.position } : { compact: !currentPopupLook().compact };
+    for (const state of [timerState, focusPopup, alwaysPopup]) if (state) Object.assign(state, look);
+    if (!timerWindow.webContents.isLoading()) showTimerState(timerWindow, false);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('timer:popup-look', look);
+  });
 }
 
 ipcMain.handle('auth:google', async event => {
@@ -464,6 +515,18 @@ ipcMain.on('timer:close', event => {
   }
   timerWindow.close();
 });
+// 팝업 버튼 위를 우클릭했을 때(끌어서 옮기는 칸은 system-context-menu가 받는다).
+ipcMain.on('timer:menu', (event, point) => { if (fromTimer(event)) openPopupMenu(point); });
+// 앱의 '팝업 다시 띄우기'와 그 버튼을 보일지 정하는 숨김 상태.
+ipcMain.handle('timer:popup-hidden', event => fromMain(event) && popupHidden);
+ipcMain.on('timer:show-popup', event => {
+  if (!fromMain(event) || !popupHidden) return;
+  setPopupHidden(false);
+  if (!timerWindow || timerWindow.isDestroyed() || timerWindow.webContents.isLoading()) return;
+  showTimerState(timerWindow, false);
+  // 세션 팝업을 ✕로 따로 숨긴 것은 그대로 둔다.
+  if (!timerWindow.isVisible() && !(focusPopup?.hidden && timerMode !== 'rest')) timerWindow.showInactive();
+});
 ipcMain.on('timer:pet', (event, pet) => {
   if (!fromMain(event) || timerMode === 'rest' || !timerState || !timerWindow || timerWindow.isDestroyed()) return;
   timerPet = readTimerPet(pet);
@@ -508,6 +571,8 @@ ipcMain.on('timer:stop-from-popup', (event, options) => {
   }
   if (alwaysPopup) {
     showIdle();
+    // ✕는 팝업도 숨기고 앱으로 간다(다음에 타이머를 시작하면 다시 뜬다).
+    if (reveal) hidePopup();
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (reveal) revealMain();
       mainWindow.webContents.send('timer:stopped', { reveal });
@@ -546,7 +611,8 @@ ipcMain.on('timer:always-command', (event, command) => {
       alwaysPopup.compact ? 0 : currentTimerPetArt()?.width ?? 0, idlePanelSize);
     return;
   }
-  if (type === 'app') { revealMain(); return; }
+  // ✕: 멈춤 팝업을 숨기고 앱을 연다. 다음에 타이머를 시작하면(또는 앱의 '팝업 다시 띄우기') 다시 뜬다.
+  if (type === 'app') { hidePopup(); revealMain(); return; }
   let forward = null;
   if (type === 'pick') {
     const group = alwaysPopup.groups.find(item => item.view === command.view);
@@ -576,7 +642,7 @@ ipcMain.on('focus:popup', (event, raw) => {
   }
   if (alive) {
     // 멈춤 팝업은 세션 팝업(타이머 꺼짐)으로 바뀐다.
-    if (timerMode === 'idle') { timerMode = 'session'; idlePanelSize = null; }
+    if (timerMode === 'idle') { timerMode = 'session'; idlePanelSize = null; setPopupHidden(false); }
     if (!timerWindow.webContents.isLoading()) showTimerState(timerWindow, false);
     return;
   }

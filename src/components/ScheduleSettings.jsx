@@ -67,6 +67,7 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
           {timerPopupMode !== 'off' && <select className="schedule-settings-mini-select" aria-label={copy.value('timerPopupPosition')} title={copy.value('timerPopupPosition')}
             value={timerPopupPosition} disabled={copy.editing} onChange={e => saveTimerPreference(() => setTimerPopupPosition(e.target.value))}>
             <option value="top-left">{copy.value('timerPopupTopLeft')}</option>
+            <option value="top-right">{copy.value('timerPopupTopRight')}</option>
             <option value="left">{copy.value('timerPopupLeft')}</option>
             <option value="right">{copy.value('timerPopupRight')}</option>
           </select>}
@@ -106,7 +107,7 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
         </label>
       </div>
       {copy.editing && <div className="copy-option-editor"><p>선택 항목·버튼 문구</p>
-        {['timerPopupOff','timerPopupRun','timerPopupAlways','timerPopupPosition','timerPopupTopLeft','timerPopupLeft','timerPopupRight','displayAll','displayFaded','displayHidden','displayBlind','close','save','saving'].map(key => <div key={key}>{copy.field(key)}</div>)}
+        {['timerPopupOff','timerPopupRun','timerPopupAlways','timerPopupPosition','timerPopupTopLeft','timerPopupTopRight','timerPopupLeft','timerPopupRight','displayAll','displayFaded','displayHidden','displayBlind','close','save','saving'].map(key => <div key={key}>{copy.field(key)}</div>)}
       </div>}
     </form>
     {discord && <DiscordLinkSection uid={uid} discord={discord} serverInfo={serverInfo} />}
