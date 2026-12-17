@@ -6,7 +6,7 @@ import {
 import { setFocusLiveEnd, setFocusPopup, useRestActive } from '../../features/groups/focusPopupStore';
 import { useNow } from '../../features/groups/useFocusSessions';
 import { useRunningStudyTimer, useRunningTimerStart } from '../../features/planner/runningTimer';
-import { useTimerCompactPreference, useTimerPopupPosition, useTimerPopupPreference } from '../../features/planner/timerPreferences';
+import { useTimerCompactPreference, useTimerPopupMode, useTimerPopupPosition } from '../../features/planner/timerPreferences';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
 import { petArtAt } from '../../features/pet/petModel.mjs';
 import FocusPopupCard from '../planner/FocusPopupCard';
@@ -26,7 +26,7 @@ const addKey = (key) => (list) => (list.includes(key) ? list : [...list, key]);
 export default function FocusSessionPopup({ uid, focus, activities, blocks, timerPet = null, onStart, onOpenSession }) {
   const api = typeof window !== 'undefined' ? window.electronAPI : null;
   const isElectron = Boolean(api?.setFocusPopup);
-  const [popupEnabled] = useTimerPopupPreference(uid);
+  const popupEnabled = useTimerPopupMode(uid)[0] !== 'off';
   const [compact] = useTimerCompactPreference(uid);
   const [position] = useTimerPopupPosition(uid);
   const running = useRunningTimerStart(uid) != null;

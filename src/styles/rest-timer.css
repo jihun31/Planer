@@ -24,43 +24,6 @@
   margin: 0;
 }
 
-.study-gap-actions.planer-rest-row {
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  margin: 0;
-}
-
-.planer-rest-row > :is(input, select) {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.planer-rest-row > button {
-  flex: 0 0 auto;
-}
-
-.study-gap-actions.planer-rest-field-heading {
-  justify-content: space-between;
-}
-
-.planer-rest-field-heading .planer-rest-text-button {
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--primary);
-}
-
-.planer-rest-field-heading .planer-rest-text-button:hover {
-  text-decoration: underline;
-}
-
-.planer-rest-badge-label {
-  margin-top: 3px;
-  color: var(--text-muted);
-  font-size: .78rem;
-}
-
 .act-chip.planer-rest-badge {
   max-width: 100%;
   padding: 5px 9px;
@@ -76,10 +39,6 @@
 
 .planer-rest-badge .act-chip-dot {
   background: var(--rest-badge-color);
-}
-
-.act-chip.planer-rest-activity-badge[aria-pressed="false"] {
-  border-color: transparent;
 }
 
 .act-chip.planer-rest-badge:hover,

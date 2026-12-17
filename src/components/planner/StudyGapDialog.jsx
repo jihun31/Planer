@@ -9,7 +9,8 @@ export default function StudyGapDialog({uid,gap,onContinue,onRetry,onCancel}) {
   const [group,setGroup] = useState('controlled');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
-  useEffect(() => {if (!dialog.current.open) dialog.current.showModal();},[]);
+  // 팝업에서 시작해 앱이 내려가 있어도 이 창을 볼 수 있게 앞으로 가져온다.
+  useEffect(() => {if (!dialog.current.open) dialog.current.showModal();window.electronAPI?.revealMain?.();},[]);
   const activities = gap.activities || [];
   const custom = activityId === '__custom__';
   async function save(event) {

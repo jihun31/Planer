@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDayPlans } from '../../features/plans/useDayPlans';
 import { projectPlannerPlans } from '../../features/plans/plannerPlanHints.mjs';
 import { useRetainedPlannerDay } from '../../features/planner/useRetainedPlannerDay';
@@ -10,6 +10,7 @@ import { plannerDate, rangeForDate, shiftPlannerDate } from '../../features/plan
 import { useArrowKeys } from '../../features/navigation/useArrowKeys';
 import TimerBlock from '../planner/TimerBlock';
 import { restTimer } from '../planner/restTimer';
+import { publishSwitchGroups } from '../../features/planner/alwaysPopupStore';
 import ActivityManager from '../planner/ActivityManager';
 import PlannerCalendar from '../planner/PlannerCalendar';
 import MonthlyStats from '../planner/MonthlyStats';
@@ -51,11 +52,16 @@ function PlannerTab({ uid, scheduleHistory, settingsReady, settingsError, contro
     const study = live(control ? oppositeActivities : activities);
     const controlled = control ? activities
       : orderControlActivities(live(oppositeActivities).map(activity => ({ ...activity, color: controlColor(activity.group) })));
-    const withRest = restTimer.findRest(controlled) ? controlled
-      : [{ id: restTimer.optionId, name: restTimer.restName, color: '#6366f1' }, ...controlled];
+    // rest: 휴식 배지(팝업 '항상'에서는 누르면 휴식 계획을 연다)
+    const withRest = restTimer.findRest(controlled)
+      ? controlled.map(activity => restTimer.isRestName(activity.name) ? { ...activity, rest: true } : activity)
+      : [{ id: restTimer.optionId, name: restTimer.restName, color: '#6366f1', rest: true }, ...controlled];
     return [{ view: 'planner', label: '기록', activities: study },
       ...(controlAvailable ? [{ view: 'control', label: '통제', activities: withRest }] : [])];
   }, [control, activities, oppositeActivities, controlAvailable]);
+  // 팝업 '항상'의 다음 활동 칸도 같은 배지를 쓴다(기록 화면이 올린다). 내용이 바뀔 때만 다시 올린다.
+  const published = !control && !loading && !error ? JSON.stringify(switchGroups) : null;
+  useEffect(() => (published ? publishSwitchGroups(JSON.parse(published)) : undefined), [published]);
 
   const handleMonthChange = (delta) => {
     let mo = calMonth + delta, yr = calYear;

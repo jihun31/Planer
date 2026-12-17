@@ -40,12 +40,12 @@ test('gap preference defaults off, persists per account and does not change popu
     setItem:(key,value)=>storage.set(key,value)},dispatchEvent(){}},useSyncExternalStore:(_subscribe,read)=>read()});
   vm.runInContext(fs.readFileSync('src/features/planner/timerPreferences.js','utf8')
     .replace(/import[^;]+;/g,'').replace(/export function/g,'function')
-    + '\nglobalThis.gap = useStudyGapPreference; globalThis.popup = useTimerPopupPreference;globalThis.position = useTimerPopupPosition;',context);
+    + '\nglobalThis.gap = useStudyGapPreference; globalThis.popup = useTimerPopupMode;globalThis.position = useTimerPopupPosition;',context);
   assert.equal(context.gap('alice')[0],false);
   context.gap('alice')[1](true);
   assert.equal(context.gap('alice')[0],true);
   assert.equal(context.gap('bob')[0],false);
-  assert.equal(context.popup('alice')[0],true);
+  assert.equal(context.popup('alice')[0],'run');
   assert.equal(context.position('alice')[0],'right');
   context.position('alice')[1]('left');
   assert.equal(context.position('alice')[0],'left');
@@ -62,8 +62,8 @@ function timerHarness(enabled,prepare,control = false) {
   let cursor = 0, now = ts(22,12);
   class Clock extends Date {static now(){return now;}}
   const context = vm.createContext({useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,Date:Clock,clockLabel,timerSegments,controlColor,COLORS:['#6366f1'],CUSTOM_ID:'__custom__',activeTimerOwner:null,
-    useTimerPopupPreference:()=>[false],useTimerCompactPreference:()=>[true],useTimerPopupPosition:()=>['right'],useTimerSwitchPreference:()=>[false],useStudyGapPreference:()=>[enabled],prepareStudyGap:prepare,
-    useFlowRestPreference:()=>[false],flowRestMinutes:()=>null,useFocusPopup:()=>null,useFocusLiveEnd:()=>null,
+    useTimerPopupMode:()=>['off'],recordRecentActivity:()=>{},setAlwaysPrompt:()=>{},useTimerCompactPreference:()=>[true],useTimerPopupPosition:()=>['right'],useStudyGapPreference:()=>[enabled],prepareStudyGap:prepare,
+    flowRestMinutes:()=>null,useFocusPopup:()=>null,useFocusLiveEnd:()=>null,
     restTimer:{useTimer:()=>({busy:false,active:false}),useReturnTimer(){},isRestName:()=>false,findRest:()=>undefined},
     useState(initial){const index = cursor++;if (!(index in slots)) slots[index] = initial;return [slots[index],value=>{slots[index]=typeof value==='function'?value(slots[index]):value;}];},
     useRef(initial){const index = cursor++;return slots[index] ??= {current:initial};},useMemo:fn=>fn(),useEffect:()=>{},

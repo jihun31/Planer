@@ -4,8 +4,8 @@ import { controlColor } from '../../features/planner/controlColors.mjs';
 import { clockLabel, timerSegments } from '../../features/planner/scheduleTime.mjs';
 import { COLORS, CUSTOM_ID, fmtElapsed } from './plannerDisplay.mjs';
 import CustomActivityFields from './CustomActivityFields';
-import { useTimerPopupPreference, useTimerCompactPreference, useStudyGapPreference, useTimerPopupPosition, useTimerSwitchPreference,
-  useFlowRestPreference } from '../../features/planner/timerPreferences';
+import { useTimerPopupMode, useTimerCompactPreference, useStudyGapPreference, useTimerPopupPosition } from '../../features/planner/timerPreferences';
+import { recordRecentActivity, setAlwaysPrompt } from '../../features/planner/alwaysPopupStore';
 import { flowRestMinutes } from '../../features/planner/flowtime.mjs';
 import { prepareStudyGap } from '../../features/planner/studyGapService';
 import StudyGapDialog from './StudyGapDialog';
@@ -56,17 +56,17 @@ function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse
 function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivityRef, control = false,
   restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null,
   focusScreen = false }) {
-  const [popupEnabled] = useTimerPopupPreference(uid);
+  const [popupMode] = useTimerPopupMode(uid);
+  const popupEnabled = popupMode !== 'off';
   const [compactEnabled] = useTimerCompactPreference(uid);
   const [popupPosition] = useTimerPopupPosition(uid);
   const [studyGapEnabled] = useStudyGapPreference(uid);
-  const [switchEnabled] = useTimerSwitchPreference(uid);
-  const [flowRestEnabled] = useFlowRestPreference(uid);
   // 기록 타이머를 정지하면 저장한 뒤 일한 시간에 맞춘 휴식을 통제 화면에서 바로 시작한다.
   const flowRestApplied = useRef(null);
-  // 정지한 기록이 저장되면 다음 활동을 고르는 창을 띄운다.
+  // 정지한 기록이 저장되면 다음 활동을 고르는 창을 띄운다. 팝업 '항상'에서 팝업의 ■ 정지로 멈췄으면 창 대신 팝업 안에 펼친다.
   const [switchPrompt, setSwitchPrompt] = useState(null);
   const promptAfterSave = useRef(null);
+  const stopInPopup = useRef(false);
   const switchApplied = useRef(null);
   const [starting,setStarting] = useState(false);
   const [gap,setGap] = useState(null);
@@ -88,7 +88,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   // 이 타이머가 도는 동안 본 마지막 세션의 끝 시각. 세션이 끝나며 팝업 정보가 사라져도(다음 세션 로비 등) 끝난 뒤의 정지로 본다.
   const runFocusEnd = useRef(null);
   useEffect(() => { if (running && focusPopup) runFocusEnd.current = focusPopup.endTs; }, [running, focusPopup]);
-  // 참가한 세션이 진행 중에는 통제 자동 기록·정지 후 다음 활동 창·휴식 타이머 연결을 쓰지 않는다.
+  // 참가한 세션이 진행 중에는 통제 자동 기록·정지 후 다음 활동 창(휴식 버튼 포함)을 쓰지 않는다.
   const focusLiveEnd = useFocusLiveEnd();
   const inFocusSession = ts => focusLiveEnd != null && ts < focusLiveEnd;
   // 세션 전에 떠 있던 다음 활동 창은 닫는다. 남겨 두면 같이 집중 화면으로 옮길 때 숨은 탭에서 클릭을 막는다.
@@ -105,6 +105,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const [desktopError, setDesktopError] = useState('');
   const isCustom = actId === CUSTOM_ID;
   const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
+  const alwaysPopup = popupMode === 'always' && isElectron && !focusScreen;
   // 팝업(항상 위 창·떠 있는 카드)의 펫 그림. 고른 활동에 정해 둔 펫(없으면 기본 펫)이고, 생활 타이머는 0단계 그림으로 고정한다.
   const buildPopupPet = useTimerPet(timerPet, control, actId);
   const sentPopupPet = useRef('none');
@@ -113,7 +114,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   const buildRestPopupPet = useTimerPet(control ? timerPet : null, true, restActivityId);
   const rest = restTimer.useTimer({
     uid, enabled: control, popupPosition, popupCompact: compactEnabled, returnActivities, onSaveTimer, onReturn: onRestReturn,
-    buildPet: startTs => buildRestPopupPet(startTs, { activityId: restActivityId }), floatEnabled: popupEnabled,
+    buildPet: startTs => buildRestPopupPet(startTs, { activityId: restActivityId }), floatEnabled: popupEnabled, always: alwaysPopup,
     lock: () => { activeTimerOwner = timerOwner.current; },
     unlock: () => { if (activeTimerOwner === timerOwner.current) activeTimerOwner = null; },
   });
@@ -156,17 +157,19 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   // Electron: 팝업 창에서 정지 명령을 받으면 handleStop 실행
   useEffect(() => {
     if (!isElectron) return;
-    const cb = () => {
+    // reveal: false면 팝업의 ■ 정지(앱을 띄우지 않음), 아니면 ✕(앱을 띄움)
+    const cb = stop => {
       setElectronPopupOpen(false);
+      stopInPopup.current = stop?.reveal === false;
       handleStopRef.current?.();
     };
     return window.electronAPI.onTimerStopped(cb);
   }, [isElectron]);
 
-  // 시작 체크리스트의 타이머 연습은 켠 뒤 바로 정지한다(기록 타이머만).
+  // 시작 체크리스트의 타이머 연습은 켠 뒤 바로 정지한다(기록 타이머만). 연습이라 다음 활동 창은 띄우지 않는다.
   useEffect(() => {
     if (control) return undefined;
-    const stop = () => handleStopRef.current?.();
+    const stop = () => handleStopRef.current?.({ prompt: false });
     window.addEventListener(GUIDE_STOP_TIMER_EVENT, stop);
     return () => window.removeEventListener(GUIDE_STOP_TIMER_EVENT, stop);
   }, [control]);
@@ -189,6 +192,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       metadata: selectedIsCustom ? { activityId: null, customName: customName.trim(), customColor: selectedColor, ...(control ? { group: customGroup } : { learningIncluded: customLearning }) }
         : { activityId: selectedActId, activityName: selectedActivity?.name || '', activityColor: selectedColor, ...(control ? { group: selectedActivity?.group } : {}) },
     };
+    if (!selectedIsCustom) recordRecentActivity(uid, control ? 'control' : 'planner', selectedActId);
     setStartTs(ts);
     setElapsed(Math.max(0,Math.floor((Date.now() - ts) / 1000)));
     setSessionPopupEnabled(popupEnabled && !focusScreen);
@@ -300,7 +304,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     }
   };
 
-  const handleStop = async () => {
+  const handleStop = async ({ prompt = true } = {}) => {
+    const inPopup = stopInPopup.current;
+    stopInPopup.current = false;
     if (!running || startTs === null) return;
     if (stoppingRef.current) return;
     stoppingRef.current = true;
@@ -315,18 +321,18 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     }
 
     const session = sessionRef.current;
-    // 정지 후 창 하나에서 휴식(기록 타이머만, 작업 종료 시 휴식 연결)·다음 활동 배지·종료 중 하나를 고른다.
+    // 정지 후 창 하나에서 휴식(기록 타이머를 5분 넘게 썼을 때)·다음 활동 배지·종료 중 하나를 고른다.
     // 같이 집중 세션이 끝난 뒤의 정지는 그 그룹의 같이 집중 화면이 뜨므로 이 창을 겹쳐 띄우지 않는다.
     const focusEnd = focusPopup?.endTs ?? runFocusEnd.current;
     runFocusEnd.current = null;
     const sessionEnded = focusEnd != null && endTs >= focusEnd;
-    const restMinutes = !control && flowRestEnabled && onFlowRest ? flowRestMinutes(endTs - session.startTs) : null;
-    const showSwitch = switchEnabled && !!onSwitch;
-    promptAfterSave.current = !sessionEnded && !inFocusSession(endTs) && (restMinutes || showSwitch) ? {
+    const restMinutes = !control && onFlowRest ? flowRestMinutes(endTs - session.startTs) : null;
+    promptAfterSave.current = prompt && !sessionEnded && !inFocusSession(endTs) && (restMinutes || onSwitch) ? {
       name: session.metadata.activityName || session.metadata.customName || '',
       color: session.metadata.activityColor || session.metadata.customColor,
       seconds: Math.max(0, Math.floor((endTs - session.startTs) / 1000)),
-      showSwitch,
+      activityId: control ? null : session.metadata.activityId,
+      inPopup: inPopup && alwaysPopup,
       rest: restMinutes ? { minutes: restMinutes, returnActivityId: session.metadata.activityId ?? undefined } : null,
     } : null;
     pendingSave.current = { startTs: session.startTs, segments: timerSegments(session.startTs, endTs), metadata: session.metadata };
@@ -342,7 +348,10 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       if (pendingSave.current.metadata.activityId === null) setCustomLearning(false);
       pendingSave.current = null;
       // 다른 탭에서 정지했으면 이 타이머의 탭으로 옮긴다. 숨은 탭 안에서 모달 창이 열리면 보이지 않은 채 앱 전체를 막는다.
-      if (promptAfterSave.current) { setSwitchPrompt(promptAfterSave.current); promptAfterSave.current = null; onSwitchPrompt?.(); }
+      const next = promptAfterSave.current;
+      promptAfterSave.current = null;
+      if (next?.inPopup) setAlwaysPrompt({ finished: next, rest: next.rest });
+      else if (next) { setSwitchPrompt(next); onSwitchPrompt?.(); }
     } catch {
       setSaveError('기록을 저장하지 못했습니다. 연결을 확인하고 다시 저장해 주세요.');
     } finally {
@@ -521,7 +530,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       {focusScreen && running && focusOpen && createPortal(<TimerFocusScreen name={runningName} color={timerColor} elapsed={elapsed}
         startLabel={startLabel} saving={saving} onCollapse={() => setFocusOpen(false)} onStop={handleStop} session={sessionLine} />, document.body)}
 
-      {switchPrompt && <TimerSwitchDialog finished={switchPrompt} groups={switchPrompt.showSwitch ? switchGroups ?? [] : []}
+      {switchPrompt && <TimerSwitchDialog finished={switchPrompt} groups={onSwitch ? switchGroups ?? [] : []}
         rest={switchPrompt.rest} onClose={() => setSwitchPrompt(null)}
         onRest={request => { setSwitchPrompt(null); onFlowRest?.(request); }}
         onPick={(view, activityId) => { setSwitchPrompt(null); onSwitch(view, activityId); }} />}

@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeTimerPopup: () => ipcRenderer.send('timer:close'),
   // 열려 있는 타이머 팝업에 펫 그림·단계 일정만 다시 보낸다(펫 설정이 바뀌었을 때).
   updateTimerPet: (pet) => ipcRenderer.send('timer:pet', pet),
-  stopTimerFromPopup: () => ipcRenderer.send('timer:stop-from-popup'),
+  stopTimerFromPopup: options => ipcRenderer.send('timer:stop-from-popup', options),
   openRestPopup: data => ipcRenderer.invoke('rest:open-popup', data),
   closeRestPopup: restore => ipcRenderer.send('rest:close-popup', restore),
   sendRestPopupCommand: command => ipcRenderer.send('rest:popup-command', command),
@@ -40,6 +40,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onFocusPopupCommand: cb => listen('focus:command', cb),
   showFocusEndAlert: data => ipcRenderer.send('focus:end-alert', data),
   onTimerStopped: (cb) => listen('timer:stopped', cb),
+  // 팝업 '항상': 배지·최근 활동·정지 후 요청(끄면 null)을 보내고, 멈춤 팝업의 버튼(pick·flowrest·rest·end)을 받는다.
+  setAlwaysPopup: data => ipcRenderer.send('timer:always', data),
+  onAlwaysPopupCommand: cb => listen('timer:always-command', cb),
+  sendAlwaysCommand: command => ipcRenderer.send('timer:always-command', command),
+  revealMain: () => ipcRenderer.send('window:reveal-main'),
   onTimerData: (cb) => listen('timer:data', cb),
   minimizeMain: () => ipcRenderer.send('window:minimize-main'),
   getUpdateState: () => ipcRenderer.invoke('update:get-state'),

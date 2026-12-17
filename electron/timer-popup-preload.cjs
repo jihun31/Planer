@@ -8,7 +8,8 @@ function listen(channel, cb) {
 
 contextBridge.exposeInMainWorld('electronAPI', {
   onTimerData: (cb) => listen('timer:data', cb),
-  stopTimerFromPopup: () => ipcRenderer.send('timer:stop-from-popup'),
+  stopTimerFromPopup: options => ipcRenderer.send('timer:stop-from-popup', options),
+  sendAlwaysCommand: command => ipcRenderer.send('timer:always-command', command),
   sendRestPopupCommand: (command) => ipcRenderer.send('rest:popup-command', command),
   sendFocusPopupCommand: (command) => ipcRenderer.send('focus:popup-command', command),
 });

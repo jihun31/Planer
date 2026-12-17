@@ -184,3 +184,88 @@ test('세션이 사라져도 켜 둔 타이머 팝업은 남고, 숨긴 세션�
   assert.equal(popup.dead, true);
   assert.equal(main.sent.filter(x => x.name === 'timer:stopped').length, 1);
 });
+
+// 팝업 '항상': 타이머가 없으면 멈춤 팝업이 남고, 팝업의 ■ 정지는 앱을 띄우지 않으며 ✕는 앱을 띄운다.
+// 멈춤 팝업의 버튼은 배지 목록에 있는 활동·휴식 계획만 메인 창에 넘긴다.
+test('팝업 항상: 멈춤 팝업이 타이머·휴식과 한 창으로 이어지고 팝업 명령을 검사한다', async () => {
+  const { handlers, invokes, windows, main, eventFor } = launchMain();
+  const groups = [{ view: 'planner', label: '기록', activities: [{ id: 'lecture', name: '강의', color: '#6b7280' }, { id: 'dev', name: '개발', color: '#8b5cf6' }] },
+    { view: 'control', label: '통제', activities: [{ id: 'rest', name: '휴식', color: '#3461e0', rest: true }, { id: 'yt', name: '유튜브', color: '#c8393a' }] }];
+  const always = (extra = {}) => ({ groups, recent: [{ view: 'planner', id: 'dev', name: '개발', color: '#8b5cf6' }, { view: 'control', id: 'rest', name: '휴식' }],
+    prompt: null, compact: false, position: 'right', pet: null, ...extra });
+  handlers.get('timer:always')(eventFor(main), always());
+  assert.equal(windows.length, 2, 'Always mode did not open the idle popup');
+  const popup = windows[1];
+  assert.equal(popup.visible, false, 'Idle popup stole focus');
+  popup.ready();
+  assert.equal(popup.visible, true);
+  assert.equal(popup.last().mode, 'idle');
+  assert.deepEqual(JSON.parse(JSON.stringify(popup.last().idleView.recent)), [{ view: 'planner', id: 'dev', name: '개발', color: '#8b5cf6' }], 'Rest or unknown recent activity kept');
+
+  // 팝업 명령: 목록에 있는 활동만, 휴식 배지는 시작하지 않는다. 창 크기 요청은 멈춤일 때만.
+  const command = c => handlers.get('timer:always-command')(eventFor(popup), c);
+  const forwarded = () => main.sent.filter(x => x.name === 'timer:always-command').map(x => ({ ...x.data }));
+  command({ type: 'pick', view: 'planner', activityId: 'nope' });
+  command({ type: 'pick', view: 'control', activityId: 'rest' });
+  handlers.get('timer:always-command')(eventFor(main), { type: 'pick', view: 'planner', activityId: 'dev' });
+  command({ type: 'flowrest' });
+  command({ type: 'rest', minutes: 0, returnActivityId: 'dev', action: '' });
+  assert.deepEqual(forwarded(), []);
+  command({ type: 'pick', view: 'planner', activityId: 'dev' });
+  command({ type: 'rest', minutes: null, returnActivityId: 'nope', action: '책상 정리' });
+  command({ type: 'end' });
+  assert.deepEqual(forwarded(), [{ type: 'pick', view: 'planner', activityId: 'dev' }, { type: 'rest', minutes: null, returnActivityId: null, action: '책상 정리' }, { type: 'end' }]);
+  command({ type: 'size', width: 300, height: 420 });
+  assert.deepEqual([...popup.size], [300, 420]);
+  command({ type: 'size', width: null, height: null });
+  assert.deepEqual([...popup.size], [176, 128]);
+  main.minimized = true;
+  command({ type: 'app' });
+  assert.equal(main.minimized, false, '✕ on the idle popup did not reveal the app');
+
+  // 정지 요청(휴식 버튼 포함)이 오면 팝업에 넘기고, 그때만 일한 만큼 휴식을 넘긴다.
+  handlers.get('timer:always')(eventFor(main), always({ prompt: { key: 'k1', finished: { name: '개발', color: '#8b5cf6', seconds: 490, activityId: 'dev' }, rest: { minutes: 5 } } }));
+  assert.equal(popup.last().idleView.prompt.rest.minutes, 5);
+  command({ type: 'flowrest' });
+  assert.deepEqual(forwarded().at(-1), { type: 'flowrest' });
+
+  // 타이머를 켜면 같은 창이 타이머 팝업, 팝업의 ■ 정지는 창을 남겨 멈춤으로 바꾸고 앱은 그대로 둔다.
+  await invokes.get('timer:start')(eventFor(main), { actName: '개발', color: '#8b5cf6', startTs: Date.now(), startLabel: '13:00' });
+  assert.equal(windows.length, 2, 'Starting a timer opened a second popup');
+  assert.equal(popup.last().mode, undefined);
+  main.minimized = true;
+  handlers.get('timer:stop-from-popup')(eventFor(popup), { reveal: false });
+  assert.equal(popup.dead, false);
+  assert.equal(popup.last().mode, 'idle');
+  assert.equal(main.minimized, true, 'Stop in the popup revealed the app');
+  assert.deepEqual({ ...main.sent.filter(x => x.name === 'timer:stopped').at(-1).data }, { reveal: false });
+  // ✕는 앱을 띄운다.
+  await invokes.get('timer:start')(eventFor(main), { actName: '개발', color: '#8b5cf6', startTs: Date.now(), startLabel: '13:00' });
+  handlers.get('timer:stop-from-popup')(eventFor(popup), { reveal: true });
+  assert.equal(main.minimized, false, '✕ did not reveal the app');
+  assert.equal(popup.last().mode, 'idle');
+  // 앱에서 정지해도 창을 닫지 않고 멈춤으로 바꾼다.
+  await invokes.get('timer:start')(eventFor(main), { actName: '개발', color: '#8b5cf6', startTs: Date.now(), startLabel: '13:00' });
+  handlers.get('timer:close')(eventFor(main));
+  assert.equal(popup.dead, false);
+  assert.equal(popup.last().mode, 'idle');
+
+  // 휴식도 같은 창이고, 휴식이 끝나 팝업을 닫으면 멈춤으로 돌아간다. 휴식 팝업에는 돌아갈 활동·복귀 후 첫 행동이 간다.
+  const restStart = Date.now();
+  assert.equal((await invokes.get('rest:open-popup')(eventFor(main), { actName: '휴식', color: '#6366f1', startTs: restStart, endTs: restStart + 300000,
+    returnName: '개발', action: '보고서 열기', always: true })).ok, true);
+  assert.equal(popup.last().mode, 'rest');
+  assert.deepEqual([popup.last().returnName, popup.last().action, popup.last().always], ['개발', '보고서 열기', true]);
+  // 휴식 팝업의 돌아가기·다른 활동은 끝나기 전에도 메인 창에 넘긴다.
+  const key = restStart + ':' + (restStart + 300000);
+  handlers.get('rest:popup-command')(eventFor(popup), { type: 'back', key });
+  handlers.get('rest:popup-command')(eventFor(popup), { type: 'other', key });
+  assert.deepEqual(main.sent.filter(x => x.name === 'rest:command').map(x => x.data.type), ['back', 'other']);
+  handlers.get('rest:close-popup')(eventFor(main));
+  assert.equal(popup.dead, false);
+  assert.equal(popup.last().mode, 'idle');
+
+  // 끄면 멈춤 창을 닫는다.
+  handlers.get('timer:always')(eventFor(main), null);
+  assert.equal(popup.dead, true);
+});

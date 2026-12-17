@@ -13,11 +13,12 @@ export function useTimerHandoff({ uid, viewShown, activateView, openView, contro
 
   // 타이머 정지 후 고른 다음 활동을 그 활동의 화면(기록·통제) 타이머에서 시작한다.
   // 시간 관리 탭을 보고 있었다면 그 화면으로 옮기고, 다른 탭이면 화면은 그대로 두고 타이머만 붙인다.
+  // activate: 팝업에서 고른 경우. 앱이 내려가 있으니 그 화면으로 옮겨 둔다(빈 시간 기록 창이 숨은 탭에 뜨지 않게).
   const [timerSwitch, setTimerSwitch] = useState(null);
   useEffect(() => { setTimerSwitch(null); }, [uid]);
-  const switchTimer = (view, activityId) => {
+  const switchTimer = (view, activityId, { activate = false } = {}) => {
     setTimerSwitch({ uid, view, activityId });
-    if (viewShown === 'planner' || viewShown === 'control') activateView(view);
+    if (activate || viewShown === 'planner' || viewShown === 'control') activateView(view);
     else openView(view);
   };
   // 다음 활동 창은 정지한 타이머의 화면 안에 있으므로, 창이 뜰 때 그 화면(기록 타이머면 기록 탭)으로 옮긴다.

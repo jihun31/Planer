@@ -19,13 +19,12 @@ runDomTest(__filename,{
     const stop=()=>document.querySelector('.float-timer .ft-stop').click();
     await wait(()=>chip(study,'강의')&&chip(control,'유튜브'));
 
-    // 기본은 꺼짐: 정지해도 다음 활동 창이 뜨지 않는다.
-    chip(study,'강의').click();await wait(()=>floatName()==='강의','Study timer did not start');
     // 시작 체크리스트의 타이머 연습은 정지 신호로 멈춘다(정지 버튼과 같이 저장하고 다음 활동 창은 띄우지 않는다).
+    chip(study,'강의').click();await wait(()=>floatName()==='강의','Study timer did not start');
     window.dispatchEvent(new Event('planer:guide-stop-timer'));await wait(()=>timerSwitchSaves.length===1,'Guide stop signal did not stop and save the timer');await tick();
-    assert(!prompt(),'Switch prompt appeared while the setting is off');
+    assert(!prompt(),'Switch prompt appeared after the guide practice stop');
 
-    localStorage.setItem('planer:timer-switch-prompt:switch-user','true');window.dispatchEvent(new Event('planer:timer-preferences'));await tick();
+    // 정지하면 늘 다음 활동 창이 뜬다(설정 없음).
     chip(study,'강의').click();await wait(()=>floatName()==='강의');
     stop();await wait(()=>prompt(),'Switch prompt did not appear after stopping');
     const groups=[...prompt().querySelectorAll('.timer-switch-group')].map(group=>[group.querySelector('h3').textContent,[...group.querySelectorAll('button')].map(button=>button.textContent)]);
@@ -70,22 +69,18 @@ runDomTest(__filename,{
     };
     const popups=[],reminders=[];
     let popupCommand;
+    const timerStopped=[];
     window.electronAPI={
-      onTimerStopped:()=>()=>{},
+      onTimerStopped:callback=>{timerStopped.push(callback);return ()=>{};},
       openRestPopup:async data=>{popups.push(data);return {ok:true};},
       onRestPopupCommand:callback=>{popupCommand=callback;return ()=>{popupCommand=null;};},
       scheduleRestReminder:data=>reminders.push(data),
     };
 
-    button(setup(),'활동 관리').click();
-    await wait(()=>setup().querySelector('#planer-rest-activity'));
-    setInput(setup().querySelector('#planer-rest-activity'),'산책');
-    await wait(()=>!button(setup(),'+ 활동 추가').disabled);
-    button(setup(),'+ 활동 추가').click();
-    await wait(()=>button(setup(),'산책'));
-    const walk=button(setup(),'산책');
-    walk.click();await wait(()=>walk.getAttribute('aria-pressed')==='true');
-    walk.click();await wait(()=>walk.getAttribute('aria-pressed')==='false');
+    // 휴식 활동 배지는 없고, 휴식 시간 → 시간 관리 활동 → 복귀 후 첫 행동 순서다.
+    const fields=[...setup().querySelectorAll('.planer-rest-field')].map(field=>field.firstElementChild.textContent);
+    assert(JSON.stringify(fields)===JSON.stringify(['휴식 시간','시간 관리 활동','복귀 후 첫 행동']),'Unexpected rest plan order: '+JSON.stringify(fields));
+    assert(!button(setup(),'활동 관리')&&!setup().querySelector('#planer-rest-activity'),'Rest activity badges are still in the plan');
     assert(button(setup(),'강의').getAttribute('aria-pressed')==='false','Return activity should start unselected');
     assert(!button(setup(),'휴식 시작').disabled,'Optional fields blocked a timed rest');
 
@@ -138,8 +133,6 @@ runDomTest(__filename,{
 
     restNow=new Date(year,month-1,day,12,0,10).getTime();
     chip(control,'휴식').click();await wait(()=>setup());
-    button(setup(),'산책').click();
-    await wait(()=>button(setup(),'산책').getAttribute('aria-pressed')==='true');
     button(setup(),'강의').click();
     await wait(()=>button(setup(),'강의').getAttribute('aria-pressed')==='true');
     const popupCount=popups.length;
@@ -171,8 +164,8 @@ runDomTest(__filename,{
     button(review(),'종료').click();await wait(()=>!review());
     const short=timerSwitchSaves.at(-1);
     assert(attempts.length===2&&JSON.stringify(attempts[0])===JSON.stringify(attempts[1]),'Retry changed the rest record');
-    assert(timerSwitchSaves.length===savesBeforeRest+2&&short.customName==='산책'&&short.segments.length===1
-      &&short.segments[0].endMin-short.segments[0].startMin===1,'Short rest was not saved as a one-minute walk');
+    assert(timerSwitchSaves.length===savesBeforeRest+2&&short.customName==='휴식'&&short.segments.length===1
+      &&short.segments[0].endMin-short.segments[0].startMin===1,'Short rest was not saved as a one-minute rest');
     assert(restTimer.read('switch-user').session===null,'End did not clear the rest session');
     assert(timerSwitchRestReturns.length===1,'End invoked the return to work callback');
 
@@ -192,17 +185,9 @@ runDomTest(__filename,{
     assert(floatBox().querySelector('.ft-start'),'Expanded float timer did not restore start label');
     localStorage.setItem('planer:timer-compact:switch-user','true');window.dispatchEvent(new Event('planer:timer-preferences'));
     await wait(()=>floatBox().classList.contains('float-timer-compact'),'Turning compact back on did not shrink float timer');
-    restNow+=51*60000;
-    // 휴식 연결은 기본으로 꺼져 있다: 저장한 값이 없으면 50분 일하고 정지해도 휴식 버튼이 없다.
     const restButton=()=>prompt()?.querySelector('.study-gap-actions .timer-switch-rest');
     const badges=()=>[...prompt().querySelectorAll('.timer-switch-group button')].map(item=>item.textContent);
-    assert(localStorage.getItem('planer:flow-rest:switch-user')===null,'Flow rest key was set before the default check');
-    stop();await wait(()=>prompt(),'Switch prompt did not appear');
-    assert(!restButton()&&badges().includes('휴식'),'Rest button appeared while flow rest is off by default');
-    button(prompt(),'종료').click();await wait(()=>!prompt());
-    localStorage.setItem('planer:flow-rest:switch-user','true');window.dispatchEvent(new Event('planer:timer-preferences'));await tick();
-
-    // 두 설정이 모두 켜져 있으면 창 하나에 활동 배지와 휴식 버튼이 함께 나온다. 종료는 왼쪽, 휴식 시작은 오른쪽이고 휴식이 포커스를 받는다.
+    // 기록 타이머를 5분 넘게 쓰고 정지하면 창 하나에 활동 배지와 휴식 버튼이 함께 나온다(설정 없음). 종료는 왼쪽, 휴식 시작은 오른쪽이고 휴식이 포커스를 받는다.
     // 종료·ESC는 창만 닫고, 배지를 고르면 휴식 없이 그 활동으로 바뀐다.
     const closeCases=[['종료',ask=>button(ask,'종료').click()],['ESC',ask=>ask.dispatchEvent(new Event('cancel',{cancelable:true}))]];
     for(const [label,close] of closeCases){
@@ -231,12 +216,10 @@ runDomTest(__filename,{
     assert(!restButton()&&badges().length===4,'Control timer stop offered the flow rest');
     button(prompt(),'종료').click();await wait(()=>!prompt());
 
-    // 다음 활동 창 설정을 끄고 휴식 연결만 켜면 휴식 버튼만 나온다.
-    localStorage.setItem('planer:timer-switch-prompt:switch-user','false');window.dispatchEvent(new Event('planer:timer-preferences'));await tick();
+    // 휴식 시작을 누르면 일한 시간에 맞춘 휴식이 시작된다.
     chip(study,'강의').click();await wait(()=>floatName()==='강의');restNow+=50*60000;
     const flowPopups=popups.length,flowSaves=timerSwitchSaves.length;
-    stop();await wait(()=>restButton(),'Rest-only dialog did not appear');
-    assert(!prompt().querySelector('.timer-switch-group'),'Badges shown while the switch setting is off');
+    stop();await wait(()=>restButton(),'Rest button did not appear');
     restButton().click();
     await wait(()=>popups.length>flowPopups,'Pressing rest did not start the rest timer');
     assert(!prompt(),'Dialog stayed open after starting the rest');
@@ -244,22 +227,73 @@ runDomTest(__filename,{
     assert(timerSwitchSaves.length===flowSaves+1&&timerSwitchSaves.at(-1).activityId==='lecture','Work was not saved before the rest');
     assert(flow.session.endTs-flow.session.startTs===10*60000&&flow.session.name==='휴식'&&flow.session.returnActivityId==='lecture',
       'Flow rest length or return activity is wrong: '+JSON.stringify(flow.session));
+    assert(popups.at(-1).returnName==='강의'&&popups.at(-1).always===false,'Rest popup did not get the return activity: '+JSON.stringify(popups.at(-1)));
     assert(!prompt()&&!setup()&&!document.querySelector('.timer-running'),'Flow rest opened a dialog or left a timer running');
-    restNow+=3*60000;
-    popupCommand({type:'end',key:flow.session.startTs+':'+flow.session.endTs});
-    await wait(()=>review());
-    button(review(),'업무 복귀').click();await wait(()=>!review());
-    assert(timerSwitchRestReturns.at(-1)==='lecture','Return to work did not resume the stopped activity');
-
-    // 두 설정을 모두 끄면 정지 후 아무 창도 뜨지 않는다.
-    chip(study,'강의').click();await wait(()=>floatName()==='강의');
-    localStorage.setItem('planer:flow-rest:switch-user','false');window.dispatchEvent(new Event('planer:timer-preferences'));await tick();
+    // 휴식이 끝나도 팝업은 +시간을 세며 남는다. 그 뒤 팝업에서 돌아가면 마친 시각까지 휴식으로 기록하고 하던 활동으로 돌아간다.
+    const closedPopups=[];window.electronAPI.closeRestPopup=restore=>closedPopups.push(restore);
+    restNow+=12*60000;
+    popupCommand({type:'expire',key:flow.session.startTs+':'+flow.session.endTs});
+    await wait(()=>review(),'Expired rest did not wait for review');
+    assert(closedPopups.length===0,'Natural rest end closed the popup or revealed the app');
+    const overSaves=timerSwitchSaves.length;
+    popupCommand({type:'back',key:flow.session.startTs+':'+flow.session.endTs});
+    await wait(()=>!review()&&timerSwitchSaves.length===overSaves+1,'Popup return did not finish the rest');
+    const over=timerSwitchSaves.at(-1),overExpected=timerSegments(flow.session.startTs,restNow);
+    assert(over.customName==='휴식'&&JSON.stringify(over.segments)===JSON.stringify(overExpected),'Overtime rest was not recorded until finishing: '+JSON.stringify(over.segments));
+    assert(timerSwitchRestReturns.at(-1)==='lecture','Popup return did not resume the stopped activity');
+    assert(closedPopups.length===1&&closedPopups[0]===undefined&&restTimer.read('switch-user').session===null,'Finishing did not close the rest popup quietly');
+    // 팝업 '항상': 배지·최근 활동을 팝업에 보내고, 팝업에서 고른 활동·휴식을 시작한다.
+    // 팝업의 ■ 정지는 앱 창 대신 팝업에 정지 요청을 보내고, ✕는 앱 안의 다음 활동 창을 띄운다.
+    const alwaysSent=[];let alwaysCommand;
+    // 실제 앱처럼 처음부터 있는 연결로 보이게 새 객체로 바꾼다(앞의 구독은 같은 함수를 쓴다).
+    window.electronAPI=Object.assign({},window.electronAPI,{setAlwaysPopup:data=>alwaysSent.push(data),onAlwaysPopupCommand:callback=>{alwaysCommand=callback;return ()=>{alwaysCommand=null;};},
+      startTimerPopup:async()=>({ok:true}),closeTimerPopup:()=>{},minimizeMain:()=>{},closeRestPopup:()=>{}});
+    localStorage.setItem('planer:timer-popup-mode:switch-user','always');window.dispatchEvent(new Event('planer:timer-preferences'));
+    await wait(()=>alwaysSent.at(-1)?.groups?.length===2&&alwaysCommand,'Always popup data was not sent');
+    const sentGroups=alwaysSent.at(-1).groups.map(group=>[group.view,group.activities.map(item=>item.name+(item.rest?'*':''))]);
+    assert(JSON.stringify(sentGroups)===JSON.stringify([['planner',['강의']],['control',['휴식*','이동','유튜브']]]),'Unexpected popup groups: '+JSON.stringify(sentGroups));
+    assert(JSON.stringify(alwaysSent.at(-1).recent.map(item=>item.view+':'+item.name))===JSON.stringify(['planner:강의','control:유튜브']),'Recent activities: '+JSON.stringify(alwaysSent.at(-1).recent));
+    const runningName=()=>document.querySelector('.timer-running .timer-activity')?.textContent;
+    alwaysCommand({type:'pick',view:'planner',activityId:'lecture'});
+    await wait(()=>runningName()==='강의','Popup pick did not start the timer');
+    assert(alwaysSent.at(-1).recent[0].name==='강의','Starting did not move the activity to the front of recent');
     restNow+=30*60000;
-    const offPopups=popups.length,offSaves=timerSwitchSaves.length;
-    stop();await wait(()=>timerSwitchSaves.length>offSaves);await tick();
-    assert(!prompt()&&popups.length===offPopups&&restTimer.read('switch-user').session===null,'A dialog or rest appeared with both settings off');
+    const popupStopSaves=timerSwitchSaves.length;
+    timerStopped.forEach(callback=>callback({reveal:false}));
+    await wait(()=>timerSwitchSaves.length===popupStopSaves+1&&alwaysSent.at(-1).prompt,'Popup stop did not send the stop prompt');
+    await tick();
+    const asked=alwaysSent.at(-1).prompt;
+    assert(!prompt()&&asked.finished.name==='강의'&&asked.finished.activityId==='lecture'&&asked.rest.minutes===6,'Unexpected popup stop prompt: '+JSON.stringify(asked));
+    const alwaysPopups=popups.length;
+    alwaysCommand({type:'flowrest'});
+    await wait(()=>popups.length>alwaysPopups,'Popup rest did not start');
+    let resting=restTimer.read('switch-user').session;
+    assert(resting.endTs-resting.startTs===6*60000&&resting.returnActivityId==='lecture'&&popups.at(-1).always===true,'Popup flow rest is wrong: '+JSON.stringify(resting));
+    await wait(()=>alwaysSent.at(-1).prompt===null,'Prompt stayed after starting the rest');
+    // '항상'에서 끝나기 전 휴식 마치기는 앱 창 없이 바로 하던 활동으로 돌아간다.
+    restNow+=2*60000;
+    const returnsBefore=timerSwitchRestReturns.length;
+    popupCommand({type:'end',key:resting.startTs+':'+resting.endTs});
+    await wait(()=>timerSwitchRestReturns.length===returnsBefore+1&&restTimer.read('switch-user').session===null,'Early popup end did not return to work');
+    assert(timerSwitchRestReturns.at(-1)==='lecture'&&!review(),'Early popup end opened the review');
+    // 휴식 계획(팝업): 제한 없음·돌아갈 활동·복귀 후 첫 행동. '다른 활동'으로 마치면 팝업에 다음 활동 칸을 다시 연다.
+    alwaysCommand({type:'rest',minutes:null,returnActivityId:'lecture',action:'책상 정리'});
+    await wait(()=>restTimer.read('switch-user').session&&popupCommand,'Popup rest plan did not start');
+    resting=restTimer.read('switch-user').session;
+    assert(resting.endTs===null&&resting.action==='책상 정리'&&resting.returnActivityId==='lecture','Popup rest plan is wrong: '+JSON.stringify(resting));
+    restNow+=3*60000;
+    popupCommand({type:'other',key:resting.startTs+':null'});
+    await wait(()=>restTimer.read('switch-user').session===null&&alwaysSent.at(-1).prompt?.finished===null,'Other did not reopen the popup choices');
+    // ✕(앱 열기)로 정지하면 앱 안의 다음 활동 창이 뜬다.
+    alwaysCommand({type:'pick',view:'planner',activityId:'lecture'});
+    await wait(()=>runningName()==='강의');
+    timerStopped.forEach(callback=>callback({reveal:true}));
+    await wait(()=>prompt(),'✕ stop did not open the in-app dialog');
+    button(prompt(),'종료').click();await wait(()=>!prompt());
+    localStorage.setItem('planer:timer-popup-mode:switch-user','run');window.dispatchEvent(new Event('planer:timer-preferences'));
+    await wait(()=>alwaysSent.at(-1)===null,'Turning always off did not clear the popup');
     Date.now=realNow;
-    return {flowRest:true,timerCompact:true,offByDefault:true,badgesGrouped:true,switchToControl:true,switchToStudy:true,endStops:true,restOpensRestTimer:true,revealsHiddenTab:true,unlimitedRest:true,timedExtension:true,restEnd:true,calendarRest:true,restSaveRetry:true,saves:timerSwitchSaves.length};
+    return {alwaysPopup:true,flowRest:true,timerCompact:true,overtimeRest:true,badgesGrouped:true,switchToControl:true,switchToStudy:true,endStops:true,restOpensRestTimer:true,revealsHiddenTab:true,unlimitedRest:true,timedExtension:true,restEnd:true,calendarRest:true,restSaveRetry:true,saves:timerSwitchSaves.length};
   })()`);
   const popup=new BrowserWindow({show:false,webPreferences:{
     sandbox:true,offscreen:true,backgroundThrottling:false,preload:path.join(__dirname,'../electron/preload.cjs'),
@@ -300,5 +334,68 @@ runDomTest(__filename,{
   }),80))`);
   if(normalState.compact!=='false'||normalState.inHeader||normalState.stopText!=='■ 정지'||normalState.startText!=='13:00 시작')
     throw Error('Normal popup layout mismatch: '+JSON.stringify(normalState));
-  return {...result,unlimitedPopup:true,popupCompact:true};
+  // 휴식이 끝나면 팝업은 주황 +시간과 복귀 후 첫 행동을 보이고, 버튼으로 하던 활동에 돌아간다.
+  const overStart=Date.now()-11*60000,overEnd=Date.now()-60000,overKey=overStart+':'+overEnd;
+  commands.length=0;
+  popup.webContents.send('timer:data',{mode:'rest',startTs:overStart,endTs:overEnd,key:overKey,actName:'휴식',color:'#6366f1',returnName:'강의',action:'보고서 열기',always:true});
+  const overState=await popup.webContents.executeJavaScript(`new Promise(resolve=>setTimeout(()=>{
+    const state={time:document.querySelector('#time').textContent,name:document.querySelector('#name').textContent,label:document.querySelector('#session-label').textContent,
+      button:document.querySelector('#stop-btn').textContent,link:getComputedStyle(document.querySelector('#other-link')).display,over:document.body.dataset.over};
+    document.querySelector('#stop-btn').click();document.querySelector('#other-link').click();resolve(state);},120))`);
+  if(!overState.time.startsWith('+01:')||overState.name!=='휴식 끝'||overState.label!=='보고서 열기'||overState.button!=='▶ 강의'||overState.link==='none'||overState.over!=='true')
+    throw Error('Overtime rest popup mismatch: '+JSON.stringify(overState));
+  await new Promise(resolve=>setTimeout(resolve,100));
+  const overTypes=commands.map(command=>command.type).filter(type=>type!=='expire');
+  if(JSON.stringify(overTypes)!=='["back","other"]'||commands.some(command=>command.key!==overKey))throw Error('Overtime popup commands: '+JSON.stringify(commands));
+
+  // 팝업 '항상'의 멈춤: ❚❚, 멈춘 지 N분, 최근 활동 바로 시작, 다른 활동…(다음 활동 칸) → 휴식 배지(휴식 계획) → 휴식 시작.
+  const always=[];
+  ipcMain.on('timer:always-command',(_event,command)=>always.push(command));
+  const groups=[{view:'planner',label:'기록',activities:[{id:'lecture',name:'강의',color:'#6b7280'},{id:'dev',name:'개발',color:'#8b5cf6'}]},
+    {view:'control',label:'통제',activities:[{id:'rest',name:'휴식',color:'#3461e0',rest:true},{id:'youtube',name:'유튜브',color:'#c8393a'}]}];
+  const idleData=prompt=>({mode:'idle',compact:false,pet:null,idleView:{groups,recent:[{view:'planner',id:'dev',name:'개발',color:'#8b5cf6'}],prompt,since:Date.now()-5*60000}});
+  popup.webContents.send('timer:data',idleData(null));
+  const idleState=await popup.webContents.executeJavaScript(`(async()=>{
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,80));await wait();
+    const root=document.querySelector('#always'),buttons=()=>[...root.querySelectorAll('button')];
+    const find=text=>buttons().find(button=>button.textContent===text)||(()=>{throw Error('No button '+text+' in '+buttons().map(b=>b.textContent).join('|'));})();
+    const state={pause:root.querySelector('.pause')?.textContent,name:root.querySelector('.name')?.textContent,ago:root.querySelector('#idle-ago')?.textContent,
+      quick:[...root.querySelectorAll('.quick .chip')].map(chip=>chip.textContent),timerHidden:getComputedStyle(document.querySelector('#time')).display};
+    find('▶ 개발').click();await wait();
+    find('다른 활동…').click();await wait();
+    state.panel=document.body.dataset.panel;state.title=root.querySelector('.panel-title')?.textContent;
+    state.chips=[...root.querySelectorAll('.group .chip')].map(chip=>chip.textContent);
+    find('휴식').click();await wait();
+    state.plan=root.querySelector('.panel-title')?.textContent;
+    find('15분').click();await wait();find('강의').click();await wait();
+    const action=root.querySelector('input.action');action.value='책상 정리';action.dispatchEvent(new Event('input'));
+    find('휴식 시작').click();await wait();
+    state.back=document.body.dataset.panel;
+    return state;})()`);
+  if(idleState.pause!=='❚❚'||idleState.name!=='멈춤'||idleState.ago!=='멈춘 지 5분'||JSON.stringify(idleState.quick)!=='["▶ 개발"]'||idleState.timerHidden!=='none'
+    ||idleState.panel!=='true'||idleState.title!=='시작할 활동'||JSON.stringify(idleState.chips)!=='["강의","개발","휴식","유튜브"]'||idleState.plan!=='휴식 계획'||idleState.back!=='false')
+    throw Error('Idle popup mismatch: '+JSON.stringify(idleState));
+  await new Promise(resolve=>setTimeout(resolve,100));
+  const picked=always.find(command=>command.type==='pick'),rest=always.find(command=>command.type==='rest');
+  const sizes=always.filter(command=>command.type==='size');
+  if(JSON.stringify(picked)!==JSON.stringify({type:'pick',view:'planner',activityId:'dev'})
+    ||JSON.stringify(rest)!==JSON.stringify({type:'rest',minutes:15,returnActivityId:'lecture',action:'책상 정리'})
+    ||!sizes.some(command=>command.width===300&&command.height>150)||sizes.at(-1).width!==null)
+    throw Error('Idle popup commands: '+JSON.stringify(always));
+
+  // 팝업에서 정지하면(정지 요청) 다음 활동 칸이 펼쳐지고 휴식 시작이 포커스를 받는다. Esc는 종료.
+  always.length=0;
+  popup.webContents.send('timer:data',idleData({key:'stop-1',finished:{name:'개발',color:'#8b5cf6',seconds:490,activityId:'dev'},rest:{minutes:5}}));
+  const promptState=await popup.webContents.executeJavaScript(`(async()=>{
+    await new Promise(resolve=>setTimeout(resolve,80));const root=document.querySelector('#always');
+    const state={title:root.querySelector('.panel-title')?.textContent,finished:root.querySelector('.finished')?.textContent,focused:document.activeElement?.textContent,
+      actions:[...root.querySelectorAll('.actions button')].map(button=>button.textContent)};
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));await new Promise(resolve=>setTimeout(resolve,80));
+    state.after=document.body.dataset.panel;return state;})()`);
+  if(promptState.title!=='다음 활동'||promptState.finished!=='개발 08:10 기록'||promptState.focused!=='휴식 시작 (5분)'
+    ||JSON.stringify(promptState.actions)!=='["종료","휴식 시작 (5분)"]'||promptState.after!=='false')
+    throw Error('Stop prompt popup mismatch: '+JSON.stringify(promptState));
+  await new Promise(resolve=>setTimeout(resolve,100));
+  if(!always.some(command=>command.type==='end'))throw Error('Esc did not end the stop prompt: '+JSON.stringify(always));
+  return {...result,unlimitedPopup:true,popupCompact:true,overtimePopup:true,idlePopup:true,stopPromptPopup:true};
 });

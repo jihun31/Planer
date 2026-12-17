@@ -198,6 +198,79 @@
       0%, 100% { box-shadow: inset 0 0 0 0 rgba(234, 88, 12, 0.45); }
       50%      { box-shadow: inset 0 0 0 4px rgba(234, 88, 12, 0.18); }
     }
+
+    /* 휴식이 끝난 뒤: 주황 배경으로 +지난 시간을 세고, 작은 줄에 복귀 후 첫 행동, 아래에 돌아가기 버튼과 '다른 활동'. */
+    body[data-over="true"] { background: #fff7ed; }
+    body[data-over="true"] .dot { animation: none; opacity: 0.45; }
+    body[data-over="true"]:not([data-compact="true"]) .session-label { display: block; }
+    .link {
+      display: none;
+      align-self: center;
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-size: 0.62rem;
+      font-weight: 600;
+      color: #64748b;
+      text-decoration: underline;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+    body[data-over="true"][data-always="true"]:not([data-compact="true"]) .link { display: block; }
+
+    /* 팝업 '항상'의 멈춤·다음 활동·휴식 계획 칸(#always). 미리보기: previews/always-popup-timer.html */
+    #always { display: none; }
+    body[data-mode="idle"] > :not(#always):not(script) { display: none !important; }
+    body[data-mode="idle"] { border-color: #94a3b8; background: #f8fafc; }
+    body[data-mode="idle"] #always { display: flex; flex-direction: column; gap: 5px; flex: 1; min-height: 0; }
+    #always button, #always input { -webkit-app-region: no-drag; font-family: inherit; }
+    #always .header { -webkit-app-region: drag; }
+    .pause {
+      width: 14px; height: 14px; border-radius: 50%; background: #64748b; color: #fff; flex-shrink: 0;
+      font-size: 7px; line-height: 1; letter-spacing: -0.5px; display: inline-flex; align-items: center; justify-content: center;
+    }
+    body[data-compact="true"] .pause { width: 12px; height: 12px; font-size: 6px; }
+    .idle-ago { font-size: 0.62rem; font-weight: 600; color: #94a3b8; text-align: center; }
+    #always .pet-box img { filter: grayscale(1); opacity: 0.45; }
+    .quick { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+    .chip {
+      --k: #6366f1; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; overflow: hidden; white-space: nowrap;
+      font-size: 0.7rem; font-weight: 500; padding: 3px 8px; border-radius: 999px; cursor: pointer; color: #1e293b;
+      border: 1.5px solid color-mix(in srgb, var(--k) 30%, #e2e8f0); background: color-mix(in srgb, var(--k) 8%, #fff);
+    }
+    .chip:hover, .chip:focus-visible { background: color-mix(in srgb, var(--k) 16%, #fff); outline: none; }
+    .chip[aria-pressed="true"] { border-color: var(--k); box-shadow: 0 0 0 1px var(--k); background: color-mix(in srgb, var(--k) 16%, #fff); }
+    .chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--k); flex: none; }
+    .chip span { overflow: hidden; text-overflow: ellipsis; }
+    .chip.rest-plan::after { content: '›'; color: #94a3b8; margin-left: 1px; }
+    .quick .chip { width: 100%; }
+    #always .stop-btn.fill { color: #fff; }
+    body[data-mode="idle"][data-compact="true"] #always { justify-content: center; }
+    #always .time-mini { font-size: 13px; font-weight: 800; color: #64748b; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+    /* 다음 활동·휴식 계획 칸: 창을 넓혀(300px) 내용 높이만큼 키운다. */
+    body[data-panel="true"] { height: auto; width: 300px; border-width: 1.5px; border-color: #cbd5e1; background: #ffffff; padding: 10px 12px 12px; }
+    body[data-panel="true"] #always { gap: 8px; }
+    .panel-title { font-size: 0.9rem; font-weight: 800; color: #1e293b; flex: 1; }
+    .back-btn { background: none; border: none; cursor: pointer; font-size: 0.8rem; color: #64748b; padding: 0 2px 0 0; line-height: 1; }
+    .finished { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 700; color: #1e293b; }
+    .finished i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+    .note { font-size: 0.68rem; color: #64748b; }
+    .group h4 { font-size: 0.66rem; font-weight: 700; color: #64748b; margin-bottom: 4px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+    .actions button { font-size: 0.74rem; font-weight: 600; padding: 6px 12px; border-radius: 7px; cursor: pointer; border: 1px solid #e2e8f0; background: #fff; color: #1e293b; }
+    .actions button.primary { background: #6366f1; border-color: #6366f1; color: #fff; }
+    .actions button:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; }
+    .field { display: grid; gap: 5px; font-size: 0.72rem; color: #1e293b; }
+    .field .sub { color: #64748b; font-size: 0.66rem; }
+    .durs { display: flex; flex-wrap: wrap; gap: 4px; background: #f1f5f9; border-radius: 7px; padding: 6px; }
+    .durs button { font-size: 0.68rem; padding: 4px 7px; border-radius: 6px; border: 1px solid #e2e8f0; background: #fff; color: #1e293b; cursor: pointer; }
+    .durs button[aria-pressed="true"] { background: #6366f1; border-color: #6366f1; color: #fff; }
+    .durs input { width: 52px; font-size: 0.68rem; padding: 3px 5px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .field input.action { font-size: 0.72rem; padding: 6px 8px; border: 1.5px solid #e2e8f0; border-radius: 7px; user-select: text; }
+    .field input.action:focus { outline: none; border-color: #f59e0b; }
   </style>
 </head>
 <body>
@@ -210,10 +283,13 @@
   <div class="start-label" id="start-label"></div>
   <div class="session-label" id="session-label"></div>
   <button class="stop-btn" id="stop-btn">■ 정지</button>
+  <button class="link" id="other-link" type="button">다른 활동</button>
   <div class="pet-row" id="pet-row">
     <div class="pet-box" id="pet-box"><img id="pet-img" alt=""></div>
     <div class="pet-col" id="pet-col"></div>
   </div>
+
+  <div id="always"></div>
 
   <script src="./timer-popup.js"></script>
 </body>

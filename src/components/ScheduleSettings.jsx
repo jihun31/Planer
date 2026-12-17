@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { saveScheduleSettings } from '../features/planner/scheduleSettings';
 import { plannerDate, rangeForDate } from '../features/planner/scheduleTime.mjs';
 import { oppositeDisplayFromHistory } from '../features/planner/oppositeDisplay.mjs';
-import { useTimerPopupPreference, useTimerCompactPreference, useStudyGapPreference, useTimerPopupPosition, useTimerSwitchPreference,
-  useFlowRestPreference } from '../features/planner/timerPreferences';
+import { useTimerPopupMode, useTimerCompactPreference, useStudyGapPreference, useTimerPopupPosition } from '../features/planner/timerPreferences';
 import { useEditableCopy } from '../features/copy/useEditableCopy';
 import DiscordLinkSection from './DiscordLinkSection';
 import { useSettingHelp } from './SettingHelp';
@@ -16,12 +15,10 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
   const devTaps = useDevModeTaps();
   const labelWithHelp = (labelKey, noteKey) => <span className="setting-help-label">{copy.field(labelKey)}{help.button(noteKey, copy.value(labelKey))}</span>;
   const close = () => {if (!saving && copy.canClose()) onClose();};
-  const [timerPopupEnabled, setTimerPopupEnabled] = useTimerPopupPreference(uid);
+  const [timerPopupMode, setTimerPopupMode] = useTimerPopupMode(uid);
   const [timerCompactEnabled, setTimerCompactEnabled] = useTimerCompactPreference(uid);
   const [timerPopupPosition, setTimerPopupPosition] = useTimerPopupPosition(uid);
   const [studyGapEnabled, setStudyGapEnabled] = useStudyGapPreference(uid);
-  const [timerSwitchEnabled, setTimerSwitchEnabled] = useTimerSwitchPreference(uid);
-  const [flowRestEnabled, setFlowRestEnabled] = useFlowRestPreference(uid);
   const [timerFailure, setTimerFailure] = useState('');
   const saveTimerPreference = apply => {
     try { apply(); setTimerFailure(''); }
@@ -63,32 +60,31 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
       <h3>{copy.field('timerHeading')}</h3>
       {/* 별도 타이머 창은 PC 앱에만 있다 */}
       {!isWebApp && <>
-      {/* 팝업 기본 위치는 줄을 늘리지 않게 팝업 표시 체크칸 왼쪽의 작은 선택 칸으로 */}
+      {/* 팝업 표시(끔·켤 때만·항상)를 고르고, 팝업을 쓸 때만 기본 위치와 최소화를 보인다. 위치는 줄을 늘리지 않게 표시 칸 왼쪽의 작은 선택 칸으로 */}
       <div className="schedule-settings-row">
-        <label htmlFor={popupId}>{copy.field('timerPopup')}</label>
+        <label htmlFor={popupId}>{labelWithHelp('timerPopup','timerPopupNote')}</label>
         <span className="schedule-settings-row-controls">
-          <select className="schedule-settings-mini-select" aria-label={copy.value('timerPopupPosition')} title={copy.value('timerPopupPosition')}
+          {timerPopupMode !== 'off' && <select className="schedule-settings-mini-select" aria-label={copy.value('timerPopupPosition')} title={copy.value('timerPopupPosition')}
             value={timerPopupPosition} disabled={copy.editing} onChange={e => saveTimerPreference(() => setTimerPopupPosition(e.target.value))}>
             <option value="top-left">{copy.value('timerPopupTopLeft')}</option>
             <option value="left">{copy.value('timerPopupLeft')}</option>
             <option value="right">{copy.value('timerPopupRight')}</option>
+          </select>}
+          <select id={popupId} className="schedule-settings-mini-select" value={timerPopupMode} disabled={copy.editing}
+            onChange={e => saveTimerPreference(() => setTimerPopupMode(e.target.value))}>
+            <option value="off">{copy.value('timerPopupOff')}</option>
+            <option value="run">{copy.value('timerPopupRun')}</option>
+            <option value="always">{copy.value('timerPopupAlways')}</option>
           </select>
-          <input id={popupId} type="checkbox" disabled={copy.editing} checked={timerPopupEnabled}
-            onChange={e => saveTimerPreference(() => setTimerPopupEnabled(e.target.checked))} />
         </span>
       </div>
-      <label>{copy.field('timerCompact')}<input type="checkbox" disabled={copy.editing} checked={timerCompactEnabled}
-        onChange={e => saveTimerPreference(() => setTimerCompactEnabled(e.target.checked))} /></label>
+      {help.shown('timerPopupNote') && <p>{copy.field('timerPopupNote')}</p>}
+      {timerPopupMode !== 'off' && <label>{copy.field('timerCompact')}<input type="checkbox" disabled={copy.editing} checked={timerCompactEnabled}
+        onChange={e => saveTimerPreference(() => setTimerCompactEnabled(e.target.checked))} /></label>}
       </>}
       <label>{labelWithHelp('studyGap','studyGapNote')}<input type="checkbox" disabled={copy.editing} checked={studyGapEnabled}
         onChange={e => saveTimerPreference(() => setStudyGapEnabled(e.target.checked))} /></label>
       {help.shown('studyGapNote') && <p>{copy.field('studyGapNote')}</p>}
-      <label>{labelWithHelp('timerSwitch','timerSwitchNote')}<input type="checkbox" disabled={copy.editing} checked={timerSwitchEnabled}
-        onChange={e => saveTimerPreference(() => setTimerSwitchEnabled(e.target.checked))} /></label>
-      {help.shown('timerSwitchNote') && <p>{copy.field('timerSwitchNote')}</p>}
-      <label>{labelWithHelp('flowRest','flowRestNote')}<input type="checkbox" disabled={copy.editing} checked={flowRestEnabled}
-        onChange={e => saveTimerPreference(() => setFlowRestEnabled(e.target.checked))} /></label>
-      {help.shown('flowRestNote') && <p>{copy.field('flowRestNote')}</p>}
       {timerFailure && <p role="alert">{timerFailure}</p>}
     </section>
     {/* 기록 캘린더(하루 시간 범위·반대편 블록 표시) → 디스코드 연동 → 휴대폰 알림 순. 저장·닫기는 맨 아래에 두고 form 속성으로 이 폼을 보낸다. */}
@@ -110,7 +106,7 @@ export default function ScheduleSettings({ uid, history, ready, error, onClose, 
         </label>
       </div>
       {copy.editing && <div className="copy-option-editor"><p>선택 항목·버튼 문구</p>
-        {['timerPopupPosition','timerPopupTopLeft','timerPopupLeft','timerPopupRight','displayAll','displayFaded','displayHidden','displayBlind','close','save','saving'].map(key => <div key={key}>{copy.field(key)}</div>)}
+        {['timerPopupOff','timerPopupRun','timerPopupAlways','timerPopupPosition','timerPopupTopLeft','timerPopupLeft','timerPopupRight','displayAll','displayFaded','displayHidden','displayBlind','close','save','saving'].map(key => <div key={key}>{copy.field(key)}</div>)}
       </div>}
     </form>
     {discord && <DiscordLinkSection uid={uid} discord={discord} serverInfo={serverInfo} />}

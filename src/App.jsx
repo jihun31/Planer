@@ -45,6 +45,7 @@ import { usePetPreferences } from './features/pet/usePetPreferences';
 import { useLivePet } from './features/pet/useLivePet';
 import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
 import { useTimerHandoff } from './features/planner/useTimerHandoff';
+import { useAlwaysTimerPopup } from './features/planner/useAlwaysTimerPopup';
 import { useAppGuide } from './features/guide/useAppGuide';
 import StartChecklist from './components/guide/StartChecklist';
 import CoachBubble from './components/guide/CoachBubble';
@@ -108,6 +109,7 @@ function App() {
   const controlVisible = tabVisibility.control;
   const { restTarget, flowRest, switchTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest } = useTimerHandoff({
     uid: user?.uid, viewShown, activateView, openView, controlVisible });
+  useAlwaysTimerPopup({ uid: user?.uid, timerPet, openView, switchTimer, startFlowRest });
 
   useSubViewKeys(!isWebApp && !loading && Boolean(user) && settingsUser !== user.uid, tabs, currentView, next => {
     activateView(next);

@@ -27,9 +27,31 @@ function useBooleanPreference(key, fallback) {
   return [enabled, setEnabled];
 }
 
-// Window behavior belongs to this device and account, rather than calendar history.
-export function useTimerPopupPreference(uid) {
-  return useBooleanPreference(uid ? `planer:timer-popup:${uid}` : null, true);
+// 정해진 값 중 하나를 고르는 설정. 저장한 값이 없거나 이상하면 fallback(key)를 쓴다.
+function useChoicePreference(key, choices, fallback) {
+  const value = useSyncExternalStore(subscribe, () => {
+    try {
+      const saved = key && window.localStorage.getItem(key);
+      return choices.includes(saved) ? saved : fallback(key);
+    } catch { return fallback(null); }
+  }, () => fallback(null));
+  const setValue = next => {
+    if (!key || !choices.includes(next)) throw new Error('Invalid timer preference');
+    window.localStorage.setItem(key, next);
+    window.dispatchEvent(new Event(changeEvent));
+  };
+  return [value, setValue];
+}
+
+// 타이머 팝업: 'off' 끔 · 'run' 타이머가 돌 때만(기본) · 'always' 항상(멈춰 있어도 떠 있고, 정지하면 팝업에서 다음 활동을 고른다).
+// 창 설정은 이 기기·계정에 속하고 기록 이력과는 따로 둔다. 예전 켜기/끄기 값(planer:timer-popup)은 run/off로 읽는다.
+// electron/main.js와 previews/always-popup-timer.html도 같은 세 값을 쓴다.
+export function useTimerPopupMode(uid) {
+  return useChoicePreference(uid ? `planer:timer-popup-mode:${uid}` : null, ['off','run','always'],
+    () => {
+      try { return uid && window.localStorage.getItem(`planer:timer-popup:${uid}`) === 'false' ? 'off' : 'run'; }
+      catch { return 'run'; }
+    });
 }
 
 export function useStudyGapPreference(uid) {
@@ -37,34 +59,11 @@ export function useStudyGapPreference(uid) {
 }
 
 // 팝업 자리: 왼쪽 아래(left)·오른쪽 아래(right, 기본)·왼쪽 위(top-left). electron/main.js도 같은 값을 받는다.
-const TIMER_POPUP_POSITIONS = ['left','right','top-left'];
-
 export function useTimerPopupPosition(uid) {
-  const key = uid ? `planer:timer-popup-position:${uid}` : null;
-  const position = useSyncExternalStore(subscribe, () => {
-    try {const saved = key && window.localStorage.getItem(key);return TIMER_POPUP_POSITIONS.includes(saved) ? saved : 'right';}
-    catch {return 'right';}
-  }, () => 'right');
-  const setPosition = value => {
-    if (!key || !TIMER_POPUP_POSITIONS.includes(value)) throw new Error('Invalid timer position');
-    window.localStorage.setItem(key,value);
-    window.dispatchEvent(new Event(changeEvent));
-  };
-  return [position,setPosition];
+  return useChoicePreference(uid ? `planer:timer-popup-position:${uid}` : null, ['left','right','top-left'], () => 'right');
 }
 
-// 타이머를 정지하면 다음 활동(기록·통제 배지)을 고르는 창을 띄운다. 기본은 끔.
-export function useTimerSwitchPreference(uid) {
-  return useBooleanPreference(uid ? `planer:timer-switch-prompt:${uid}` : null, false);
-}
-
-// 타이머 팝업을 콤팩트한 크기로 표시한다. 기본은 켬.
+// 타이머 팝업을 콤팩트한 크기로 표시한다. 기본은 끔.
 export function useTimerCompactPreference(uid) {
   return useBooleanPreference(uid ? `planer:timer-compact:${uid}` : null, false);
-}
-
-// 기록 타이머를 정지하면 다음 활동 창에 일한 시간에 맞춘 "휴식 시작 (N분)" 버튼을 둔다.
-// 기본은 끔: 이 설정을 직접 켠(값이 'true'로 저장된) 사용자만 켜진다.
-export function useFlowRestPreference(uid) {
-  return useBooleanPreference(uid ? `planer:flow-rest:${uid}` : null, false);
 }

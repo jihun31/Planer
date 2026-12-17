@@ -127,20 +127,22 @@ test('timer-popup uses dedicated minimal preload, strict CSP, and external scrip
       },
     }),
   });
-  assert.deepEqual(Object.keys(api).sort(), ['onTimerData', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
+  assert.deepEqual(Object.keys(api).sort(), ['onTimerData', 'sendAlwaysCommand', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
   let received = null;
   const cleanup = api.onTimerData((data) => { received = data; });
   listeners.get('timer:data')({ sender: 'privileged' }, { actName: 'Study' });
   assert.deepEqual(received, { actName: 'Study' });
   cleanup();
   assert.equal(listeners.size, 0);
-  api.stopTimerFromPopup();
+  api.stopTimerFromPopup({ reveal: false });
   api.sendRestPopupCommand({ type: 'end', key: '1:2' });
   api.sendFocusPopupCommand({ type: 'hide', key: 'g/s' });
+  api.sendAlwaysCommand({ type: 'end' });
   assert.deepEqual(sent, [
-    { channel: 'timer:stop-from-popup', args: [] },
+    { channel: 'timer:stop-from-popup', args: [{ reveal: false }] },
     { channel: 'rest:popup-command', args: [{ type: 'end', key: '1:2' }] },
     { channel: 'focus:popup-command', args: [{ type: 'hide', key: 'g/s' }] },
+    { channel: 'timer:always-command', args: [{ type: 'end' }] },
   ]);
 
   const popupHtml = fs.readFileSync(path.join(root, 'electron/timer-popup.html'), 'utf8');
@@ -153,7 +155,7 @@ test('timer-popup uses dedicated minimal preload, strict CSP, and external scrip
 
   const popupJs = fs.readFileSync(path.join(root, 'electron/timer-popup.js'), 'utf8');
   const usedApis = new Set([...popupJs.matchAll(/window\.electronAPI\.(\w+)/g)].map((m) => m[1]));
-  assert.deepEqual([...usedApis].sort(), ['onTimerData', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
+  assert.deepEqual([...usedApis].sort(), ['onTimerData', 'sendAlwaysCommand', 'sendFocusPopupCommand', 'sendRestPopupCommand', 'stopTimerFromPopup']);
 
   const main = fs.readFileSync(path.join(root, 'electron/main.js'), 'utf8');
   assert.match(main, /preload:\s*path\.join\(__dirname,\s*'timer-popup-preload\.cjs'\)/);

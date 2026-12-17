@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { controlColor } from '../../features/planner/controlColors.mjs';
 import { timerSegments } from '../../features/planner/scheduleTime.mjs';
 import {
-  color, findRest, hasEnded, isDuration, isMinutes, isRestName,
+  color, findRest, hasEnded, isDuration, isRestName,
   keyFor, minute, optionId, read, restName, sessionKey,
 } from './restTimerCore.mjs';
 import { RestDialog, RestFloat, RestReview, RestSetup, Shortcut } from './RestTimerViews';
@@ -10,6 +10,7 @@ import '../../styles/rest-timer.css';
 import { isWebApp } from '../../lib/platform';
 import { timerPetSignature } from '../../features/pet/useTimerPet';
 import { publishRestActive } from '../../features/groups/focusPopupStore';
+import { setAlwaysPrompt } from '../../features/planner/alwaysPopupStore';
 
 const clockTime = ts => new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
@@ -24,8 +25,10 @@ function useReturnTimer(target, activities, start) {
 
 // buildPet(startTs): 팝업에 넣을 펫 그림({ arts, schedule }, 0단계 그림 고정) 또는 null(펫 끔·그림 준비 전).
 // floatEnabled: Electron이 아닐 때 앱 안 떠 있는 카드를 띄울지(타이머 팝업 설정).
+// always: 타이머 팝업 '항상'. 팝업의 휴식 마치기·다른 활동이 앱을 거치지 않고 팝업 안의 다음 활동 칸으로 이어진다.
+// 휴식이 끝나도 팝업은 닫지 않고 +지난 시간을 센다. 그 뒤에 마치면 실제로 마친 시각까지 휴식으로 기록한다.
 function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlock, returnActivities = [], onSaveTimer, onReturn,
-  buildPet = null, floatEnabled = false }) {
+  buildPet = null, floatEnabled = false, always = false }) {
   const [store, setStore] = useState(() => enabled ? read(uid) : null);
   const [editing, setEditing] = useState(false);
   const [observedTime, setObservedTime] = useState(Date.now);
@@ -48,6 +51,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   popupPetRef.current = popupPet;
   const popupPetSignature = timerPetSignature(popupPet);
 
+  const returnName = availableActivities.find(item => item.id === session?.returnActivityId)?.name ?? '';
   const showPopup = useCallback(async (reveal = true) => {
     const active = current.current.session;
     if (!active) return;
@@ -60,10 +64,11 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
       result = await window.electronAPI?.openRestPopup?.({
         actName: active.name, color, startTs: active.startTs, endTs: active.endTs,
         position: popupPosition, compact: popupCompact, reveal, pet: popupPetRef.current,
+        returnName, action: active.action, always,
       });
     } catch { /* The timer card can reopen the window. */ }
     if (current.current.session === active) setPopupError(result?.ok ? '' : '휴식 타이머를 열지 못했어요. 다시 시도해 주세요.');
-  }, [popupPosition, popupCompact]);
+  }, [popupPosition, popupCompact, returnName, always]);
 
   function save(next) {
     try { localStorage.setItem(keyFor(uid), JSON.stringify(next)); }
@@ -74,17 +79,33 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     return true;
   }
 
+  // 끝나기 전에 마친 휴식은 마친 시각에 끝낸다(stopped: 그 뒤에 기록해도 이 시각까지만, 마치기 확인 창은 앱을 띄운다).
   function endEarly() {
     const active = current.current.session;
-    if (!active) return;
+    if (!active) return false;
     const timestamp = Math.max(active.startTs, Date.now());
-    if (hasEnded(active, timestamp) || save({ ...current.current, session: { ...active, endTs: timestamp } })) {
+    if (hasEnded(active, timestamp) || save({ ...current.current, session: { ...active, endTs: timestamp, stopped: true } })) {
       setObservedTime(timestamp);
+      return true;
     }
+    return false;
+  }
+
+  // 팝업에서 휴식을 마친다: 하던 활동으로 돌아가거나(back), 그냥 마치거나, 다음 활동 칸을 연다(other).
+  // 돌아갈 활동이 없는데 돌아가기를 누르면 '항상'에서는 다음 활동 칸을 연다.
+  async function finishFromPopup(kind) {
+    const active = current.current.session;
+    if (!active || !endEarly()) return;
+    const back = kind === 'back' && availableActivities.some(item => item.id === active.returnActivityId);
+    if (await finish(back) && always && (kind === 'other' || (kind === 'back' && !back))) setAlwaysPrompt({ finished: null, rest: null });
   }
 
   const endEarlyRef = useRef(endEarly);
   endEarlyRef.current = endEarly;
+  const finishFromPopupRef = useRef(finishFromPopup);
+  finishFromPopupRef.current = finishFromPopup;
+  const alwaysRef = useRef(always);
+  alwaysRef.current = always;
 
   useEffect(() => {
     if (!enabled) return;
@@ -133,7 +154,9 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     return window.electronAPI?.onRestPopupCommand?.(command => {
       const active = current.current.session;
       if (!active || command?.key !== sessionKey(active)) return;
-      if (command.type === 'end') endEarlyRef.current();
+      // 끝나기 전 '휴식 마치기': '항상'이면 팝업에서 바로 돌아가고, 아니면 앱의 마치기 창을 띄운다.
+      if (command.type === 'end') { if (alwaysRef.current) void finishFromPopupRef.current('back'); else endEarlyRef.current(); }
+      if (command.type === 'back' || command.type === 'finish' || command.type === 'other') void finishFromPopupRef.current(command.type);
       if (command.type === 'expire') setObservedTime(Date.now());
     });
   }, [enabled, hasSession]);
@@ -165,13 +188,14 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     window.electronAPI?.minimizeMain?.();
   }
 
-  // 기록 타이머를 정지한 순간 설정 창 없이 바로 휴식을 시작한다(Flowtime 연결).
-  // 기본 휴식 시간(store.minutes)은 직접 고른 값으로 남겨 둔다.
-  function startNow({ minutes, returnActivityId }) {
-    if (!enabled || editingRef.current || current.current.session || !isMinutes(minutes)) return false;
+  // 기록 타이머를 정지한 순간 설정 창 없이 바로 휴식을 시작한다(Flowtime 연결, 팝업의 휴식 계획).
+  // 기본 휴식 시간(store.minutes)은 직접 고른 값으로 남겨 둔다. minutes가 null이면 제한 없이 쉰다.
+  function startNow({ minutes, returnActivityId, action = '' }) {
+    if (!enabled || editingRef.current || current.current.session || !isDuration(minutes) || typeof action !== 'string') return false;
     const startTs = Date.now();
     const returnId = availableActivities.some(item => item.id === returnActivityId) ? returnActivityId : undefined;
-    if (!save({ ...current.current, session: { startTs, endTs: startTs + minutes * minute, name: restName, action: '', returnActivityId: returnId } })) return false;
+    const endTs = minutes === null ? null : startTs + minutes * minute;
+    if (!save({ ...current.current, session: { startTs, endTs, name: restName, action: action.trim().slice(0, 150), returnActivityId: returnId } })) return false;
     lock();
     setObservedTime(startTs);
     window.electronAPI?.minimizeMain?.();
@@ -183,14 +207,19 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     const timestamp = Date.now();
     if (!active || active.finalizing || !hasEnded(active, timestamp) || !isDuration(minutes)) return;
     const endTs = minutes === null ? null : timestamp + minutes * minute;
-    if (save({ ...current.current, session: { ...active, endTs } })) setObservedTime(timestamp);
+    if (save({ ...current.current, session: { ...active, endTs, stopped: false } })) setObservedTime(timestamp);
   }
 
   async function finish(returnToWork) {
-    const active = current.current.session;
-    if (!active || savingRef.current || !hasEnded(active, Date.now())) return;
+    const now = Date.now();
+    let active = current.current.session;
+    if (!active || savingRef.current || !hasEnded(active, now)) return false;
     // Keep the interval fixed across retries, including after an app restart.
-    if (!active.finalizing && !save({ ...current.current, session: { ...active, finalizing: true } })) return;
+    // 끝난 뒤에도 쉬고 있었으면(+지난 시간) 마친 지금까지 기록한다.
+    if (!active.finalizing) {
+      active = { ...active, endTs: active.stopped ? active.endTs : Math.max(active.endTs, now), finalizing: true };
+      if (!save({ ...current.current, session: active })) return false;
+    }
 
     savingRef.current = true;
     setSaving(true);
@@ -210,21 +239,24 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
       }
     } catch {
       setError('휴식 기록을 저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');
-      return;
+      return false;
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
 
-    if (!save({ ...current.current, session: null })) return;
+    if (!save({ ...current.current, session: null })) return false;
     unlock();
+    // 휴식 팝업은 마칠 때 닫는다('항상'이면 멈춤 팝업으로 바뀐다).
+    window.electronAPI?.closeRestPopup?.();
     if (returnToWork) onReturn?.(active.returnActivityId);
+    return true;
   }
 
   const panel = editing ? <RestDialog key="setup" mode="setup" title="휴식 계획" error={error} onCancel={cancel}>
-    <RestSetup store={store} returnActivities={availableActivities} onStart={start} onCancel={cancel}
-      onSaveActivities={activities => save({ ...current.current, activities })} />
-  </RestDialog> : reviewing ? <RestDialog key="review" mode="review" title={session.action ? '복귀 후 첫 행동' : '휴식 종료'} error={error}>
+    <RestSetup store={store} returnActivities={availableActivities} onStart={start} onCancel={cancel} />
+  </RestDialog> : reviewing ? <RestDialog key="review" mode="review" title={session.action ? '복귀 후 첫 행동' : '휴식 종료'} error={error}
+    reveal={session.stopped === true && !session.finalizing}>
     <RestReview action={session.action} saving={saving} finalizing={session.finalizing}
       onEnd={() => finish(false)} onReturn={() => finish(true)} onExtend={extend} />
   </RestDialog> : session && (popupError || error) ? <p role="alert">{popupError || error}</p>

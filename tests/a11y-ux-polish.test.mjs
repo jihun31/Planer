@@ -54,12 +54,12 @@ test('ActivityManager는 reordering 중 삭제된 항목이 있어도 displayAct
 test('ScheduleSettings는 모든 타이머 설정 변경에 saveTimerPreference 헬퍼를 사용한다', () => {
   const source = fs.readFileSync('src/components/ScheduleSettings.jsx', 'utf8');
   const calls = source.match(/saveTimerPreference\(\(\) =>/g) || [];
-  assert.equal(calls.length, 6, '타이머 설정 6개 모두 saveTimerPreference를 사용해야 함');
+  assert.equal(calls.length, 4, '타이머 설정 4개 모두 saveTimerPreference를 사용해야 함');
   const inlineFailureSets = source.match(/setTimerFailure\('타이머 설정을 저장하지 못했습니다/g) || [];
   assert.equal(inlineFailureSets.length, 1, 'setTimerFailure 오류 문구는 헬퍼 1곳에만 있어야 함');
 });
 
-test('timerPreferences 훅들은 useBooleanPreference로 통합되었으며 기존 동작을 100% 유지한다', () => {
+test('timerPreferences 훅은 켜기/끄기·선택 설정을 저장하고, 예전 팝업 켜기/끄기 값을 팝업 표시로 읽는다', () => {
   const source = fs.readFileSync('src/features/planner/timerPreferences.js', 'utf8');
   const storage = new Map();
   let dispatched = 0;
@@ -80,65 +80,61 @@ test('timerPreferences 훅들은 useBooleanPreference로 통합되었으며 기�
   vm.runInContext(
     `${stripImports(source)}
     globalThis.hooks = {
-      useTimerPopupPreference,
+      useTimerPopupMode,
       useStudyGapPreference,
       useTimerPopupPosition,
-      useTimerSwitchPreference,
       useTimerCompactPreference,
-      useFlowRestPreference,
     };`,
     context
   );
 
   const {
-    useTimerPopupPreference,
+    useTimerPopupMode,
     useStudyGapPreference,
     useTimerPopupPosition,
-    useTimerSwitchPreference,
     useTimerCompactPreference,
-    useFlowRestPreference,
   } = context.hooks;
 
-  // 기본값 확인
-  assert.equal(useTimerPopupPreference('u1')[0], true);
+  // 기본값 확인: 팝업은 타이머가 돌 때만
+  assert.equal(useTimerPopupMode('u1')[0], 'run');
   assert.equal(useTimerCompactPreference('u1')[0], false);
   assert.equal(useStudyGapPreference('u1')[0], false);
-  assert.equal(useTimerSwitchPreference('u1')[0], false);
-  assert.equal(useFlowRestPreference('u1')[0], false);
   assert.equal(useTimerPopupPosition('u1')[0], 'right');
 
+  // 예전 팝업 켜기/끄기 값: 끔은 'off', 켬은 'run'
+  storage.set('planer:timer-popup:u1', 'false');
+  assert.equal(useTimerPopupMode('u1')[0], 'off');
+  storage.set('planer:timer-popup:u1', 'true');
+  assert.equal(useTimerPopupMode('u1')[0], 'run');
+
   // 값 저장 및 읽기
-  useTimerPopupPreference('u1')[1](false);
-  assert.equal(useTimerPopupPreference('u1')[0], false);
-  assert.equal(storage.get('planer:timer-popup:u1'), 'false');
+  useTimerPopupMode('u1')[1]('always');
+  assert.equal(useTimerPopupMode('u1')[0], 'always');
+  assert.equal(storage.get('planer:timer-popup-mode:u1'), 'always');
 
   useStudyGapPreference('u1')[1](true);
   assert.equal(useStudyGapPreference('u1')[0], true);
   assert.equal(storage.get('planer:study-gap-control:u1'), 'true');
 
-  useTimerSwitchPreference('u1')[1](true);
-  assert.equal(useTimerSwitchPreference('u1')[0], true);
-
   useTimerCompactPreference('u1')[1](false);
   assert.equal(useTimerCompactPreference('u1')[0], false);
 
-  useFlowRestPreference('u1')[1](true);
-  assert.equal(useFlowRestPreference('u1')[0], true);
-
   useTimerPopupPosition('u1')[1]('left');
   assert.equal(useTimerPopupPosition('u1')[0], 'left');
-  assert.equal(dispatched, 6);
+  assert.equal(dispatched, 4);
   useTimerPopupPosition('u1')[1]('top-left');
   assert.equal(useTimerPopupPosition('u1')[0], 'top-left');
 
   // 손상된 값은 기본값으로 폴백
-  storage.set('planer:timer-popup:u1', 'corrupted');
-  assert.equal(useTimerPopupPreference('u1')[0], true);
+  storage.set('planer:timer-popup-mode:u1', 'corrupted');
+  storage.set('planer:timer-popup:u1', 'false');
+  assert.equal(useTimerPopupMode('u1')[0], 'off');
   storage.set('planer:study-gap-control:u1', 'corrupted');
   assert.equal(useStudyGapPreference('u1')[0], false);
 
   // 잘못된 입력/uid 없음은 예외 발생
-  assert.throws(() => useTimerPopupPreference(null)[1](true), /Invalid timer preference/);
-  assert.throws(() => useTimerPopupPreference('u1')[1]('true'), /Invalid timer preference/);
-  assert.throws(() => useTimerPopupPosition('u1')[1]('center'), /Invalid timer position/);
+  assert.throws(() => useTimerPopupMode(null)[1]('run'), /Invalid timer preference/);
+  assert.throws(() => useTimerPopupMode('u1')[1](true), /Invalid timer preference/);
+  assert.throws(() => useStudyGapPreference('u1')[1]('true'), /Invalid timer preference/);
+  assert.throws(() => useTimerPopupPosition('u1')[1]('center'), /Invalid timer preference/);
 });

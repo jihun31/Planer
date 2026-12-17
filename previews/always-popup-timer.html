@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>팝업 타이머 항상 띄우기 미리보기</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothic', sans-serif; background: var(--background, #fff); color: var(--foreground, #1e293b); padding: 4px 0 28px; }
+  h1 { font-size: 1.15rem; margin-bottom: 4px; }
+  h2 { font-size: 1rem; margin: 30px 0 6px; }
+  h3.opt { font-size: .9rem; margin: 18px 0 8px; }
+  p.sub { font-size: .82rem; color: var(--muted-foreground, #64748b); margin-bottom: 12px; line-height: 1.6; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .bar > span { font-size: .75rem; font-weight: 700; color: var(--muted-foreground, #64748b); width: 64px; }
+  .bar button { font-family: inherit; font-size: .78rem; font-weight: 600; padding: 6px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 7px; background: var(--card, #fff); color: var(--card-foreground, #1e293b); cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+
+  .desk { position: relative; height: 600px; border-radius: var(--radius, 12px); background: linear-gradient(135deg, #334155, #1e293b); overflow: hidden; margin-top: 10px; }
+  .doc { position: absolute; left: 22px; top: 20px; width: 40%; color: #94a3b8; font-size: .75rem; line-height: 2; }
+  .slot { position: absolute; right: 16px; bottom: 16px; zoom: 1.3; }
+  .appwin { position: absolute; left: 22px; top: 22px; width: 330px; background: #fff; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.4); padding: 14px 16px; font-size: .8rem; color: #1e293b; line-height: 1.6; }
+  .appwin b { display: block; font-size: .9rem; margin-bottom: 4px; }
+  .appwin button { margin-top: 8px; font: inherit; font-weight: 700; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+  .log { font-size: .8rem; color: var(--muted-foreground, #475569); margin-top: 8px; min-height: 1.4em; }
+
+  /* ── 팝업 (electron/timer-popup.html 값 기준) ── */
+  .pop { --c: #6366f1; width: 176px; min-height: 128px; background: #fff; color: #1e293b; border: 2px solid var(--c); border-radius: 10px; overflow: hidden; user-select: none; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; box-shadow: 0 6px 18px rgba(0,0,0,.28); text-align: left; }
+  .header { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex-shrink: 0; animation: pulse 1.2s ease-in-out infinite; }
+  .dot.still { animation: none; opacity: .45; }
+  .name { font-size: .75rem; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .close { background: none; border: none; cursor: pointer; font-size: .75rem; color: #94a3b8; padding: 0 2px; line-height: 1; font-family: inherit; }
+  .close:hover { color: #ef4444; }
+  .back { background: none; border: none; cursor: pointer; font-size: .8rem; color: #64748b; padding: 0 2px 0 0; line-height: 1; font-family: inherit; }
+  .time { font-size: 1.55rem; font-weight: 800; text-align: center; letter-spacing: .03em; line-height: 1.1; color: var(--c); font-variant-numeric: tabular-nums; }
+  .label { font-size: .65rem; font-weight: 600; text-align: center; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 14px; max-width: 100%; }
+  .btn { align-self: center; padding: 4px 14px; line-height: 1.2; border-radius: 6px; font-family: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; background: none; border: 1.5px solid var(--c); color: var(--c); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .btn.fill { background: var(--c); color: #fff; }
+  .link { background: none; border: none; font-family: inherit; font-size: .62rem; font-weight: 600; color: #64748b; cursor: pointer; text-decoration: underline; padding: 0; }
+  /* 펫 그림 팝업 */
+  .pet-row { display: flex; align-items: center; gap: 8px; flex: 1; min-height: 0; }
+  .pet { flex: none; width: 84px; height: 84px; object-fit: contain; object-position: left bottom; }
+  .col { width: 96px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .pop.petmode { width: 216px; min-height: 0; }
+  .pop.petmode .btn { padding: 4px 10px; }
+  .pop.petmode .time { font-size: 1.35rem; }
+  .pop.petmode .label { font-size: 10px; }
+  .pop.over { background: #fff7ed; }
+
+  .pop.compact { width: 136px; min-height: 66px; padding: 6px 8px; justify-content: center; }
+  .pop.compact .header { gap: 4px; }
+  .pop.compact .dot { width: 6px; height: 6px; }
+  .pop.compact .name { font-size: 11.5px; }
+  .pop.compact .time { font-size: 13px; flex-shrink: 0; }
+  .pop.compact .btn { align-self: stretch; padding: 4px 0; font-size: 11.5px; }
+
+  /* 멈춤 */
+  .pop.idle { --c: #94a3b8; background: #f8fafc; }
+  .pop.idle .pet { filter: grayscale(1); opacity: .45; }
+  .pause { width: 14px; height: 14px; border-radius: 50%; background: #64748b; color: #fff; font-size: 7px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; letter-spacing: -.5px; }
+  .pop.compact .pause { width: 12px; height: 12px; font-size: 6px; }
+  .pop.idle .time { color: #64748b; }
+  .idle-ago { font-size: .62rem; font-weight: 600; color: #94a3b8; text-align: center; }
+  .quick { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+  .quick .chip { justify-content: flex-start; width: 100%; }
+  .gap-time { color: #b45309 !important; }
+  .gap-label { color: #b45309 !important; }
+  .pop.strip { width: 176px; min-height: 0; padding: 5px 8px; flex-direction: row; align-items: center; gap: 6px; }
+  .pop.strip .zz { font-size: .8rem; }
+  .pop.strip .name { font-size: 11px; color: #64748b; }
+  .pop.strip .play { border: none; background: #4f46e5; color: #fff; border-radius: 5px; font-family: inherit; font-size: 11px; font-weight: 700; padding: 3px 7px; cursor: pointer; white-space: nowrap; max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 정지 후 전환 칸 · 휴식 계획 (앱 대화창 모양을 줄인 것) */
+  .pop.panel { --c: #cbd5e1; width: 300px; gap: 8px; padding: 10px 12px 12px; border-width: 1.5px; }
+  .pop.panel .name { font-size: .9rem; font-weight: 800; }
+  .finished { display: flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 700; color: #1e293b; }
+  .finished i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .note { font-size: .68rem; color: #64748b; }
+  .group h4 { font-size: .66rem; font-weight: 700; color: #64748b; margin-bottom: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { --k: #6366f1; display: inline-flex; align-items: center; gap: 4px; font-family: inherit; font-size: .7rem; font-weight: 500; padding: 3px 8px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--k) 30%, #e2e8f0); background: color-mix(in srgb, var(--k) 8%, #fff); color: #1e293b; cursor: pointer; white-space: nowrap; }
+  .chip:hover, .chip:focus-visible { background: color-mix(in srgb, var(--k) 16%, #fff); outline: none; }
+  .chip[aria-pressed="true"] { border-color: var(--k); box-shadow: 0 0 0 1px var(--k); background: color-mix(in srgb, var(--k) 16%, #fff); }
+  .chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--k); flex: none; }
+  .chip.restplan::after { content: '›'; color: #94a3b8; margin-left: 1px; }
+  .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+  .actions button { font-family: inherit; font-size: .74rem; font-weight: 600; padding: 6px 12px; border-radius: 7px; cursor: pointer; border: 1px solid #e2e8f0; background: #fff; color: #1e293b; }
+  .actions button.primary { background: #6366f1; border-color: #6366f1; color: #fff; }
+  .actions button:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; }
+  .actions .spacer { flex: 1; }
+  .field { display: grid; gap: 5px; font-size: .72rem; }
+  .durs { display: flex; flex-wrap: wrap; gap: 4px; background: #f1f5f9; border-radius: 7px; padding: 6px; }
+  .durs button { font-family: inherit; font-size: .68rem; padding: 4px 7px; border-radius: 6px; border: 1px solid #e2e8f0; background: #fff; color: #1e293b; cursor: pointer; }
+  .durs button[aria-pressed="true"] { background: #6366f1; border-color: #6366f1; color: #fff; }
+  .durs input { width: 46px; font: inherit; font-size: .68rem; padding: 3px 5px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .field input.action { font-family: inherit; font-size: .72rem; padding: 6px 8px; border: 1.5px solid #e2e8f0; border-radius: 7px; }
+  .field input.action:focus { outline: none; border-color: #f59e0b; }
+  .sub-label { color: #64748b; font-size: .66rem; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .3; transform: scale(.6); } }
+
+  /* 상태 모음 */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .gallery.wide { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+  .cell { background: var(--muted, #f1f5f9); border-radius: var(--radius, 10px); padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .cell .pop { box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  .cell .pop .dot { animation: none; }
+  .cell p { font-size: .74rem; color: var(--muted-foreground, #475569); line-height: 1.55; text-align: center; }
+  .cell b { color: var(--foreground, #1e293b); }
+  .cell.pick { outline: 2px solid #4f46e5; }
+  .tag { display: inline-block; font-size: .66rem; font-weight: 700; background: #4f46e5; color: #fff; border-radius: 4px; padding: 0 5px; margin-left: 4px; }
+  ul.q { font-size: .8rem; line-height: 1.7; padding-left: 18px; color: var(--foreground, #1e293b); }
+</style>
+</head>
+<body>
+<h1>팝업 타이머 “항상” 미리보기</h1>
+<p class="sub">팝업이 늘 떠 있고, 정지하면 팝업 안에서 바로 다음 활동을 고릅니다. 통제의 <b>휴식</b> 배지를 누르면 팝업 안에서 휴식 계획이 열립니다.
+  휴식이 끝나도 앱으로 돌아가지 않고 <b>+지난 시간</b>으로 이어집니다. ✕는 지금처럼 타이머를 멈추고 앱을 엽니다.</p>
+
+<div id="demo-controls">
+<div class="bar"><span>팝업</span>
+  <button data-size="pet" aria-pressed="true">펫</button>
+  <button data-size="normal" aria-pressed="false">펫 없음</button>
+  <button data-size="compact" aria-pressed="false">최소화</button>
+</div>
+<div class="bar"><span>멈춤 보기</span><button id="toidle">지금 멈추기</button></div>
+<div class="bar"><span>시간</span>
+  <button id="ff1">+1분</button>
+  <button id="ff5">+5분</button>
+  <button id="ff30">+30분</button>
+  <button id="reset">처음부터</button>
+</div>
+<div class="desk">
+  <div class="doc">보고서_초안.docx<br>━━━━━━━━━━━━━━━━━━━━━━<br>━━━━━━━━━━━━━━━<br>━━━━━━━━━━━━━━━━━━━━━━━━<br>━━━━━━━━━━━━<br><br>━━━━━━━━━━━━━━━━━━━━<br>━━━━━━━━━━━━━━━━━━━━━━━━━━<br>━━━━━━━━━━━━━━━</div>
+  <div class="slot" id="slot"></div>
+</div>
+<p class="log" id="log"></p>
+</div>
+
+<h2>상태 한눈에</h2>
+<div class="gallery wide" id="gallery-panels"></div>
+<div class="gallery" id="gallery" style="margin-top:14px"></div>
+
+<h2>멈춤 (A안)</h2>
+<p class="sub">타이머가 꺼진 동안에도 팝업이 화면에 남으니 <b>눈에 덜 띄면서 다시 시작하기 쉬워야</b> 합니다. 펫은 휴식과 같은 잠든 그림(0단계)을 흑백·반투명으로 흐리게 하고, 제목 왼쪽 점 대신 ❚❚ 표시를 넣어 휴식과 구분합니다.</p>
+<div class="gallery" id="gallery-idle"></div>
+
+<h2>정해야 할 것</h2>
+<ul class="q">
+  <li><b>멈춤</b>: A안. 방금 쓴 두 활동을 한 번에 다시 시작하고, 나머지는 “다른 활동…”으로 전환 칸을 엽니다.</li>
+  <li><b>휴식 계획의 시간 관리 활동</b>: 방금 정지한 활동을 미리 골라 두었습니다. 정지 없이 멈춤에서 휴식 배지를 누르면 아무것도 고르지 않은 상태입니다.</li>
+  <li><b>“휴식 시작 (N분)” 버튼</b>: 지금처럼 계획 없이 바로 휴식을 시작합니다. 휴식 배지는 계획 화면을 거칩니다.</li>
+  <li><b>휴식이 끝난 뒤</b>: 주황 +시간, 복귀 후 첫 행동 문구, “▶ 개발” 버튼. 시간 관리 활동을 고르지 않았으면 버튼이 “다음 활동”이 되어 전환 칸을 엽니다.</li>
+  <li><b>전환 칸·계획 칸의 ✕</b>: 앱을 열고 팝업은 멈춤으로 갑니다(실행 중 ✕와 같은 규칙).</li>
+</ul>
+
+<script id="render">
+var PET = '../src/assets/pets/';
+var ACTS = {
+  planner: [['stock','주식','#e8793a'],['club','동아리','#4a84ea'],['lecture','강의','#6b7280'],['diary','일기','#dfb13a'],['eng','영어','#d6589a'],['read','독서','#4db3a6'],['gym','운동','#dc4f4f'],['dev','개발','#8b5cf6'],['prod','생산성','#8b5cf6']],
+  control: [['life','생활','#3461e0'],['move','이동','#3461e0'],['talk','연락','#3461e0'],['rest','휴식','#3461e0'],['hobby','취미','#3461e0'],['yt','유튜브','#c8393a'],['shorts','쇼츠·릴스','#c8393a'],['media','미디어','#c8393a'],['idle','빈둥','#c8393a']],
+};
+var ALL = [];
+Object.keys(ACTS).forEach(function (v) { ACTS[v] = ACTS[v].map(function (a) { var o = { id: a[0], name: a[1], color: a[2], view: v }; ALL.push(o); return o; }); });
+var find = function (id) { return ALL.find(function (a) { return a.id === id; }); };
+var REST_COLOR = '#6366f1', OVER_COLOR = '#ea580c';
+var pad = function (n) { return String(n).padStart(2, '0'); };
+var fmt = function (s) { s = Math.max(0, Math.floor(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? h + ':' + pad(m) + ':' + pad(x) : pad(m) + ':' + pad(x); };
+var restMinutes = function (act, sec) { return act && act.view === 'planner' && sec >= 300 ? Math.min(20, Math.max(5, Math.round(sec / 60 * 0.2))) : 0; };
+var chip = function (a, attr, pressed, extra) { return '<button class="chip' + (extra || '') + '" style="--k:' + a.color + '" ' + attr + (pressed === undefined ? '' : ' aria-pressed="' + pressed + '"') + '><i></i>' + a.name + '</button>'; };
+
+// 기본 팝업 뼈대: 펫이면 그림 + 오른쪽 칸, 최소화면 한 줄 머리 + 버튼
+function frame(o, v) {
+  var cls = ['pop'].concat(o.cls || []);
+  if (v.size === 'compact') {
+    cls.push('compact');
+    return '<div class="' + cls.join(' ') + '" style="--c:' + o.c + '"><div class="header">' + (o.mark || '<span class="dot' + (o.still ? ' still' : '') + '"></span>') + '<span class="name">' + (o.shortName || o.name) + '</span><span class="time' + (o.timeCls ? ' ' + o.timeCls : '') + '">' + o.time + '</span><button class="close" data-do="' + o.x + '" title="' + o.xTitle + '">✕</button></div>' + o.btn + '</div>';
+  }
+  var head = '<div class="header">' + (o.mark || '<span class="dot' + (o.still ? ' still' : '') + '"></span>') + '<span class="name">' + o.name + '</span><button class="close" data-do="' + o.x + '" title="' + o.xTitle + '">✕</button></div>';
+  var body = (o.timeHtml || '<div class="time' + (o.timeCls ? ' ' + o.timeCls : '') + '">' + o.time + '</div>') + (o.label === null ? '' : '<div class="label' + (o.labelCls ? ' ' + o.labelCls : '') + '">' + (o.label || '') + '</div>') + o.btn + (o.extra || '');
+  if (v.size === 'pet') {
+    cls.push('petmode');
+    return '<div class="' + cls.join(' ') + '" style="--c:' + o.c + '">' + head + '<div class="pet-row"><img class="pet" src="' + PET + 'deer-' + o.art + '.webp" alt=""><div class="col">' + body + '</div></div></div>';
+  }
+  return '<div class="' + cls.join(' ') + '" style="--c:' + o.c + '">' + head + body + '</div>';
+}
+
+function popup(s, now, v) {
+  if (s.mode === 'run') {
+    var t = fmt((now - s.start) / 1000);
+    return frame({ c: s.act.color, name: s.act.name, time: t, label: v.size === 'pet' ? null : s.startLabel + ' 시작', art: 4,
+      btn: '<button class="btn" data-do="stop">■ 정지</button>', x: 'xstop', xTitle: '정지하고 앱 열기' }, v);
+  }
+  if (s.mode === 'rest') {
+    var open = s.restEnd === null, left = open ? 0 : (s.restEnd - now) / 1000, over = !open && left <= 0;
+    var tr = open ? fmt((now - s.restStart) / 1000) : over ? '+' + fmt(-left) : fmt(Math.ceil(left));
+    var label = over ? (s.action || (s.restMin + '분 휴식 끝')) : v.size === 'pet' ? null : open ? '제한 없이 쉬는 중' : s.back ? '끝나면 ' + s.back.name : (s.action || '휴식 중');
+    var btn = over ? (s.back ? '<button class="btn fill" data-do="back" title="' + s.back.name + ' 시작">▶ ' + s.back.name + '</button>' : '<button class="btn fill" data-do="switch">다음 활동</button>')
+      : '<button class="btn" data-do="back">휴식 마치기</button>';
+    var extra = over && s.back ? '<button class="link" data-do="switch">다른 활동</button>' : '';
+    return frame({ cls: over ? ['over'] : [], c: over ? OVER_COLOR : REST_COLOR, name: over ? '휴식 끝' : '휴식', shortName: over ? '휴식 끝' : '휴식', still: over, time: tr, label: label, art: 0,
+      btn: btn, extra: v.size === 'compact' ? '' : extra, x: 'hide', xTitle: '숨기기' }, v);
+  }
+  if (s.mode === 'idle') return idle(s, now, v);
+  if (s.mode === 'plan') return plan(s, v);
+  // switch
+  var f = s.finished, rm = f ? restMinutes(f.act, f.sec) : 0;
+  var groups = [['planner', '기록'], ['control', '통제']].map(function (g) {
+    return '<div class="group"><h4>' + g[1] + '</h4><div class="chips">' + ACTS[g[0]].map(function (a) {
+      return a.id === 'rest' ? chip(a, 'data-do="plan"', undefined, ' restplan') : chip(a, 'data-pick="' + a.id + '"');
+    }).join('') + '</div></div>';
+  }).join('');
+  return '<div class="pop panel"><div class="header"><span class="name">' + (f ? '다음 활동' : '시작할 활동') + '</span><button class="close" data-do="xapp" title="앱 열기">✕</button></div>' +
+    (f ? '<div class="finished"><i style="background:' + f.act.color + '"></i>' + f.act.name + ' ' + fmt(f.sec) + ' 기록</div>' : '') +
+    (rm ? '<div class="note">일한 시간에 맞춰 ' + rm + '분 쉴 수 있어요.</div>' : '') + groups +
+    '<div class="actions"><button data-do="end"' + (rm ? '' : ' class="primary" data-focus') + '>종료</button>' + (rm ? '<button class="primary" data-do="flowrest" data-focus>휴식 시작 (' + rm + '분)</button>' : '') + '</div></div>';
+}
+
+// 휴식 계획: 휴식 활동 배지를 없애고, 휴식 시간 → 시간 관리 활동 → 복귀 후 첫 행동 순서
+function plan(s, v) {
+  var durs = [5, 10, 15, 30].map(function (m) { return '<button data-dur="' + m + '" aria-pressed="' + (s.dur === m) + '">' + m + '분</button>'; }).join('') +
+    (s.dur === 'custom' ? '<input type="number" min="1" max="600" data-custom value="' + (s.custom || '') + '" placeholder="분">' : '<button data-dur="custom" aria-pressed="false">직접 입력</button>') +
+    '<button data-dur="open" aria-pressed="' + (s.dur === 'open') + '">제한 없음</button>';
+  return '<div class="pop panel"><div class="header"><button class="back" data-do="planback" title="뒤로">←</button><span class="name">휴식 계획</span><button class="close" data-do="xapp" title="앱 열기">✕</button></div>' +
+    '<div class="field"><span>휴식 시간</span><div class="durs">' + durs + '</div></div>' +
+    '<div class="field"><span>시간 관리 활동 <span class="sub-label">· 휴식 뒤 돌아갈 활동</span></span><div class="chips">' + ACTS.planner.map(function (a) { return chip(a, 'data-ret="' + a.id + '"', s.ret === a.id); }).join('') + '</div></div>' +
+    '<div class="field"><span>복귀 후 첫 행동</span><input class="action" data-action maxlength="150" placeholder="예: 보고서 파일 열기" value="' + (s.action || '').replace(/"/g, '&quot;') + '"></div>' +
+    '<div class="actions"><button data-do="planback">취소</button><button class="primary" data-do="reststart">휴식 시작</button></div></div>';
+}
+
+// 멈춤: 점 대신 ⏸ 표시, 펫은 휴식과 같은 0단계를 흑백·반투명으로
+var PAUSE = '<span class="pause" aria-hidden="true">❚❚</span>';
+function idle(s, now, v) {
+  var mins = Math.floor((now - s.since) / 60000);
+  var ago = mins < 1 ? '방금 멈춤' : '멈춘 지 ' + mins + '분';
+  var recent = s.recent.slice(0, 2);
+  var style = v.idle;
+  if (style === 'C' && v.size !== 'compact') {
+    return '<div class="pop idle strip"><span class="zz">💤</span><span class="name">' + (mins < 1 ? '방금' : mins + '분') + '</span>' +
+      (recent[0] ? '<button class="play" data-pick="' + recent[0].id + '" title="' + recent[0].name + ' 시작">▶ ' + recent[0].name + '</button>' : '') +
+      '<button class="close" data-do="switch" title="다른 활동">▾</button></div>';
+  }
+  if (style === 'B') {
+    var gap = fmt((now - s.since) / 1000);
+    return frame({ cls: ['idle'], c: '#f59e0b', still: true, name: '기록 없는 시간', shortName: '빈 시간', time: gap, timeCls: 'gap-time', label: '통제로 기록될 시간', labelCls: 'gap-label', art: 0,
+      btn: recent[0] ? '<button class="btn fill" data-pick="' + recent[0].id + '" style="--c:' + recent[0].color + '">▶ ' + recent[0].name + '</button>' : '<button class="btn fill" data-do="switch" style="--c:#4f46e5">▶ 시작</button>',
+      extra: v.size === 'compact' ? '' : '<button class="link" data-do="switch">다른 활동</button>', x: 'xapp', xTitle: '앱 열기' }, v);
+  }
+  // A (기본) · 최소화에서는 A·C 모두 같은 한 줄
+  if (v.size === 'compact') {
+    return frame({ cls: ['idle'], c: '#94a3b8', mark: PAUSE, name: '멈춤', time: mins + '분', x: 'xapp', xTitle: '앱 열기',
+      btn: recent[0] ? '<button class="btn fill" data-pick="' + recent[0].id + '" style="--c:' + recent[0].color + '">▶ ' + recent[0].name + '</button>' : '<button class="btn fill" data-do="switch" style="--c:#4f46e5">▶ 시작</button>' }, v);
+  }
+  var quick = '<div class="quick">' + recent.map(function (a) { return chip(a, 'data-pick="' + a.id + '" title="' + a.name + ' 시작"').replace('<i></i>', '<i></i>▶ '); }).join('') + '</div>';
+  return frame({ cls: ['idle'], c: '#94a3b8', mark: PAUSE, name: '멈춤', art: 0, timeHtml: '<div class="idle-ago">' + ago + '</div>', label: null,
+    btn: quick, extra: '<button class="link" data-do="switch">다른 활동…</button>', x: 'xapp', xTitle: '앱 열기' }, v);
+}
+
+// 상태 모음 HTML (정적 그림으로도 쓴다)
+function galleries(T) {
+  var dev = find('dev'), eng = find('eng'), yt = find('yt');
+  var P = { size: 'pet', idle: 'A' };
+  var off = function (h) { return h.replace(/data-(do|pick|focus|dur|ret|custom|action)/g, 'data-x'); };
+  var cell = function (s, v, note, cls) { return '<div class="cell' + (cls ? ' ' + cls : '') + '">' + off(popup(s, T, v)) + '<p>' + note + '</p></div>'; };
+  return {
+    panels: [
+      cell({ mode: 'switch', finished: { act: dev, sec: 8 * 60 + 10 } }, P, '<b>기록 정지 직후</b><br>앱 대화창과 같은 배지 18개. 통제의 <b>휴식 ›</b>은 휴식 계획을 엽니다.'),
+      cell({ mode: 'plan', dur: 10, ret: 'dev', action: '' }, P, '<b>휴식 계획</b><br>휴식 활동 배지는 없앴고, 시간 관리 활동이 복귀 후 첫 행동보다 위로 올라갔습니다.'),
+    ].join(''),
+    states: [
+      cell({ mode: 'run', act: dev, start: T - 8 * 60000 - 10000, startLabel: '14:02' }, P, '<b>기록 중</b>'),
+      cell({ mode: 'rest', restMin: 10, restEnd: T + 6 * 60000 + 21000, back: dev }, P, '<b>휴식 중</b>'),
+      cell({ mode: 'rest', restMin: 10, restEnd: T - 2 * 60000 - 13000, back: dev, action: '보고서 파일 열기' }, P, '<b>휴식 끝, 이어서 셈</b><br>복귀 후 첫 행동이 작은 줄에.'),
+      cell({ mode: 'rest', restMin: 10, restEnd: T - 2 * 60000 - 13000, back: null }, P, '<b>휴식 끝 · 돌아갈 활동 없음</b><br>“다음 활동”이 전환 칸을 엽니다.'),
+      cell({ mode: 'run', act: dev, start: T - 8 * 60000, startLabel: '14:02' }, { size: 'normal' }, '<b>펫 없음 · 기록 중</b>'),
+      cell({ mode: 'rest', restMin: 10, restEnd: T - 2 * 60000 - 13000, back: dev }, { size: 'compact' }, '<b>최소화 · 휴식 초과</b>'),
+    ].join(''),
+    idle: [
+      cell({ mode: 'idle', since: T - 12 * 60000, recent: [dev, eng] }, { size: 'pet', idle: 'A' }, '<b>멈춤</b><br>방금 쓴 두 활동을 한 번에 다시 시작. 나머지는 “다른 활동…”.'),
+      cell({ mode: 'idle', since: T - 12 * 60000, recent: [dev, eng] }, { size: 'compact', idle: 'A' }, '<b>최소화 · 멈춤</b><br>마지막 활동 하나만.'),
+    ].join(''),
+  };
+}
+</script>
+<script>
+// ── 데모 ──
+var view = { size: 'pet', idle: 'A' };
+var offset = 0, state, recent = [], appOpen = '';
+var now = function () { return Date.now() + offset; };
+var hm = function (t) { var d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+var log = function (m) { document.getElementById('log').textContent = m; };
+function remember(a) { if (a.view !== 'planner') return; recent = [a].concat(recent.filter(function (x) { return x.id !== a.id; })).slice(0, 3); }
+function reset() {
+  offset = 0; appOpen = ''; recent = [find('eng')];
+  var t = now() - 8 * 60000 - 10000;
+  state = { mode: 'run', act: find('dev'), start: t, startLabel: hm(t) }; remember(state.act);
+  log('개발 기록 타이머가 8분째 돌고 있습니다. ■ 정지를 눌러 보세요.');
+}
+var lastHtml = '';
+function draw(force) {
+  var slot = document.getElementById('slot'), desk = slot.parentElement;
+  var win = desk.querySelector('.appwin');
+  if (appOpen && !win) { win = document.createElement('div'); win.className = 'appwin'; desk.append(win); }
+  if (win) { if (appOpen) win.innerHTML = '<b>Planner 앱</b>' + appOpen + '<br><button data-do="appclose">앱 창 내리기</button>'; else win.remove(); }
+  var html = popup(state, now(), view);
+  if (html === lastHtml && !force) return;
+  var keep = document.activeElement && slot.contains(document.activeElement) && /INPUT/.test(document.activeElement.tagName);
+  if (keep && !force) return;
+  slot.innerHTML = html; lastHtml = html;
+  if (state.mode === 'switch') { var f = slot.querySelector('[data-focus]'); if (f) f.focus(); }
+}
+function startAct(act, msg) {
+  remember(act);
+  state = { mode: 'run', act: act, start: now(), startLabel: hm(now()) };
+  log(msg || act.name + ' 타이머를 시작했습니다.'); draw(true);
+}
+function toIdle(msg) { state = { mode: 'idle', since: now(), recent: recent.slice() }; log(msg); }
+document.querySelector('.desk').addEventListener('click', function (e) {
+  var t = e.target;
+  var pick = t.closest('[data-pick]');
+  if (pick) { startAct(find(pick.dataset.pick)); return; }
+  var dur = t.closest('[data-dur]');
+  if (dur) { var v = dur.dataset.dur; state.dur = v === 'custom' || v === 'open' ? v : Number(v); draw(true); if (v === 'custom') document.querySelector('[data-custom]').focus(); return; }
+  var ret = t.closest('[data-ret]');
+  if (ret) { state.ret = state.ret === ret.dataset.ret ? '' : ret.dataset.ret; draw(true); return; }
+  var d = (t.closest('[data-do]') || {}).dataset; d = d && d.do;
+  if (!d) return;
+  if (d === 'stop') {
+    var sec = (now() - state.start) / 1000;
+    state = { mode: 'switch', finished: { act: state.act, sec: sec } };
+    log('정지했습니다. 앱을 거치지 않고 팝업이 전환 칸으로 펼쳐집니다.' + (restMinutes(state.finished.act, sec) ? ' Enter를 누르면 휴식이 시작됩니다.' : ''));
+  } else if (d === 'xstop') {
+    var s2 = (now() - state.start) / 1000;
+    remember(state.act);
+    appOpen = state.act.name + ' ' + fmt(s2) + ' 기록을 마치고 앱 창이 앞으로 왔습니다(지금과 같은 동작).';
+    toIdle('✕: 타이머를 멈추고 앱을 열었습니다. 팝업은 멈춤으로 남습니다.');
+  } else if (d === 'xapp') {
+    appOpen = '팝업의 ✕로 앱 창이 앞으로 왔습니다.'; toIdle('✕: 앱을 열고 팝업은 멈춤으로 돌아갑니다.');
+  } else if (d === 'appclose') { appOpen = '';
+  } else if (d === 'flowrest') {
+    var f = state.finished, m = restMinutes(f.act, f.sec);
+    state = { mode: 'rest', restMin: m, restStart: now(), restEnd: now() + m * 60000, back: f.act };
+    log(m + '분 휴식을 바로 시작했습니다. “+5분”으로 끝난 뒤를 확인해 보세요.');
+  } else if (d === 'plan') {
+    var fin = state.finished;
+    state = { mode: 'plan', dur: (fin && restMinutes(fin.act, fin.sec)) || 10, ret: fin && fin.act.view === 'planner' ? fin.act.id : '', action: '', prev: state };
+    log('휴식 배지를 눌러 휴식 계획이 열렸습니다. 시간 관리 활동은 방금 정지한 활동이 골라져 있습니다.');
+  } else if (d === 'planback') {
+    state = state.prev; log('전환 칸으로 돌아갔습니다.');
+  } else if (d === 'reststart') {
+    var minutes = state.dur === 'open' ? null : state.dur === 'custom' ? Number(state.custom) : state.dur;
+    if (state.dur === 'custom' && !(minutes > 0)) { log('직접 입력에 분을 넣어 주세요.'); return; }
+    state = { mode: 'rest', restMin: minutes, restStart: now(), restEnd: minutes === null ? null : now() + minutes * 60000, back: state.ret ? find(state.ret) : null, action: state.action };
+    log(minutes === null ? '제한 없이 휴식을 시작했습니다.' : minutes + '분 휴식을 시작했습니다.');
+  } else if (d === 'back') {
+    var over = state.restEnd !== null && state.restEnd <= now();
+    if (state.back) { startAct(state.back, (over ? '휴식을 마치고 ' : '휴식을 일찍 마치고 ') + state.back.name + '(으)로 돌아갔습니다.'); return; }
+    state = { mode: 'switch', finished: null }; log('돌아갈 활동이 없어 전환 칸을 열었습니다.');
+  } else if (d === 'end') {
+    if (state.finished) remember(state.finished.act);
+    toIdle('종료했습니다. 팝업은 멈춤으로 남습니다.');
+  } else if (d === 'switch') {
+    state = { mode: 'switch', finished: null }; log('시작할 활동을 고르세요.');
+  } else if (d === 'hide') {
+    log('휴식 중 ✕는 지금처럼 팝업만 숨깁니다(데모에서는 그대로 둡니다).'); return;
+  }
+  draw(true);
+});
+document.querySelector('.desk').addEventListener('input', function (e) {
+  if (e.target.matches('[data-action]')) state.action = e.target.value;
+  if (e.target.matches('[data-custom]')) state.custom = e.target.value;
+});
+document.addEventListener('keydown', function (e) {
+  if (state.mode !== 'switch' && state.mode !== 'plan') return;
+  if (e.key === 'Escape') { e.preventDefault(); document.querySelector('#slot [data-do="' + (state.mode === 'plan' ? 'planback' : 'end') + '"]').click(); }
+  if (e.key === 'Enter' && state.mode === 'plan' && e.target.matches('input')) { e.preventDefault(); document.querySelector('#slot [data-do="reststart"]').click(); }
+});
+function press(attr, val) { document.querySelectorAll('[' + attr + ']').forEach(function (x) { x.setAttribute('aria-pressed', String(x.getAttribute(attr) === val)); }); }
+document.querySelectorAll('[data-size]').forEach(function (b) { b.addEventListener('click', function () { view.size = b.dataset.size; press('data-size', view.size); draw(true); }); });
+document.getElementById('toidle').onclick = function () { if (state.mode === 'run') remember(state.act); toIdle('멈춤 상태입니다.'); draw(true); };
+document.getElementById('ff1').onclick = function () { offset += 60000; draw(); };
+document.getElementById('ff5').onclick = function () { offset += 5 * 60000; draw(); };
+document.getElementById('ff30').onclick = function () { offset += 30 * 60000; draw(); };
+document.getElementById('reset').onclick = function () { reset(); draw(true); };
+reset(); draw(true);
+setInterval(function () { draw(); }, 250);
+
+var G = galleries(Date.now());
+document.getElementById('gallery-panels').innerHTML = G.panels;
+document.getElementById('gallery').innerHTML = G.states;
+document.getElementById('gallery-idle').innerHTML = G.idle;
+</script>
+</body>
+</html>
