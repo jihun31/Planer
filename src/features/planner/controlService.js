@@ -1,6 +1,6 @@
 import {
   collection, addDoc, deleteDoc, doc, query, where, onSnapshot,
-  serverTimestamp, updateDoc, writeBatch, getDocs,
+  serverTimestamp, updateDoc, writeBatch, getDocs, getDocsFromCache,
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { controlColor } from './controlColors.mjs';
@@ -14,11 +14,13 @@ export const subscribeControlActivities = (uid, cb, onError) => onSnapshot(
   onError,
 );
 
-export async function readStudyBlocks(uid, dates) {
+// cached: 서버를 기다리지 않고 이 기기에 보관된 기록만 읽는다.
+export async function readStudyBlocks(uid, dates, { cached = false } = {}) {
+  const readDocs = cached ? getDocsFromCache : getDocs;
   const uniqueDates = [...new Set(dates)];
   const groups = [];
   for (let i = 0; i < uniqueDates.length; i += 30) groups.push(uniqueDates.slice(i, i + 30));
-  const snapshots = await Promise.all(groups.map(group => getDocs(query(
+  const snapshots = await Promise.all(groups.map(group => readDocs(query(
     collection(db, 'scheduleBlocks'), where('uid', '==', uid), where('date', 'in', group),
   ))));
   return snapshots.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isStudyBlock));

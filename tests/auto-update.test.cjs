@@ -19,7 +19,7 @@ function harness({ allowed = true } = {}) {
     setTimeout(fn, ms) { this.timeouts.push([fn, ms]); return 1; }, setInterval(fn, ms) { this.intervals.push([fn, ms]); return 2; },
     clearTimeout() {}, clearInterval() {} };
   const warnings = [];
-  const api = setupAutoUpdate({ autoUpdater: updater, ipcMain, isAllowed: () => allowed, getWindow: () => win,
+  const api = setupAutoUpdate({ autoUpdater: updater, ipcMain, isAllowed: () => allowed, getWindow: () => win, isBlocked: () => false,
     logger: { warn: (...a) => warnings.push(a) }, timers });
   return { updater, handlers, listeners, sent, timers, warnings, api };
 }

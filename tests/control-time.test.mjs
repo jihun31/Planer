@@ -95,3 +95,38 @@ test('overlap uses half-open minute intervals and handles legacy study blocks', 
   assert.equal(overlapsStudy({ date: '2026-10-11', startMin: 15, endMin: 30 }, study), true);
   assert.equal(overlapsStudy({ date: '2026-10-12', startMin: 15, endMin: 30 }, study), false);
 });
+
+// 공부 타이머 10:00~11:00(120~180분)을 저장한다. cached: PC에 보관된 같은 날 기록, 오류면 읽기 실패.
+async function saveStudyTimer(cached) {
+  const writes = [];
+  const { usePlanner: renderPlanner } = await importService('src/features/planner/usePlanner.js', {
+    db: {},
+    usePlannerRecords: () => ({ studyActivities: [], studyBlocks: [] }),
+    collection: (_db, name) => name, where: (...parts) => parts, query: (...parts) => parts,
+    getDocs: () => assert.fail('서버 응답을 기다리면 오프라인 저장이 늦어진다'),
+    getDocsFromCache: async () => {
+      if (cached instanceof Error) throw cached;
+      return { docs: cached.map(({ id, ...data }) => ({ id, data: () => data })) };
+    },
+    doc: (_db, _name, id) => id, serverTimestamp: () => 0,
+    writeBatch: () => ({ set: (id, data) => writes.push([id, data.startMin, data.endMin]), commit: async () => {} }),
+  });
+  await renderPlanner('alice', 2026, 9, '2026-10-12').saveTimer({
+    startTs: 99, segments: [{ date: '2026-10-12', startMin: 120, endMin: 180 }], metadata: { activityId: 'a' },
+  });
+  return writes;
+}
+
+test('study timer skips time already recorded by hand, but not control time', async () => {
+  const day = { date: '2026-10-12' };
+  assert.deepEqual(await saveStudyTimer([
+    { id: 'manual', ...day, kind: 'study', startMin: 120, endMin: 150 },
+    { id: 'rest', ...day, kind: 'control', startMin: 160, endMin: 170 },
+  ]), [['alice_timer_99_0', 150, 180]]);
+});
+
+test('study timer retry keeps its own saved record, and a failed overlap check still saves', async () => {
+  const full = [['alice_timer_99_0', 120, 180]];
+  assert.deepEqual(await saveStudyTimer([{ id: 'alice_timer_99_0', date: '2026-10-12', kind: 'study', startMin: 120, endMin: 180 }]), full);
+  assert.deepEqual(await saveStudyTimer(new Error('cache unavailable')), full);
+});

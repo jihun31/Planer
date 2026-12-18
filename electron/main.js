@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, screen, Notification, powerMonitor, session } = require('electron');
+const { app, BrowserWindow, dialog, shell, ipcMain, screen, Notification, powerMonitor, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -174,6 +174,18 @@ function createMainWindow() {
   mainWindow.webContents.on('did-create-window', win => {
     win.webContents.on('will-navigate', event => event.preventDefault());
     win.webContents.setWindowOpenHandler(openExternalLink);
+  });
+  // 화면을 새로 불러오면 메모리에만 있던 타이머도 사라진다.
+  contents.on('did-navigate', () => { timerRunning = false; });
+  mainWindow.on('close', event => {
+    if (!timerRunning) return;
+    revealMain(); // 타이머를 켜면 창이 내려가 있어, 그대로 물으면 질문이 보이지 않는다.
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning', title: 'Planner', buttons: ['기록하지 않고 종료', '취소'], defaultId: 1, cancelId: 1, noLink: true,
+      message: '타이머가 켜져 있어요. 그래도 종료할까요?',
+      detail: '지금 종료하면 켜 둔 타이머의 시간이 기록되지 않아요. 기록하려면 취소하고 타이머를 먼저 정지해 주세요.',
+    });
+    if (choice !== 0) event.preventDefault();
   });
   mainWindow.on('closed', () => {
     loginSession?.cancel();
@@ -498,7 +510,7 @@ ipcMain.handle('notes:youtube-title', async (event,id) => {
 ipcMain.on('window:minimize-main', event => { if (fromMain(event)) mainWindow.minimize(); });
 // 내려가 있는 앱에 확인 창(학습 사이 빈 시간 기록 등)이 뜨면 앞으로 가져온다.
 ipcMain.on('window:reveal-main', event => { if (fromMain(event)) revealMain(); });
-// 켜 둔 기록·통제 타이머가 있는지(메모리에만 있어 앱을 끄면 사라진다). 설치 종료 요청 때 본다.
+// 켜 둔 기록·통제 타이머가 있는지(메모리에만 있어 앱을 끄면 사라진다). 창 닫기·업데이트·설치 종료 요청 때 본다.
 ipcMain.on('timer:running', (event, running) => { if (fromMain(event)) timerRunning = running === true; });
 // 타이머 팝업을 여는 유일한 통로. 타이머를 시작할 때는 메인 창을 내리고,
 // 이미 도는 타이머를 팝업으로 옮길 때는 { minimize: false }로 창을 그대로 둔다.
@@ -751,6 +763,16 @@ ipcMain.on('focus:end-alert', (event, data) => {
   notification.on('close', () => { if (nudgeNotifications.get('focus-end') === notification) nudgeNotifications.delete('focus-end'); });
   notification.show();
 });
+// '지금 다시 시작'을 눌렀을 때 켜 둔 타이머가 있으면 알리고 설치를 막는다.
+function updateBlockedByTimer() {
+  if (!timerRunning) return false;
+  dialog.showMessageBox(mainWindow, {
+    type: 'info', title: 'Planner', buttons: ['확인'],
+    message: '타이머가 켜져 있어 업데이트를 설치하지 않았어요.',
+    detail: '타이머를 정지한 뒤 「지금 다시 시작」을 다시 눌러 주세요.',
+  });
+  return true;
+}
 // 켜 둔 타이머가 있으면 끄지 않고 알린다. 설치 스크립트는 앱이 꺼지지 않으면 설치를 멈춘다.
 function quitForInstall() {
   if (!timerRunning) { app.quit(); return; }
@@ -788,7 +810,7 @@ app.whenReady().then(() => {
   if (!isDev) {
     try {
       const { autoUpdater } = require('electron-updater');
-      stopAutoUpdate = require('./auto-update.cjs').setupAutoUpdate({ autoUpdater, ipcMain, isAllowed: fromMain, getWindow: () => mainWindow }).stop;
+      stopAutoUpdate = require('./auto-update.cjs').setupAutoUpdate({ autoUpdater, ipcMain, isAllowed: fromMain, getWindow: () => mainWindow, isBlocked: updateBlockedByTimer }).stop;
       autoUpdateRegistered = true;
     } catch (error) { console.warn('[auto-update] 시작 실패', error?.message || error); }
   }

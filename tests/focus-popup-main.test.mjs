@@ -6,12 +6,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import * as url from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-function launchMain() {
+function launchMain({ packaged = false } = {}) {
+  const dialogs = [], updater = Object.assign(new EventEmitter(), { installs: 0, checkForUpdates: async () => {}, quitAndInstall() { this.installs++; } });
+  const dialogAnswer = { button: 1 };
   const handlers = new Map(), invokes = new Map(), windows = [], notifications = [], appEvents = new Map(), quits = [];
   class FakeWindow {
     constructor({ width, height, show = true }) {
@@ -19,7 +22,7 @@ function launchMain() {
       this.size = [width, height];
       this.webContents = {
         mainFrame: { url: '' },
-        on() {}, once: (name, cb) => this.loadEvents.set(name, cb), setWindowOpenHandler() {}, isLoading: () => false,
+        on: (name, cb) => this.loadEvents.set(name, cb), once: (name, cb) => this.loadEvents.set(name, cb), setWindowOpenHandler() {}, isLoading: () => false,
         send: (name, data) => this.sent.push({ name, data }),
       };
       windows.push(this);
@@ -32,7 +35,12 @@ function launchMain() {
     isDestroyed() { return this.dead; }
     isMinimized() { return !!this.minimized; }
     isVisible() { return this.visible; }
-    close() { this.events.get('close')?.(); this.dead = true; this.events.get('closed')?.(); }
+    close() {
+      let prevented = false;
+      this.events.get('close')?.({ preventDefault() { prevented = true; } });
+      if (prevented) return;
+      this.dead = true; this.events.get('closed')?.();
+    }
     destroy() { this.dead = true; this.events.get('closed')?.(); }
     hide() { this.visible = false; }
     show() { this.visible = true; }
@@ -55,9 +63,13 @@ function launchMain() {
     __dirname: path.resolve('electron'),
     require(name) {
       if (name === 'electron') return {
-        app: { isPackaged: false, whenReady: () => ({ then: fn => fn() }), on: (name, cb) => appEvents.set(name, cb), setAppUserModelId() {}, requestSingleInstanceLock: () => true, quit: () => quits.push(1) },
+        app: { isPackaged: packaged, getPath: () => path.resolve('.tmp'), setAsDefaultProtocolClient() {}, whenReady: () => ({ then: fn => fn() }), on: (name, cb) => appEvents.set(name, cb), setAppUserModelId() {}, requestSingleInstanceLock: () => true, quit: () => quits.push(1) },
         BrowserWindow: FakeWindow, shell: { openExternal: () => Promise.resolve() },
         ipcMain: { on: (key, cb) => handlers.set(key, cb), handle: (key, cb) => invokes.set(key, cb) },
+        dialog: {
+          showMessageBoxSync: (_win, options) => { dialogs.push(options); return dialogAnswer.button; },
+          showMessageBox: async (_win, options) => { dialogs.push(options); return { response: 0 }; },
+        },
         powerMonitor: { on() {} }, Notification: FakeNotification,
         session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
         screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display], getDisplayMatching: () => display, getDisplayNearestPoint: () => display },
@@ -66,6 +78,7 @@ function launchMain() {
       if (name === 'node:url') return url;
       if (name === 'node:fs') return { readFileSync() { throw Error('No OAuth config'); } };
       if (name === './google-auth.cjs') return {};
+      if (name === 'electron-updater') return { autoUpdater: updater };
       // 우클릭 메뉴 창은 같은 가짜 electron으로 실행한다.
       if (name === './timer-menu.cjs') {
         const module = { exports: {} };
@@ -75,7 +88,7 @@ function launchMain() {
       if (name === './window-state.cjs') return { loadWindowState: () => ({ bounds: { width: 1280, height: 800 }, maximized: false }), trackWindowState() {} };
       if (name === './note-image-store.cjs') return { registerNoteImages() {} };
       if (name === './gallery-store.cjs') return { createGalleryStore: () => ({ watch: () => () => {} }), registerGalleryIpc() {} };
-      if (['./rest-reminder.cjs', './checkin-toast.cjs', './nudge-toast.cjs', './gallery-view.cjs'].includes(name)) return require(`../electron/${name.slice(2)}`);
+      if (['./rest-reminder.cjs', './checkin-toast.cjs', './nudge-toast.cjs', './gallery-view.cjs', './auto-update.cjs'].includes(name)) return require(`../electron/${name.slice(2)}`);
       throw Error('Unexpected require ' + name);
     },
     URL, AbortSignal, encodeURIComponent, setTimeout, clearTimeout, process: { platform: 'win32' }, fetch: async () => ({ ok: false }),
@@ -83,7 +96,7 @@ function launchMain() {
   vm.runInNewContext(fs.readFileSync('electron/main.js', 'utf8'), context);
   const main = windows[0];
   const eventFor = win => ({ sender: win.webContents, senderFrame: win.webContents.mainFrame });
-  return { handlers, invokes, windows, notifications, main, eventFor, appEvents, quits };
+  return { handlers, invokes, windows, notifications, main, eventFor, appEvents, quits, dialogs, dialogAnswer, updater };
 }
 
 const SESSION = { key: 'g1/s1', title: '벼락치기', durationMin: 25, choices: [{ id: 'lecture', name: '강의' }, { id: 'math', name: '수학' }], choice: 'math',
@@ -366,4 +379,48 @@ test('설치 종료 요청: 켜 둔 타이머가 없으면 앱을 끄고, 있으
   handlers.get('timer:running')(eventFor(main), false);
   secondInstance({}, ['Planer.exe', '--quit-for-install']);
   assert.equal(quits.length, 2);
+});
+
+test('창 닫기: 켜 둔 타이머가 없으면 바로 닫고, 있으면 한 번 물어 취소하면 남기고 확인하면 닫는다', () => {
+  const idle = launchMain();
+  idle.main.close();
+  assert.equal(idle.main.dead, true);
+  assert.equal(idle.dialogs.length, 0, 'Asked without a running timer');
+
+  const { handlers, main, eventFor, dialogs, dialogAnswer } = launchMain();
+  handlers.get('timer:running')(eventFor(main), true);
+  main.minimized = true; // 타이머를 시작하면 메인 창은 내려가 있다
+  main.close();
+  assert.equal(main.dead, false, 'Closed and lost the running timer');
+  assert.equal(main.minimized, false, 'Asked behind a minimized window');
+  assert.equal(dialogs.length, 1);
+  assert.equal(dialogs[0].cancelId, 1);
+  dialogAnswer.button = 0;
+  main.close();
+  assert.equal(main.dead, true);
+  assert.equal(dialogs.length, 2, 'Asked twice after confirming');
+});
+
+test('창 닫기: 화면을 새로 불러오면 타이머가 사라졌으므로 묻지 않는다', () => {
+  const { handlers, main, eventFor, dialogs } = launchMain();
+  handlers.get('timer:running')(eventFor(main), true);
+  main.loadEvents.get('did-navigate')?.();
+  main.close();
+  assert.equal(main.dead, true);
+  assert.equal(dialogs.length, 0);
+});
+
+test('업데이트 지금 다시 시작: 켜 둔 타이머가 있으면 설치하지 않고 알린다', () => {
+  const { handlers, main, eventFor, dialogs, updater, appEvents } = launchMain({ packaged: true });
+  try {
+    updater.emit('update-downloaded', { version: '9.9.9' });
+    handlers.get('timer:running')(eventFor(main), true);
+    handlers.get('update:install')(eventFor(main));
+    assert.equal(updater.installs, 0, 'Installed while a timer was running');
+    assert.equal(dialogs.length, 1);
+    handlers.get('timer:running')(eventFor(main), false);
+    handlers.get('update:install')(eventFor(main));
+    assert.equal(updater.installs, 1);
+    assert.equal(dialogs.length, 1);
+  } finally { appEvents.get('before-quit')(); }
 });

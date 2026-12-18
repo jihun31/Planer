@@ -23,13 +23,20 @@ function useReturnTimer(target, activities, start) {
   }, [target, activities, start]);
 }
 
+// 앱을 켜기 전에 이미 끝난 휴식은 정해 둔 끝 시각으로 굳힌다(앱을 꺼 둔 시간은 기록하거나 연장하지 않는다).
+function readAtStart(uid) {
+  const store = read(uid);
+  return store.session && hasEnded(store.session, performance.timeOrigin)
+    ? { ...store, session: { ...store.session, finalizing: true } } : store;
+}
+
 // buildPet(startTs): 팝업에 넣을 펫 그림({ arts, schedule }, 0단계 그림 고정) 또는 null(펫 끔·그림 준비 전).
 // floatEnabled: Electron이 아닐 때 앱 안 떠 있는 카드를 띄울지(타이머 팝업 설정).
 // always: 타이머 팝업 '항상'. 팝업의 휴식 마치기·다른 활동이 앱을 거치지 않고 팝업 안의 다음 활동 칸으로 이어진다.
 // 휴식이 끝나도 팝업은 닫지 않고 +지난 시간을 센다. 그 뒤에 마치면 실제로 마친 시각까지 휴식으로 기록한다.
 function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlock, returnActivities = [], onSaveTimer, onReturn,
   buildPet = null, floatEnabled = false, always = false }) {
-  const [store, setStore] = useState(() => enabled ? read(uid) : null);
+  const [store, setStore] = useState(() => enabled ? readAtStart(uid) : null);
   const [editing, setEditing] = useState(false);
   const [observedTime, setObservedTime] = useState(Date.now);
   const [error, setError] = useState('');

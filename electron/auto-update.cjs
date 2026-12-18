@@ -3,7 +3,7 @@
 const CHECK_DELAY_MS = 10 * 1000;            // 앱을 켜고 10초 뒤 첫 확인
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 이후 4시간마다
 
-function setupAutoUpdate({ autoUpdater, ipcMain, isAllowed, getWindow, logger = console, timers = globalThis }) {
+function setupAutoUpdate({ autoUpdater, ipcMain, isAllowed, getWindow, isBlocked, logger = console, timers = globalThis }) {
   let state = { status: 'idle' }; // idle | checking | downloading | ready | error
   const setState = (next) => {
     state = next;
@@ -32,7 +32,7 @@ function setupAutoUpdate({ autoUpdater, ipcMain, isAllowed, getWindow, logger = 
 
   ipcMain.handle('update:get-state', (event) => (isAllowed(event) ? state : null));
   ipcMain.on('update:install', (event) => {
-    if (!isAllowed(event) || state.status !== 'ready') return;
+    if (!isAllowed(event) || state.status !== 'ready' || isBlocked()) return;
     // 조용히 설치하고 설치가 끝나면 앱을 다시 켬
     autoUpdater.quitAndInstall(true, true);
   });

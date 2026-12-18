@@ -1,6 +1,8 @@
 import {
   addActivity, deleteActivity, addBlock, deleteBlock, updateActivityOrder, updateActivityColor, saveTimer,
 } from "./plannerService";
+import { readStudyBlocks } from './controlService';
+import { excludeStudyTime } from './controlTime.mjs';
 import { usePlannerRecords } from './usePlannerRecords';
 
 export const usePlanner = (uid, year, month, selectedDate) => {
@@ -23,7 +25,13 @@ export const usePlanner = (uid, year, month, selectedDate) => {
         ...data, activityName: activity.name, activityColor: activity.color,
       } : data);
     },
-    saveTimer: data => saveTimer(uid, data),
+    // 타이머가 도는 동안 손으로 넣은 공부 기록과 겹친 시간은 뺀다. 확인하지 못해도 저장은 한다.
+    saveTimer: async data => {
+      const recorded = await readStudyBlocks(uid, data.segments.map(segment => segment.date), { cached: true }).catch(() => []);
+      // 저장을 재시도할 때 같은 타이머가 이미 저장한 문서는 겹침이 아니다.
+      const others = recorded.filter(block => !block.id.startsWith(`${uid}_timer_${data.startTs}_`));
+      return saveTimer(uid, { ...data, segments: excludeStudyTime(data.segments, others) });
+    },
     deleteBlock,
     updateActivityOrder: (ids) => updateActivityOrder(ids),
     updateActivityColor: (activity, color) => updateActivityColor(activity, color),
