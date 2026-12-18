@@ -46,6 +46,7 @@ import { useLivePet } from './features/pet/useLivePet';
 import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart } from './features/planner/runningTimer';
 import { useTimerHandoff } from './features/planner/useTimerHandoff';
 import { useAlwaysTimerPopup } from './features/planner/useAlwaysTimerPopup';
+import { useTodayPlans } from './features/tasks/useTodayPlans';
 import { useTimerPopupMenu } from './features/planner/timerPopupWindow';
 import { useAppGuide } from './features/guide/useAppGuide';
 import StartChecklist from './components/guide/StartChecklist';
@@ -110,7 +111,15 @@ function App() {
   const controlVisible = tabVisibility.control;
   const { restTarget, flowRest, switchTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest } = useTimerHandoff({
     uid: user?.uid, viewShown, activateView, openView, controlVisible });
-  useAlwaysTimerPopup({ uid: user?.uid, timerPet, openView, switchTimer, startFlowRest });
+  // 오늘 탭처럼, 목표 마일스톤에서 보낸 할 일을 체크하면 목표 탭의 마일스톤도 함께 바꾼다.
+  const toggleTodayTask = async (id, completed, task) => {
+    await tasksData.toggleTask(id, completed);
+    if (task?.questId && task?.subId) handleSyncQuestSub(task.questId, task.subId, !completed);
+  };
+  const todayPlanProps = { tasks: tasksData.tasks, onToggle: toggleTodayTask, habits: tabVisibility.habits ? habitsData.habits : NO_HABITS,
+    onSetHabitLog: habitsData.setLog, uid: user?.uid, groupPlans, onToggleGroupPlan: toggleGroupPlan };
+  const todayPlans = useTodayPlans(todayPlanProps);
+  useAlwaysTimerPopup({ uid: user?.uid, timerPet, openView, switchTimer, startFlowRest, todayPlans });
   useTimerPopupMenu(user?.uid);
 
   useSubViewKeys(!isWebApp && !loading && Boolean(user) && settingsUser !== user.uid, tabs, currentView, next => {
@@ -127,7 +136,7 @@ function App() {
 
   const showLearningSummary = Boolean(tabOfView(tabs, 'season'));
   const plannerProps = { uid: user.uid, scheduleHistory, settingsReady, settingsError, controlAvailable: controlVisible, onTimerSwitch: switchTimer, onTimerPrompt: showTimerPrompt,
-    onFlowRest: startFlowRest, timerPet, focusTimer: isWebApp,
+    onFlowRest: startFlowRest, todayPlans, timerPet, focusTimer: isWebApp,
     arrowHint, onArrowUsed: arrowHint ? () => updateGuide({ arrowHintUsed: true }) : undefined };
   const afterBlockMigration = content => blockMigration.ready ? content
     : <BlockMigrationNotice error={blockMigration.error} retry={blockMigration.retry} />;
@@ -206,9 +215,7 @@ function App() {
           views={routeService.views.map(id => tabOfView(tabs, id)?.views.find(view => view.id === id)).filter(Boolean)}
           onView={selectView} onBack={() => setMobileRoute({ page: mobileRoute.back || 'home' })} />}
         {startShown && <StartChecklist steps={startSteps} actions={startActions} onClose={() => updateGuide({ startClosed: true })} />}
-        {(viewShown === 'planner' || viewShown === 'control') && <TaskReminder key={user.uid} tasks={tasksData.tasks} onToggle={tasksData.toggleTask}
-          habits={tabVisibility.habits ? habitsData.habits : NO_HABITS} onSetHabitLog={habitsData.setLog}
-          uid={user.uid} groupPlans={groupPlans} onToggleGroupPlan={toggleGroupPlan} />}
+        {(viewShown === 'planner' || viewShown === 'control') && <TaskReminder key={user.uid} {...todayPlanProps} />}
         {availableViews(tabContext).map(view => <div key={view.id} hidden={viewShown !== view.id}>
           {openedViews[view.id] && <ErrorBoundary scope={view.label || '화면'} resetKey={`${user.uid}-${view.id}`}>
             <Suspense fallback={viewLoading}>{panels[view.id]()}</Suspense>

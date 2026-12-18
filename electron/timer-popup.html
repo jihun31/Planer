@@ -249,6 +249,24 @@
     body[data-mode="idle"][data-compact="true"] #always { justify-content: center; }
     #always .time-mini { font-size: 13px; font-weight: 800; color: #64748b; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
+    /* 남은 하루 계획(멈춤 칸은 다음 한 개, 다음 활동 칸은 2개). 미리보기: previews/next-plan-popup.html */
+    body[data-mode="idle"][data-tall="true"] { height: auto; }
+    .plans { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 9px; display: grid; gap: 5px; min-width: 0; }
+    .plans h4 { font-size: 0.68rem; font-weight: 700; color: #92400e; display: flex; justify-content: space-between; }
+    .plan-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; max-height: 190px; overflow-y: auto; }
+    .plans label { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 600; color: #1e293b; cursor: pointer; -webkit-app-region: no-drag; }
+    .plans label span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .plans label em { font-style: normal; font-size: 0.62rem; color: #b45309; flex: none; }
+    .plans label.done span { text-decoration: line-through; color: #64748b; }
+    .plans input { width: 13px; height: 13px; flex: none; accent-color: #6366f1; }
+    .plans-more { background: none; border: none; font-size: 0.66rem; font-weight: 600; color: #92400e; text-align: left; text-decoration: underline; cursor: pointer; }
+    .plans-error { font-size: 0.64rem; font-weight: 600; color: #b91c1c; }
+    .plans-done { font-size: 0.68rem; font-weight: 600; color: #15803d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body:not([data-panel="true"]) .plans { padding: 5px 7px; gap: 3px; }
+    body:not([data-panel="true"]) .plans h4 { font-size: 0.62rem; }
+    body:not([data-panel="true"]) .plans label { font-size: 0.7rem; }
+    body:not([data-panel="true"]) .plans-done { font-size: 0.62rem; text-align: center; }
+
     /* 다음 활동·휴식 계획 칸: 창을 넓혀(300px) 내용 높이만큼 키운다. */
     body[data-panel="true"] { height: auto; width: 300px; border-width: 1.5px; border-color: #cbd5e1; background: #ffffff; padding: 10px 12px 12px; }
     body[data-panel="true"] #always { gap: 8px; }

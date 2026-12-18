@@ -55,7 +55,7 @@ function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse
 }
 
 function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivityRef, control = false,
-  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null,
+  restAvailable, returnActivities, onRestReturn, restTarget, switchGroups, onSwitch, switchTarget, onSwitchPrompt, onFlowRest, flowRestTarget, todayPlans, petProgress = null, timerPet = null,
   focusScreen = false }) {
   const [popupMode] = useTimerPopupMode(uid);
   const popupEnabled = popupMode !== 'off';
@@ -535,7 +535,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         startLabel={startLabel} saving={saving} onCollapse={() => setFocusOpen(false)} onStop={handleStop} session={sessionLine} />, document.body)}
 
       {switchPrompt && <TimerSwitchDialog finished={switchPrompt} groups={onSwitch ? switchGroups ?? [] : []}
-        rest={switchPrompt.rest} onClose={() => setSwitchPrompt(null)}
+        rest={switchPrompt.rest} plans={todayPlans} onClose={() => setSwitchPrompt(null)}
         onRest={request => { setSwitchPrompt(null); onFlowRest?.(request); }}
         onPick={(view, activityId) => { setSwitchPrompt(null); onSwitch(view, activityId); }} />}
 

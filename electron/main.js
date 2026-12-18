@@ -271,10 +271,19 @@ function readAlwaysPopup(raw) {
   } : null;
   // restMinutes: 휴식 계획 칸이 처음 고르고 있을 시간(마지막으로 고른 시간, null이면 제한 없음)
   const restMinutes = Number.isInteger(raw.restMinutes) && raw.restMinutes >= 1 && raw.restMinutes <= 1440 ? raw.restMinutes : null;
-  return { groups, recent, prompt, restMinutes, compact: raw.compact === true, position: timerPositionOf(raw.position) };
+  // plans: 지금 시간대까지의 하루 계획(src/features/tasks/useTodayPlans.js의 due)
+  const isPlanKey = value => typeof value === 'string' && value && value.length <= 400;
+  const plans = raw.plans && Array.isArray(raw.plans.items) && ['오전', '오후', '저녁'].includes(raw.plans.slot) ? {
+    slot: raw.plans.slot, failed: raw.plans.failed === true,
+    items: raw.plans.items.slice(0, 200).filter(item => isPlanKey(item?.key) && typeof item.title === 'string').map(item => ({
+      key: item.key, title: item.title.slice(0, 300), slot: typeof item.slot === 'string' ? item.slot.slice(0, 10) : null,
+      earlier: item.earlier === true, checked: item.checked === true, locked: item.locked === true,
+    })),
+  } : null;
+  return { groups, recent, prompt, plans, restMinutes, compact: raw.compact === true, position: timerPositionOf(raw.position) };
 }
 
-// size: 멈춤 팝업이 다음 활동·휴식 계획 칸을 펼칠 때 요청한 { width, height }.
+// size: 멈춤 팝업이 요청한 { width, height }. 다음 활동·휴식 계획 칸은 둘 다, 남은 계획이 있는 멈춤 칸은 높이만(width는 null) 정한다.
 function placeTimerWindow(win, isRest, isCompact, position, petWidth = 0, size = null) {
   // 메인 창이 있는 모니터에 띄운다. 최소화된 창은 getBounds가 화면 밖 좌표라 복원 시 크기를 쓴다.
   const mainAlive = mainWindow && !mainWindow.isDestroyed();
@@ -321,7 +330,7 @@ function showTimerState(win, focus) {
     key: focusPopup.key, title: focusPopup.title, durationMin: focusPopup.durationMin, endTs: focusPopup.endTs,
     choices: focusPopup.choices, choice: focusPopup.choice, again: focusPopup.again,
   } : null;
-  const idleView = idle ? { groups: alwaysPopup.groups, recent: alwaysPopup.recent, prompt: alwaysPopup.prompt, restMinutes: alwaysPopup.restMinutes, since: idleSince } : null;
+  const idleView = idle ? { groups: alwaysPopup.groups, recent: alwaysPopup.recent, prompt: alwaysPopup.prompt, plans: alwaysPopup.plans, restMinutes: alwaysPopup.restMinutes, since: idleSince } : null;
   win.webContents.send('timer:data', { ...data, session, idleView, pet: art ? { src: art.src, width: art.width } : null });
   if (!art || idle) return;
   const next = (timerMode === 'session' ? focusPet : timerPet).schedule.find(entry => entry.at > Date.now());
@@ -617,14 +626,14 @@ ipcMain.on('timer:always', (event, raw) => {
   }
   if (!focusPopup) showIdle();
 });
-// 멈춤 팝업의 버튼: pick(활동 시작), flowrest(일한 만큼 휴식), rest(휴식 계획), end(정지 후 칸 닫기)는 메인 창이 처리한다.
+// 멈춤 팝업의 버튼: pick(활동 시작), plan(남은 계획 체크), flowrest(일한 만큼 휴식), rest(휴식 계획), end(정지 후 칸 닫기)는 메인 창이 처리한다.
 // size는 다음 활동·휴식 계획 칸을 펼치거나 접을 때의 창 크기, app은 ✕(앱 열기).
 ipcMain.on('timer:always-command', (event, command) => {
   if (!fromTimer(event) || timerMode !== 'idle' || !alwaysPopup || !command || typeof command !== 'object') return;
   const { type } = command;
   if (type === 'size') {
     const { width, height } = command;
-    idlePanelSize = Number.isInteger(width) && Number.isInteger(height) && width >= 120 && width <= 420 && height >= 60 && height <= 760
+    idlePanelSize = (width === null || (Number.isInteger(width) && width >= 120 && width <= 420)) && Number.isInteger(height) && height >= 60 && height <= 760
       ? { width, height } : null;
     placeTimerWindow(timerWindow, false, alwaysPopup.compact, alwaysPopup.position,
       alwaysPopup.compact ? 0 : currentTimerPetArt()?.width ?? 0, idlePanelSize);
@@ -636,6 +645,9 @@ ipcMain.on('timer:always-command', (event, command) => {
   if (type === 'pick') {
     const group = alwaysPopup.groups.find(item => item.view === command.view);
     if (group?.activities.some(item => item.id === command.activityId && !item.rest)) forward = { type, view: group.view, activityId: command.activityId };
+  } else if (type === 'plan') {
+    const item = alwaysPopup.plans?.items.find(entry => entry.key === command.key);
+    if (item && !item.locked && typeof command.checked === 'boolean') forward = { type, key: item.key, checked: command.checked };
   } else if (type === 'flowrest') {
     if (alwaysPopup.prompt?.rest) forward = { type };
   } else if (type === 'rest') {

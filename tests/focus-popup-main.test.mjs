@@ -238,6 +238,19 @@ test('팝업 항상: 멈춤 팝업이 타이머·휴식과 한 창으로 이어�
   assert.deepEqual([...popup.size], [300, 420]);
   command({ type: 'size', width: null, height: null });
   assert.deepEqual([...popup.size], [176, 128]);
+  // 남은 계획: 목록에 있고 잠기지 않은 것만 넘기고, 멈춤 칸은 높이만 늘린다.
+  const planItem = (key, extra = {}) => ({ key, title: key, slot: '오후', earlier: false, checked: false, locked: false, ...extra });
+  handlers.get('timer:always')(eventFor(main), always({ plans: { slot: '오후', failed: false, items: [planItem('a'), planItem('b', { locked: true }), { key: 3 }] } }));
+  assert.deepEqual(JSON.parse(JSON.stringify(popup.last().idleView.plans.items)), [planItem('a'), planItem('b', { locked: true })]);
+  const beforePlans = forwarded().length;
+  command({ type: 'plan', key: 'nope', checked: true });
+  command({ type: 'plan', key: 'b', checked: true });
+  command({ type: 'plan', key: 'a' });
+  command({ type: 'plan', key: 'a', checked: true });
+  assert.deepEqual(forwarded().slice(beforePlans), [{ type: 'plan', key: 'a', checked: true }]);
+  command({ type: 'size', width: null, height: 170 });
+  assert.deepEqual([...popup.size], [176, 170]);
+  command({ type: 'size', width: null, height: null });
   main.minimized = true;
   command({ type: 'app' });
   assert.equal(main.minimized, false, '✕ on the idle popup did not reveal the app');

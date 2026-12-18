@@ -31,6 +31,22 @@ runDomTest(__filename,{
     assert(JSON.stringify(groups)===JSON.stringify([['기록',['강의']],['통제',['휴식','이동','유튜브']]]),'Unexpected switch badges: '+JSON.stringify(groups));
     assert(prompt().querySelector('.timer-switch-finished').textContent.includes('강의'),'Prompt does not name the finished activity');
 
+    // 남은 하루 계획: 지금 시간대 2개까지, 나머지와 앞 시간대에 남은 일은 한 줄로 접는다. 체크해도 줄만 긋고 남아 되돌릴 수 있다.
+    assert(!prompt().querySelector('.remaining-plans'),'Plans box appeared without plans');
+    const plan=(key,slot,earlier=false)=>({key,title:key,slot,earlier,checked:false,locked:false});
+    setTodayDue({slot:'오후',failed:false,items:[plan('보고서','오후'),plan('단어','오후'),plan('전화','오후'),plan('답장','오전',true)]});
+    await wait(()=>prompt().querySelector('.remaining-plans'),'Plans box did not appear');
+    const planBox=()=>prompt().querySelector('.remaining-plans'),planRows=()=>[...planBox().querySelectorAll('label')].map(row=>row.textContent+(row.querySelector('input').checked?'*':''));
+    assert(JSON.stringify(planRows())==='["보고서","단어"]'&&planBox().querySelector('h3').textContent==='남은 계획4개','Unexpected plans: '+planBox().textContent);
+    planBox().querySelector('input').click();await wait(()=>planRows()[0]==='보고서*','Checked plan did not stay in the prompt');
+    assert(planBox().querySelector('h3').textContent==='남은 계획3개','Checking did not lower the count');
+    planBox().querySelector('input').click();await wait(()=>planRows()[0]==='보고서','Plan could not be unchecked');
+    assert(JSON.stringify(planChecks)==='[["보고서",true],["보고서",false]]','Plan checks: '+JSON.stringify(planChecks));
+    assert(planBox().querySelector('button').textContent==='+1개 더 · 오전에 남은 일 1개','Fold text: '+planBox().querySelector('button').textContent);
+    planBox().querySelector('button').click();await wait(()=>planRows().length===4,'Plans did not unfold');
+    assert(planRows()[3]==='답장오전','Earlier plan has no slot label: '+planRows()[3]);
+    setTodayDue(null);await wait(()=>!prompt().querySelector('.remaining-plans'));
+
     // 통제 활동을 고르면 통제 타이머로 전환된다.
     [...prompt().querySelectorAll('button')].find(button=>button.textContent==='유튜브').click();
     await wait(()=>floatName()==='유튜브','Picking a control badge did not start the control timer');
@@ -270,6 +286,10 @@ runDomTest(__filename,{
     await wait(()=>timerSwitchSaves.length===popupStopSaves+1&&alwaysSent.at(-1).prompt,'Popup stop did not send the stop prompt');
     await tick();
     const asked=alwaysSent.at(-1).prompt;
+    // 팝업에서 계획을 체크해도 다음 활동 칸(정지 요청)은 남는다.
+    setTodayDue({slot:'오후',failed:false,items:[plan('보고서','오후')]});await wait(()=>alwaysSent.at(-1).plans?.items.length===1,'Plans were not sent to the popup');
+    alwaysCommand({type:'plan',key:'보고서',checked:true});await wait(()=>alwaysSent.at(-1).plans.items[0].checked,'Popup plan check was not applied');
+    assert(alwaysSent.at(-1).prompt?.key===asked.key,'Checking a plan closed the stop prompt');
     assert(!prompt()&&asked.finished.name==='강의'&&asked.finished.activityId==='lecture'&&asked.rest.minutes===6,'Unexpected popup stop prompt: '+JSON.stringify(asked));
     const alwaysPopups=popups.length;
     alwaysCommand({type:'flowrest'});
@@ -415,5 +435,41 @@ runDomTest(__filename,{
     const input=document.querySelector('.durs input');
     return {pressed:[...document.querySelectorAll('.durs button[aria-pressed="true"]')].length,value:input.value,on:input.className};})()`);
   if(lastState.pressed!==0||lastState.value!=='25'||lastState.on!=='on')throw Error('Popup rest plan ignored the last time: '+JSON.stringify(lastState));
-  return {...result,unlimitedPopup:true,popupCompact:true,overtimePopup:true,idlePopup:true,stopPromptPopup:true};
+
+  // 남은 하루 계획: 멈춤 칸은 다음 한 개(체크하면 2초 뒤 다음 것), 다음 활동 칸은 2개와 접은 줄.
+  const planItem=(key,slot,earlier=false,checked=false)=>({key,title:key,slot,earlier,checked,locked:false});
+  const planData=(prompt,done=[],extra={})=>{const next=idleData(prompt);next.idleView.plans={slot:'오후',failed:false,
+    items:[planItem('보고서','오후'),planItem('단어','오후'),planItem('전화','오후'),planItem('답장','오전',true)].map(item=>({...item,checked:done.includes(item.key)}))};return {...next,...extra};};
+  const read=()=>popup.webContents.executeJavaScript(`({rows:[...document.querySelectorAll('.plans label')].map(row=>row.textContent+(row.querySelector('input').checked?'*':'')),
+    title:document.querySelector('.plans h4')?.textContent,more:document.querySelector('.plans-more')?.textContent,done:document.querySelector('.plans-done')?.textContent,
+    focused:document.activeElement?.dataset?.plan??null,overflow:document.body.scrollWidth>document.body.clientWidth})`);
+  const until=async(check,label)=>{const deadline=Date.now()+5000;let state;while(!check(state=await read())){if(Date.now()>deadline)throw Error(label+': '+JSON.stringify(state));await new Promise(resolve=>setTimeout(resolve,20));}return state;};
+  const onPopup=code=>popup.webContents.executeJavaScript(code);
+  await onPopup("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+  always.length=0;
+  popup.setContentSize(176,128);
+  popup.webContents.send('timer:data',planData(null));
+  const one=await until(state=>state.rows.length===1,'Idle popup did not show one plan');
+  if(one.rows[0]!=='보고서'||one.title!=='다음 계획4개'||one.more||one.overflow)throw Error('Idle plan mismatch: '+JSON.stringify(one));
+  await onPopup("document.querySelector('.plans input').click()");
+  popup.webContents.send('timer:data',planData(null,['보고서']));
+  await until(state=>state.rows[0]==='보고서*'&&state.title==='다음 계획3개','Checked idle plan did not stay for a moment');
+  await until(state=>state.rows[0]==='단어','Idle popup did not move to the next plan');
+  const planCommand=always.find(command=>command.type==='plan'),planSize=always.filter(command=>command.type==='size').at(-1);
+  if(JSON.stringify(planCommand)!=='{"type":"plan","key":"보고서","checked":true}'||planSize.width!==null||!(planSize.height>128))throw Error('Idle plan commands: '+JSON.stringify(always));
+  popup.webContents.send('timer:data',planData(null,['보고서','단어','전화']));
+  await until(state=>state.rows[0]==='답장오전','Earlier plan did not follow');
+  popup.webContents.send('timer:data',planData(null,['보고서','단어','전화','답장']));
+  await until(state=>state.done==='✓ 오후까지 계획을 다 했어요','All-done text missing');
+  const stopAgain={key:'stop-2',finished:null,rest:{minutes:5}};
+  popup.webContents.send('timer:data',planData(stopAgain));
+  await until(state=>state.rows.length===2&&state.more==='+1개 더 · 오전에 남은 일 1개','Stop prompt plans');
+  await onPopup("document.querySelector('.plans input').focus();document.querySelector('.plans input').click()");
+  const locked=planData(stopAgain,['보고서']);locked.idleView.plans.items[0].locked=true;
+  popup.webContents.send('timer:data',locked);await until(state=>state.rows[0]==='보고서*','Checked plan left the stop prompt');
+  popup.webContents.send('timer:data',planData(stopAgain,['보고서']));
+  await until(state=>state.focused==='보고서'&&state.rows[0]==='보고서*','Checking a plan lost its keyboard focus');
+  await onPopup("document.querySelector('.plans-more').click()");
+  await until(state=>state.rows.length===4&&!state.more,'Popup plans did not unfold');
+  return {...result,unlimitedPopup:true,popupPlans:true,popupCompact:true,overtimePopup:true,idlePopup:true,stopPromptPopup:true};
 });

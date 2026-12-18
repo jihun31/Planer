@@ -111,7 +111,7 @@ runDomTest(__filename,{
     assert(displayed()[0].getAttribute('aria-label') === '영어 듣기 완료', '오전 할 일을 등록 순서로 표시해야 합니다.');
     assert(displayedCheck('시간대 없는 예전 할 일 완료') && displayedCheck('이미 완료한 할 일 완료')?.checked,
       '시간대 없는 할 일과 이미 완료한 할 일도 새벽 5시부터 표시해야 합니다.');
-    assert(setReminderClock(22, 9, 59) === (19 * 60 + 1) * 60000, '하루 중에는 다음 새벽 5시만 예약해야 합니다.');
+    assert(setReminderClock(22, 9, 59) === (2 * 60 + 1) * 60000, '하루 중에는 다음 시간대(오후 12시)만 예약해야 합니다.');
     const reminderStyle = getComputedStyle(reminder());
     assert(reminderStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && reminderStyle.borderBottomWidth === '1px',
       '알림은 배경 강조 없이 얇은 구분선을 표시해야 합니다.');

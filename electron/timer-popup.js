@@ -268,7 +268,8 @@ el('close-btn').addEventListener('click', () => {
 // 다음 활동: 정지 직후(정지한 활동·기록 시간, 5분 넘게 기록했으면 '휴식 시작 (N분)')나 '다른 활동…'으로 연다. 통제의 휴식 배지는 휴식 계획을 연다.
 // 휴식 계획: 휴식 시간 → 시간 관리 활동(휴식 뒤 돌아갈 활동) → 복귀 후 첫 행동.
 // 고른 것은 메인 창이 처리하고(sendAlwaysCommand), 칸을 펼치거나 접을 때 창 크기를 요청한다(size).
-const always = { view: 'idle', promptKey: null, panelPrompt: null, plan: null, shown: '' };
+// seen: 다음 활동 칸을 연 뒤 남아 있던 계획(체크해도 줄만 긋고 남긴다), justDone: 멈춤 칸에서 방금 체크한 계획(2초 뒤 다음 계획으로).
+const always = { view: 'idle', promptKey: null, panelPrompt: null, plan: null, shown: '', seen: new Set(), expanded: false, justDone: null, focusPlan: null };
 const PANEL_WIDTH = 300;
 
 function node(tag, props = {}, children = []) {
@@ -298,6 +299,44 @@ const pick = (activity) => { always.view = 'idle'; always.panelPrompt = null; se
 const header = (children) => node('div', { class: 'header' }, children);
 const closeButton = () => node('button', { type: 'button', class: 'close-btn', title: '팝업 닫고 앱 열기', text: '✕', onclick: () => sendAlways({ type: 'app' }) });
 const minutesSince = (now) => Math.max(0, Math.floor((now - data.idleView.since) / 60000));
+
+function planRow(item) {
+  const box = node('input', { type: 'checkbox', 'data-plan': item.key, disabled: item.locked });
+  box.checked = item.checked;
+  box.addEventListener('change', () => {
+    if (always.view === 'idle') {
+      always.justDone = box.checked ? item.key : null;
+      setTimeout(() => { if (always.justDone !== item.key) return; always.justDone = null; if (data.mode === 'idle') renderAlways(); }, 2000);
+    }
+    sendAlways({ type: 'plan', key: item.key, checked: box.checked });
+  });
+  return node('label', { class: item.checked ? 'done' : null, title: item.title }, [box, node('span', { text: item.title }),
+    item.earlier ? node('em', { text: item.slot }) : null]);
+}
+
+// 남은 하루 계획. 멈춤 칸은 다음 한 개만, 다음 활동 칸은 2개까지(나머지와 앞 시간대에 남은 일은 눌러 펼친다).
+// src/features/tasks/todayPlans.mjs의 remainingPlans와 같은 규칙.
+function renderPlans(one) {
+  const plans = data.idleView.plans;
+  if (!plans?.items.length) return null;
+  const { items, slot } = plans;
+  if (!one) for (const item of items) if (!item.checked) always.seen.add(item.key);
+  const shown = items.filter((item) => !item.checked || (one ? item.key === always.justDone : always.seen.has(item.key)));
+  if (!shown.length) return node('div', { class: 'plans-done', text: '✓ ' + slot + '까지 계획을 다 했어요' });
+  const current = shown.filter((item) => !item.earlier);
+  const main = current.length ? current : shown;
+  const rows = one ? [shown.find((item) => item.key === always.justDone) ?? shown[0]] : always.expanded ? shown : main.slice(0, 2);
+  const folded = !one && !always.expanded;
+  const more = folded ? Math.max(0, main.length - 2) : 0;
+  const earlier = folded && current.length ? shown.filter((item) => item.earlier && !item.checked).length : 0;
+  const moreText = [more && '+' + more + '개 더', earlier && (slot === '오후' ? '오전' : '앞 시간대') + '에 남은 일 ' + earlier + '개'].filter(Boolean).join(' · ');
+  return node('section', { class: 'plans', 'aria-label': one ? '다음 계획' : '남은 계획' }, [
+    node('h4', {}, [node('span', { text: one ? '다음 계획' : '남은 계획' }), node('span', { text: shown.filter((item) => !item.checked).length + '개' })]),
+    node('div', { class: 'plan-rows' }, rows.map(planRow)),
+    moreText ? node('button', { type: 'button', class: 'plans-more', text: moreText, onclick: () => { always.expanded = true; renderAlways(); } }) : null,
+    plans.failed ? node('div', { class: 'plans-error', role: 'alert', text: '저장하지 못했습니다.' }) : null,
+  ]);
+}
 
 function openPanel(view, prompt = null) {
   always.view = view;
@@ -336,7 +375,8 @@ function renderIdle(root) {
       : start(null),
     node('button', { type: 'button', class: 'link', style: 'display:block', text: '다른 활동…', onclick: () => openPanel('switch') }),
   ];
-  root.append(header([pause, node('span', { class: 'name', text: '멈춤' }), closeButton()]));
+  const plans = renderPlans(true);
+  root.append(header([pause, node('span', { class: 'name', text: '멈춤' }), closeButton()]), ...(plans ? [plans] : []));
   if (data.pet) {
     root.append(node('div', { class: 'pet-row', style: 'display:flex' }, [
       node('div', { class: 'pet-box', style: 'width:' + data.pet.width + 'px' }, [node('img', { src: data.pet.src, alt: '' })]),
@@ -351,6 +391,8 @@ function renderSwitch(root) {
   const rest = prompt?.rest;
   root.append(header([node('span', { class: 'panel-title', text: finished ? '다음 활동' : '시작할 활동' }), closeButton()]));
   if (finished) root.append(node('div', { class: 'finished' }, [node('i', { style: 'background:' + finished.color }), node('span', { text: finished.name + ' ' + fmtElapsed(finished.seconds) + ' 기록' })]));
+  const plans = renderPlans(false);
+  if (plans) root.append(plans);
   if (rest) root.append(node('div', { class: 'note', text: '일한 시간에 맞춰 ' + rest.minutes + '분 쉴 수 있어요.' }));
   for (const group of data.idleView.groups) {
     if (!group.activities.length) continue;
@@ -424,20 +466,36 @@ function renderAlways() {
   const root = el('always');
   // 고르는 중(휴식 계획 입력 등)에는 같은 내용이면 다시 그리지 않는다.
   const shown = JSON.stringify([always.view, always.view === 'plan' ? always.plan : null, always.panelPrompt?.key ?? null,
+    always.view === 'plan' ? null : [data.idleView.plans, always.expanded, always.justDone],
     data.idleView.groups, data.idleView.recent, data.compact, data.pet?.src ?? null]);
   if (shown === always.shown && root.childElementCount) { renderIdleClock(Date.now()); return; }
   always.shown = shown;
+  // 계획을 체크하면 목록을 다시 그린다. 키보드로 쓰던 자리를 잃지 않게 같은 계획으로 되돌린다.
+  // 저장하는 동안은 체크칸이 잠겨 포커스가 풀리므로(body) 마지막 자리를 기억해 둔다.
+  const active = document.activeElement;
+  const focusedPlan = active?.dataset?.plan ?? (active === document.body ? always.focusPlan : null);
+  always.focusPlan = focusedPlan;
   root.textContent = '';
   const panel = always.view !== 'idle';
+  if (!panel) { always.seen.clear(); always.expanded = false; }
+  if (always.view === 'plan') always.focusPlan = null;
   document.body.dataset.panel = String(panel);
   let focus = null;
   if (always.view === 'switch') focus = renderSwitch(root);
   else if (always.view === 'plan') renderPlan(root);
   else renderIdle(root);
   renderIdleClock(Date.now());
-  if (!panel) { sendAlways({ type: 'size', width: null, height: null }); return; }
+  const planBox = focusedPlan && [...root.querySelectorAll('[data-plan]')].find((box) => box.dataset.plan === focusedPlan);
+  // 남은 계획이 붙은 멈춤 칸은 창 폭은 그대로 두고 높이만 늘린다.
+  const tall = !panel && root.querySelector('.plans, .plans-done') !== null;
+  document.body.dataset.tall = String(tall);
+  if (!panel) {
+    sendAlways({ type: 'size', width: null, height: tall ? Math.ceil(document.body.getBoundingClientRect().height) : null });
+    planBox?.focus();
+    return;
+  }
   sendAlways({ type: 'size', width: PANEL_WIDTH, height: Math.ceil(document.body.getBoundingClientRect().height) });
-  focus?.focus();
+  (planBox || focus)?.focus();
 }
 
 document.addEventListener('keydown', (event) => {

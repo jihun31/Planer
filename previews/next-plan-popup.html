@@ -87,8 +87,8 @@
 
 <h2>보여 주는 규칙</h2>
 <ul>
-  <li>지금 시간대의 남은 계획이 먼저, 앞 시간대에 못 한 것이 그다음입니다. 앞 시간대 것에는 '오전'처럼 표시합니다.</li>
-  <li>한 번에 3개까지만 보이고, 나머지는 '+N개 더'로 펼칩니다.</li>
+  <li>지금 시간대(오후 12시, 저녁 18시부터)의 남은 계획이 먼저이고, 앞 시간대에 못 한 것은 '오전에 남은 일 N개'로 접어 둡니다.</li>
+  <li>다음 활동에는 2개까지, 멈춤에는 다음 한 개만 보입니다. 지금 시간대 것이 없으면 앞 시간대 것을 '오전' 표시와 함께 보입니다.</li>
   <li>체크하면 바로 완료로 저장됩니다. 잘못 눌렀으면 다시 눌러 되돌립니다.</li>
   <li>저녁 계획은 저녁이 되기 전에는 나오지 않습니다.</li>
   <li>오늘 계획이 없으면 노란 칸도 나오지 않습니다.</li>
@@ -104,7 +104,7 @@ const log = text => { $('log').textContent = text; };
 const options = {
   slot: ['지금 시각', SLOTS.map(x => [x, x])],
   data: ['오늘 계획', [['left', '남아 있음'], ['done', '다 함'], ['none', '없음']]],
-  idle: ['멈춤 모양', [['one', 'A. 다음 한 개 (추천)'], ['list', 'B. 세 개까지']]],
+  idle: ['멈춤 모양', [['one', '다음 한 개 (결정)'], ['list', '세 개까지']]],
   view: ['팝업 상태', [['run', '기록 중'], ['switch', '정지 직후'], ['idle', '멈춤']]],
 };
 // kept: 이 화면에서 방금 체크한 것은 바로 사라지지 않게 남겨 되돌릴 수 있게 한다.
@@ -117,15 +117,18 @@ function plansHtml(limit, idle) {
   if (!s.plans.length) return '';
   const list = shownPlans(), left = list.filter(p => !p.done).length;
   if (!list.length) return `<div class="all">✓ ${s.slot}까지 계획을 다 했어요</div>`;
-  const rows = s.more && !idle ? list : list.slice(0, limit), extra = list.length - rows.length;
+  const current = list.filter(p => p.slot === s.slot), main = current.length ? current : list;
+  const rows = idle ? list.slice(0, limit) : s.more ? list : main.slice(0, limit);
+  const more = Math.max(0, main.length - limit), early = current.length ? list.filter(p => p.slot !== s.slot && !p.done).length : 0;
+  const extra = !idle && !s.more && [more && `+${more}개 더`, early && `${s.slot === '오후' ? '오전' : '앞 시간대'}에 남은 일 ${early}개`].filter(Boolean).join(' · ');
   return `<div class="plans"><h4><span>${idle && limit === 1 ? '다음 계획' : '남은 계획'}</span><span>${left}개</span></h4>${rows.map(p =>
     `<label class="${p.done ? 'done' : ''}" title="${p.title}"><input type="checkbox" data-plan="${p.id}" ${p.done ? 'checked' : ''}><span>${p.title}</span>${p.slot === s.slot ? '' : `<em>${p.slot}</em>`}</label>`).join('')}
-    ${extra && !idle ? `<button class="more" data-do="more">+${extra}개 더</button>` : ''}</div>`;
+    ${extra ? `<button class="more" data-do="more">${extra}</button>` : ''}</div>`;
 }
 const chip = (name, color, act = 'start') => `<button class="chip" style="--k:${color}" data-do="${act}" data-name="${name}"><i></i>${name}</button>`;
 const groups = () => `<section class="group"><h4>시간 관리</h4><div class="chips">${chip('보고서', '#6366f1')}${chip('영어', '#0ea5e9')}${chip('독서', '#10b981')}</div></section>
   <section class="group"><h4>통제</h4><div class="chips">${chip('집안일', '#f97316')}${chip('휴식', '#f59e0b')}</div></section>`;
-const body = () => `<div class="fin"><i></i>보고서 52분 기록</div>${plansHtml(3)}${groups()}<div class="note">일한 시간에 맞춰 10분 쉴 수 있어요.</div>
+const body = () => `<div class="fin"><i></i>보고서 52분 기록</div>${plansHtml(2)}${groups()}<div class="note">일한 시간에 맞춰 10분 쉴 수 있어요.</div>
   <div class="actions"><button data-do="end">종료</button><button class="primary" data-do="rest">휴식 시작 (10분)</button></div>`;
 function render() {
   $('bars').innerHTML = Object.entries(options).map(([key, [label, items]]) => `<div class="bar"><span>${label}</span>${items.map(([value, text]) =>

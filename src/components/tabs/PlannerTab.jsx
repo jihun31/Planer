@@ -18,7 +18,7 @@ import DailySchedule from '../planner/DailySchedule';
 import '../../styles/planner.css';
 
 function PlannerTab({ uid, scheduleHistory, settingsReady, settingsError, control = false, active = false, restTarget, onRestReturn,
-  controlAvailable = true, onTimerSwitch, switchTarget, onTimerPrompt, onFlowRest, flowRestTarget, petProgress = null, timerPet = null, focusTimer = false, arrowHint = false, onArrowUsed }) {
+  controlAvailable = true, onTimerSwitch, switchTarget, onTimerPrompt, onFlowRest, flowRestTarget, todayPlans, petProgress = null, timerPet = null, focusTimer = false, arrowHint = false, onArrowUsed }) {
   const today = plannerDate();
   const [selectedDate, setSelectedDate] = useState(today);
   const [calYear,  setCalYear]  = useState(() => Number(today.slice(0, 4)));
@@ -92,7 +92,7 @@ function PlannerTab({ uid, scheduleHistory, settingsReady, settingsError, contro
         <div className="planner-left">
           <TimerBlock uid={uid} activities={activities} allActivities={allActivities} onSaveTimer={saveTimer} startActivityRef={timerStart} control={control}
             restAvailable={control && !loading && !error} returnActivities={control ? oppositeActivities : undefined} onRestReturn={onRestReturn} restTarget={restTarget}
-            switchGroups={switchGroups} onSwitch={onTimerSwitch} switchTarget={switchTarget}
+            todayPlans={todayPlans} switchGroups={switchGroups} onSwitch={onTimerSwitch} switchTarget={switchTarget}
             onFlowRest={!control && controlAvailable ? onFlowRest : undefined} flowRestTarget={control ? flowRestTarget : undefined}
             onSwitchPrompt={onTimerPrompt && (() => onTimerPrompt(control ? 'control' : 'planner'))}
             petProgress={control ? null : petProgress} timerPet={timerPet} focusScreen={focusTimer} />
