@@ -15,6 +15,8 @@ import {
   computeQuestProgress,
   difficultyOfXp,
   difficultyPts,
+  linkQuestToSkill,
+  linkedSkillOf,
   normalizeSeasonBoard,
   questDaysLeft,
   questToVaultItem,
@@ -166,6 +168,7 @@ export default function SeasonTab({
     setQForm({
       tier: defaultTier,
       statId: '',
+      skillId: '',
       newStatName: '',
       newStatEmoji: '✨',
       newStatColor: STAT_PALETTE[board.stats.length % STAT_PALETTE.length],
@@ -186,6 +189,7 @@ export default function SeasonTab({
     setQForm({
       tier: q.tier || 'main',
       statId: q.statId || '',
+      skillId: linkedSkillOf(board, q.id)?.skillId || '',
       newStatName: '',
       newStatEmoji: '✨',
       newStatColor: STAT_PALETTE[0],
@@ -217,8 +221,11 @@ export default function SeasonTab({
 
       // 연결 스탯을 '없음'으로 두면 statId ''로 저장하고 중립 색·아이콘을 쓴다.
       const st = base.stats.find(s => s.id === statId);
-      const emoji = st?.emoji || '🎯';
+      const skill = st && base.skillBook?.[st.id]?.find(sk => sk.id === qForm.skillId);
+      const emoji = skill?.icon || st?.emoji || '🎯';
       const color = st?.color || NEUTRAL_QUEST_COLOR;
+      const questId = questModal?.mode === 'edit' && questModal.quest ? questModal.quest.id : `q-${Date.now()}`;
+      base = linkQuestToSkill(base, { questId, title: qForm.title.trim(), statId: st?.id || '', skillId: skill?.id || '', difficulty: qForm.difficulty });
 
       if (questModal?.mode === 'edit' && questModal.quest) {
         return {
@@ -248,7 +255,7 @@ export default function SeasonTab({
         .map((title, idx) => ({ id: `sq-${Date.now()}-${idx}`, title, done: false }));
 
       const newQ = {
-        id: `q-${Date.now()}`,
+        id: questId,
         tier: qForm.tier,
         statId: st?.id || '',
         emoji,
@@ -859,13 +866,23 @@ export default function SeasonTab({
                 </label>
                 <label className="season-field">
                   연결 스탯
-                  <select value={qForm.statId} onChange={e => setQForm(f => ({ ...f, statId: e.target.value }))}>
+                  <select value={qForm.statId} onChange={e => setQForm(f => ({ ...f, statId: e.target.value, skillId: '' }))}>
                     <option value="">없음 (연결 안 함)</option>
                     {actStats.map(st => <option key={st.id} value={st.id}>{st.emoji} {st.name}</option>)}
                     <option value="__new__">+ 새 분야(스탯) 바로 만들기…</option>
                   </select>
                 </label>
               </div>
+
+              {(board.skillBook?.[qForm.statId]?.length || 0) > 0 && (
+                <label className="season-field">
+                  하위 스탯
+                  <select value={qForm.skillId} onChange={e => setQForm(f => ({ ...f, skillId: e.target.value }))}>
+                    <option value="">없음 (연결 안 함)</option>
+                    {board.skillBook[qForm.statId].map(sk => <option key={sk.id} value={sk.id}>{sk.icon} {sk.name}</option>)}
+                  </select>
+                </label>
+              )}
 
               {qForm.statId === '__new__' && (
                 <div style={{ background: 'var(--bg)', border: '1px solid #c7d2fe', borderRadius: 9, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>

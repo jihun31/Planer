@@ -416,20 +416,43 @@ export function launchMilestoneQuest(board, { statId, skillId, itemId, tier, tod
   return { ...next, activeQuests: [...next.activeQuests, quest] };
 }
 
-// 퀘스트를 시즌 완료로 기록하면 연결된 이정표도 현재 랭크에서 달성한 것으로 표시한다(XP는 퀘스트 보상으로 이미 받는다).
-export function completeLinkedMilestone(board, questId) {
+const withoutQuestId = ({ questId: _drop, ...item }) => item;
+
+export function linkedSkillOf(board, questId) {
   for (const [statId, skills] of Object.entries(board.skillBook || {})) {
     for (const sk of skills) {
       const item = sk.items.find(it => it.questId === questId);
-      if (!item) continue;
-      if (item.completed) return board;
-      return mapSkill(board, statId, sk.id, s => ({
-        ...s,
-        items: s.items.map(it => (it.id === item.id ? markItem(it, true, s.rankIdx) : it)),
-      }));
+      if (item) return { statId, skillId: sk.id, item };
     }
   }
-  return board;
+  return null;
+}
+
+// 퀘스트를 하위 스킬에 연결한다: 연결된 이정표를 그 스킬로 옮기거나, 없으면 퀘스트 이름으로 새 이정표를 만든다. skillId가 비면 연결만 끊고 이정표는 남긴다.
+export function linkQuestToSkill(board, { questId, title, statId, skillId, difficulty }) {
+  const cur = linkedSkillOf(board, questId);
+  if (cur && cur.statId === statId && cur.skillId === skillId) return board;
+  let next = board;
+  if (cur) {
+    next = mapSkill(next, cur.statId, cur.skillId, sk => ({
+      ...sk,
+      items: skillId ? sk.items.filter(it => it.id !== cur.item.id) : sk.items.map(it => (it.id === cur.item.id ? withoutQuestId(it) : it)),
+    }));
+  }
+  if (!skillId) return next;
+  const item = cur?.item || { id: `mi-${Date.now()}`, title, difficulty: clampDifficulty(difficulty), completed: false, questId };
+  const moved = mapSkill(next, statId, skillId, sk => ({ ...sk, items: [...sk.items, item] }));
+  return moved === next ? board : moved;
+}
+
+// 퀘스트를 시즌 완료로 기록하면 연결된 이정표도 현재 랭크에서 달성한 것으로 표시한다(XP는 퀘스트 보상으로 이미 받는다).
+export function completeLinkedMilestone(board, questId) {
+  const cur = linkedSkillOf(board, questId);
+  if (!cur || cur.item.completed) return board;
+  return mapSkill(board, cur.statId, cur.skillId, s => ({
+    ...s,
+    items: s.items.map(it => (it.id === cur.item.id ? markItem(it, true, s.rankIdx) : it)),
+  }));
 }
 
 export function daysBetween(fromDate, toDate) {

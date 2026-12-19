@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withRecentGoal } from '../src/features/learning/learningStats.mjs';
 import {
+  addSkill,
   addStat,
   applyStatXp,
   buildSharedPartySummary,
@@ -16,6 +17,7 @@ import {
   difficultyPts,
   fmtHp,
   launchMilestoneQuest,
+  linkQuestToSkill,
   logSkillHour,
   moveStatOrder,
   normalizeSeasonBoard,
@@ -248,6 +250,21 @@ test('이정표를 퀘스트로 올리고, 퀘스트를 완료하면 이정표�
   board = completeLinkedMilestone(board, quest.id);
   assert.deepEqual(board.skillBook.invest[0].items[0], { id: 'm1', title: '리포트', difficulty: 2, completed: true, completedAtRank: 1, questId: quest.id });
   assert.equal(completeLinkedMilestone(board, 'none'), board);
+});
+
+test('linkQuestToSkill: 새 이정표를 만들고, 다른 스킬로 옮기고, 끊으면 이정표만 남긴다', () => {
+  let board = addSkill(bookBoard(), 'invest', '📊', '차트').board;
+  const sk2 = board.skillBook.invest[1].id;
+  board = linkQuestToSkill(board, { questId: 'q1', title: '보고서 3개', statId: 'invest', skillId: 'sk-1', difficulty: 4 });
+  const made = board.skillBook.invest[0].items[1];
+  assert.deepEqual([made.title, made.questId, made.difficulty], ['보고서 3개', 'q1', 4]);
+  assert.equal(linkQuestToSkill(board, { questId: 'q1', title: 'x', statId: 'invest', skillId: 'sk-1', difficulty: 4 }), board, '같은 스킬이면 그대로');
+  board = linkQuestToSkill(board, { questId: 'q1', title: 'x', statId: 'invest', skillId: sk2, difficulty: 4 });
+  assert.equal(board.skillBook.invest[0].items.length, 1);
+  assert.deepEqual(board.skillBook.invest[1].items, [made]);
+  board = linkQuestToSkill(board, { questId: 'q1', title: 'x', statId: '', skillId: '', difficulty: 4 });
+  assert.equal('questId' in board.skillBook.invest[1].items[0], false);
+  assert.equal(board.skillBook.invest[1].items[0].title, '보고서 3개');
 });
 
 test('normalizeSeasonBoard: 옛 skillTrees 사용자는 노드를 이정표로 옮기고, kind·집중 분야를 정리한다', () => {
