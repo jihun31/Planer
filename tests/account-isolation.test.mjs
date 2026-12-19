@@ -109,6 +109,7 @@ test('Electron IPC rejects other windows and child frames; stop is delivered onc
     setSize(w, h) { this.size = [w, h]; }
     setResizable() {}
     isDestroyed() { return this.dead; }
+    setAlwaysOnTop() {}
     isMinimized() { return !!this.minimized; }
     isVisible() { return true; }
     close() { this.events.get('close')?.(); this.dead = true; this.events.get('closed')?.(); }

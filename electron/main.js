@@ -390,6 +390,8 @@ function buildTimerWindow(isRest, isCompact, position, petWidth, inactive) {
       preload: path.join(__dirname, 'timer-popup-preload.cjs'),
     },
   });
+  // 기본 레벨(floating)은 Windows에서 작업 표시줄 바로 뒤에 놓여, 전체화면 영상 위에서 누르면 영상 뒤로 숨는다.
+  win.setAlwaysOnTop(true, 'pop-up-menu');
   timerWindow = win;
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());

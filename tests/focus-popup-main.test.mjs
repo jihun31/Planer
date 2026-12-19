@@ -45,6 +45,7 @@ function launchMain({ packaged = false } = {}) {
     hide() { this.visible = false; }
     show() { this.visible = true; }
     showInactive() { this.visible = true; }
+    setAlwaysOnTop() {}
     focus() {} restore() { this.minimized = false; } maximize() {} minimize() { this.minimized = true; } setPosition(x, y) { this.position = [x, y]; }
     getNormalBounds() { return { x: 0, y: 0, width: 1280, height: 800 }; }
     // 창이 준비됐다고 알린다(did-finish-load·ready-to-show)

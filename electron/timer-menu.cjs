@@ -27,7 +27,7 @@ function openTimerMenu(point, look, onChoose) {
     alwaysOnTop: true, skipTaskbar: true, minimizable: false, maximizable: false, backgroundColor: '#2b2b2b',
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'timer-menu-preload.cjs') },
   });
-  // 타이머 팝업(항상 위)보다 위에 뜬다.
+  // 타이머 팝업과 같은 레벨이라 나중에 뜨는 메뉴가 위에 온다.
   win.setAlwaysOnTop(true, 'pop-up-menu');
   menu = { win, point, onChoose };
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
