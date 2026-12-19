@@ -25,11 +25,13 @@ import {
   rankTier,
   rankTitle,
   rankUpSkill,
+  seasonRecord,
   seasonTimeMetrics,
   setMilestoneDone,
   setSubquestDone,
   skillPct,
   skillRawPts,
+  startNextSeason,
   statInfo,
   updateSubSkill,
 } from '../src/features/season/seasonModel.mjs';
@@ -345,4 +347,37 @@ test('deleteSubSkill: 2단 분야의 하위 스킬만 지우고, 연동 퀘스�
   assert.equal(deleteSubSkill(board, 'solo', board.skillBook.solo[0].id), board, '단일 분야의 스킬은 지우지 않는다');
   assert.equal(deleteSubSkill(board, 'invest', 'ghost'), board);
   assert.equal(deleteSubSkill(board, 'ghost', 'sk-1'), board);
+});
+
+test('시즌은 종료일 다음 날부터 종료 상태다', () => {
+  const season = { startDate: '2026-12-14', endDate: '2026-12-18' };
+  assert.equal(seasonTimeMetrics(season, '2026-12-18').ended, false);
+  assert.equal(seasonTimeMetrics(season, '2026-12-19').ended, true);
+});
+
+test('시즌 마무리: 결산은 기록으로 남고, 다음 시즌은 시즌 기록만 비운 채 남은 퀘스트를 나눠 옮긴다', () => {
+  const quest = (id, extra) => ({ id, title: id, emoji: '📚', color: '#000', statId: 's1', mode: 'check', startDate: '2026-12-14', dueDate: '2026-12-18', subquests: [], ...extra });
+  const board = normalizeSeasonBoard({
+    season: { number: 1, title: '기말고사', startDate: '2026-12-14', endDate: '2026-12-18' },
+    stats: [{ id: 's1', emoji: '📚', name: '공부', color: '#111', kind: 'single', xp: 250, seasonXp: 90 }],
+    seasonPromotions: [{ statId: 's1', skillName: '공부', fromRank: 1, toRank: 2, date: '2026-12-16' }],
+    activeQuests: [quest('keep'), quest('later', { dueDate: '2027-01-10' }), quest('drop')],
+    completedQuests: [quest('done')],
+    vault: [{ id: 'v1', title: '기존' }],
+    sharedQuestIds: ['keep', 'drop'],
+  });
+
+  const record = seasonRecord(board, {}, '2026-12-19');
+  assert.deepEqual([record.number, record.title, record.closedOn], [1, '기말고사', '2026-12-19']);
+  assert.deepEqual(record.quests.map(q => [q.id, q.cleared]), [['keep', false], ['later', false], ['drop', false], ['done', true]]);
+  assert.deepEqual([record.stats[0].seasonXp, record.promotions[0].emoji], [90, '📚']);
+
+  const next = startNextSeason(board, { title: '겨울방학', startDate: '2026-12-19', endDate: '2027-02-28', focusStatIds: ['s1'], vaultQuestIds: ['drop'] });
+  assert.deepEqual(next.season, { number: 2, title: '겨울방학', startDate: '2026-12-19', endDate: '2027-02-28', focusStatIds: ['s1'] });
+  assert.deepEqual([next.completedQuests, next.seasonPromotions], [[], []]);
+  assert.deepEqual([next.stats[0].xp, next.stats[0].seasonXp], [250, 0]);
+  assert.equal(next.skillBook, board.skillBook);
+  assert.deepEqual(next.activeQuests.map(q => [q.id, q.dueDate]), [['keep', '2027-02-28'], ['later', '2027-01-10']]);
+  assert.deepEqual(next.vault.map(v => v.title), ['기존', 'drop']);
+  assert.deepEqual(next.sharedQuestIds, ['keep']);
 });

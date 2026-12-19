@@ -17,10 +17,16 @@ import {
   difficultyPts,
   normalizeSeasonBoard,
   questDaysLeft,
+  questToVaultItem,
+  seasonNo,
+  seasonRecord,
   seasonTimeMetrics,
   setSubquestDone,
+  startNextSeason,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
+import CloseSeasonModal from './CloseSeasonModal';
+import { FocusStatPicker, SeasonPeriodFields } from './SeasonFormFields';
 import SkillMapModal from './SkillMapModal';
 import SeasonReportModal from './SeasonReportModal';
 import '../../styles/season.css';
@@ -35,58 +41,6 @@ function DDayBadge({ days, cleared }) {
   return <span className="quest-d-badge d-future">D-{days}</span>;
 }
 
-// 첫 시즌 폼과 시즌 설정이 같이 쓰는 이름·기간 입력
-function SeasonPeriodFields({ form, setForm, placeholder }) {
-  return (
-    <>
-      <label className="season-field">
-        시즌 이름
-        <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder={placeholder} required />
-      </label>
-      <div className="season-field-row-2">
-        <label className="season-field">
-          시작일
-          <input type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} required />
-        </label>
-        <label className="season-field">
-          종료일
-          <input type="date" value={form.endDate} onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))} required />
-        </label>
-      </div>
-    </>
-  );
-}
-
-// 이번 시즌 집중 분야 칩 (최대 2개). 고른 분야만 스킬 도감에서 🔥로 강조된다.
-function FocusStatPicker({ stats, value, onChange }) {
-  const [warn, setWarn] = useState(false);
-  if (!stats.length) return null;
-  const toggle = id => {
-    if (value.includes(id)) { setWarn(false); onChange(value.filter(v => v !== id)); return; }
-    if (value.length >= MAX_FOCUS_STATS) { setWarn(true); return; }
-    setWarn(false);
-    onChange([...value, id]);
-  };
-  return (
-    <div className="season-field">
-      <span>이번 시즌 집중 분야 (최대 {MAX_FOCUS_STATS}개)</span>
-      <div className="focus-chip-row">
-        {stats.map(st => {
-          const on = value.includes(st.id);
-          return (
-            <button key={st.id} type="button" className={`focus-chip ${on ? 'is-on' : ''}`} style={{ '--tree-color': st.color }} aria-pressed={on} onClick={() => toggle(st.id)}>
-              {st.emoji} {st.name}{on ? ' 🔥' : ''}
-            </button>
-          );
-        })}
-      </div>
-      {warn
-        ? <span role="status" className="focus-chip-hint is-warn">최대 {MAX_FOCUS_STATS}개까지 선택할 수 있어요</span>
-        : <span className="focus-chip-hint">고른 분야는 스킬 도감에서 🔥로 강조돼요. 비워 둬도 괜찮아요.</span>}
-    </div>
-  );
-}
-
 export default function SeasonTab({
   seasonBoard,
   learning,
@@ -95,7 +49,7 @@ export default function SeasonTab({
   onReportOpen,
   onQuestActivity,
 }) {
-  const { board, ready, error, updateBoard } = seasonBoard;
+  const { board, ready, error, updateBoard, loadHistory } = seasonBoard;
   const today = todayStr();
 
   const [expandedMain, setExpandedMain] = useState({});
@@ -110,6 +64,7 @@ export default function SeasonTab({
   // 모달 상태
   const [mapOpen, setMapOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
   const [seasonModalOpen, setSeasonModalOpen] = useState(false);
   const [questModal, setQuestModal] = useState(null); // null | { mode: 'add' | 'edit', quest?: object }
   const [toast, setToast] = useState('');
@@ -146,9 +101,9 @@ export default function SeasonTab({
   const [sForm, setSForm] = useState({ title: '', startDate: '', endDate: '', focusStatIds: [] });
 
   // 저장이 실패하면 안내를 보이고 false를 돌려줘서, 호출한 쪽이 창을 닫거나 성공 안내를 띄우지 않게 한다.
-  const saveBoard = async updater => {
+  const saveBoard = async (updater, toClosedSeason) => {
     try {
-      await updateBoard(updater);
+      await updateBoard(updater, toClosedSeason);
       setFailure('');
       return true;
     } catch {
@@ -401,7 +356,7 @@ export default function SeasonTab({
     const saved = await saveBoard(prev => ({
       ...prev,
       activeQuests: prev.activeQuests.filter(q => q.id !== quest.id),
-      vault: [...prev.vault, { id: `v-${Date.now()}`, title: quest.title, statId: quest.statId, emoji: quest.emoji, color: quest.color }],
+      vault: [...prev.vault, questToVaultItem(quest, `v-${Date.now()}`)],
     }));
     if (!saved) return;
     showNotice(`📦 "${quest.title}"을(를) 다음 시즌 보관함으로 옮겼어요.`);
@@ -463,6 +418,14 @@ export default function SeasonTab({
     }));
     if (!saved) return;
     setSeasonModalOpen(false);
+  };
+
+  const handleCloseSeason = async next => {
+    const { title } = board.season;
+    const saved = await saveBoard(prev => startNextSeason(prev, next), prev => seasonRecord(prev, progressCtx, today));
+    if (!saved) return;
+    setCloseOpen(false);
+    showNotice(`🏁 "${title}" 시즌을 마무리했어요. 결산에서 다시 볼 수 있어요.`);
   };
 
   if (!ready) return <p role="status" className="view-loading">시즌 목표를 불러오는 중…</p>;
@@ -537,10 +500,10 @@ export default function SeasonTab({
       <section className="season-banner" aria-label="현재 시즌 요약">
         <div className="season-top">
           <div>
-            <div className="season-eyebrow"><span className="season-dot" />SEASON 0{board.season.number || 1} · ACTIVE</div>
+            <div className="season-eyebrow"><span className="season-dot" />SEASON {seasonNo(board.season.number)} · {metrics.ended ? '시즌 종료' : 'ACTIVE'}</div>
             <div className="season-title-row">
               <h1 className="season-title">{board.season.title}</h1>
-              <span className="season-dday-pill">D-{metrics.daysLeft}</span>
+              <span className="season-dday-pill">{metrics.ended ? '종료' : `D-${metrics.daysLeft}`}</span>
             </div>
             <p className="season-period">
               {board.season.startDate} ~ {board.season.endDate}
@@ -548,7 +511,10 @@ export default function SeasonTab({
             </p>
           </div>
           <div className="season-actions">
-            <button type="button" className="season-btn-primary" onClick={() => openAddQuest('main')}>+ 새 퀘스트</button>
+            {metrics.ended && (
+              <button type="button" className="season-btn-primary" onClick={() => setCloseOpen(true)}>🏁 시즌 마무리</button>
+            )}
+            <button type="button" className={metrics.ended ? 'season-btn-outline' : 'season-btn-primary'} onClick={() => openAddQuest('main')}>+ 새 퀘스트</button>
             <button type="button" className="season-btn-outline" onClick={() => setMapOpen(true)}>📖 스킬 도감</button>
             <button
               type="button"
@@ -839,7 +805,19 @@ export default function SeasonTab({
           board={board}
           learning={learning}
           progressCtx={progressCtx}
+          loadHistory={loadHistory}
           onClose={() => setReportOpen(false)}
+        />
+      )}
+
+      {closeOpen && (
+        <CloseSeasonModal
+          board={board}
+          today={today}
+          progressCtx={progressCtx}
+          failure={failure}
+          onSubmit={handleCloseSeason}
+          onClose={() => setCloseOpen(false)}
         />
       )}
 
@@ -855,6 +833,7 @@ export default function SeasonTab({
               <FocusStatPicker stats={actStats} value={sForm.focusStatIds} onChange={focusStatIds => setSForm(f => ({ ...f, focusStatIds }))} />
             </div>
             <div className="modal-ftr">
+              <button type="button" className="season-btn-outline" style={{ marginRight: 'auto' }} onClick={() => { setSeasonModalOpen(false); setCloseOpen(true); }}>🏁 시즌 마무리</button>
               <button type="button" className="season-btn-outline" onClick={() => setSeasonModalOpen(false)}>취소</button>
               <button type="submit" className="season-btn-primary">저장</button>
             </div>

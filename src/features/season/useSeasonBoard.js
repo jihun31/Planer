@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeSeasonBoard } from './seasonModel.mjs';
-import { saveSeasonBoard, subscribeSeasonBoard } from './seasonService';
+import { fetchSeasonHistory, saveSeasonBoard, subscribeSeasonBoard } from './seasonService';
 
 export function useSeasonBoard(uid) {
   const [board, setBoard] = useState(() => normalizeSeasonBoard(null));
@@ -27,7 +27,8 @@ export function useSeasonBoard(uid) {
     );
   }, [uid]);
 
-  const updateBoard = useCallback(async updater => {
+  // toClosedSeason: 시즌을 마무리할 때만 준다. 바꾸기 전 보드로 지난 시즌 기록을 만들어 같이 저장한다.
+  const updateBoard = useCallback(async (updater, toClosedSeason) => {
     if (!uid) return null;
     const prev = boardRef.current;
     const next = typeof updater === 'function' ? updater(prev) : updater;
@@ -35,7 +36,7 @@ export function useSeasonBoard(uid) {
     setBoard(next);
     boardRef.current = next;
     try {
-      await saveSeasonBoard(uid, next);
+      await saveSeasonBoard(uid, next, toClosedSeason?.(prev));
       return next;
     } catch (err) {
       // 저장하는 사이 계정이 바뀌었으면 새 계정 화면을 건드리지 않는다.
@@ -48,5 +49,7 @@ export function useSeasonBoard(uid) {
     }
   }, [uid]);
 
-  return { board, ready, error, updateBoard };
+  const loadHistory = useCallback(() => fetchSeasonHistory(uid), [uid]);
+
+  return { board, ready, error, updateBoard, loadHistory };
 }

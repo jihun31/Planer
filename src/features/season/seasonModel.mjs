@@ -442,14 +442,14 @@ export function daysBetween(fromDate, toDate) {
 
 export function seasonTimeMetrics(season, today) {
   if (!season?.startDate || !season?.endDate) {
-    return { totalDays: 0, elapsedDays: 0, daysLeft: 0, timePct: 0 };
+    return { totalDays: 0, elapsedDays: 0, daysLeft: 0, timePct: 0, ended: false };
   }
   const totalDays = Math.max(1, daysBetween(season.startDate, season.endDate) + 1);
   const rawElapsed = daysBetween(season.startDate, today) + 1;
   const elapsedDays = Math.max(0, Math.min(totalDays, rawElapsed));
   const daysLeft = Math.max(0, daysBetween(today, season.endDate));
   const timePct = Math.min(100, Math.round((elapsedDays / totalDays) * 100));
-  return { totalDays, elapsedDays, daysLeft, timePct };
+  return { totalDays, elapsedDays, daysLeft, timePct, ended: today > season.endDate };
 }
 
 export function questDaysLeft(quest, season, today) {
@@ -498,6 +498,72 @@ export function computeQuestProgress(quest, { blocks = [], mediaItems = [], seas
   const done = subs.filter(s => s.done).length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return { pct, label: total ? `${done} / ${total} 완료` : '세부 단계 없음', cleared: total > 0 && done === total, current: done, target: total };
+}
+
+// ===== 시즌 결산 · 마무리 =====
+
+export const seasonNo = number => String(number || 1).padStart(2, '0');
+
+// 결산 화면이 그리는 값. 지난 시즌 기록(seasonRecord)도 같은 모양이라 한 화면이 둘 다 그린다.
+export function seasonReport(board, progressCtx) {
+  const statById = new Map(board.stats.map(st => [st.id, st]));
+  const questRow = completed => q => {
+    const { pct, label, cleared } = computeQuestProgress(q, progressCtx);
+    return { id: String(q.id), emoji: q.emoji || '🎯', title: String(q.title || ''), pct, label, cleared: completed || cleared };
+  };
+  return {
+    stats: activeStatsOf(board.stats).map(st => ({
+      id: st.id, emoji: st.emoji || '✨', name: st.name || '', color: st.color || NEUTRAL_QUEST_COLOR, xp: st.xp || 0, seasonXp: st.seasonXp || 0,
+    })),
+    quests: [...board.activeQuests.map(questRow(false)), ...board.completedQuests.map(questRow(true))],
+    promotions: board.seasonPromotions.map(p => ({
+      emoji: statById.get(p.statId)?.emoji || '✨', skillName: p.skillName || '', fromRank: p.fromRank ?? 0, toRank: p.toRank ?? 0, date: p.date || '',
+    })),
+  };
+}
+
+// 시즌을 마무리할 때 따로 남기는 기록. 나중에 공부 기록이나 매체가 바뀌어도 결산이 그대로이도록 계산한 값을 저장한다.
+export function seasonRecord(board, progressCtx, today) {
+  const { number, title, startDate, endDate } = board.season;
+  return {
+    number: number || 1,
+    title: title || '',
+    startDate: startDate || '',
+    endDate: endDate || '',
+    closedOn: today,
+    ...seasonReport(board, progressCtx),
+  };
+}
+
+export const questToVaultItem = (quest, id) => ({
+  id, title: quest.title, statId: quest.statId || '', emoji: quest.emoji || '🎯', color: quest.color || NEUTRAL_QUEST_COLOR,
+});
+
+// 다음 시즌을 시작한다. 완료 기록·시즌 XP·승급 기록은 비우고, 분야 레벨과 스킬 도감은 그대로 둔다.
+export function startNextSeason(board, { title, startDate, endDate, focusStatIds, vaultQuestIds }) {
+  const old = board.season;
+  const toVault = new Set(vaultQuestIds);
+  const kept = board.activeQuests.filter(q => !toVault.has(q.id));
+  const keptIds = new Set(kept.map(q => q.id));
+  const seed = Date.now();
+  return {
+    ...board,
+    season: { number: (old.number || 1) + 1, title, startDate, endDate, focusStatIds },
+    stats: board.stats.map(st => ({ ...st, seasonXp: 0 })),
+    seasonPromotions: [],
+    completedQuests: [],
+    activeQuests: kept.map(q => ({
+      ...q,
+      startDate: q.startDate || old.startDate,
+      // 지난 시즌에 맞춘 마감일을 그대로 두면 새 시즌 기록이 진행도에 안 잡힌다.
+      dueDate: q.dueDate && q.dueDate !== old.endDate && q.dueDate >= startDate ? q.dueDate : endDate,
+    })),
+    vault: [
+      ...board.vault,
+      ...board.activeQuests.filter(q => toVault.has(q.id)).map((q, idx) => questToVaultItem(q, `v-${seed}-${idx}`)),
+    ],
+    sharedQuestIds: board.sharedQuestIds.filter(id => keptIds.has(id)),
+  };
 }
 
 // ===== 친구 파티 공유 요약 & 레이드 포맷 =====

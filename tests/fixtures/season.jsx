@@ -24,7 +24,10 @@ const activeBoard=()=>normalizeSeasonBoard({
   seasonPromotions:[{statId:'stat-study',skillName:'기업 분석',fromRank:0,toRank:1,date:addDays(today,-3)}],
   activeQuests:[{id:'q-main',tier:'main',statId:'stat-study',emoji:'📚',color:'#6366f1',title:'강의 완강',mode:'check',target:10,unit:'강',rewardXp:80,startDate:today,dueDate:addDays(today,30),subquests:[{id:'sq-1',title:'1~5강',done:false}]}],
 });
-const boards={loading:{ready:false},error:{ready:true,error:new Error('offline')},empty:{ready:true,board:normalizeSeasonBoard(null)},active:{ready:true,board:activeBoard()}};
+const boards={loading:{ready:false},error:{ready:true,error:new Error('offline')},empty:{ready:true,board:normalizeSeasonBoard(null)},active:{ready:true,board:activeBoard()},
+  ended:{ready:true,board:{...activeBoard(),season:{number:1,title:'기말고사',startDate:addDays(today,-5),endDate:addDays(today,-1),focusStatIds:[]}}}};
+globalThis.seasonHistory=[];
+const loadHistory=async()=>globalThis.seasonHistory;
 
 function Preview(){
   const [scenario,setScenario]=useState('active');
@@ -33,9 +36,11 @@ function Preview(){
   globalThis.currentBoard=()=>state[scenario].board;
   const current=state[scenario];
   const seasonBoard={board:current.board??normalizeSeasonBoard(null),ready:current.ready,error:current.error??null,
-    updateBoard:async updater=>{
+    loadHistory,
+    updateBoard:async(updater,toClosedSeason)=>{
       const prev=current.board;const next=typeof updater==='function'?updater(prev):updater;
       if(globalThis.failWrites)throw new Error('offline');
+      if(toClosedSeason)globalThis.seasonHistory=[toClosedSeason(prev),...globalThis.seasonHistory];
       globalThis.writes.push(next);
       setState(all=>({...all,[scenario]:{...all[scenario],board:next}}));
       return next;

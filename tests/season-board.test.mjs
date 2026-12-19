@@ -4,12 +4,14 @@ import { importService } from './helpers/fake-modules.mjs';
 import { createHookRuntime, createWatchers, flush } from './helpers/hook-runtime.mjs';
 
 async function loadService() {
-  const calls = { snapshots: [], writes: [] };
+  const calls = { snapshots: [], writes: [], commits: 0, reads: [] };
   const service = await importService('src/features/season/seasonService.js', {
     db: {},
-    doc: (_db, collection, id) => `${collection}/${id}`,
+    doc: (_db, ...path) => path.join('/'),
+    collection: (_db, ...path) => path.join('/'),
+    getDocs: async ref => { calls.reads.push(ref); return { docs: [1, 3, 2].map(number => ({ data: () => ({ number }) })) }; },
     onSnapshot: (ref, next, onError) => { const watcher = { ref, next, onError, stopped: false }; calls.snapshots.push(watcher); return () => { watcher.stopped = true; }; },
-    setDoc: async (ref, data) => { calls.writes.push({ ref, data }); },
+    writeBatch: () => ({ set: (ref, data) => { calls.writes.push({ ref, data }); }, commit: async () => { calls.commits++; } }),
     serverTimestamp: () => 'SERVER_TIME',
   });
   return { service, calls };
@@ -59,6 +61,16 @@ test('시즌 보드 저장: 계정 문서 하나에 허용 필드만, 개수 상
   assert.deepEqual(calls.writes[1].data.stats, []);
 });
 
+test('시즌 마무리 저장: 새 보드와 지난 시즌 기록을 한 번에 저장하고, 지난 기록은 최근 것부터 읽는다', async () => {
+  const { service, calls } = await loadService();
+  await service.saveSeasonBoard('alice', { season: { number: 2 } }, { number: 1, title: '기말고사' });
+  assert.deepEqual(calls.writes.map(write => write.ref), ['seasonBoards/alice', 'seasonBoards/alice/history/1']);
+  assert.deepEqual(calls.writes[1].data, { number: 1, title: '기말고사', savedAt: 'SERVER_TIME' });
+  assert.equal(calls.commits, 1);
+  assert.deepEqual((await service.fetchSeasonHistory('alice')).map(record => record.number), [3, 2, 1]);
+  assert.deepEqual(calls.reads, ['seasonBoards/alice/history']);
+});
+
 async function loadHook(overrides = {}) {
   const runtime = createHookRuntime();
   const { watchers, subscribe } = createWatchers();
@@ -66,7 +78,8 @@ async function loadHook(overrides = {}) {
   const { useSeasonBoard } = await importService('src/features/season/useSeasonBoard.js', {
     ...runtime.react,
     subscribeSeasonBoard: subscribe,
-    saveSeasonBoard: async (uid, board) => { saves.push({ uid, board }); await overrides.save?.(uid, board); },
+    fetchSeasonHistory: async () => [],
+    saveSeasonBoard: async (uid, board, closedSeason) => { saves.push({ uid, board, ...(closedSeason && { closedSeason }) }); await overrides.save?.(uid, board); },
   });
   return { runtime, watchers, saves, use: uid => runtime.render(useSeasonBoard, uid) };
 }
@@ -134,6 +147,16 @@ test('useSeasonBoard: 저장은 낙관적으로 화면에 먼저 반영하고, �
   const after = use('alice');
   assert.deepEqual(after.board.vault, [{ id: 'v1' }], '실패하면 저장 전 보드로 되돌아간다');
   assert.equal(after.error.message, 'write failed');
+  runtime.close();
+});
+
+test('useSeasonBoard: 시즌 마무리 기록은 바꾸기 전 보드로 만든다', async () => {
+  const { use, watchers, saves, runtime } = await loadHook();
+  use('alice');
+  watchers[0].next({ season: { number: 1 }, vault: [] });
+  await use('alice').updateBoard(prev => ({ ...prev, season: { number: 2 } }), prev => ({ number: prev.season.number }));
+  assert.equal(saves[0].board.season.number, 2);
+  assert.deepEqual(saves[0].closedSeason, { number: 1 });
   runtime.close();
 });
 

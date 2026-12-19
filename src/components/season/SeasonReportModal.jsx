@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { dateShift, duration, weekStart } from '../../features/learning/learningStats.mjs';
-import { activeStatsOf, computeQuestProgress, rankLabel, rankTier, rankTitle, statInfo } from '../../features/season/seasonModel.mjs';
+import { seasonReport } from '../../features/season/seasonModel.mjs';
 import LearningTab from '../tabs/LearningTab';
+import SeasonSummary from './SeasonSummary';
 
-export default function SeasonReportModal({ board, learning, progressCtx, onClose }) {
+export default function SeasonReportModal({ board, learning, progressCtx, loadHistory, onClose }) {
   const [tab, setTab] = useState('summary');
 
   useEffect(() => {
@@ -12,14 +13,21 @@ export default function SeasonReportModal({ board, learning, progressCtx, onClos
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const allQuests = [...(board.activeQuests || []), ...(board.completedQuests || [])];
-  const progs = allQuests.map(q => ({ q, p: computeQuestProgress(q, progressCtx) }));
-  const clearedCount = progs.filter(x => x.p.cleared || (board.completedQuests || []).some(c => c.id === x.q.id)).length;
-  const avgPct = progs.length ? Math.round(progs.reduce((acc, x) => acc + x.p.pct, 0) / progs.length) : 0;
-  const actStats = activeStatsOf(board.stats);
-  const topStat = [...actStats].sort((a, b) => (b.seasonXp || 0) - (a.seasonXp || 0))[0];
-  const promotions = [...(board.seasonPromotions || [])].reverse();
-  const statById = new Map((board.stats || []).map(s => [s.id, s]));
+  // 지난 시즌은 2번째 시즌부터 있다. history가 null이면 불러오는 중이다.
+  const hasPast = (board.season?.number || 1) > 1;
+  const [history, setHistory] = useState(null);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [pastNumber, setPastNumber] = useState('');
+  useEffect(() => {
+    if (!hasPast) return undefined;
+    let alive = true;
+    loadHistory().then(
+      list => { if (alive) { setHistory(list); setHistoryFailed(!list.length); } },
+      () => { if (alive) setHistoryFailed(true); },
+    );
+    return () => { alive = false; };
+  }, [hasPast, loadHistory]);
+  const pastSeason = history?.find(record => String(record.number) === pastNumber);
 
   const ls = learning?.stats;
   const week0 = ls ? weekStart(ls.today) : '';
@@ -50,76 +58,22 @@ export default function SeasonReportModal({ board, learning, progressCtx, onClos
         <div className="report-scroll">
           {tab === 'summary' && (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
-                <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>시즌 퀘스트 완료</div>
-                  <strong style={{ fontSize: '1.25rem', color: 'var(--primary-dark)' }}>{clearedCount} / {allQuests.length}</strong>
-                </div>
-                <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>평균 진행률</div>
-                  <strong style={{ fontSize: '1.25rem', color: '#059669' }}>{avgPct}%</strong>
-                </div>
-                <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>최고 성장 분야</div>
-                  <strong style={{ fontSize: '0.98rem' }}>{topStat ? `${topStat.emoji} ${topStat.name}` : '—'}</strong>
-                </div>
-              </div>
-
-              <div className="promo-highlight">
-                <div className="promo-highlight-hdr">
-                  <strong>이번 시즌 승급한 스킬</strong>
-                  <span>{promotions.length}회</span>
-                </div>
-                {promotions.length === 0 ? (
-                  <div className="promo-empty">아직 승급한 스킬이 없어요. 스킬 도감에서 수련치를 채워 랭크 업하면 여기에 기록돼요.</div>
-                ) : promotions.map((p, idx) => {
-                  const st = statById.get(p.statId);
-                  const tier = rankTier(p.toRank);
-                  const titleUp = rankTitle(p.toRank) !== rankTitle(p.fromRank);
-                  return (
-                    <div key={`${p.date}-${p.skillName}-${idx}`} className="promo-row">
-                      <span className="promo-name">{st ? st.emoji : '✨'} {p.skillName}</span>
-                      <span className="promo-ranks">
-                        <span className={`mabi-rank-pill tier-${rankTier(p.fromRank)}`}>{rankLabel(p.fromRank)}</span>
-                        <span>→</span>
-                        <span className={`mabi-rank-pill tier-${tier}`}>{rankLabel(p.toRank)}</span>
-                        {titleUp && <span className={`mabi-title-chip tier-${tier}`}>{rankTitle(p.toRank)} 해금</span>}
-                      </span>
-                      <span className="promo-date">{String(p.date || '').slice(5).replace('-', '/')}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <strong style={{ fontSize: '0.9rem' }}>분야별 성장 현황</strong>
-                {actStats.length === 0 ? (
-                  <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>등록된 분야가 아직 없어요.</p>
-                ) : actStats.map(st => {
-                  const si = statInfo(st);
-                  return (
-                    <div key={st.id} style={{ display: 'grid', gridTemplateColumns: '120px 1fr auto', alignItems: 'center', gap: 10, fontSize: '0.82rem' }}>
-                      <span style={{ fontWeight: 700 }}>{st.emoji} {st.name}</span>
-                      <div className="quest-bar-track" style={{ height: 8 }}>
-                        <div className="quest-bar-fill" style={{ width: `${si.pct}%`, background: st.color }} />
-                      </div>
-                      <span style={{ fontWeight: 800, color: st.color, fontVariantNumeric: 'tabular-nums' }}>Lv.{si.lv} (+{st.seasonXp || 0} XP)</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {allQuests.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <strong style={{ fontSize: '0.9rem' }}>이번 시즌 퀘스트 전체 ({allQuests.length})</strong>
-                  {progs.map(({ q, p }) => (
-                    <div key={q.id} className="completed-row">
-                      <span>{q.emoji} <b>{q.title}</b></span>
-                      <span style={{ fontWeight: 800, color: p.cleared ? '#059669' : 'var(--primary-dark)' }}>{p.pct}% ({p.label})</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {hasPast && (historyFailed
+                ? <p role="alert" className="habit-error">지난 시즌 결산을 불러오지 못했어요. 연결을 확인한 뒤 다시 열어 주세요.</p>
+                : (
+                  <label className="season-field">
+                    볼 시즌
+                    <select value={pastNumber} disabled={!history} onChange={e => setPastNumber(e.target.value)}>
+                      <option value="">이번 시즌 · {board.season.title}</option>
+                      {(history || []).map(record => (
+                        <option key={record.number} value={record.number}>
+                          시즌 {record.number} · {record.title} ({record.startDate} ~ {record.endDate})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              <SeasonSummary report={pastSeason || seasonReport(board, progressCtx)} past={Boolean(pastSeason)} />
             </>
           )}
 

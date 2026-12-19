@@ -183,5 +183,48 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(!document.querySelector('[role="alert"]'),'Error should clear after a successful save');
     assert(globalThis.writes.at(-1).activeQuests.some(item=>item.title==='저장 안 될 퀘스트'),'Retry did not save the quest');
   `);
+  // 시즌 마무리: 진행 중에는 설정에서, 종료 뒤에는 배너에서 연다. 실패하면 창이 남고, 성공하면 시즌 2가 시작되며 지난 결산을 다시 볼 수 있다
+  await step(`
+    assert(!button('시즌 마무리',document.querySelector('.season-banner')),'Close button must not show on an active season');
+    document.querySelector('[title="시즌 설정"]').click();
+    await wait(()=>dialog(),'Settings did not open');
+    button('시즌 마무리',dialog()).click();
+    await wait(()=>dialog()?.getAttribute('aria-label')==='시즌 마무리','Early close did not open');
+    button('취소',dialog()).click();
+    await wait(()=>!dialog(),'Cancel did not close');
+
+    await show('ended');
+    const banner=()=>document.querySelector('.season-banner').textContent;
+    assert(banner().includes('시즌 종료')&&!banner().includes('D-0')&&!banner().includes('ACTIVE'),'Ended banner wrong: '+banner());
+    button('시즌 마무리').click();
+    await wait(()=>dialog(),'Close dialog did not open');
+    assert(dialog().textContent.includes('시즌 퀘스트 완료'),'Summary missing');
+    const count=globalThis.writes.length;
+    button('다음',dialog()).click();
+    await wait(()=>dialog().querySelector('select'),'Next-season form missing');
+    assert(globalThis.writes.length===count,'The first step must not save');
+    setValue(dialog().querySelector('input'),'겨울방학');
+    setValue(dialog().querySelector('select[aria-label="강의 완강 처리"]'),'vault');
+    globalThis.failWrites=true;
+    button('시즌 2 시작하기',dialog()).click();
+    await wait(()=>dialog().querySelector('[role="alert"]'),'Failure not shown in the dialog');
+    assert(dialog().querySelector('input').value==='겨울방학','Input lost after a failed save');
+    globalThis.failWrites=false;
+    await wait(()=>!button('시즌 2 시작하기',dialog()).disabled,'Button stayed disabled');
+    button('시즌 2 시작하기',dialog()).click();
+    await wait(()=>!dialog(),'Close dialog stayed open');
+    const saved=globalThis.writes.at(-1);
+    assert(saved.season.number===2&&saved.season.title==='겨울방학','Next season wrong: '+JSON.stringify(saved.season));
+    assert(!saved.activeQuests.length&&saved.vault[0].title==='강의 완강','Quest was not moved to the vault');
+    await wait(()=>banner().includes('SEASON 02 · ACTIVE'),'Banner did not switch to season 2');
+
+    button('결산').click();
+    await wait(()=>dialog()?.querySelector('select')?.options.length===2,'Past season missing from the report');
+    assert(!dialog().textContent.includes('강의 완강'),'Current report should start empty');
+    setValue(dialog().querySelector('select'),'1');
+    await wait(()=>dialog().textContent.includes('강의 완강')&&dialog().textContent.includes('기업 분석'),'Past report content missing');
+    dialog().querySelector('[aria-label="닫기"]').click();
+    await wait(()=>!dialog(),'Report did not close');
+  `);
   return 'ok';
 });
