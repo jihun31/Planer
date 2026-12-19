@@ -159,7 +159,7 @@ function App() {
   );
   // 보기 id(appTabs.mjs)마다 그릴 화면
   const panels = {
-    season: () => <SeasonTab key={user.uid} seasonBoard={seasonBoard} learning={learning} mediaItems={mediaList.items}
+    season: () => <SeasonTab key={user.uid} uid={user.uid} seasonBoard={seasonBoard} learning={learning} mediaItems={mediaList.items}
       tasksData={tasksData} onReportOpen={() => setLearningFull(true)} />,
     today: () => <TodayTab key={user.uid} uid={user.uid} tasks={tasksData} todos={todosData}
       groupPlans={groupPlans} active={viewShown === 'today'} onSyncQuestSub={handleSyncQuestSub}

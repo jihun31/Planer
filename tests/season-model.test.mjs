@@ -19,7 +19,6 @@ import {
   milestonePts,
   questDifficultyXp,
   linkQuestToSkill,
-  logSkillHour,
   moveStatOrder,
   normalizeSeasonBoard,
   raidPaceGuide,
@@ -31,10 +30,12 @@ import {
   seasonRecord,
   seasonTimeMetrics,
   setMilestoneDone,
+  setSkillActivity,
   setSubquestDone,
   skillPct,
   skillRawPts,
   startNextSeason,
+  syncSkillRecords,
   statInfo,
   updateSubSkill,
 } from '../src/features/season/seasonModel.mjs';
@@ -199,9 +200,30 @@ const bookBoard = () => normalizeSeasonBoard({
   skillBook: { invest: [{ id: 'sk-1', icon: '🔎', name: '기업 분석', rankIdx: 1, hours: 0, rankHours: 0, carryPts: 0, items: [{ id: 'm1', title: '리포트', difficulty: 2, completed: false }] }] },
 });
 
+test('스킬에 연결한 기록·통제 활동의 시간이 연결한 날부터 수련 시간·분야 XP로 쌓이고, 기록을 지우면 되돌린다', () => {
+  const skill = b => b.skillBook.invest[0];
+  let board = setSkillActivity(bookBoard(), 'invest', 'sk-1', 'ctl-1', '2026-12-16');
+  assert.deepEqual([skill(board).activityId, skill(board).linkedFrom, skill(board).syncedHours], ['ctl-1', '2026-12-16', 0]);
+  assert.equal(setSkillActivity(board, 'invest', 'sk-1', 'ctl-1', '2026-12-17'), board, '같은 활동이면 그대로');
+  const blocks = [
+    { date: '2026-12-15', activityId: 'ctl-1', kind: 'control', startMin: 0, endMin: 600 }, // 연결 전날
+    { date: '2026-12-16', activityId: 'ctl-1', kind: 'control', startMin: 600, endMin: 690 },
+    { date: '2026-12-17', activityId: 'other', startMin: 0, endMin: 60 },
+  ];
+  board = syncSkillRecords(board, blocks);
+  assert.deepEqual([skill(board).hours, skill(board).rankHours, skill(board).syncedHours, board.stats[0].xp], [1.5, 1.5, 1.5, 23]);
+  assert.equal(syncSkillRecords(board, blocks), board, '새 기록이 없으면 그대로');
+  assert.deepEqual(skill(normalizeSeasonBoard(board)), skill(board), '저장했다 불러와도 연결이 남는다');
+  board = syncSkillRecords(board, blocks.slice(0, 1));
+  assert.deepEqual([skill(board).hours, skill(board).syncedHours, board.stats[0].xp], [0, 0, 0]);
+  board = setSkillActivity(board, 'invest', 'sk-1', '', '2026-12-18');
+  assert.equal('activityId' in skill(board) || 'syncedHours' in skill(board), false);
+  assert.equal(syncSkillRecords(board, blocks), board, '연결을 끊으면 세지 않는다');
+});
+
 test('승급하면 넘친 pt를 다음 랭크로 이월하고, 이월만으로 다음 랭크를 채우면 바로 또 승급할 수 있다', () => {
-  let board = bookBoard();
-  for (let i = 0; i < 9; i++) board = logSkillHour(board, 'invest', 'sk-1');
+  let board = setSkillActivity(bookBoard(), 'invest', 'sk-1', 'act-1', '2026-12-16');
+  board = syncSkillRecords(board, [{ date: '2026-12-16', activityId: 'act-1', startMin: 0, endMin: 9 * 60 }]);
   board = setMilestoneDone(board, 'invest', 'sk-1', 'm1', true);
   // F랭크(필요 50): 90 + 40 = 130 pt
   assert.equal(skillRawPts(board.skillBook.invest[0]), 130);

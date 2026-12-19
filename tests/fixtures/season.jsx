@@ -29,6 +29,10 @@ const boards={loading:{ready:false},error:{ready:true,error:new Error('offline')
 globalThis.seasonHistory=[];
 const loadHistory=async()=>globalThis.seasonHistory;
 
+// 스킬 도감의 활동 연결: 오늘 '인강' 1시간 기록
+const learning={ready:true,blocks:[{id:'b-1',date:today,activityId:'act-lecture',startMin:600,endMin:660}],
+  activities:[{id:'act-lecture',name:'인강'}],stats:learningStats([],[],new Date(),[])};
+
 function Preview(){
   const [scenario,setScenario]=useState('active');
   const [state,setState]=useState(boards);
@@ -45,7 +49,7 @@ function Preview(){
       setState(all=>({...all,[scenario]:{...all[scenario],board:next}}));
       return next;
     }};
-  return <SeasonTab seasonBoard={seasonBoard} learning={{blocks:[],activities:[],stats:learningStats([],[],new Date(),[])}} mediaItems={[]}
+  return <SeasonTab seasonBoard={seasonBoard} learning={learning} mediaItems={[]}
     onReportOpen={()=>{globalThis.reportOpened++;}}/>;
 }
 createRoot(document.getElementById('root')).render(<Preview/>);

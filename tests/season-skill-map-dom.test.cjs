@@ -1,4 +1,4 @@
-// 스킬 도감 모달 화면: 상단 탭·전체 카드 그리드·집중 분야 🔥, +1h 기록·랭크 업, 이정표 체크·복구·수정·삭제·추가·퀘스트 연동,
+// 스킬 도감 모달 화면: 상단 탭·전체 카드 그리드·집중 분야 🔥, 기록 활동 연결·랭크 업, 이정표 체크·복구·수정·삭제·추가·퀘스트 연동,
 // 하위 스킬 추가·수정·삭제, 단일 분야 세분화·되돌리기, 분야 순서 변경, 분야 추가·보관·복구·삭제.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
@@ -36,7 +36,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(dev.querySelector('.mabi-mini-empty')?.textContent.includes('하위 스킬'),'Empty 2-level card should hint adding a sub-skill');
   `);
 
-  // 분야 탭: 하위 스킬 목록 + 상세 보드. +1h 기록으로 50 pt를 채우면 랭크 업이 열리고, 승급하면 기록이 남는다
+  // 분야 탭: 하위 스킬 목록 + 상세 보드. 기록 활동을 연결하면 오늘 기록 1시간이 들어와 50 pt를 채우고 랭크 업이 열리고, 승급하면 기록이 남는다
   await step(`
     tab('공부').click();
     await wait(()=>map().querySelectorAll('.mabi-skill-row').length===2,'Skill list missing');
@@ -45,9 +45,11 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(detail().querySelector('.mabi-title-chip').textContent==='입문','Title chip wrong');
     assert(button('랭크 업').disabled,'Rank up should be locked below the requirement');
     assert(!detail().textContent.includes('현재 수련치'),'Old progress caption should be gone');
-    button('+1h 기록').click();
-    await wait(()=>globalThis.writes.length===1,'Hour was not saved');
-    assert(skill('stat-study','sk-corp').hours===5&&study().xp===15,'Hour save wrong');
+    const link=detail().querySelector('select[aria-label="기업 분석 기록 활동"]');
+    assert(!button('+1h 기록')&&[...link.options].map(o=>o.textContent).join('|')==='기록 연결 안 함|인강','Activity select wrong');
+    setValue(link,'act-lecture');
+    await wait(()=>globalThis.writes.length===2,'Link and record sync were not saved');
+    assert(skill('stat-study','sk-corp').activityId==='act-lecture'&&skill('stat-study','sk-corp').hours===5&&study().xp===15,'Record sync wrong: '+JSON.stringify(skill('stat-study','sk-corp')));
     await wait(()=>!button('랭크 업').disabled,'Rank up did not unlock');
     assert(button('랭크 업').textContent.includes('E랭크'),'Next rank label wrong');
     button('랭크 업').click();

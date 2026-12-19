@@ -973,7 +973,7 @@
 .mabi-act-btn.is-quest { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
 .mabi-act-btn.is-linked { background: var(--bg, #f1f5f9); color: var(--text-muted, #64748b); font-weight: 600; cursor: default; }
 .mabi-act-btn.is-icon { padding: 4px 7px; }
-.mabi-act-btn.is-mini { padding: 2px 8px; font-size: 0.7rem; }
+.mabi-activity-select { border: 1px solid var(--border, #e2e8f0); border-radius: 7px; padding: 3px 6px; font: inherit; font-size: 0.74rem; background: var(--surface, #fff); color: var(--text, #0f172a); max-width: 180px; }
 .mabi-act-btn.is-danger { color: #b91c1c; }
 .mabi-act-btn.is-danger:hover:not(:disabled) { border-color: #fca5a5; color: #b91c1c; background: #fef2f2; }
 .mabi-done-toggle {

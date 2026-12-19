@@ -160,6 +160,7 @@ function normalizeSkill(sk) {
     hours: nonNegative(sk.hours),
     rankHours: nonNegative(sk.rankHours),
     carryPts: nonNegative(sk.carryPts),
+    ...(sk.activityId ? { activityId: String(sk.activityId), linkedFrom: String(sk.linkedFrom || ''), syncedHours: nonNegative(sk.syncedHours) } : {}),
     items: (Array.isArray(sk.items) ? sk.items : []).filter(isPlainObject).map(it => normalizeItem(it, rankIdx)),
   };
 }
@@ -325,9 +326,35 @@ export function deleteSubSkill(board, statId, skillId) {
   return { ...board, skillBook: { ...board.skillBook, [statId]: list.filter(sk => sk.id !== skillId) } };
 }
 
-export function logSkillHour(board, statId, skillId) {
-  const next = mapSkill(board, statId, skillId, sk => ({ ...sk, hours: round1(sk.hours + 1), rankHours: round1(sk.rankHours + 1) }));
-  return next === board ? board : withXp(next, statId, SKILL_HOUR_XP);
+// 스킬에 기록 활동을 연결한다. 연결한 날(today)부터의 기록만 세고, 이미 쌓인 시간·랭크는 그대로 둔다. 빈 activityId는 연결을 끊는다.
+export function setSkillActivity(board, statId, skillId, activityId, today) {
+  const skill = board.skillBook?.[statId]?.find(sk => sk.id === skillId);
+  if (!skill || (skill.activityId || '') === activityId) return board;
+  return mapSkill(board, statId, skillId, ({ activityId: _a, linkedFrom: _f, syncedHours: _h, ...sk }) => (
+    activityId ? { ...sk, activityId, linkedFrom: today, syncedHours: 0 } : sk
+  ));
+}
+
+// 연결된 활동의 기록 시간을 스킬 시간·수련치·분야 XP에 반영한다. 기록을 지우거나 줄이면 그만큼 되돌린다.
+// blocks는 전체 기록이어야 한다(일부만 넘기면 시간이 줄어든다).
+export function syncSkillRecords(board, blocks) {
+  let next = board;
+  for (const [statId, skills] of Object.entries(board.skillBook || {})) {
+    for (const sk of skills) {
+      if (!sk.activityId) continue;
+      const total = round1(recordedMinutes(blocks, { activityId: sk.activityId, start: sk.linkedFrom }) / 60);
+      const delta = round1(total - sk.syncedHours);
+      if (!delta) continue;
+      next = mapSkill(next, statId, sk.id, s => ({
+        ...s,
+        hours: Math.max(0, round1(s.hours + delta)),
+        rankHours: Math.max(0, round1(s.rankHours + delta)),
+        syncedHours: total,
+      }));
+      next = withXp(next, statId, Math.round(total * SKILL_HOUR_XP) - Math.round(sk.syncedHours * SKILL_HOUR_XP));
+    }
+  }
+  return next;
 }
 
 export function addMilestone(board, statId, skillId, title, difficulty) {
@@ -483,6 +510,19 @@ export function questDaysLeft(quest, season, today) {
   return daysBetween(today, end);
 }
 
+// start~end 사이 기록의 분.
+function recordedMinutes(blocks, { activityId, start, end }) {
+  let min = 0;
+  for (const b of blocks) {
+    // 활동을 고르면 그 활동(기록·통제)만, 안 고르면 공부 기록 전체를 센다.
+    if (activityId ? b.activityId !== activityId : !isStudyBlock(b)) continue;
+    if (start && b.date && b.date < start) continue;
+    if (end && b.date && b.date > end) continue;
+    min += Math.max(0, (Number(b.endMin) || 0) - (Number(b.startMin) || 0));
+  }
+  return min;
+}
+
 /**
  * 퀘스트 진행도 계산 (기록 시간 연동 · 여가 매체 연동 · 체크리스트 혼합)
  */
@@ -490,17 +530,11 @@ export function computeQuestProgress(quest, { blocks = [], mediaItems = [], seas
   if (!quest) return { pct: 0, label: '0%', cleared: false, current: 0, target: 0 };
 
   if (quest.mode === 'record') {
-    const start = quest.startDate || season?.startDate || '';
-    const end = quest.dueDate || season?.endDate || '';
-    let linkedMin = 0;
-    for (const b of blocks) {
-      if (!isStudyBlock(b)) continue;
-      if (start && b.date && b.date < start) continue;
-      if (end && b.date && b.date > end) continue;
-      if (quest.activityId && b.activityId !== quest.activityId) continue;
-      const dur = Math.max(0, (Number(b.endMin) || 0) - (Number(b.startMin) || 0));
-      linkedMin += dur;
-    }
+    const linkedMin = recordedMinutes(blocks, {
+      activityId: quest.activityId,
+      start: quest.startDate || season?.startDate || '',
+      end: quest.dueDate || season?.endDate || '',
+    });
     const baseHours = Number(quest.current) || 0;
     const totalHours = Math.round(((linkedMin / 60) + baseHours) * 10) / 10;
     const target = Math.max(0.5, Number(quest.target) || 10);
