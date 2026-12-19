@@ -1237,6 +1237,21 @@ service cloud.firestore {
         && request.resource.data.vault is list && request.resource.data.vault.size() <= 100
         && request.resource.data.sharedQuestIds is list && request.resource.data.sharedQuestIds.size() <= 30
         && request.resource.data.updatedAt == request.time;
+
+      // 마무리한 시즌의 결산 기록. 문서 이름이 시즌 번호다. 옛 앱이 보드 문서를 덮어써도 남도록 따로 둔다.
+      match /history/{number} {
+        allow read: if signedIn() && uid == request.auth.uid;
+        allow create, update: if signedIn() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['number', 'title', 'startDate', 'endDate', 'closedOn', 'stats', 'quests', 'promotions', 'savedAt'])
+          && request.resource.data.keys().hasAll(['number', 'title', 'startDate', 'endDate', 'closedOn', 'stats', 'quests', 'promotions', 'savedAt'])
+          && request.resource.data.number is int && string(request.resource.data.number) == number
+          && request.resource.data.title is string
+          && request.resource.data.startDate is string && request.resource.data.endDate is string && request.resource.data.closedOn is string
+          && request.resource.data.stats is list && request.resource.data.stats.size() <= 30
+          && request.resource.data.quests is list && request.resource.data.quests.size() <= 160
+          && request.resource.data.promotions is list && request.resource.data.promotions.size() <= 100
+          && request.resource.data.savedAt == request.time;
+      }
     }
 
     // ===== 매체(채널) 목록 (docs/intent/2026-12-07_매체-목록-고르기.md, 2026-12-07_매체-종류-매일-올라올때-한번.md) =====

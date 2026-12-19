@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 
 const ALICE = 'season-alice-uid';
 const BOB = 'season-bob-uid';
@@ -94,6 +94,23 @@ test('seasonBoards는 옛 모양(skillTrees)과 새 모양(skillBook·seasonProm
   delete withoutStats.stats;
   await assertFails(setDoc(ref, { ...withoutStats, skillBook }));
   await assertSucceeds(deleteDoc(ref));
+});
+
+test('마무리한 시즌 기록(history)은 본인만, 시즌 번호 문서에 정해진 모양으로 저장·읽기한다', async () => {
+  const at = (uid, id = '1') => doc(db(uid), 'seasonBoards', ALICE, 'history', id);
+  const record = (extra = {}) => ({
+    number: 1, title: '기말고사', startDate: '2026-12-14', endDate: '2026-12-18', closedOn: '2026-12-19',
+    stats: [], quests: [], promotions: [], savedAt: serverTimestamp(), ...extra,
+  });
+  await assertSucceeds(setDoc(at(ALICE), record()));
+  await assertSucceeds(setDoc(at(ALICE), record({ title: '다시 저장' })));
+  await assertSucceeds(getDocs(collection(db(ALICE), 'seasonBoards', ALICE, 'history')));
+  await assertFails(getDoc(at(BOB)));
+  await assertFails(setDoc(at(BOB), record()));
+  await assertFails(setDoc(at(ALICE, '2'), record()));
+  await assertFails(setDoc(at(ALICE), record({ extra: 1 })));
+  await assertFails(setDoc(at(ALICE), record({ quests: Array.from({ length: 161 }, () => ({})) })));
+  await assertFails(setDoc(at(ALICE), record({ savedAt: Timestamp.fromMillis(0) })));
 });
 
 test('그룹 멤버만 협동 레이드(raid/main)를 읽고 수정할 수 있다', async () => {
