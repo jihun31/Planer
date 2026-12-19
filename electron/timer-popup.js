@@ -264,7 +264,7 @@ el('close-btn').addEventListener('click', () => {
 });
 
 // ── 팝업 '항상': 멈춤 · 다음 활동 · 휴식 계획 ──
-// 멈춤: ❚❚ 표시, 흐린 잠든 펫, 멈춘 지 N분, 최근 활동 두 개 바로 시작, '다른 활동…'.
+// 멈춤: ❚❚ 표시, 흐린 잠든 펫, 멈춘 지 N분, 최근 활동 두 개 바로 시작, '다른 활동…'(최소화하면 시작 버튼 하나로 고르는 칸을 연다).
 // 다음 활동: 정지 직후(정지한 활동·기록 시간, 5분 넘게 기록했으면 '휴식 시작 (N분)')나 '다른 활동…'으로 연다. 통제의 휴식 배지는 휴식 계획을 연다.
 // 휴식 계획: 휴식 시간 → 시간 관리 활동(휴식 뒤 돌아갈 활동) → 복귀 후 첫 행동.
 // 고른 것은 메인 창이 처리하고(sendAlwaysCommand), 칸을 펼치거나 접을 때 창 크기를 요청한다(size).
@@ -365,8 +365,9 @@ function renderIdle(root) {
   const start = (activity) => node('button', { type: 'button', class: 'stop-btn fill', style: 'background:' + (activity?.color || '#4f46e5') + ';border-color:' + (activity?.color || '#4f46e5'),
     title: activity ? activity.name + ' 시작' : '다음 활동 고르기', text: activity ? '▶ ' + activity.name : '▶ 시작',
     onclick: () => (activity ? pick(activity) : openPanel('switch')) });
+  // 최소화하면 최근 활동을 바로 시작하지 않고 활동 고르는 칸을 연다(최근 활동이 원하는 활동이 아닐 때가 많다).
   if (compact) {
-    root.append(header([pause, node('span', { class: 'name', text: '멈춤' }), node('span', { class: 'time-mini', id: 'idle-ago' }), closeButton()]), start(recent[0]));
+    root.append(header([pause, node('span', { class: 'name', text: '멈춤' }), node('span', { class: 'time-mini', id: 'idle-ago' }), closeButton()]), start(null));
     return;
   }
   const column = [

@@ -411,6 +411,21 @@ runDomTest(__filename,{
     ||!sizes.some(command=>command.width===300&&command.height>150)||sizes.at(-1).width!==null)
     throw Error('Idle popup commands: '+JSON.stringify(always));
 
+  // 최소화한 멈춤 팝업: 시작 버튼은 최근 활동을 바로 시작하지 않고 활동 고르는 칸을 연다.
+  always.length=0;
+  popup.webContents.send('timer:data',{...idleData(null),compact:true});
+  const compactIdle=await popup.webContents.executeJavaScript(`(async()=>{
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,80));await wait();
+    const root=document.querySelector('#always'),button=root.querySelector('.stop-btn');
+    const state={text:button?.textContent};
+    button.click();await wait();
+    state.panel=document.body.dataset.panel;state.title=root.querySelector('.panel-title')?.textContent;
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));await wait();
+    state.back=document.body.dataset.panel;
+    return state;})()`);
+  if(JSON.stringify(compactIdle)!==JSON.stringify({text:'▶ 시작',panel:'true',title:'시작할 활동',back:'false'})||always.some(command=>command.type==='pick')||!always.some(command=>command.type==='size'&&command.width===300))
+    throw Error('Compact idle popup: '+JSON.stringify(compactIdle)+' '+JSON.stringify(always));
+
   // 팝업에서 정지하면(정지 요청) 다음 활동 칸이 펼쳐지고 휴식 시작이 포커스를 받는다. Esc는 종료.
   always.length=0;
   popup.webContents.send('timer:data',idleData({key:'stop-1',finished:{name:'개발',color:'#8b5cf6',seconds:490,activityId:'dev'},rest:{minutes:5}}));
