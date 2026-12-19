@@ -403,7 +403,7 @@ export function launchMilestoneQuest(board, { statId, skillId, itemId, tier, tod
     current: 0,
     target: 10,
     unit: '시간',
-    rewardXp: tier === 'main' ? 80 : 40,
+    rewardXp: questDifficultyXp(item.difficulty),
     startDate: today,
     dueDate: board.season?.endDate || '',
     subquests: [

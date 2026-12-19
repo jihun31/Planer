@@ -247,6 +247,7 @@ test('이정표를 퀘스트로 올리고, 퀘스트를 완료하면 이정표�
   const quest = board.activeQuests[0];
   assert.deepEqual([quest.tier, quest.statId, quest.title, quest.dueDate, quest.rewardXp, quest.emoji], ['main', 'invest', '리포트', '2027-02-28', 80, '🔎']);
   assert.equal(board.skillBook.invest[0].items[0].questId, quest.id);
+  assert.equal(launchMilestoneQuest(bookBoard(), { statId: 'invest', skillId: 'sk-1', itemId: 'm1', tier: 'side', today: '2026-12-16' }).activeQuests[0].rewardXp, 80, '사이드여도 이정표 난이도(★2)대로 준다');
   assert.equal(launchMilestoneQuest(board, { statId: 'invest', skillId: 'sk-1', itemId: 'm1', tier: 'side', today: '2026-12-16' }), board, '이미 연동된 이정표는 다시 올리지 않는다');
   board = completeLinkedMilestone(board, quest.id);
   assert.deepEqual(board.skillBook.invest[0].items[0], { id: 'm1', title: '리포트', difficulty: 2, completed: true, completedAtRank: 1, questId: quest.id });

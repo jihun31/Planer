@@ -94,7 +94,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     setValue(form.querySelector('input[placeholder^="예: 기업분석"]'),'10km 달리기');
     setValue(form.querySelector('textarea'),'5km 완주\\n\\n8km 완주');
     const diff=form.querySelector('select[aria-label="퀘스트 난이도"]');
-    assert(diff.value==='4'&&[...diff.options].map(item=>item.textContent).join('|')==='★1 · +40 XP|★2 · +80 XP|★3 · +120 XP|★4 · +160 XP|★5 · +200 XP','Difficulty select wrong');
+    assert(diff.value==='4'&&[...diff.options].map(item=>item.textContent).join('|')==='★1|★2|★3|★4|★5','Difficulty select wrong');
     assert(!form.querySelector('.xp-stepper'),'XP stepper should be gone');
     setValue(diff,'5');
     const ftr=form.querySelector('.modal-ftr');
