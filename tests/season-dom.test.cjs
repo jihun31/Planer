@@ -82,7 +82,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>!dialog(),'Report did not close');
   `);
 
-  // 퀘스트 추가: 새 분야를 만들면 분야도 같이 저장, 난이도 ★가 보상 XP(★×20)가 되고, 세부 퀘스트는 줄바꿈으로 나뉜다. 취소·추가는 오른쪽 아래
+  // 퀘스트 추가: 새 분야를 만들면 분야도 같이 저장, 난이도 ★가 보상 XP(★×40)가 되고, 세부 퀘스트는 줄바꿈으로 나뉜다. 취소·추가는 오른쪽 아래
   await step(`
     button('새 퀘스트').click();
     await wait(()=>dialog(),'Quest dialog did not open');
@@ -94,7 +94,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     setValue(form.querySelector('input[placeholder^="예: 기업분석"]'),'10km 달리기');
     setValue(form.querySelector('textarea'),'5km 완주\\n\\n8km 완주');
     const diff=form.querySelector('select[aria-label="퀘스트 난이도"]');
-    assert(diff.value==='4'&&[...diff.options].map(item=>item.textContent).join('|')==='★1 · +20 XP|★2 · +40 XP|★3 · +60 XP|★4 · +80 XP|★5 · +100 XP','Difficulty select wrong');
+    assert(diff.value==='4'&&[...diff.options].map(item=>item.textContent).join('|')==='★1 · +40 XP|★2 · +80 XP|★3 · +120 XP|★4 · +160 XP|★5 · +200 XP','Difficulty select wrong');
     assert(!form.querySelector('.xp-stepper'),'XP stepper should be gone');
     setValue(diff,'5');
     const ftr=form.querySelector('.modal-ftr');
@@ -107,7 +107,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     const quest=saved.activeQuests.find(item=>item.title==='10km 달리기');
     assert(quest,'New quest not saved');
     assert(quest.subquests.map(item=>item.title).join('|')==='5km 완주|8km 완주','Subquests wrong: '+JSON.stringify(quest.subquests));
-    assert(quest.rewardXp===100,'Difficulty reward wrong: '+quest.rewardXp);
+    assert(quest.rewardXp===200,'Difficulty reward wrong: '+quest.rewardXp);
     const stat=saved.stats.find(item=>item.name==='러닝');
     assert(stat&&quest.statId===stat.id,'New stat not linked');
     assert(saved.skillBook[stat.id]?.length===0,'New 2-level stat should start without sub-skills');
@@ -141,7 +141,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>dialog(),'Edit dialog did not open');
     const input=dialog().querySelector('input[placeholder^="예: 기업분석"]');
     assert(input.value==='강의 완강','Edit form should be prefilled: '+input.value);
-    assert(dialog().querySelector('select[aria-label="퀘스트 난이도"]').value==='4','Edit should start from the nearest difficulty (80 XP → ★4)');
+    assert(dialog().querySelector('select[aria-label="퀘스트 난이도"]').value==='2','Edit should start from the nearest difficulty (80 XP → ★2)');
     setValue(input,'강의 완강 + 리포트');
     button('저장',dialog()).click();
     await wait(()=>!dialog(),'Edit dialog did not close');

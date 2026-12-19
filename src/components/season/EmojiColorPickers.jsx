@@ -1,4 +1,4 @@
-import { STAT_EMOJI_GROUPS, STAT_PALETTE, difficultyPts } from '../../features/season/seasonModel.mjs';
+import { STAT_EMOJI_GROUPS, STAT_PALETTE, questDifficultyXp } from '../../features/season/seasonModel.mjs';
 
 export function EmojiPickerGrid({ value, onChange, groups = STAT_EMOJI_GROUPS, flatList = null }) {
   if (flatList) {
@@ -80,7 +80,7 @@ export function DifficultySelect({ value, onChange, label, unit }) {
   return (
     <label className="mabi-diff-select" title={`난이도별 보상: ★1 +20 ${unit || 'pt'} ~ ★5 +100 ${unit || 'pt'}`}>
       <select aria-label={label} value={value} onChange={e => onChange(Number(e.target.value))}>
-        {[1, 2, 3, 4, 5].map(d => <option key={d} value={d}>★{d}{unit ? ` · +${difficultyPts(d)} ${unit}` : ''}</option>)}
+        {[1, 2, 3, 4, 5].map(d => <option key={d} value={d}>★{d}{unit ? ` · +${questDifficultyXp(d)} ${unit}` : ''}</option>)}
       </select>
     </label>
   );

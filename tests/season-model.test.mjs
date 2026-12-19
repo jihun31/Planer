@@ -14,9 +14,10 @@ import {
   convertStatToSingle,
   deleteSubSkill,
   difficultyOfXp,
-  difficultyPts,
   fmtHp,
   launchMilestoneQuest,
+  milestonePts,
+  questDifficultyXp,
   linkQuestToSkill,
   logSkillHour,
   moveStatOrder,
@@ -331,9 +332,10 @@ test('moveStatOrder: 보관하지 않은 분야끼리 자리를 바꾸고 보관
   assert.equal(moveStatOrder(board, 'x', 1), board);
 });
 
-test('퀘스트 난이도: ★1~★5는 20~100 XP, 옛 보상 XP는 가장 가까운 난이도로 읽는다', () => {
-  assert.deepEqual([1, 2, 3, 4, 5].map(difficultyPts), [20, 40, 60, 80, 100]);
-  assert.deepEqual([80, 40, 50, 150, 10, undefined].map(difficultyOfXp), [4, 2, 3, 5, 1, 2]);
+test('난이도: 퀘스트는 ★1~★5가 40~200 XP, 이정표는 20~100 pt, 보상 XP는 가장 가까운 난이도로 읽는다', () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(questDifficultyXp), [40, 80, 120, 160, 200]);
+  assert.deepEqual([1, 5].map(difficulty => milestonePts({ difficulty })), [20, 100]);
+  assert.deepEqual([160, 80, 100, 300, 10, undefined].map(difficultyOfXp), [4, 2, 3, 5, 1, 2]);
 });
 
 test('updateSubSkill: 이름·이모지만 바꾸고 빈 값은 그대로 두며, 랭크·시간·이월 pt·이정표는 보존한다', () => {

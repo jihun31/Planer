@@ -79,9 +79,11 @@ function clampDifficulty(d) {
   return Math.max(1, Math.min(5, Math.round(Number(d) || 1)));
 }
 
-// 난이도 ★1~★5 → 20~100. 이정표 수련치(pt)와 퀘스트 보상 XP가 같은 눈금을 쓴다.
-export const difficultyPts = d => clampDifficulty(d) * PTS_PER_DIFFICULTY;
-export const difficultyOfXp = xp => clampDifficulty(Math.round((Number(xp) || 40) / PTS_PER_DIFFICULTY));
+// 난이도 ★1~★5 → 이정표 수련치 20~100 pt, 퀘스트 보상 40~200 XP.
+const QUEST_XP_PER_DIFFICULTY = 40;
+const difficultyPts = d => clampDifficulty(d) * PTS_PER_DIFFICULTY;
+export const questDifficultyXp = d => clampDifficulty(d) * QUEST_XP_PER_DIFFICULTY;
+export const difficultyOfXp = xp => clampDifficulty(Math.round((Number(xp) || 80) / QUEST_XP_PER_DIFFICULTY));
 
 export function milestonePts(item) {
   return difficultyPts(item?.difficulty);
