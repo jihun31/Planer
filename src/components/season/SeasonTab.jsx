@@ -24,7 +24,7 @@ import {
   seasonRecord,
   seasonTimeMetrics,
   setSubquestDone,
-  syncSkillRecords,
+  syncStatRecords,
   startNextSeason,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
@@ -140,10 +140,10 @@ export default function SeasonTab({
     return map;
   }, [tasksData?.tasks, today]);
 
-  // 스킬에 연결한 활동의 기록 시간을 반영한다. 전체 기록을 다 받은 뒤에만 돌려, 덜 받은 기록으로 시간이 줄지 않게 한다.
+  // 분야에 연결한 활동의 기록 시간을 반영한다. 전체 기록을 다 받은 뒤에만 돌려, 덜 받은 기록으로 시간이 줄지 않게 한다.
   useEffect(() => {
-    if (!learning?.ready || learning.error || syncSkillRecords(board, learning.blocks) === board) return;
-    saveBoard(prev => syncSkillRecords(prev, learning.blocks));
+    if (!learning?.ready || learning.error || syncStatRecords(board, learning.blocks) === board) return;
+    saveBoard(prev => syncStatRecords(prev, learning.blocks));
   }, [board, learning?.ready, learning?.error, learning?.blocks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeActivities = useMemo(

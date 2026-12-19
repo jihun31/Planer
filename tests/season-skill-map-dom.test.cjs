@@ -1,4 +1,4 @@
-// 스킬 도감 모달 화면: 상단 탭·전체 카드 그리드·집중 분야 🔥, 기록 활동 연결·랭크 업, 이정표 체크·복구·수정·삭제·추가·퀘스트 연동,
+// 스킬 도감 모달 화면: 상단 탭·전체 카드 그리드·집중 분야 🔥, 분야 기록 활동 연결·분야 랭크 업, 이정표 체크·복구·수정·삭제·추가·퀘스트 연동,
 // 하위 스킬 추가·수정·삭제, 단일 분야 세분화·되돌리기, 분야 순서 변경, 분야 추가·보관·복구·삭제.
 const {runDomTest}=require('./helpers/dom-harness.cjs');
 
@@ -36,26 +36,28 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(dev.querySelector('.mabi-mini-empty')?.textContent.includes('하위 스킬'),'Empty 2-level card should hint adding a sub-skill');
   `);
 
-  // 분야 탭: 하위 스킬 목록 + 상세 보드. 기록 활동을 연결하면 오늘 기록 1시간이 들어와 50 pt를 채우고 랭크 업이 열리고, 승급하면 기록이 남는다
+  // 분야 탭: 분야 랭크(수련치·랭크 업) + 하위 스킬 목록(랭크 없이 이정표 개수) + 상세 보드.
+  // 분야에 기록 활동을 연결하면 오늘 기록 1시간이 들어와 50 pt를 채우고 랭크 업이 열리고, 승급하면 기록이 남는다
   await step(`
     tab('공부').click();
     await wait(()=>map().querySelectorAll('.mabi-skill-row').length===2,'Skill list missing');
     assert(!map().querySelector('.mabi-main-hdr').textContent.includes('종합'),'Domain header must not say 종합');
-    assert(detail().textContent.includes('40 / 50 pt'),'Points wrong: '+detail().textContent);
-    assert(detail().querySelector('.mabi-title-chip').textContent==='입문','Title chip wrong');
+    const domain=()=>map().querySelector('.mabi-domain-rank');
+    assert(domain().textContent.includes('40 / 50 pt'),'Points wrong: '+domain().textContent);
+    assert(map().querySelector('.mabi-main-hdr .mabi-title-chip').textContent==='입문','Title chip wrong');
     assert(button('랭크 업').disabled,'Rank up should be locked below the requirement');
-    assert(!detail().textContent.includes('현재 수련치'),'Old progress caption should be gone');
-    const link=detail().querySelector('select[aria-label="기업 분석 기록 활동"]');
+    assert(!detail().querySelector('.mabi-rank-pill')&&!map().querySelector('.mabi-skill-row .mabi-rank-pill'),'Sub-skills must not show a rank');
+    assert(detail().textContent.includes('달성한 이정표 1개')&&map().querySelector('.mabi-skill-row').textContent.includes('이정표 1개'),'Milestone count missing');
+    const link=map().querySelector('.mabi-main-hdr select.mabi-activity-select');
     assert(!button('+1h 기록')&&[...link.options].map(o=>o.textContent).join('|')==='기록 연결 안 함|인강','Activity select wrong');
     setValue(link,'act-lecture');
     await wait(()=>globalThis.writes.length===2,'Link and record sync were not saved');
-    assert(skill('stat-study','sk-corp').activityId==='act-lecture'&&skill('stat-study','sk-corp').hours===5&&study().xp===15,'Record sync wrong: '+JSON.stringify(skill('stat-study','sk-corp')));
+    assert(study().activityId==='act-lecture'&&study().hours===5&&study().xp===15,'Record sync wrong: '+JSON.stringify(study()));
     await wait(()=>!button('랭크 업').disabled,'Rank up did not unlock');
     assert(button('랭크 업').textContent.includes('E랭크'),'Next rank label wrong');
     button('랭크 업').click();
-    await wait(()=>skill('stat-study','sk-corp').rankIdx===2,'Rank up not saved');
-    const sk=skill('stat-study','sk-corp');
-    assert(sk.rankHours===0&&sk.carryPts===0,'Rank reset wrong: '+JSON.stringify(sk));
+    await wait(()=>study().rankIdx===2,'Rank up not saved');
+    assert(study().rankHours===0&&study().carryPts===0,'Rank reset wrong: '+JSON.stringify(study()));
     assert(board().seasonPromotions.length===2&&board().seasonPromotions[1].toRank===2,'Promotion not recorded');
     assert(study().xp===75,'Rank up XP wrong: '+study().xp);
     await wait(()=>map().querySelector('[role="status"]')?.textContent.includes('승급'),'No promotion notice');
@@ -64,7 +66,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
   // 이정표: ★ 칩(포인트 숫자 없이), 체크하면 달성 목록으로 가고 복구하면 돌아오며 XP도 되돌린다
   await step(`
     const chip=row('재무제표 읽기').querySelector('.mabi-bonus-chip');
-    assert(chip.textContent==='★1'&&chip.title==='+20 pt','Chip wrong: '+chip.textContent+' '+chip.title);
+    assert(chip.textContent==='★1'&&chip.title==='+40 pt','Chip wrong: '+chip.textContent+' '+chip.title);
     row('재무제표 읽기').querySelector('.mabi-check').click();
     await wait(()=>skill('stat-study','sk-corp').items.find(item=>item.id==='mi-1').completed,'Milestone not completed');
     assert(skill('stat-study','sk-corp').items.find(item=>item.id==='mi-1').completedAtRank===2,'completedAtRank wrong');

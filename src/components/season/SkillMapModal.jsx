@@ -6,11 +6,12 @@ import {
   addSkill,
   addStat,
   canRankUp,
+  completedCount,
   convertStatToSingle,
   deleteMilestone,
   deleteSubSkill,
-  domainHours,
-  domainRankIdx,
+  domainPct,
+  domainRawPts,
   editMilestone,
   isItemLinkedActive,
   isMaxRank,
@@ -22,11 +23,9 @@ import {
   rankReqPts,
   rankTier,
   rankTitle,
-  rankUpSkill,
+  rankUpStat,
   setMilestoneDone,
-  setSkillActivity,
-  skillPct,
-  skillRawPts,
+  setStatActivity,
   updateSubSkill,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
@@ -37,11 +36,11 @@ function RankPill({ rankIdx }) {
   return <span className={`mabi-rank-pill tier-${rankTier(rankIdx)}`}>{rankLabel(rankIdx)}</span>;
 }
 
-function SkillBar({ skill }) {
-  const pct = skillPct(skill);
+function DomainBar({ stat, skills }) {
+  const pct = domainPct(stat, skills);
   return (
     <div className="mabi-bar-track">
-      <div className={`mabi-bar-fill tier-${rankTier(skill?.rankIdx)} ${pct >= 100 ? 'is-ready' : ''}`} style={{ width: `${pct}%` }} />
+      <div className={`mabi-bar-fill tier-${rankTier(stat?.rankIdx)} ${pct >= 100 ? 'is-ready' : ''}`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -99,10 +98,10 @@ function SubSkillForm({ className, title, draft, setDraft, onSubmit, children })
   );
 }
 
-// 스킬에 연결할 기록·통제 활동. 보관한 활동은 지금 연결된 것만 보인다.
+// 분야에 연결할 기록·통제 활동. 보관한 활동은 지금 연결된 것만 보인다.
 function ActivitySelect({ groups, value, onChange, label }) {
   return (
-    <select className="mabi-activity-select" aria-label={label} title="캘린더에 이 활동을 기록한 시간만큼 수련치가 오른다 (1시간 = +10 pt)" value={value} onChange={e => onChange(e.target.value)}>
+    <select className="mabi-activity-select" aria-label={label} title="캘린더에 이 활동을 기록한 시간만큼 분야 XP가 오른다 (1시간 = +15 XP). 하위 스킬은 이정표로 올린다." value={value} onChange={e => onChange(e.target.value)}>
       <option value="">기록 연결 안 함</option>
       {groups.map(g => (
         <optgroup key={g.label} label={g.label}>
@@ -128,7 +127,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
   const [showDone, setShowDone] = useState(false);
   const [editingItemId, setEditingItemId] = useState(null);
   const [statDraft, setStatDraft] = useState({ name: '', emoji: '✨', color: STAT_PALETTE[0], kind: 'multi' });
-  const [subDraft, setSubDraft] = useState({ icon: '', name: '', activityId: '' });
+  const [subDraft, setSubDraft] = useState({ icon: '', name: '' });
   const [editingSkillId, setEditingSkillId] = useState(null);
   const [skillDraft, setSkillDraft] = useState({ icon: '', name: '' });
   const [itemDraft, setItemDraft] = useState({ title: '', difficulty: 2 });
@@ -250,7 +249,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
   const handleConvertMulti = async () => {
     const ok = await onUpdateBoard(prev => ({ ...prev, stats: prev.stats.map(s => (s.id === st.id ? { ...s, kind: 'multi' } : s)) }));
     if (!ok) return;
-    setSubDraft({ icon: st.emoji || '', name: '', activityId: '' });
+    setSubDraft({ icon: st.emoji || '', name: '' });
     setShowAddSub(true);
     say(`✨ "${st.name}" 분야를 하위 스킬 구조로 전환했어요.`);
   };
@@ -273,7 +272,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     const ok = await onUpdateBoard(prev => {
       const res = addSkill(prev, st.id, icon, name);
       created = res.skill;
-      return setSkillActivity(res.board, st.id, created.id, subDraft.activityId, today);
+      return res.board;
     });
     if (!ok) return;
     setShowAddSub(false);
@@ -312,10 +311,10 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     say(`🗑️ 하위 스킬 "${sk.name}"을(를) 삭제했어요.`);
   };
 
-  const handleLinkActivity = async (sk, activityId) => {
-    const ok = await onUpdateBoard(prev => setSkillActivity(prev, st.id, sk.id, activityId, today));
+  const handleLinkActivity = async activityId => {
+    const ok = await onUpdateBoard(prev => setStatActivity(prev, st.id, activityId, today));
     const name = activityGroups.flatMap(g => g.activities).find(a => a.id === activityId)?.name;
-    if (ok) say(name ? `📅 오늘부터 "${name}" 기록 시간이 ${sk.name} 수련치로 쌓여요.` : `${sk.name}의 기록 연결을 끊었어요.`);
+    if (ok) say(name ? `📅 오늘부터 "${name}" 기록 시간이 ${st.name} 분야로 쌓여요.` : `${st.name}의 기록 연결을 끊었어요.`);
   };
 
   const handleCheck = async (sk, it, done) => {
@@ -324,12 +323,12 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     say(done ? `✓ "${it.title}" 완료! 수련치 +${milestonePts(it)} pt` : `↺ "${it.title}"을(를) 진행 중 목록으로 복구했어요.`);
   };
 
-  const handleRankUp = async sk => {
-    const before = sk.rankIdx;
-    const ok = await onUpdateBoard(prev => rankUpSkill(prev, st.id, sk.id, today));
+  const handleRankUp = async () => {
+    const before = st.rankIdx;
+    const ok = await onUpdateBoard(prev => rankUpStat(prev, st.id, today));
     if (!ok) return;
     const titleUp = rankTitle(before + 1) !== rankTitle(before) ? ` · '${rankTitle(before + 1)}' 칭호 해금!` : '';
-    say(`🎉 ${sk.icon || ''} ${sk.name} ${rankLabel(before + 1)} 승급!${titleUp}`);
+    say(`🎉 ${st.emoji || ''} ${st.name} ${rankLabel(before + 1)} 승급!${titleUp}`);
   };
 
   const handleLaunch = async (sk, it, tier) => {
@@ -400,13 +399,10 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
 
   const renderDetail = sk => {
     if (!sk) return <div className="mabi-detail-panel"><div className="season-empty-box">아직 하위 스킬이 없어요. <b>+ 하위 스킬 추가</b>로 시작해 보세요.</div></div>;
-    const tier = rankTier(sk.rankIdx);
-    const maxed = isMaxRank(sk);
-    const ready = canRankUp(sk);
     const active = sk.items.filter(it => !it.completed);
     const done = sk.items.filter(it => it.completed);
     return (
-      <div className={`mabi-detail-panel tier-${tier}`}>
+      <div className="mabi-detail-panel">
         {editingSkillId === sk.id ? (
           <SubSkillForm className="mabi-skill-edit-form" title="✏️ 하위 스킬 수정" draft={skillDraft} setDraft={setSkillDraft} onSubmit={e => handleSaveSkill(e, sk)}>
             <div className="mabi-form-actions is-split">
@@ -425,27 +421,12 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
               <div className="mabi-detail-title">
                 <span className="mabi-tint-ico">{sk.icon || st.emoji}</span>
                 <span>{sk.name}</span>
-                <RankPill rankIdx={sk.rankIdx} />
-                <span className={`mabi-title-chip tier-${tier}`}>{rankTitle(sk.rankIdx)}</span>
                 {!single && <button type="button" className="mabi-act-btn is-icon" title="하위 스킬 수정" aria-label={`${sk.name} 하위 스킬 수정`} onClick={() => openEditSkill(sk)}>✏️</button>}
               </div>
-              <div className="mabi-detail-sub">누적 {sk.hours}시간</div>
+              <div className="mabi-detail-sub">달성한 이정표 {done.length}개</div>
             </div>
-            <button type="button" className={`mabi-rankup-btn ${ready ? 'is-ready' : ''}`} disabled={!ready} onClick={() => handleRankUp(sk)}>
-              {maxed ? '마스터 완료 ★' : `랭크 업 → ${rankLabel(sk.rankIdx + 1)}`}
-            </button>
           </div>
         )}
-
-        <div>
-          <div className="mabi-pts-meta">
-            <span className="mabi-pts-right">
-              <strong>{skillRawPts(sk)} / {rankReqPts(sk.rankIdx)} pt</strong>
-              <ActivitySelect groups={activityGroups} value={sk.activityId || ''} label={`${sk.name} 기록 활동`} onChange={id => handleLinkActivity(sk, id)} />
-            </span>
-          </div>
-          <SkillBar skill={sk} />
-        </div>
 
         <div className="mabi-train-list">
           {active.length === 0
@@ -489,28 +470,25 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     const list = skillsOf(s.id);
     const one = isSingleDomain(s, list);
     const focus = focusIds.includes(s.id);
-    const rIdx = one ? (list[0]?.rankIdx || 0) : domainRankIdx(list);
     return (
-      <button key={s.id} type="button" className={`mabi-all-card tier-${rankTier(rIdx)} ${focus ? 'is-focus' : ''}`} style={{ '--tree-color': s.color }} onClick={() => openStat(s.id)}>
+      <button key={s.id} type="button" className={`mabi-all-card tier-${rankTier(s.rankIdx)} ${focus ? 'is-focus' : ''}`} style={{ '--tree-color': s.color }} onClick={() => openStat(s.id)}>
         <div className="mabi-all-card-head">
           <span className="mabi-all-card-name">
             <span className="mabi-tint-ico">{s.emoji}</span>
             <span>{s.name}</span>
             {focus && <span className="mabi-focus-fire" title="이번 시즌 집중 분야">🔥</span>}
           </span>
-          <RankPill rankIdx={rIdx} />
+          <RankPill rankIdx={s.rankIdx} />
         </div>
-        <div className="mabi-all-card-meta">누적 {domainHours(list)}시간</div>
-        {one ? (
-          <div className="mabi-all-card-bar"><SkillBar skill={list[0]} /></div>
-        ) : (
+        <div className="mabi-all-card-meta">누적 {s.hours}시간</div>
+        <div className="mabi-all-card-bar"><DomainBar stat={s} skills={list} /></div>
+        {!one && (
           <div className="mabi-mini-subs">
             {list.length === 0 && <span className="mabi-mini-empty">+ 하위 스킬을 추가해 보세요</span>}
             {list.map(sk => (
               <div key={sk.id} className="mabi-mini-row">
                 <span className="mabi-mini-name">{sk.name}</span>
-                <SkillBar skill={sk} />
-                <span className="mabi-mini-rank">{rankLabel(sk.rankIdx)}</span>
+                <span className="mabi-mini-rank">이정표 {completedCount(sk)}개</span>
               </div>
             ))}
           </div>
@@ -588,16 +566,19 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
       </div>
     );
   } else {
-    const headRank = single ? (selected?.rankIdx || 0) : domainRankIdx(skills);
     const order = actStats.indexOf(st);
+    const ready = canRankUp(st, skills);
+    const maxed = isMaxRank(st);
     body = (
       <>
         <div className="mabi-main-hdr is-tinted" style={{ '--tree-color': st.color }}>
           <div className="mabi-main-title">
             <span className="mabi-tint-ico">{st.emoji}</span>
             <span>{st.name}</span>
-            <RankPill rankIdx={headRank} />
-            <span className="mabi-kind-badge">누적 {domainHours(skills)}h</span>
+            <RankPill rankIdx={st.rankIdx} />
+            <span className={`mabi-title-chip tier-${rankTier(st.rankIdx)}`}>{rankTitle(st.rankIdx)}</span>
+            <span className="mabi-kind-badge">누적 {st.hours}h</span>
+            <ActivitySelect groups={activityGroups} value={st.activityId || ''} label={`${st.name} 기록 활동`} onChange={handleLinkActivity} />
           </div>
           <div className="mabi-hdr-actions">
             <button type="button" className="quest-foot-btn" title="분야 순서를 앞으로" aria-label="분야를 앞으로 이동" disabled={order === 0} onClick={() => handleMoveStat(-1)}>←</button>
@@ -608,31 +589,38 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
           </div>
         </div>
         <div className="mabi-main-body">
+          <div className="mabi-domain-rank">
+            <div className="mabi-pts-meta">
+              <strong>{domainRawPts(st, skills)} / {rankReqPts(st.rankIdx)} pt</strong>
+              <button type="button" className={`mabi-rankup-btn ${ready ? 'is-ready' : ''}`} disabled={!ready} onClick={handleRankUp}>
+                {maxed ? '마스터 완료 ★' : `랭크 업 → ${rankLabel(st.rankIdx + 1)}`}
+              </button>
+            </div>
+            <DomainBar stat={st} skills={skills} />
+          </div>
           <div className={`mabi-pc-grid ${single ? 'is-single' : ''}`} style={{ '--tree-color': st.color }}>
             {!single && (
               <div className="mabi-skill-list">
                 {skills.map(sk => (
-                  <button key={sk.id} type="button" className={`mabi-skill-row tier-${rankTier(sk.rankIdx)} ${sk.id === selected?.id ? 'is-selected' : ''}`} onClick={() => selectSkill(sk.id)}>
+                  <button key={sk.id} type="button" className={`mabi-skill-row ${sk.id === selected?.id ? 'is-selected' : ''}`} onClick={() => selectSkill(sk.id)}>
                     <div className="mabi-skill-ico">{sk.icon || st.emoji}</div>
                     <div className="mabi-skill-row-info">
                       <div className="mabi-skill-row-top">
                         <span className="mabi-skill-name">{sk.name}</span>
-                        <RankPill rankIdx={sk.rankIdx} />
+                        <span className="mabi-mini-rank">이정표 {completedCount(sk)}개</span>
                       </div>
-                      <SkillBar skill={sk} />
                     </div>
                   </button>
                 ))}
                 {showAddSub ? (
                   <SubSkillForm className="mabi-detail-panel mabi-sub-form" title="+ 새 하위 스킬 추가" draft={subDraft} setDraft={setSubDraft} onSubmit={handleAddSub}>
-                    <ActivitySelect groups={activityGroups} value={subDraft.activityId} label="새 하위 스킬 기록 활동" onChange={activityId => setSubDraft(d => ({ ...d, activityId }))} />
                     <div className="mabi-form-actions">
                       <button type="button" className="quest-foot-btn" onClick={() => setShowAddSub(false)}>취소</button>
                       <button type="submit" className="season-btn-primary">추가</button>
                     </div>
                   </SubSkillForm>
                 ) : (
-                  <button type="button" className="mabi-side-add" onClick={() => { setSubDraft({ icon: st.emoji || '', name: '', activityId: '' }); setShowAddSub(true); }}>+ 하위 스킬 추가</button>
+                  <button type="button" className="mabi-side-add" onClick={() => { setSubDraft({ icon: st.emoji || '', name: '' }); setShowAddSub(true); }}>+ 하위 스킬 추가</button>
                 )}
               </div>
             )}

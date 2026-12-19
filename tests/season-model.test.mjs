@@ -7,6 +7,7 @@ import {
   applyStatXp,
   buildSharedPartySummary,
   canRankUp,
+  completedCount,
   completeLinkedMilestone,
   computeQuestProgress,
   computeRaidStudyDamage,
@@ -14,6 +15,8 @@ import {
   convertStatToSingle,
   deleteSubSkill,
   difficultyOfXp,
+  domainPct,
+  domainRawPts,
   fmtHp,
   launchMilestoneQuest,
   milestonePts,
@@ -26,16 +29,14 @@ import {
   rankReqPts,
   rankTier,
   rankTitle,
-  rankUpSkill,
+  rankUpStat,
   seasonRecord,
   seasonTimeMetrics,
   setMilestoneDone,
-  setSkillActivity,
+  setStatActivity,
   setSubquestDone,
-  skillPct,
-  skillRawPts,
   startNextSeason,
-  syncSkillRecords,
+  syncStatRecords,
   statInfo,
   updateSubSkill,
 } from '../src/features/season/seasonModel.mjs';
@@ -179,19 +180,17 @@ test('마비노기식 16단계 역순 랭크: 라벨·필요 pt 곡선·티어·
   assert.equal(rankLabel(99), '1랭크 ★');
 });
 
-test('수련치는 이월 pt + 이번 랭크 시간×10 + 이번 랭크에서 달성한 이정표(난이도×20)이다', () => {
-  const skill = {
-    rankIdx: 2, rankHours: 2.5, carryPts: 7,
-    items: [
-      { difficulty: 3, completed: true, completedAtRank: 2 },
-      { difficulty: 5, completed: true, completedAtRank: 1 },
-      { difficulty: 4, completed: false },
-    ],
-  };
-  assert.equal(skillRawPts(skill), 7 + 25 + 60);
-  assert.equal(skillPct(skill), 100);
-  assert.equal(canRankUp(skill), true);
-  assert.equal(canRankUp({ ...skill, rankIdx: 15 }), false);
+test('분야 수련치는 이월 pt + 이번 랭크 시간×10 + 이번 랭크에서 달성한 분야 안 모든 이정표(난이도×40)이다', () => {
+  const stat = { rankIdx: 3, rankHours: 2.5, carryPts: 7 };
+  const skills = [
+    { items: [{ difficulty: 1, completed: true, completedAtRank: 3 }, { difficulty: 5, completed: true, completedAtRank: 1 }] },
+    { items: [{ difficulty: 1, completed: true, completedAtRank: 3 }, { difficulty: 4, completed: false }] },
+  ];
+  assert.equal(domainRawPts(stat, skills), 7 + 25 + 80);
+  assert.equal(domainPct(stat, skills), 100);
+  assert.equal(canRankUp(stat, skills), true);
+  assert.equal(canRankUp({ ...stat, rankIdx: 15 }, skills), false);
+  assert.deepEqual(skills.map(completedCount), [2, 1]);
 });
 
 const bookBoard = () => normalizeSeasonBoard({
@@ -200,45 +199,62 @@ const bookBoard = () => normalizeSeasonBoard({
   skillBook: { invest: [{ id: 'sk-1', icon: '🔎', name: '기업 분석', rankIdx: 1, hours: 0, rankHours: 0, carryPts: 0, items: [{ id: 'm1', title: '리포트', difficulty: 2, completed: false }] }] },
 });
 
-test('스킬에 연결한 기록·통제 활동의 시간이 연결한 날부터 수련 시간·분야 XP로 쌓이고, 기록을 지우면 되돌린다', () => {
-  const skill = b => b.skillBook.invest[0];
-  let board = setSkillActivity(bookBoard(), 'invest', 'sk-1', 'ctl-1', '2026-12-16');
-  assert.deepEqual([skill(board).activityId, skill(board).linkedFrom, skill(board).syncedHours], ['ctl-1', '2026-12-16', 0]);
-  assert.equal(setSkillActivity(board, 'invest', 'sk-1', 'ctl-1', '2026-12-17'), board, '같은 활동이면 그대로');
+test('분야에 연결한 기록·통제 활동의 시간은 연결한 날부터 분야 시간·수련치·XP로 쌓이고, 기록을 지우면 되돌린다', () => {
+  const stat = b => b.stats[0];
+  let board = setStatActivity(bookBoard(), 'invest', 'ctl-1', '2026-12-16');
+  assert.deepEqual([stat(board).activityId, stat(board).linkedFrom, stat(board).syncedHours], ['ctl-1', '2026-12-16', 0]);
+  assert.equal(setStatActivity(board, 'invest', 'ctl-1', '2026-12-17'), board, '같은 활동이면 그대로');
   const blocks = [
     { date: '2026-12-15', activityId: 'ctl-1', kind: 'control', startMin: 0, endMin: 600 }, // 연결 전날
     { date: '2026-12-16', activityId: 'ctl-1', kind: 'control', startMin: 600, endMin: 690 },
     { date: '2026-12-17', activityId: 'other', startMin: 0, endMin: 60 },
   ];
-  board = syncSkillRecords(board, blocks);
-  assert.deepEqual([skill(board).hours, skill(board).rankHours, skill(board).syncedHours, board.stats[0].xp], [1.5, 1.5, 1.5, 23]);
-  assert.equal(syncSkillRecords(board, blocks), board, '새 기록이 없으면 그대로');
-  assert.deepEqual(skill(normalizeSeasonBoard(board)), skill(board), '저장했다 불러와도 연결이 남는다');
-  board = syncSkillRecords(board, blocks.slice(0, 1));
-  assert.deepEqual([skill(board).hours, skill(board).syncedHours, board.stats[0].xp], [0, 0, 0]);
-  board = setSkillActivity(board, 'invest', 'sk-1', '', '2026-12-18');
-  assert.equal('activityId' in skill(board) || 'syncedHours' in skill(board), false);
-  assert.equal(syncSkillRecords(board, blocks), board, '연결을 끊으면 세지 않는다');
+  board = syncStatRecords(board, blocks);
+  assert.deepEqual([stat(board).syncedHours, stat(board).xp, stat(board).hours, stat(board).rankHours], [1.5, 23, 1.5, 1.5]);
+  assert.equal(syncStatRecords(board, blocks), board, '새 기록이 없으면 그대로');
+  assert.deepEqual(stat(normalizeSeasonBoard(board)), stat(board), '저장했다 불러와도 연결이 남는다');
+  board = syncStatRecords(board, blocks.slice(0, 1));
+  assert.deepEqual([stat(board).syncedHours, stat(board).xp, stat(board).hours], [0, 0, 0]);
+  board = setStatActivity(board, 'invest', '', '2026-12-18');
+  assert.equal('activityId' in stat(board) || 'syncedHours' in stat(board), false);
+  assert.equal(syncStatRecords(board, blocks), board, '연결을 끊으면 세지 않는다');
 });
 
-test('승급하면 넘친 pt를 다음 랭크로 이월하고, 이월만으로 다음 랭크를 채우면 바로 또 승급할 수 있다', () => {
-  let board = setSkillActivity(bookBoard(), 'invest', 'sk-1', 'act-1', '2026-12-16');
-  board = syncSkillRecords(board, [{ date: '2026-12-16', activityId: 'act-1', startMin: 0, endMin: 9 * 60 }]);
+test('normalizeSeasonBoard: 하위 스킬에 걸어 둔 옛 활동 연결은 분야로 옮긴다', () => {
+  const raw = { stats: [{ id: 'invest', name: '주식' }], skillBook: { invest: [{ id: 'sk-1', name: '기업 분석', rankIdx: 3, hours: 5, activityId: 'act-1', linkedFrom: '2026-12-19', syncedHours: 2, items: [] }] } };
+  const st = normalizeSeasonBoard(raw).stats[0];
+  assert.deepEqual([st.activityId, st.linkedFrom, st.syncedHours, st.hours, st.rankHours], ['act-1', '2026-12-19', 2, 2, 2], '연결로 들어온 시간은 분야 시간으로 남는다');
+  assert.equal('activityId' in normalizeSeasonBoard(raw).skillBook.invest[0], false);
+});
+
+test('normalizeSeasonBoard: 하위 스킬 랭크를 쓰던 보드는 단일 분야면 스킬 랭크를 분야로 옮기고, 2단 분야는 새로 시작한다', () => {
+  const old = { id: 'sk', name: '분석', rankIdx: 5, hours: 30, rankHours: 4, carryPts: 9, items: [{ id: 'm', title: 't', difficulty: 2, completed: true, completedAtRank: 5 }] };
+  const board = normalizeSeasonBoard({ stats: [{ id: 'solo', name: '독서', kind: 'single' }, { id: 'two', name: '주식' }], skillBook: { solo: [old], two: [old] } });
+  const [solo, two] = board.stats;
+  assert.deepEqual([solo.rankIdx, solo.hours, solo.rankHours, solo.carryPts], [5, 30, 4, 9]);
+  assert.deepEqual(board.skillBook.solo[0], { id: 'sk', icon: '', name: '분석', items: [{ id: 'm', title: 't', difficulty: 2, completed: true, completedAtRank: 5 }] });
+  assert.deepEqual([two.rankIdx, two.hours, two.rankHours, two.carryPts], [1, 0, 0, 0]);
+  assert.equal(board.skillBook.two[0].items[0].completedAtRank, 0, '달성 기록은 남기되 새 분야 랭크 수련치에는 넣지 않는다');
+  assert.deepEqual(normalizeSeasonBoard(board), board, '한 번 옮긴 뒤에는 그대로');
+});
+
+test('분야 승급: 넘친 pt를 다음 랭크로 이월하고, 이월만으로 다음 랭크를 채우면 바로 또 승급할 수 있다', () => {
+  let board = setStatActivity(bookBoard(), 'invest', 'act-1', '2026-12-16');
+  board = syncStatRecords(board, [{ date: '2026-12-16', activityId: 'act-1', startMin: 0, endMin: 9 * 60 }]);
   board = setMilestoneDone(board, 'invest', 'sk-1', 'm1', true);
-  // F랭크(필요 50): 90 + 40 = 130 pt
-  assert.equal(skillRawPts(board.skillBook.invest[0]), 130);
-  assert.equal(board.stats[0].xp, 9 * 15 + 15);
-  board = rankUpSkill(board, 'invest', 'sk-1', '2026-12-16');
-  const sk = board.skillBook.invest[0];
-  assert.deepEqual([sk.rankIdx, sk.rankHours, sk.carryPts, sk.hours], [2, 0, 80, 9]);
-  assert.equal(skillRawPts(sk), 80, '지난 랭크에서 달성한 이정표는 다시 세지 않는다');
-  assert.deepEqual(board.seasonPromotions, [{ statId: 'invest', skillName: '기업 분석', fromRank: 1, toRank: 2, date: '2026-12-16' }]);
-  // E랭크(필요 70): 이월 80만으로 바로 승급, 남는 10 이월
-  assert.equal(canRankUp(sk), true);
-  board = rankUpSkill(board, 'invest', 'sk-1', '2026-12-16');
-  assert.deepEqual([board.skillBook.invest[0].rankIdx, board.skillBook.invest[0].carryPts], [3, 10]);
+  const stat = () => board.stats[0];
+  // F랭크(필요 50): 90 + ★2 80 = 170 pt
+  assert.equal(domainRawPts(stat(), board.skillBook.invest), 170);
+  assert.equal(stat().xp, 9 * 15 + 15);
+  board = rankUpStat(board, 'invest', '2026-12-16');
+  assert.deepEqual([stat().rankIdx, stat().rankHours, stat().carryPts, stat().hours], [2, 0, 120, 9]);
+  assert.equal(domainRawPts(stat(), board.skillBook.invest), 120, '지난 랭크에서 달성한 이정표는 다시 세지 않는다');
+  assert.deepEqual(board.seasonPromotions, [{ statId: 'invest', skillName: '주식', fromRank: 1, toRank: 2, date: '2026-12-16' }]);
+  // E랭크(필요 70): 이월 120만으로 바로 승급, 남는 50 이월
+  board = rankUpStat(board, 'invest', '2026-12-16');
+  assert.deepEqual([stat().rankIdx, stat().carryPts], [3, 50]);
   // 못 채웠으면 그대로
-  assert.equal(rankUpSkill(board, 'invest', 'sk-1', '2026-12-16'), board);
+  assert.equal(rankUpStat(board, 'invest', '2026-12-16'), board);
 });
 
 test('최고 랭크로 승급하면 이월 pt는 0이고, 승급 기록은 100개까지만 남는다', () => {
@@ -246,10 +262,10 @@ test('최고 랭크로 승급하면 이월 pt는 0이고, 승급 기록은 100�
   const board = {
     ...base,
     seasonPromotions: Array.from({ length: 100 }, (_, i) => ({ statId: 'invest', skillName: 'x', fromRank: 0, toRank: 1, date: String(i) })),
-    skillBook: { invest: [{ ...base.skillBook.invest[0], rankIdx: 14, carryPts: 1500 }] },
+    stats: [{ ...base.stats[0], rankIdx: 14, carryPts: 1500 }],
   };
-  const next = rankUpSkill(board, 'invest', 'sk-1', '2026-12-16');
-  assert.deepEqual([next.skillBook.invest[0].rankIdx, next.skillBook.invest[0].carryPts], [15, 0]);
+  const next = rankUpStat(board, 'invest', '2026-12-16');
+  assert.deepEqual([next.stats[0].rankIdx, next.stats[0].carryPts], [15, 0]);
   assert.equal(next.seasonPromotions.length, 100);
   assert.equal(next.seasonPromotions.at(-1).toRank, 15);
 });
@@ -306,18 +322,19 @@ test('normalizeSeasonBoard: 옛 skillTrees 사용자는 노드를 이정표로 �
     { id: 'n1', title: '기초', difficulty: 2, completed: true, completedAtRank: 0 },
     { id: 'n2', title: '심화', difficulty: 5, completed: false, questId: 'q1' },
   ]);
-  assert.equal(skillRawPts(skill), 0, '옛 달성 노드는 이력으로만 남고 수련치를 부풀리지 않는다');
+  assert.equal(domainRawPts(board.stats[0], board.skillBook.a), 0, '옛 달성 노드는 이력으로만 남고 수련치를 부풀리지 않는다');
   assert.equal(board.skillBook.b[0].name, '운동');
   assert.deepEqual(board.skillBook.c, [], '2단 분야는 하위 스킬 없이 시작한다');
   assert.deepEqual(board.seasonPromotions, []);
   // skillBook이 있으면 skillTrees는 보지 않는다
-  const kept = normalizeSeasonBoard({ stats: [{ id: 'a', name: '투자' }], skillBook: { a: [{ id: 'sk', name: '분석', rankIdx: 40, hours: -3, items: [{ id: 'm', title: 't', difficulty: 9, completed: true }] }] }, skillTrees: { a: [{ id: 'n1' }] } });
-  assert.deepEqual(kept.skillBook.a[0], { id: 'sk', icon: '', name: '분석', rankIdx: 15, hours: 0, rankHours: 0, carryPts: 0, items: [{ id: 'm', title: 't', difficulty: 5, completed: true, completedAtRank: 15 }] });
+  const kept = normalizeSeasonBoard({ stats: [{ id: 'a', name: '투자', rankIdx: 40, hours: -3 }], skillBook: { a: [{ id: 'sk', name: '분석', items: [{ id: 'm', title: 't', difficulty: 9, completed: true }] }] }, skillTrees: { a: [{ id: 'n1' }] } });
+  assert.deepEqual([kept.stats[0].rankIdx, kept.stats[0].hours], [15, 0]);
+  assert.deepEqual(kept.skillBook.a[0], { id: 'sk', icon: '', name: '분석', items: [{ id: 'm', title: 't', difficulty: 5, completed: true, completedAtRank: 15 }] });
 });
 
 test('addStat: 단일 분야는 이정표 없는 스킬 하나로, 2단 분야는 하위 스킬 없이 시작하고 저장 후에도 그대로다', () => {
   const { stat, board } = addStat(normalizeSeasonBoard({ stats: [] }), { name: ' 독서 ', emoji: '', color: '', kind: 'single' });
-  assert.deepEqual([stat.name, stat.emoji, stat.kind, stat.xp, stat.archived], ['독서', '✨', 'single', 0, false]);
+  assert.deepEqual([stat.name, stat.emoji, stat.kind, stat.xp, stat.archived, stat.rankIdx, stat.hours], ['독서', '✨', 'single', 0, false, 1, 0]);
   assert.equal(board.skillBook[stat.id].length, 1);
   assert.equal(board.skillBook[stat.id][0].name, '독서');
   assert.deepEqual(board.skillBook[stat.id][0].items, []);
@@ -329,7 +346,7 @@ test('addStat: 단일 분야는 이정표 없는 스킬 하나로, 2단 분야�
 });
 
 test('convertStatToSingle: 하위 스킬이 1개 이하인 2단 분야만 단일 분야로 되돌리고 기록을 보존한다', () => {
-  const skill = { id: 'sk', icon: '📈', name: '매크로', rankIdx: 4, hours: 12, rankHours: 3, carryPts: 7, items: [{ id: 'm', title: '리포트', difficulty: 3, completed: true, completedAtRank: 4 }] };
+  const skill = { id: 'sk', icon: '📈', name: '매크로', items: [{ id: 'm', title: '리포트', difficulty: 3, completed: true, completedAtRank: 4 }] };
   const board = normalizeSeasonBoard({
     stats: [{ id: 'one', name: '투자', emoji: '💰' }, { id: 'none', name: '언어', emoji: '🌍' }, { id: 'two', name: '음악' }, { id: 'solo', name: '독서', kind: 'single' }],
     skillBook: { one: [skill], none: [], two: [skill, { ...skill, id: 'sk2' }], solo: [skill] },
@@ -339,7 +356,7 @@ test('convertStatToSingle: 하위 스킬이 1개 이하인 2단 분야만 단일
   assert.deepEqual(one.skillBook.one, board.skillBook.one);
   const none = convertStatToSingle(board, 'none');
   assert.equal(none.stats.find(s => s.id === 'none').kind, 'single');
-  assert.deepEqual(none.skillBook.none.map(sk => [sk.name, sk.icon, sk.rankIdx, sk.items.length]), [['언어', '🌍', 1, 0]]);
+  assert.deepEqual(none.skillBook.none.map(sk => [sk.name, sk.icon, sk.items.length]), [['언어', '🌍', 0]]);
   assert.equal(convertStatToSingle(board, 'two'), board, '하위 스킬이 2개 이상이면 그대로');
   assert.equal(convertStatToSingle(board, 'solo'), board, '이미 단일 분야면 그대로');
   assert.equal(convertStatToSingle(board, 'ghost'), board);
@@ -355,13 +372,13 @@ test('moveStatOrder: 보관하지 않은 분야끼리 자리를 바꾸고 보관
   assert.equal(moveStatOrder(board, 'x', 1), board);
 });
 
-test('난이도: 퀘스트는 ★1~★5가 40~200 XP, 이정표는 20~100 pt, 보상 XP는 가장 가까운 난이도로 읽는다', () => {
+test('난이도: ★1~★5는 퀘스트 40~200 XP, 이정표 40~200 pt이고, 보상 XP는 가장 가까운 난이도로 읽는다', () => {
   assert.deepEqual([1, 2, 3, 4, 5].map(questDifficultyXp), [40, 80, 120, 160, 200]);
-  assert.deepEqual([1, 5].map(difficulty => milestonePts({ difficulty })), [20, 100]);
+  assert.deepEqual([1, 5].map(difficulty => milestonePts({ difficulty })), [40, 200]);
   assert.deepEqual([160, 80, 100, 300, 10, undefined].map(difficultyOfXp), [4, 2, 3, 5, 1, 2]);
 });
 
-test('updateSubSkill: 이름·이모지만 바꾸고 빈 값은 그대로 두며, 랭크·시간·이월 pt·이정표는 보존한다', () => {
+test('updateSubSkill: 이름·이모지만 바꾸고 빈 값은 그대로 두며, 이정표는 보존한다', () => {
   const board = launchMilestoneQuest(bookBoard(), { statId: 'invest', skillId: 'sk-1', itemId: 'm1', tier: 'main', today: '2026-12-16' });
   const before = board.skillBook.invest[0];
   const next = updateSubSkill(board, 'invest', 'sk-1', { name: ' 재무 분석 ', icon: '📊' });

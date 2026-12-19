@@ -665,10 +665,10 @@
 .mabi-all-card-meta { font-size: 0.76rem; color: var(--text-muted, #64748b); }
 .mabi-all-card-bar { margin-top: auto; padding-top: 6px; }
 .mabi-mini-subs { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--border, #e2e8f0); }
-.mabi-mini-row { display: grid; grid-template-columns: 1fr 56px 46px; align-items: center; gap: 8px; font-size: 0.76rem; }
+.mabi-mini-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; font-size: 0.76rem; }
 .mabi-mini-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted, #64748b); }
 .mabi-mini-empty { font-size: 0.76rem; color: var(--text-muted, #64748b); }
-.mabi-mini-rank { text-align: right; font-size: 0.72rem; font-weight: 700; color: var(--text-muted, #64748b); }
+.mabi-mini-rank { white-space: nowrap; text-align: right; font-size: 0.72rem; font-weight: 700; color: var(--text-muted, #64748b); }
 .mabi-tint-ico {
   display: inline-grid;
   place-items: center;
@@ -790,7 +790,7 @@
   flex-shrink: 0;
 }
 .mabi-skill-row-info { flex: 1; min-width: 0; }
-.mabi-skill-row-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.mabi-skill-row-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .mabi-skill-name { font-weight: 800; font-size: 0.87rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mabi-side-add {
   margin-top: 6px;
@@ -886,7 +886,8 @@
 }
 .mabi-pts-meta { display: flex; justify-content: flex-end; align-items: center; font-size: 0.78rem; color: var(--text-muted, #64748b); margin-bottom: 5px; }
 .mabi-pts-meta strong { color: var(--text, #0f172a); font-size: 0.84rem; }
-.mabi-pts-right { display: inline-flex; align-items: center; gap: 8px; }
+.mabi-domain-rank { margin-bottom: 12px; }
+.mabi-domain-rank .mabi-pts-meta { justify-content: space-between; gap: 8px; }
 
 /* 이정표 목록 */
 .mabi-train-list { display: flex; flex-direction: column; gap: 8px; }

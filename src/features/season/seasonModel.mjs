@@ -44,7 +44,7 @@ const RANKS = ['연습', 'F', 'E', 'D', 'C', 'B', 'A', '9', '8', '7', '6', '5', 
 const RANK_REQ_PTS = [30, 50, 70, 100, 140, 180, 220, 280, 340, 420, 500, 600, 750, 900, 1100, 1400];
 const MAX_RANK = RANKS.length - 1;
 const PTS_PER_HOUR = 10;
-const PTS_PER_DIFFICULTY = 20;
+const PTS_PER_DIFFICULTY = 40;
 const RANK_TITLES = [[15, '마스터'], [12, '전문가'], [7, '숙련가'], [3, '수련생'], [0, '입문']];
 
 const clampRank = r => Math.max(0, Math.min(MAX_RANK, Math.round(Number(r) || 0)));
@@ -79,42 +79,35 @@ function clampDifficulty(d) {
   return Math.max(1, Math.min(5, Math.round(Number(d) || 1)));
 }
 
-// 난이도 ★1~★5 → 이정표 수련치 20~100 pt, 퀘스트 보상 40~200 XP.
-const QUEST_XP_PER_DIFFICULTY = 40;
+// 난이도 ★1~★5 → 이정표 수련치 40~200 pt, 퀘스트 보상 40~200 XP.
 const difficultyPts = d => clampDifficulty(d) * PTS_PER_DIFFICULTY;
-export const questDifficultyXp = d => clampDifficulty(d) * QUEST_XP_PER_DIFFICULTY;
-export const difficultyOfXp = xp => clampDifficulty(Math.round((Number(xp) || 80) / QUEST_XP_PER_DIFFICULTY));
+export const questDifficultyXp = difficultyPts;
+export const difficultyOfXp = xp => clampDifficulty(Math.round((Number(xp) || 80) / PTS_PER_DIFFICULTY));
 
 export function milestonePts(item) {
   return difficultyPts(item?.difficulty);
 }
 
-// 이월 pt + 이번 랭크 활동 시간 × 10 + 이번 랭크에서 달성한 이정표 pt (지난 랭크 달성분은 이력으로만 남는다)
-export function skillRawPts(skill) {
-  if (!skill) return 0;
-  const milestones = (skill.items || [])
-    .filter(it => it.completed && it.completedAtRank === skill.rankIdx)
+// 랭크는 분야(스탯)에만 있다. 하위 스킬은 이정표 묶음이고 랭크가 없다.
+// 수련치 = 이월 pt + 이번 랭크 기록 시간 × 10 + 이번 랭크에서 달성한 분야 안 모든 이정표 pt (지난 랭크 달성분은 이력으로만 남는다)
+export function domainRawPts(stat, skills) {
+  if (!stat) return 0;
+  const milestones = (skills || []).flatMap(sk => sk.items || [])
+    .filter(it => it.completed && it.completedAtRank === stat.rankIdx)
     .reduce((acc, it) => acc + milestonePts(it), 0);
-  return nonNegative(skill.carryPts) + Math.round(nonNegative(skill.rankHours) * PTS_PER_HOUR) + milestones;
+  return nonNegative(stat.carryPts) + Math.round(nonNegative(stat.rankHours) * PTS_PER_HOUR) + milestones;
 }
 
-export function skillPct(skill) {
-  if (!skill) return 0;
-  return Math.min(100, Math.round((skillRawPts(skill) / rankReqPts(skill.rankIdx)) * 100));
+export function domainPct(stat, skills) {
+  if (!stat) return 0;
+  return Math.min(100, Math.round((domainRawPts(stat, skills) / rankReqPts(stat.rankIdx)) * 100));
 }
 
-export function canRankUp(skill) {
-  return Boolean(skill) && !isMaxRank(skill) && skillRawPts(skill) >= rankReqPts(skill.rankIdx);
+export function canRankUp(stat, skills) {
+  return Boolean(stat) && !isMaxRank(stat) && domainRawPts(stat, skills) >= rankReqPts(stat.rankIdx);
 }
 
-export function domainRankIdx(skills) {
-  if (!skills?.length) return 0;
-  return Math.round(skills.reduce((acc, sk) => acc + (sk.rankIdx || 0), 0) / skills.length);
-}
-
-export function domainHours(skills) {
-  return round1((skills || []).reduce((acc, sk) => acc + nonNegative(sk.hours), 0));
-}
+export const completedCount = skill => (skill?.items || []).filter(it => it.completed).length;
 
 // 단일 분야(하위 스킬 1개 이하)는 1단 보드로 보인다
 export const isSingleDomain = (stat, skills) => stat?.kind === 'single' && (skills?.length || 0) <= 1;
@@ -125,10 +118,6 @@ function createSkill(icon, name, seed) {
     id: `sk-${seed}`,
     icon: icon || '✨',
     name,
-    rankIdx: 1,
-    hours: 0,
-    rankHours: 0,
-    carryPts: 0,
     items: [],
   };
 }
@@ -150,18 +139,14 @@ function normalizeItem(it, rankIdx) {
   };
 }
 
-function normalizeSkill(sk) {
-  const rankIdx = clampRank(sk.rankIdx);
+// rankIdx는 분야 랭크. resetDone이면 달성한 이정표를 지난 랭크 이력으로 돌린다(하위 스킬 랭크를 버리고 분야 랭크를 새로 시작할 때).
+function normalizeSkill(sk, rankIdx, resetDone) {
   return {
     id: String(sk.id || ''),
     icon: String(sk.icon || ''),
     name: String(sk.name || ''),
-    rankIdx,
-    hours: nonNegative(sk.hours),
-    rankHours: nonNegative(sk.rankHours),
-    carryPts: nonNegative(sk.carryPts),
-    ...(sk.activityId ? { activityId: String(sk.activityId), linkedFrom: String(sk.linkedFrom || ''), syncedHours: nonNegative(sk.syncedHours) } : {}),
-    items: (Array.isArray(sk.items) ? sk.items : []).filter(isPlainObject).map(it => normalizeItem(it, rankIdx)),
+    items: (Array.isArray(sk.items) ? sk.items : []).filter(isPlainObject)
+      .map(it => normalizeItem(resetDone && it.completed ? { ...it, completedAtRank: 0 } : it, rankIdx)),
   };
 }
 
@@ -179,12 +164,14 @@ function skillFromTree(stat, nodes) {
   return skill;
 }
 
-function normalizeSkillBook(raw, stats) {
+function normalizeSkillBook(raw, stats, freshMulti) {
   const book = isPlainObject(raw.skillBook) ? raw.skillBook : null;
   const trees = isPlainObject(raw.skillTrees) ? raw.skillTrees : {};
   return Object.fromEntries(stats.map(st => {
     const list = book?.[st.id];
-    if (Array.isArray(list) && (list.length || st.kind === 'multi')) return [st.id, list.filter(isPlainObject).map(normalizeSkill)];
+    if (Array.isArray(list) && (list.length || st.kind === 'multi')) {
+      return [st.id, list.filter(isPlainObject).map(sk => normalizeSkill(sk, st.rankIdx, freshMulti.has(st.id)))];
+    }
     if (!book && Array.isArray(trees[st.id]) && trees[st.id].length) return [st.id, [skillFromTree(st, trees[st.id])]];
     return [st.id, st.kind === 'single' ? [singleSkillFor(st)] : []];
   }));
@@ -195,16 +182,41 @@ function normalizeFocus(ids, stats) {
   return [...new Set(Array.isArray(ids) ? ids : [])].filter(id => valid.has(id)).slice(0, MAX_FOCUS_STATS);
 }
 
+// 1.2.403은 하위 스킬에 활동을 연결했다. 분야에 연결이 없으면 첫 스킬 연결을 분야로 옮긴다.
+function skillLinkOf(src, st) {
+  if (st.activityId) return {};
+  const list = isPlainObject(src.skillBook) ? src.skillBook[st.id] : null;
+  const sk = Array.isArray(list) ? list.find(item => item?.activityId) : null;
+  return sk ? { activityId: String(sk.activityId), linkedFrom: String(sk.linkedFrom || ''), syncedHours: nonNegative(sk.syncedHours) } : {};
+}
+
+const NEW_RANK = Object.freeze({ rankIdx: 1, hours: 0, rankHours: 0, carryPts: 0 });
+
+// 분야 랭크. 하위 스킬에 랭크를 두던 보드(분야에 rankIdx 없음)는 단일 분야면 그 스킬 랭크·시간을 가져오고,
+// 2단 분야는 새로 시작한다(옛 스킬 연결로 들어온 기록 시간만 남긴다).
+function statRank(src, st, link) {
+  const from = Number.isInteger(st.rankIdx) ? st
+    : st.kind === 'single' && isPlainObject(src.skillBook?.[st.id]?.[0]) ? src.skillBook[st.id][0]
+      : { ...NEW_RANK, hours: link.syncedHours, rankHours: link.syncedHours };
+  return { rankIdx: clampRank(from.rankIdx ?? 1), hours: nonNegative(from.hours), rankHours: nonNegative(from.rankHours), carryPts: nonNegative(from.carryPts) };
+}
+
 export function normalizeSeasonBoard(raw) {
   const src = isPlainObject(raw) ? raw : {};
+  const freshMulti = new Set();
   const stats = (Array.isArray(src.stats) ? src.stats : [])
     .filter(isPlainObject)
-    .map(st => ({ ...st, kind: st.kind === 'single' ? 'single' : 'multi' }));
+    .map(st => {
+      const kind = st.kind === 'single' ? 'single' : 'multi';
+      if (kind === 'multi' && !Number.isInteger(st.rankIdx)) freshMulti.add(st.id);
+      const link = skillLinkOf(src, st);
+      return { ...st, kind, ...link, ...statRank(src, { ...st, kind }, link) };
+    });
   const season = isPlainObject(src.season) ? { ...src.season, focusStatIds: normalizeFocus(src.season.focusStatIds, stats) } : null;
   return {
     season,
     stats,
-    skillBook: normalizeSkillBook(src, stats),
+    skillBook: normalizeSkillBook(src, stats, freshMulti),
     seasonPromotions: (Array.isArray(src.seasonPromotions) ? src.seasonPromotions : []).filter(isPlainObject).slice(-MAX_PROMOTIONS),
     activeQuests: Array.isArray(src.activeQuests) ? src.activeQuests : [],
     completedQuests: Array.isArray(src.completedQuests) ? src.completedQuests : [],
@@ -262,6 +274,8 @@ function mapSkill(board, statId, skillId, fn) {
   return { ...board, skillBook: { ...board.skillBook, [statId]: list.map(sk => (sk.id === skillId ? fn(sk) : sk)) } };
 }
 
+const mapStat = (board, statId, fn) => ({ ...board, stats: board.stats.map(s => (s.id === statId ? fn(s) : s)) });
+
 const withXp = (board, statId, delta) => ({ ...board, stats: applyStatXp(board.stats, statId, delta).stats });
 
 export function addStat(board, { name, emoji, color, kind }) {
@@ -274,6 +288,7 @@ export function addStat(board, { name, emoji, color, kind }) {
     xp: 0,
     seasonXp: 0,
     archived: false,
+    ...NEW_RANK,
   };
   return {
     stat,
@@ -281,7 +296,7 @@ export function addStat(board, { name, emoji, color, kind }) {
   };
 }
 
-// 하위 스킬이 1개 이하인 2단 분야를 단일 분야로 되돌린다. 남은 스킬은 랭크·시간·이정표·이월 pt를 그대로 쓴다.
+// 하위 스킬이 1개 이하인 2단 분야를 단일 분야로 되돌린다. 분야 랭크와 남은 스킬의 이정표는 그대로 쓴다.
 export function convertStatToSingle(board, statId) {
   const stat = board.stats.find(s => s.id === statId);
   const skills = board.skillBook?.[statId] || [];
@@ -309,7 +324,7 @@ export function addSkill(board, statId, icon, name) {
   return { skill, board: { ...board, skillBook: { ...board.skillBook, [statId]: [...(board.skillBook?.[statId] || []), skill] } } };
 }
 
-// 하위 스킬의 이름·이모지만 바꾼다. 빈 값은 그대로 두고, 랭크·시간·이월 pt·이정표는 건드리지 않는다.
+// 하위 스킬의 이름·이모지만 바꾼다. 빈 값은 그대로 두고, 이정표는 건드리지 않는다.
 export function updateSubSkill(board, statId, skillId, { name, icon }) {
   const nextName = (name || '').trim();
   const nextIcon = (icon || '').trim();
@@ -326,33 +341,30 @@ export function deleteSubSkill(board, statId, skillId) {
   return { ...board, skillBook: { ...board.skillBook, [statId]: list.filter(sk => sk.id !== skillId) } };
 }
 
-// 스킬에 기록 활동을 연결한다. 연결한 날(today)부터의 기록만 세고, 이미 쌓인 시간·랭크는 그대로 둔다. 빈 activityId는 연결을 끊는다.
-export function setSkillActivity(board, statId, skillId, activityId, today) {
-  const skill = board.skillBook?.[statId]?.find(sk => sk.id === skillId);
-  if (!skill || (skill.activityId || '') === activityId) return board;
-  return mapSkill(board, statId, skillId, ({ activityId: _a, linkedFrom: _f, syncedHours: _h, ...sk }) => (
-    activityId ? { ...sk, activityId, linkedFrom: today, syncedHours: 0 } : sk
-  ));
+// 분야에 기록·통제 활동을 연결한다. 연결한 날(today)부터의 기록만 세고, 이미 쌓인 시간·XP는 그대로 둔다. 빈 activityId는 연결을 끊는다.
+export function setStatActivity(board, statId, activityId, today) {
+  const stat = board.stats.find(s => s.id === statId);
+  if (!stat || (stat.activityId || '') === activityId) return board;
+  const { activityId: _a, linkedFrom: _f, syncedHours: _h, ...rest } = stat;
+  return mapStat(board, statId, () => (activityId ? { ...rest, activityId, linkedFrom: today, syncedHours: 0 } : rest));
 }
 
-// 연결된 활동의 기록 시간을 스킬 시간·수련치·분야 XP에 반영한다. 기록을 지우거나 줄이면 그만큼 되돌린다.
-// blocks는 전체 기록이어야 한다(일부만 넘기면 시간이 줄어든다).
-export function syncSkillRecords(board, blocks) {
+// 연결된 활동의 기록 시간을 분야 시간·수련치·XP에 반영한다. 기록을 지우거나 줄이면 그만큼 되돌린다. blocks는 전체 기록이어야 한다(일부만 넘기면 시간이 줄어든다).
+export function syncStatRecords(board, blocks) {
   let next = board;
-  for (const [statId, skills] of Object.entries(board.skillBook || {})) {
-    for (const sk of skills) {
-      if (!sk.activityId) continue;
-      const total = round1(recordedMinutes(blocks, { activityId: sk.activityId, start: sk.linkedFrom }) / 60);
-      const delta = round1(total - sk.syncedHours);
-      if (!delta) continue;
-      next = mapSkill(next, statId, sk.id, s => ({
-        ...s,
-        hours: Math.max(0, round1(s.hours + delta)),
-        rankHours: Math.max(0, round1(s.rankHours + delta)),
-        syncedHours: total,
-      }));
-      next = withXp(next, statId, Math.round(total * SKILL_HOUR_XP) - Math.round(sk.syncedHours * SKILL_HOUR_XP));
-    }
+  for (const st of board.stats) {
+    if (!st.activityId) continue;
+    const synced = nonNegative(st.syncedHours);
+    const total = round1(recordedMinutes(blocks, { activityId: st.activityId, start: st.linkedFrom }) / 60);
+    const delta = round1(total - synced);
+    if (!delta) continue;
+    next = mapStat(next, st.id, s => ({
+      ...s,
+      syncedHours: total,
+      hours: Math.max(0, round1(nonNegative(s.hours) + delta)),
+      rankHours: Math.max(0, round1(nonNegative(s.rankHours) + delta)),
+    }));
+    next = withXp(next, st.id, Math.round(total * SKILL_HOUR_XP) - Math.round(synced * SKILL_HOUR_XP));
   }
   return next;
 }
@@ -383,26 +395,28 @@ function markItem(it, done, rankIdx) {
 export function setMilestoneDone(board, statId, skillId, itemId, done) {
   const item = board.skillBook?.[statId]?.find(sk => sk.id === skillId)?.items.find(it => it.id === itemId);
   if (!item || item.completed === done) return board;
+  const rankIdx = board.stats.find(s => s.id === statId)?.rankIdx;
   const next = mapSkill(board, statId, skillId, sk => ({
     ...sk,
-    items: sk.items.map(it => (it.id === itemId ? markItem(it, done, sk.rankIdx) : it)),
+    items: sk.items.map(it => (it.id === itemId ? markItem(it, done, rankIdx) : it)),
   }));
   return withXp(next, statId, done ? MILESTONE_XP : -MILESTONE_XP);
 }
 
 // 승급: 필요 수련치를 넘은 만큼은 다음 랭크로 이월한다(최고 랭크는 0). 이월분만으로 다음 랭크를 채우면 바로 또 승급할 수 있다.
-export function rankUpSkill(board, statId, skillId, date) {
-  const skill = board.skillBook?.[statId]?.find(sk => sk.id === skillId);
-  if (!canRankUp(skill)) return board;
-  const toRank = skill.rankIdx + 1;
-  const overflow = Math.max(0, skillRawPts(skill) - rankReqPts(skill.rankIdx));
-  const next = mapSkill(board, statId, skillId, sk => ({
-    ...sk,
+export function rankUpStat(board, statId, date) {
+  const stat = board.stats.find(s => s.id === statId);
+  const skills = board.skillBook?.[statId] || [];
+  if (!canRankUp(stat, skills)) return board;
+  const toRank = stat.rankIdx + 1;
+  const overflow = Math.max(0, domainRawPts(stat, skills) - rankReqPts(stat.rankIdx));
+  const next = mapStat(board, statId, s => ({
+    ...s,
     rankIdx: toRank,
     rankHours: 0,
     carryPts: toRank === MAX_RANK ? 0 : overflow,
   }));
-  const promotion = { statId, skillName: skill.name, fromRank: skill.rankIdx, toRank, date };
+  const promotion = { statId, skillName: stat.name, fromRank: stat.rankIdx, toRank, date };
   return { ...withXp(next, statId, RANK_UP_XP), seasonPromotions: [...(board.seasonPromotions || []), promotion].slice(-MAX_PROMOTIONS) };
 }
 
@@ -480,7 +494,7 @@ export function completeLinkedMilestone(board, questId) {
   if (!cur || cur.item.completed) return board;
   return mapSkill(board, cur.statId, cur.skillId, s => ({
     ...s,
-    items: s.items.map(it => (it.id === cur.item.id ? markItem(it, true, s.rankIdx) : it)),
+    items: s.items.map(it => (it.id === cur.item.id ? markItem(it, true, board.stats.find(st => st.id === cur.statId)?.rankIdx) : it)),
   }));
 }
 
