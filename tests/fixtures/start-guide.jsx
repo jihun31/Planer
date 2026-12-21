@@ -29,8 +29,8 @@ function Harness(){
     <div className="act-manager"><form><button type="submit">+ 추가</button></form><span className="act-chip">강의</span></div>
     <div style={{height:1400}}/>
     <div data-schedule-minute="480" style={{width:20,height:20}}>칸</div>
-    <button type="button" data-view="learning">학습 기록</button>
-    <div className="learning-heading"><button type="button" className="learning-button">목표</button></div>
+    <button type="button" className="learning-summary">학습 기록</button>
+    {view==='goal-dialog'&&<form className="learning-goal"><button type="button" className="learning-primary">목표 저장</button></form>}
     {marks.map(mark=><CoachBubble key={mark.text} mark={mark}/>)}
     {intros[0]&&<FeatureIntro intro={intros[0]} onGo={()=>setLog('go:'+intros[0].view)} onClose={()=>setIntros(previous=>previous.slice(1))}/>}
     <p id="state">{JSON.stringify(guide)}</p><p id="log">{log}</p>

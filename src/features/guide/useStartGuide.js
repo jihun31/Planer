@@ -1,6 +1,5 @@
 import { useEffect, useMemo } from 'react';
 import { GUIDE_STOP_TIMER_EVENT, startGuideSteps } from './startGuide.mjs';
-import { isWebApp } from '../../lib/platform';
 
 /**
  * 시작 체크리스트: 앱 데이터로 단계 완료를 판정하고, 타이머 연습은 켜는 순간 완료로 쳐서 잠시 뒤 정지시킨다.
@@ -9,7 +8,7 @@ import { isWebApp } from '../../lib/platform';
 export function useStartGuide({ enabled, guide, updateGuide, learning, runningTimerStart }) {
   const activityCount = learning.activities.filter(activity => !activity.archived).length;
   const steps = useMemo(() => startGuideSteps({
-    activityCount, blockCount: learning.blocks.length, timerDone: guide.timerDone, goalCount: learning.history.length, keyboard: !isWebApp,
+    activityCount, blockCount: learning.blocks.length, timerDone: guide.timerDone, goalCount: learning.history.length,
   }), [activityCount, learning.blocks.length, guide.timerDone, learning.history.length]);
   useEffect(() => {
     if (!enabled || guide.timerDone || runningTimerStart === null) return;

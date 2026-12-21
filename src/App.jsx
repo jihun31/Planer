@@ -52,7 +52,7 @@ import { useAppGuide } from './features/guide/useAppGuide';
 import StartChecklist from './components/guide/StartChecklist';
 import CoachBubble from './components/guide/CoachBubble';
 import FeatureIntro from './components/guide/FeatureIntro';
-import { ArrivalTab, FriendGroupsTab, HabitsTab, MediaTab, MusicGallery, NotesTab, PlannerTab, SeasonTab, WorksGallery, preloadLazyViews } from './features/navigation/lazyViews';
+import { ArrivalTab, FriendGroupsTab, HabitsTab, LearningGoalDialog, MediaTab, MusicGallery, NotesTab, PlannerTab, SeasonTab, WorksGallery, preloadLazyViews } from './features/navigation/lazyViews';
 
 // 습관 탭을 숨기면 할 일 알림에도 습관을 넣지 않는다.
 const NO_HABITS = [];
@@ -75,6 +75,10 @@ function App() {
   const todosData   = useTodos(user?.uid);
   const habitsData = useHabits(user?.uid);
   const [learningFull, setLearningFull] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+  // 하루 목표를 저장하려면 전체 기록이 필요하다(useLearning의 full).
+  const openGoal = useCallback(() => { setLearningFull(true); setGoalOpen(true); }, []);
+  const closeGoal = useCallback(() => setGoalOpen(false), []);
   const blockMigration = useLegacyBlockMigration(user?.uid);
   const serverInfo = useServerInfo(!!discord.link);
   const dialogs = useAppDialogs(user?.uid);
@@ -107,7 +111,7 @@ function App() {
   const signedIn = Boolean(user);
   useEffect(() => signedIn ? preloadLazyViews() : undefined, [signedIn]);
   const { updateGuide, startShown, startSteps, startActions, coachMarks, shownIntro, nextIntro, onFeatureChange, showTabHint, arrowHint } = useAppGuide({
-    uid: user?.uid, newAccount, learning, runningTimerStart, viewShown, activateView, tabVisibility, setTabVisible, featuresOpen });
+    uid: user?.uid, newAccount, learning, runningTimerStart, viewShown, activateView, tabVisibility, setTabVisible, featuresOpen, openGoal });
   const controlVisible = tabVisibility.control;
   const { restTarget, flowRest, switchTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest } = useTimerHandoff({
     uid: user?.uid, viewShown, activateView, openView, controlVisible });
@@ -170,7 +174,7 @@ function App() {
     // 음악은 보는 동안만 붙인다(다른 화면으로 가면 재생·갱신을 멈춘다).
     music: () => viewShown === 'music' && <MusicGallery key={user.uid} uid={user.uid} />,
     planner: () => <>
-      {showLearningSummary && <LearningSummary learning={learning} onOpen={() => activateView('season')} />}
+      {showLearningSummary && <LearningSummary learning={learning} onOpen={openGoal} />}
       {afterBlockMigration(<PlannerTab key={user.uid} {...plannerProps} active={viewShown === 'planner'}
         restTarget={restTarget} switchTarget={switchTargetFor('planner')}
         petProgress={currentPet} />)}
@@ -222,6 +226,7 @@ function App() {
           </ErrorBoundary>}
         </div>)}
       </main>
+      {goalOpen && <Suspense fallback={null}><LearningGoalDialog learning={learning} onClose={closeGoal} /></Suspense>}
       {coachMarks.map(mark => <CoachBubble key={mark.text} mark={mark} />)}
       {shownIntro && <FeatureIntro intro={shownIntro} onGo={() => { activateView(shownIntro.view); nextIntro(); }} onClose={nextIntro} />}
       {isWebApp && <MobileNav current={mobilePage === 'service' ? mobileRoute.back || 'home' : mobilePage} onNavigate={page => setMobileRoute({ page })} />}

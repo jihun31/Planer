@@ -15,11 +15,8 @@ function coachTargets(step, view) {
     ];
   }
   if (step === 'goal') {
-    if (view === 'learning') {
-      const save = visible('.learning-goal .learning-primary');
-      return [{ el: save || visible('.learning-heading .learning-button'), text: save ? '목표를 저장해요' : '하루 목표를 정해요', outline: true }];
-    }
-    return [{ el: visible('[data-view="learning"]'), text: '여기서 목표 설정', outline: true }];
+    const save = visible('.learning-goal .learning-primary');
+    return [{ el: save || visible('.learning-summary'), text: save ? '목표를 저장해요' : '눌러서 하루 목표 설정', outline: true }];
   }
   return [];
 }

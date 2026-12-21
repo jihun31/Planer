@@ -44,9 +44,9 @@ runDomTest(__filename,{
     await new Promise(resolve=>setTimeout(resolve,1800));
     assert(window.stopSignals===1,'Stop signal should be sent once: '+window.stopSignals);
     await wait(()=>items().includes('x첫 기록 남기기')&&document.querySelector('.start-list li.is-done:nth-child(2) p').textContent.includes('연습이라 타이머는 바로 정지'),'Timer practice text: '+items());
-    await wait(()=>bubbles().join()==='여기서 목표 설정','Bubble 3: '+bubbles());
-    window.setView('learning');
-    await wait(()=>bubbles().join()==='하루 목표를 정해요','Bubble in learning view: '+bubbles());
+    await wait(()=>bubbles().join()==='눌러서 하루 목표 설정','Bubble 3: '+bubbles());
+    window.setView('goal-dialog');
+    await wait(()=>bubbles().join()==='목표를 저장해요','Bubble in goal dialog: '+bubbles());
 
     // 목표를 정하면 모두 완료. 말풍선이 사라지고 카드는 닫을 수 있다
     window.setCounts({activityCount:1,blockCount:1,goalCount:1});

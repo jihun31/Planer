@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { useCollection } from '../../lib/useCollection';
-import { learningStats, dateShift, goalEffectiveDate, recentDates, streakReachesDate, SUMMARY_DAYS, validActivityTargets, validGoal, withRecentGoal } from './learningStats.mjs';
+import { learningStats, dateShift, recentDates, streakReachesDate, SUMMARY_DAYS, validActivityTargets, validGoal, withRecentGoal } from './learningStats.mjs';
 import { plannerDate } from '../planner/scheduleTime.mjs';
 import { subscribeActivities, subscribeAllBlocks } from '../planner/plannerService';
 import { isStudyBlock } from '../planner/blockKind.mjs';
@@ -61,14 +61,15 @@ export function useLearning(uid, { full = false } = {}) {
   useEffect(() => {
     if (streakCut) setRange({ today, days: summaryDays*2 });
   },[streakCut,today,summaryDays]);
-  const saveGoal = async (minutes, includedActivityIds, activityTargets) => {
+  const saveGoal = async (minutes, includedActivityIds) => {
     if (!uid || !full || !goalsReady || goalsError || !validGoal(minutes)
-      || !validActivityTargets(includedActivityIds,activityTargets)
+      || !validActivityTargets(includedActivityIds,{})
       || includedActivityIds.some(id => !activities.some(activity => activity.id === id)))
       throw new Error('학습 목표와 활동 선택을 확인해 주세요.');
     const goal = {
-      uid, minutes, includedActivityIds, activityTargets,
-      effectiveDate: goalEffectiveDate(history,plannerDate()),
+      // 활동별 목표는 없앴지만 규칙과 예전 기록 형식에 맞춰 빈 값으로 남긴다.
+      uid, minutes, includedActivityIds, activityTargets: {},
+      effectiveDate: plannerDate(),
       changedAt: Date.now(), createdAt: serverTimestamp(),
     };
     const ref = await addDoc(collection(db,'learningGoals'), goal);

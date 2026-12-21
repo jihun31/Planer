@@ -127,7 +127,6 @@ test('useLearning keeps the clock moving by the minute but skips same-minute upd
     plannerDate: d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
     learningStats: () => ({ streak: 0, days: {}, today: '2026-11-28' }),
     dateShift: d => d,
-    goalEffectiveDate: () => '2026-11-28',
     recentDates: () => ['2026-11-28'],
     streakReachesDate: () => false,
     SUMMARY_DAYS: 30,

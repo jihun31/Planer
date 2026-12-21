@@ -26,9 +26,8 @@ test('시작 체크리스트는 활동·기록·목표 순서로 데이터에서
   assert.match(startGuideSteps({ blockCount: 1 })[1].doneText, /첫 기록/);
 });
 
-test('Tab 키 안내는 키보드가 있는 PC 앱에만 들어간다', () => {
-  assert.match(startGuideSteps()[2].text, /Tab 키/);
-  assert.doesNotMatch(startGuideSteps({ keyboard: false })[2].text, /Tab/);
+test('시작 안내 문구', () => {
+  assert.match(startGuideSteps()[2].text, /「학습 기록」 칸/);
   // 첫 기록 안내는 타이머와 시간표 두 방법을 모두 알린다
   assert.match(startGuideSteps()[1].text, /활동 이름을 누르면 타이머/);
   assert.match(startGuideSteps()[1].text, /시작 칸과 끝 칸/);

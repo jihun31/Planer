@@ -26,14 +26,18 @@ export const WEEKLY_HOUR_BADGES = Object.freeze([5,10,20,30,40,50,60,70]);
 export const STREAK_DAY_BADGES = Object.freeze([3,7,14,30,60,100,200,365]);
 const goalChangedAt = goal => Number.isFinite(goal.changedAt)
   ? goal.changedAt : goal.createdAt?.toMillis?.() ?? 0;
-const orderedGoals = history => history.filter(g => validGoal(g.minutes) && /^\d{4}-\d{2}-\d{2}$/.test(g.effectiveDate))
+const orderedGoals = history => {
+  const valid = history.filter(g => validGoal(g.minutes) && /^\d{4}-\d{2}-\d{2}$/.test(g.effectiveDate));
+  // 나중에 저장한 목표는 그 날짜 이후로 예약돼 있던 예전 목표를 취소한다(예전에는 다음 주 월요일부터 적용했다).
+  return valid.filter(g => !valid.some(h => goalChangedAt(h) > goalChangedAt(g) && h.effectiveDate <= g.effectiveDate))
     .sort((a,b) => a.effectiveDate.localeCompare(b.effectiveDate)
       || goalChangedAt(a) - goalChangedAt(b)
       || (a.id || '').localeCompare(b.id || ''));
+};
 export function goalForDate(history, date) {
   const ordered = orderedGoals(history);
-  // The first goal also classifies existing study records. Later revisions only
-  // take effect on their scheduled dates, preserving already classified days.
+  // The first goal also classifies existing study records. Later revisions take
+  // effect from the day they were saved, preserving already classified days.
   return ordered.filter(g => g.effectiveDate <= date).at(-1) ?? ordered[0] ?? null;
 }
 export const validActivityTargets = (ids, targets) => Array.isArray(ids) && ids.length <= 100
@@ -87,9 +91,6 @@ export function editorGoalConfiguration(history, lastSavedGoal) {
 export function withRecentGoal(history, recentGoal, uid) {
   return Boolean(recentGoal && uid) && recentGoal.uid === uid && !history.some(goal => goal.id === recentGoal.id)
     ? [...history,recentGoal] : history;
-}
-export function goalEffectiveDate(history, today) {
-  return history.length ? dateShift(weekStart(today), 7) : today;
 }
 function unionMinutes(ranges) {
   let minutes = 0, previousEnd = -Infinity;

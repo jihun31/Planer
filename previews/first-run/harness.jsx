@@ -13,7 +13,7 @@ import { useTabVisibility } from '../../src/features/navigation/useTabVisibility
 import { useTabOrder } from '../../src/features/navigation/useTabOrder.js';
 import { usePetPreferences } from '../../src/features/pet/usePetPreferences.js';
 import { isDayStarted, liveTodayMinutes, visiblePetProgress } from '../../src/features/pet/petModel.mjs';
-import { activitySelectionForDate, countsAsLearning, goalEffectiveDate, learningStats, validGoal } from '../../src/features/learning/learningStats.mjs';
+import { activitySelectionForDate, countsAsLearning, learningStats, validGoal } from '../../src/features/learning/learningStats.mjs';
 import { plannerDate } from '../../src/features/planner/scheduleTime.mjs';
 import { useRunningActivityId, useRunningStudyTimer, useRunningTimerStart, useTimerElapsedMinutes } from '../../src/features/planner/runningTimer.js';
 import { getState, resetState, setState, useStore } from './store.js';
@@ -37,11 +37,11 @@ function useFakeLearning() {
   // 기록·목표가 바뀔 때마다 현재 시각을 새로 읽는다(방금 더한 기록이 아직 오지 않은 시각으로 잘리지 않게).
   const now = useMemo(() => new Date(), [blocks, goals, activities]); // eslint-disable-line react-hooks/exhaustive-deps
   const stats = useMemo(() => learningStats(blocks, goals, now, activities), [blocks, goals, now, activities]);
-  const saveGoal = useCallback(async (minutes, includedActivityIds, activityTargets) => {
+  const saveGoal = useCallback(async (minutes, includedActivityIds) => {
     const current = getState();
     if (!validGoal(minutes)) throw new Error('학습 목표와 활동 선택을 확인해 주세요.');
-    const goal = { id: `goal-${Date.now()}`, uid: UID, minutes, includedActivityIds, activityTargets,
-      effectiveDate: goalEffectiveDate(current.goals, plannerDate()), changedAt: Date.now() };
+    const goal = { id: `goal-${Date.now()}`, uid: UID, minutes, includedActivityIds, activityTargets: {},
+      effectiveDate: plannerDate(), changedAt: Date.now() };
     setState({ goals: [...current.goals, goal] });
     return goal;
   }, []);

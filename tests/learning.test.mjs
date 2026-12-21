@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activitySelectionForDate, editorGoalConfiguration, latestGoalConfiguration, learningStats, goalForDate, goalEffectiveDate, validActivityTargets, withRecentGoal, weekStart, dateShift, recentDates, streakReachesDate, SUMMARY_DAYS } from '../src/features/learning/learningStats.mjs';
+import { activitySelectionForDate, editorGoalConfiguration, latestGoalConfiguration, learningStats, goalForDate, validActivityTargets, withRecentGoal, weekStart, dateShift, recentDates, streakReachesDate, SUMMARY_DAYS } from '../src/features/learning/learningStats.mjs';
 import { archivedActivityReferences, missingActivitySnapshot } from '../src/features/learning/archivedActivity.mjs';
 import { badgeTier } from '../src/features/learning/badgeAppearance.mjs';
 const goal = { minutes:60, effectiveDate:'2026-10-01' };
@@ -34,8 +34,6 @@ test('first goal classifies existing study days; later revisions preserve earlie
   const history = [goal,{minutes:120,effectiveDate:'2026-10-19',changedAt:1},{minutes:90,effectiveDate:'2026-10-19',changedAt:2}];
   assert.equal(goalForDate(history,'2026-10-18').minutes,60);
   assert.equal(goalForDate(history,'2026-10-19').minutes,90);
-  assert.equal(goalEffectiveDate([], '2026-10-18'),'2026-10-18');
-  assert.equal(goalEffectiveDate(history,'2026-10-18'),'2026-10-19');
   const s = learningStats([block('2026-09-30'),block('2026-10-01')],history,now);
   assert.equal(goalForDate(history,'2026-09-30').minutes,60);
   assert.equal(s.qualifiedCount,2);
@@ -367,4 +365,15 @@ test('recent days give the same summary as the full history when the streak fits
   assert.equal(recent.streak,full.streak);
   assert.equal(recent.todayMinutes,full.todayMinutes);
   assert.equal(recent.goal.minutes,full.goal.minutes);
+});
+test('a goal saved later cancels goals scheduled for the same or a later date', () => {
+  // 예전에는 다음 주 월요일부터 적용했다. 그 뒤 오늘부터 적용하는 목표를 저장하면 예약해 둔 목표는 취소된다.
+  const history = [
+    {minutes:60,effectiveDate:'2026-10-01',changedAt:1},
+    {minutes:120,effectiveDate:'2026-10-26',changedAt:2},
+    {minutes:90,effectiveDate:'2026-10-21',changedAt:3},
+  ];
+  assert.equal(goalForDate(history,'2026-10-20').minutes,60);
+  assert.equal(goalForDate(history,'2026-10-21').minutes,90);
+  assert.equal(goalForDate(history,'2026-10-27').minutes,90);
 });

@@ -170,7 +170,7 @@ test('resizeNoteImage ignores non-primary or non-left pointer events', () => {
   }
 });
 
-test('performance guards remain wired in NotesWorkspace, NoteTextEditor, grids, and LearningTab', () => {
+test('performance guards remain wired in NotesWorkspace, NoteTextEditor, grids, and LearningGoalEditor', () => {
   const read = rel => fs.readFileSync(path.join(rootDir, rel), 'utf8');
 
   const workspace = read('src/components/notes/NotesWorkspace.jsx');
@@ -186,7 +186,7 @@ test('performance guards remain wired in NotesWorkspace, NoteTextEditor, grids, 
   assert.match(daily, /const\s+labelPlacements\s*=\s*useMemo\(/);
   assert.match(daily, /const\s+ownBlockStarts\s*=\s*useMemo\(/);
 
-  const learning = read('src/components/tabs/LearningTab.jsx');
+  const learning = read('src/components/learning/LearningGoalEditor.jsx');
   assert.match(learning, /const\s+customBlocks\s*=\s*useMemo\(/);
   assert.match(learning, /const\s+preview\s*=\s*useMemo\(/);
 });

@@ -13,6 +13,7 @@ const lazyViews = {
   help: () => import('../../components/HelpDialog'),
   features: () => import('../../components/FeatureDialog'),
   petDialog: () => import('../../components/pet/PetSettingsWindow'),
+  goalDialog: () => import('../../components/learning/LearningGoalDialog'),
   music: () => import('../music/MusicGallery'),
 };
 export const SeasonTab = lazy(lazyViews.season);
@@ -27,6 +28,7 @@ export const ScheduleSettings = lazy(lazyViews.settings);
 export const HelpDialog = lazy(lazyViews.help);
 export const FeatureDialog = lazy(lazyViews.features);
 export const PetSettingsWindow = lazy(lazyViews.petDialog);
+export const LearningGoalDialog = lazy(lazyViews.goalDialog);
 export const MusicGallery = lazy(lazyViews.music);
 
 export function preloadLazyViews() {

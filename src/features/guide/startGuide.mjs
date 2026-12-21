@@ -25,9 +25,8 @@ export function readGuideState(raw) {
 /**
  * 시작 체크리스트 단계. 완료는 앱 데이터로 판정한다.
  * - 활동이 하나라도 있으면 1단계, 기록이 있거나 타이머를 연습했으면 2단계, 하루 목표가 있으면 3단계.
- * keyboard가 false(휴대폰 웹앱)면 Tab 키 안내를 뺀다.
  */
-export function startGuideSteps({ activityCount = 0, blockCount = 0, timerDone = false, goalCount = 0, keyboard = true } = {}) {
+export function startGuideSteps({ activityCount = 0, blockCount = 0, timerDone = false, goalCount = 0 } = {}) {
   return [
     { id: 'activity', title: '활동 추가', done: activityCount > 0,
       text: '아래 칸에 이름을 적고 「＋ 추가」를 눌러요. (예: 강의, 독서, 운동, 영어)' },
@@ -35,7 +34,7 @@ export function startGuideSteps({ activityCount = 0, blockCount = 0, timerDone =
       doneText: timerDone ? '잘했어요! 연습이라 타이머는 바로 정지했어요.' : '잘했어요! 첫 기록을 남겼어요.',
       text: '방법이 두 가지예요. ① 활동 이름을 누르면 타이머가 시작돼요. ② 시간표에서 시작 칸과 끝 칸을 차례로 누른 뒤 활동 이름을 누르면 그 시간이 바로 기록돼요.' },
     { id: 'goal', title: '하루 목표 시간 설정', done: goalCount > 0,
-      text: `「학습 기록」 화면에서 정해요.${keyboard ? ' Tab 키로도 기록 ↔ 학습 기록을 오갈 수 있어요.' : ''}` },
+      text: '시간표 위의 「학습 기록」 칸을 누르면 하루 목표와 학습에 넣을 활동을 정할 수 있어요.' },
   ];
 }
 
