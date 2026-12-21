@@ -259,7 +259,6 @@ function FriendCard({ entry, isMe, today, checkIns, maxDay, wake }) {
             <span className="fg-name">
               {member.displayName} {isMe && <small>나</small>}
             </span>
-            {entry.topStat && <span className="fg-muted" style={{ fontSize: '0.72rem' }}>{entry.topStat}</span>}
             <span className="fg-clock" aria-label={`${member.displayName} 오늘 공부 시간`}>
               {formatStudyClock(presence.totalSeconds)}
             </span>
@@ -384,7 +383,6 @@ export default function GroupFriendsBoard({ detail, myUid, groupId = null, myNam
           week: sharedWeekOf(presenceByUid[uid], today, Math.floor(presence.totalSeconds / 60)),
           pet: sharedPetOf(presenceByUid[uid], today),
           sharedQuests: Array.isArray(presenceByUid[uid]?.sharedQuests) ? presenceByUid[uid].sharedQuests : [],
-          topStat: typeof presenceByUid[uid]?.topStat === 'string' ? presenceByUid[uid].topStat : '',
           progress: memberCheckInSummary(view, today),
         };
       });
