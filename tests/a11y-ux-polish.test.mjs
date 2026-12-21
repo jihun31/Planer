@@ -63,7 +63,7 @@ test('timerPreferences 훅은 켜기/끄기·선택 설정을 저장하고, 예�
   const source = fs.readFileSync('src/features/planner/timerPreferences.js', 'utf8');
   const storage = new Map();
   let dispatched = 0;
-  const context = vm.createContext({useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,
+  const context = vm.createContext({holdUnsavedTimer:()=>()=>{},useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     Event: class FakeEvent { constructor(type) { this.type = type; } },
     window: {

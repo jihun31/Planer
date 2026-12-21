@@ -374,7 +374,7 @@ test('팝업 우클릭 메뉴: 자리·최소화를 바로 바꿔 앱에 저장�
   assert.deepEqual(hidden(), [true, false, true, false]);
 });
 
-test('설치 종료 요청: 켜 둔 타이머가 없으면 앱을 끄고, 있으면 끄지 않고 알린다', () => {
+test('설치 종료 요청: 켜 둔 타이머가 없으면 앱을 끄고, 있으면 기록·정지를 요청한 뒤 저장이 끝나면 끈다', () => {
   const { handlers, notifications, main, eventFor, appEvents, quits } = launchMain();
   const secondInstance = appEvents.get('second-instance');
 
@@ -385,12 +385,13 @@ test('설치 종료 요청: 켜 둔 타이머가 없으면 앱을 끄고, 있으
 
   handlers.get('timer:running')(eventFor(main), true);
   secondInstance({}, ['Planer.exe', '--quit-for-install']);
-  assert.equal(quits.length, 1, 'Quit while a timer was running');
-  assert.equal(notifications.at(-1).options.title, '업데이트 설치를 미뤘어요');
-  assert.equal(notifications.at(-1).shown, true);
-
-  handlers.get('timer:running')(eventFor(main), false);
   secondInstance({}, ['Planer.exe', '--quit-for-install']);
+  assert.equal(quits.length, 1, 'Quit before the running timer was saved');
+  assert.equal(main.sent.filter(x => x.name === 'timer:stop-for-quit').length, 1, 'Stop request should be sent once');
+  assert.equal(notifications.length, 0);
+
+  // 렌더러가 기록을 저장하고 타이머가 없다고 알리면 그때 끈다.
+  handlers.get('timer:running')(eventFor(main), false);
   assert.equal(quits.length, 2);
 });
 

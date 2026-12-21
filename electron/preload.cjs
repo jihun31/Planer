@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onFocusPopupCommand: cb => listen('focus:command', cb),
   showFocusEndAlert: data => ipcRenderer.send('focus:end-alert', data),
   onTimerStopped: (cb) => listen('timer:stopped', cb),
+  onStopTimersForQuit: (cb) => listen('timer:stop-for-quit', cb),
   // 팝업 '항상': 배지·최근 활동·정지 후 요청(끄면 null)을 보내고, 멈춤 팝업의 버튼(pick·flowrest·rest·end)을 받는다.
   setAlwaysPopup: data => ipcRenderer.send('timer:always', data),
   onAlwaysPopupCommand: cb => listen('timer:always-command', cb),

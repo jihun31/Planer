@@ -11,7 +11,7 @@ import { prepareStudyGap } from '../../features/planner/studyGapService';
 import StudyGapDialog from './StudyGapDialog';
 import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
-import { publishRunningTimer } from '../../features/planner/runningTimer';
+import { holdUnsavedTimer, publishRunningTimer } from '../../features/planner/runningTimer';
 import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
 import { petArtAt } from '../../features/pet/petModel.mjs';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
@@ -100,6 +100,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   // focusScreen(휴대폰 웹앱)일 때 집중 화면을 펼쳐 둘지. 시작하면 펼치고, 접기를 누르면 접는다.
   const [focusOpen, setFocusOpen] = useState(false);
   const handleStopRef = useRef(null);
+  const releaseUnsaved = useRef(null);
   const stoppingRef   = useRef(false);
   const savingRef     = useRef(false);
   const sessionRef = useRef(null);
@@ -168,6 +169,13 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     };
     return window.electronAPI.onTimerStopped(cb);
   }, [isElectron]);
+
+  // 설치 스크립트가 앱을 끄려 하면 지금까지 기록하고 정지한다. 저장이 끝나면 앱이 스스로 꺼진다.
+  useEffect(() => {
+    if (!isElectron) return undefined;
+    return window.electronAPI.onStopTimersForQuit?.(() => handleStopRef.current?.({ prompt: false }));
+  }, [isElectron]);
+  useEffect(() => () => releaseUnsaved.current?.(), []);
 
   // 시작 체크리스트의 타이머 연습은 켠 뒤 바로 정지한다(기록 타이머만). 연습이라 다음 활동 창은 띄우지 않는다.
   useEffect(() => {
@@ -339,6 +347,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       rest: restMinutes ? { minutes: restMinutes, returnActivityId: session.metadata.activityId ?? undefined } : null,
     } : null;
     pendingSave.current = { startTs: session.startTs, segments: timerSegments(session.startTs, endTs), metadata: session.metadata };
+    releaseUnsaved.current = holdUnsavedTimer();
     await savePending();
   };
 
@@ -350,6 +359,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       await onSaveTimer(pendingSave.current);
       if (pendingSave.current.metadata.activityId === null) setCustomLearning(false);
       pendingSave.current = null;
+      releaseUnsaved.current?.();
       // 다른 탭에서 정지했으면 이 타이머의 탭으로 옮긴다. 숨은 탭 안에서 모달 창이 열리면 보이지 않은 채 앱 전체를 막는다.
       const next = promptAfterSave.current;
       promptAfterSave.current = null;

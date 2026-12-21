@@ -13,8 +13,24 @@ const notify = () => {
   cachedStudySnapshot = null;
   listeners.forEach((listener) => listener());
   // 켜 둔 타이머는 메모리에만 있어 앱을 끄면 사라진다. 설치 스크립트의 종료 요청을 거절할 수 있게 PC 앱에 알린다.
-  globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0);
+  reportRunning();
 };
+// 정지했지만 아직 저장하지 못한 기록도 앱을 끄면 사라지므로 켜 둔 타이머처럼 센다.
+let unsaved = 0;
+const reportRunning = () => globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0 || unsaved > 0);
+
+// 정지한 타이머의 기록을 저장하는 동안 잡아 두고, 저장이 끝나면 돌려받은 함수로 놓는다.
+export function holdUnsavedTimer() {
+  unsaved += 1;
+  reportRunning();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    unsaved -= 1;
+    reportRunning();
+  };
+}
 
 export function publishRunningTimer(uid, startTs, meta = null) {
   const owner = Symbol('running-timer');
