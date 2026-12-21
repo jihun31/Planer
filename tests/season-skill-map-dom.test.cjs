@@ -229,17 +229,21 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     button('+ 분야 추가').click();
     await wait(()=>map().querySelector('.mabi-stat-form'),'Add-stat form missing');
     assert(map().querySelector('.mabi-stat-form .emoji-win-hint').textContent.includes('Win'),'Win + . hint missing');
-    const kinds=[...map().querySelectorAll('.mabi-stat-form select option')].map(item=>item.textContent);
+    const kinds=[...map().querySelectorAll('.mabi-stat-form select:not([aria-label]) option')].map(item=>item.textContent);
     assert(kinds.join('|')==='2단 재능 (하위 스킬로 세분화)|1단 단일 스킬 (바로 누적)','Kind options wrong: '+kinds);
     map().querySelector('.mabi-stat-form').requestSubmit();
     await new Promise(resolve=>setTimeout(resolve,100));
     assert(globalThis.writes.length===count,'Blank stat name must not save');
     setValue(map().querySelector('.mabi-stat-form input[placeholder]'),'러닝');
     setValue(map().querySelector('.mabi-stat-form select'),'single');
+    const link=map().querySelector('.mabi-stat-form select[aria-label="새 분야 기록 활동"]');
+    const actId=link.querySelector('optgroup option').value;
+    setValue(link,actId);
     button('분야 만들기').click();
     await wait(()=>board().stats.some(item=>item.name==='러닝'),'Stat not saved');
     const stat=board().stats.find(item=>item.name==='러닝');
     assert(stat.kind==='single'&&board().skillBook[stat.id][0].name==='러닝'&&board().skillBook[stat.id][0].items.length===0,'New stat skill wrong');
+    assert(stat.activityId===actId&&stat.linkedFrom,'New stat activity link wrong: '+JSON.stringify(stat));
     await wait(()=>tab('러닝')?.classList.contains('is-active'),'Did not switch to the new stat');
   `);
 

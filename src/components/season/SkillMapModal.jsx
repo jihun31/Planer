@@ -29,8 +29,7 @@ import {
   updateSubSkill,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
-import { useCollection } from '../../lib/useCollection';
-import { subscribeControlActivities } from '../../features/planner/controlService';
+import StatActivitySelect, { useStatActivityGroups } from './StatActivitySelect';
 
 function RankPill({ rankIdx }) {
   return <span className={`mabi-rank-pill tier-${rankTier(rankIdx)}`}>{rankLabel(rankIdx)}</span>;
@@ -98,27 +97,8 @@ function SubSkillForm({ className, title, draft, setDraft, onSubmit, children })
   );
 }
 
-// 분야에 연결할 기록·통제 활동. 보관한 활동은 지금 연결된 것만 보인다.
-function ActivitySelect({ groups, value, onChange, label }) {
-  return (
-    <select className="mabi-activity-select" aria-label={label} title="캘린더에 이 활동을 기록한 시간만큼 분야 XP가 오른다 (1시간 = +15 XP). 하위 스킬은 이정표로 올린다." value={value} onChange={e => onChange(e.target.value)}>
-      <option value="">기록 연결 안 함</option>
-      {groups.map(g => (
-        <optgroup key={g.label} label={g.label}>
-          {g.activities.filter(a => !a.archived || a.id === value).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </optgroup>
-      ))}
-    </select>
-  );
-}
-
 export default function SkillMapModal({ board, today, uid, activities = [], onUpdateBoard, failure, onNotice, onClose }) {
-  const [controlActivities] = useCollection(uid, subscribeControlActivities);
-  // 통제 활동은 '어리석음' 묶음을 빼고 연결한다.
-  const activityGroups = [
-    { label: '기록', activities },
-    { label: '통제', activities: controlActivities.filter(a => a.group !== 'foolish') },
-  ];
+  const activityGroups = useStatActivityGroups(uid, activities);
   const [statId, setStatId] = useState('all');
   const [selectedSkillId, setSelectedSkillId] = useState(null);
   const [showAddStat, setShowAddStat] = useState(false);
@@ -172,7 +152,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
   };
 
   const openAddStat = () => {
-    setStatDraft({ name: '', emoji: '✨', color: STAT_PALETTE[board.stats.length % STAT_PALETTE.length], kind: 'multi' });
+    setStatDraft({ name: '', emoji: '✨', color: STAT_PALETTE[board.stats.length % STAT_PALETTE.length], kind: 'multi', activityId: '' });
     setEditingStatId(null);
     setShowAddStat(true);
   };
@@ -190,7 +170,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     const ok = await onUpdateBoard(prev => {
       const res = addStat(prev, statDraft);
       created = res.stat;
-      return res.board;
+      return setStatActivity(res.board, created.id, statDraft.activityId || '', today);
     });
     if (!ok || !created) return;
     openStat(created.id);
@@ -510,6 +490,10 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
         </div>
         <div className="mabi-main-body">
           <StatForm draft={statDraft} setDraft={setStatDraft} withKind onSubmit={handleAddStat}>
+            <label className="season-field">
+              기록 연결
+              <StatActivitySelect className="" groups={activityGroups} value={statDraft.activityId || ''} label="새 분야 기록 활동" onChange={activityId => setStatDraft(d => ({ ...d, activityId }))} />
+            </label>
             <div className="mabi-form-actions">
               <button type="button" className="season-btn-outline" onClick={() => setShowAddStat(false)}>취소</button>
               <button type="submit" className="season-btn-primary">+ 분야 만들기</button>
@@ -578,7 +562,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
             <RankPill rankIdx={st.rankIdx} />
             <span className={`mabi-title-chip tier-${rankTier(st.rankIdx)}`}>{rankTitle(st.rankIdx)}</span>
             <span className="mabi-kind-badge">누적 {st.hours}h</span>
-            <ActivitySelect groups={activityGroups} value={st.activityId || ''} label={`${st.name} 기록 활동`} onChange={handleLinkActivity} />
+            <StatActivitySelect groups={activityGroups} value={st.activityId || ''} label={`${st.name} 기록 활동`} onChange={handleLinkActivity} />
           </div>
           <div className="mabi-hdr-actions">
             <button type="button" className="quest-foot-btn" title="분야 순서를 앞으로" aria-label="분야를 앞으로 이동" disabled={order === 0} onClick={() => handleMoveStat(-1)}>←</button>

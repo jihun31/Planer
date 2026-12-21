@@ -23,6 +23,7 @@ import {
   seasonNo,
   seasonRecord,
   seasonTimeMetrics,
+  setStatActivity,
   setSubquestDone,
   syncStatRecords,
   startNextSeason,
@@ -31,6 +32,7 @@ import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } fr
 import CloseSeasonModal from './CloseSeasonModal';
 import { FocusStatPicker, SeasonPeriodFields } from './SeasonFormFields';
 import SkillMapModal from './SkillMapModal';
+import StatActivitySelect, { useStatActivityGroups } from './StatActivitySelect';
 import SeasonReportModal from './SeasonReportModal';
 import '../../styles/season.css';
 
@@ -90,6 +92,7 @@ export default function SeasonTab({
     newStatName: '',
     newStatEmoji: '✨',
     newStatColor: STAT_PALETTE[0],
+    newStatActivityId: '',
     title: '',
     mode: 'check',
     activityId: '',
@@ -150,6 +153,7 @@ export default function SeasonTab({
     () => (learning?.activities || []).filter(a => !a.archived),
     [learning?.activities],
   );
+  const statActivityGroups = useStatActivityGroups(uid, activeActivities);
   const progressMedia = useMemo(
     () => (mediaItems || []).filter(m => !m.archived),
     [mediaItems],
@@ -180,6 +184,7 @@ export default function SeasonTab({
       newStatName: '',
       newStatEmoji: '✨',
       newStatColor: STAT_PALETTE[board.stats.length % STAT_PALETTE.length],
+      newStatActivityId: '',
       title: '',
       mode: 'check',
       activityId: activeActivities[0]?.id || '',
@@ -223,8 +228,8 @@ export default function SeasonTab({
 
       if (statId === '__new__' && qForm.newStatName.trim()) {
         const created = addStat(prev, { name: qForm.newStatName, emoji: qForm.newStatEmoji, color: qForm.newStatColor, kind: 'multi' });
-        base = created.board;
         statId = created.stat.id;
+        base = setStatActivity(created.board, statId, qForm.newStatActivityId || '', today);
       }
 
       // 연결 스탯을 '없음'으로 두면 statId ''로 저장하고 중립 색·아이콘을 쓴다.
@@ -917,6 +922,10 @@ export default function SeasonTab({
                   </div>
                   <EmojiPickerGrid value={qForm.newStatEmoji} onChange={newStatEmoji => setQForm(f => ({ ...f, newStatEmoji }))} />
                   <ColorSwatchPicker value={qForm.newStatColor} onChange={newStatColor => setQForm(f => ({ ...f, newStatColor }))} />
+                  <label className="season-field">
+                    기록 연결
+                    <StatActivitySelect className="" groups={statActivityGroups} value={qForm.newStatActivityId || ''} label="새 분야 기록 활동" onChange={newStatActivityId => setQForm(f => ({ ...f, newStatActivityId }))} />
+                  </label>
                 </div>
               )}
 
