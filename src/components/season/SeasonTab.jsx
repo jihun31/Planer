@@ -377,6 +377,17 @@ export default function SeasonTab({
     showNotice(`📦 "${quest.title}"을(를) 다음 시즌 보관함으로 옮겼어요.`);
   };
 
+  const handleDeleteQuest = async quest => {
+    if (!window.confirm(`"${quest.title}" 퀘스트를 삭제할까요? 되돌릴 수 없어요.`)) return;
+    const saved = await saveBoard(prev => ({
+      ...prev,
+      activeQuests: prev.activeQuests.filter(q => q.id !== quest.id),
+    }));
+    if (!saved) return;
+    setQuestModal(null);
+    showNotice(`🗑️ "${quest.title}"을(를) 삭제했어요.`);
+  };
+
   const handleRestoreCompleted = async q => {
     await saveBoard(prev => ({
       ...prev,
@@ -968,6 +979,9 @@ export default function SeasonTab({
               )}
             </div>
             <div className="modal-ftr">
+              {questModal.mode === 'edit' && (
+                <button type="button" className="season-btn-outline" style={{ marginRight: 'auto', color: '#dc2626' }} onClick={() => handleDeleteQuest(questModal.quest)}>🗑️ 삭제</button>
+              )}
               <button type="button" className="season-btn-outline" onClick={() => setQuestModal(null)}>취소</button>
               <button type="submit" className="season-btn-primary">{questModal.mode === 'edit' ? '저장' : '추가'}</button>
             </div>
