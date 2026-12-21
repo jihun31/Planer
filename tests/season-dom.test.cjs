@@ -134,6 +134,38 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(JSON.stringify(globalThis.writes.at(-1).stats)===before,'Statless quest must not change stat XP');
   `);
 
+  // 퀘스트 창: 바깥을 눌러도 닫히지 않는다. 새 분야는 구조·기록 활동을 같이 정하고, 기록이 연결된 분야를 고르면 그 활동이 시간 연동 기본값이 된다
+  await step(`
+    button('새 퀘스트').click();
+    await wait(()=>dialog(),'Quest dialog did not open');
+    document.querySelector('.modal-overlay').click();
+    await new Promise(resolve=>setTimeout(resolve,50));
+    assert(dialog(),'Overlay click must not close the quest dialog');
+    setValue([...dialog().querySelectorAll('select')][1],'__new__');
+    await wait(()=>dialog().querySelector('select[aria-label="새 분야 구조"]'),'New stat kind select missing');
+    setValue(dialog().querySelector('input[placeholder^="분야 이름"]'),'요가');
+    setValue(dialog().querySelector('select[aria-label="새 분야 구조"]'),'single');
+    setValue(dialog().querySelector('select[aria-label="새 분야 기록 활동"]'),'act-lecture');
+    setValue(dialog().querySelector('input[placeholder^="예: 기업분석"]'),'요가 30일');
+    button('추가',dialog()).click();
+    await wait(()=>!dialog(),'Quest dialog did not close');
+    const stat=globalThis.writes.at(-1).stats.find(item=>item.name==='요가');
+    assert(stat&&stat.kind==='single'&&stat.activityId==='act-lecture','New stat saved wrong: '+JSON.stringify(stat));
+    button('새 퀘스트').click();
+    await wait(()=>dialog(),'Quest dialog did not reopen');
+    const selects=()=>[...dialog().querySelectorAll('select')];
+    setValue(selects().find(item=>[...item.options].some(o=>o.value==='media')),'record');
+    await new Promise(resolve=>setTimeout(resolve,30));
+    setValue(selects()[1],'');
+    await new Promise(resolve=>setTimeout(resolve,30));
+    const recordSelect=()=>selects().find(item=>[...item.options].some(o=>o.textContent==='전체 학습 시간'));
+    setValue(recordSelect(),'');
+    setValue(selects()[1],stat.id);
+    await wait(()=>recordSelect().value==='act-lecture','Stat activity should become the record default');
+    button('취소',dialog()).click();
+    await wait(()=>!dialog(),'Cancel did not close');
+  `);
+
   // 수정: 제목·세부 퀘스트는 그대로, 제목만 바뀐다
   await step(`
     const card=[...document.querySelectorAll('.quest-card')].find(item=>item.textContent.includes('강의 완강'));
@@ -147,6 +179,29 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>!dialog(),'Edit dialog did not close');
     const edited=globalThis.writes.at(-1).activeQuests.find(item=>item.id==='q-main');
     assert(edited.title==='강의 완강 + 리포트'&&edited.subquests.length===1,'Edit saved wrong: '+JSON.stringify(edited));
+  `);
+
+  // 진행도 방식 바꾸기: 매체 연동으로 바꾸면 보이는 첫 매체가 저장되고, 시간 연동으로 갔다가 돌아와도 매체 진도가 보인다
+  await step(`
+    const card=()=>[...document.querySelectorAll('.quest-card')].find(item=>item.textContent.includes('강의 완강'));
+    const editMode=async mode=>{
+      button('수정',card()).click();
+      await wait(()=>dialog(),'Edit dialog did not open');
+      const select=[...dialog().querySelectorAll('select')].find(item=>[...item.options].some(o=>o.value==='media'));
+      setValue(select,mode);
+      await new Promise(resolve=>setTimeout(resolve,50));
+      button('저장',dialog()).click();
+      await wait(()=>!dialog(),'Edit dialog did not close');
+      return globalThis.writes.at(-1).activeQuests.find(item=>item.id==='q-main');
+    };
+    let quest=await editMode('media');
+    assert(quest.mediaId==='m-valley','Media quest saved without media: '+JSON.stringify(quest));
+    quest=await editMode('record');
+    assert(quest.mode==='record'&&quest.mediaId==='','Record switch wrong');
+    quest=await editMode('media');
+    assert(quest.mediaId==='m-valley','Media lost after switching back: '+JSON.stringify(quest));
+    assert(card().textContent.includes('6 / 10회차'),'Card should show media progress: '+card().textContent);
+    await editMode('check');
   `);
 
   // 세부 퀘스트 완료 → XP, 보관함으로 옮기면 진행 퀘스트에서 빠지고, 보관함에서 다시 올리면 돌아온다

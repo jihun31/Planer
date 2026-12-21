@@ -365,7 +365,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
         <div className="mabi-train-actions">
           <button type="button" className="mabi-act-btn is-icon" title="이정표 수정" onClick={() => { setEditingItemId(it.id); setItemDraft({ title: it.title, difficulty: it.difficulty }); }}>✏️</button>
           {isItemLinkedActive(it, board.activeQuests) ? (
-            <span className="mabi-act-btn is-linked">퀘스트 연동됨</span>
+            <span className="mabi-linked-tag">🔗 퀘스트 연동됨</span>
           ) : (
             <>
               <button type="button" className="mabi-act-btn is-quest" title="이번 시즌 메인 퀘스트로 등록" onClick={() => handleLaunch(sk, it, 'main')}>⚔️ 메인</button>

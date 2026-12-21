@@ -93,6 +93,7 @@ export default function SeasonTab({
     newStatEmoji: '✨',
     newStatColor: STAT_PALETTE[0],
     newStatActivityId: '',
+    newStatKind: 'multi',
     title: '',
     mode: 'check',
     activityId: '',
@@ -185,6 +186,7 @@ export default function SeasonTab({
       newStatEmoji: '✨',
       newStatColor: STAT_PALETTE[board.stats.length % STAT_PALETTE.length],
       newStatActivityId: '',
+      newStatKind: 'multi',
       title: '',
       mode: 'check',
       activityId: activeActivities[0]?.id || '',
@@ -206,10 +208,13 @@ export default function SeasonTab({
       newStatName: '',
       newStatEmoji: '✨',
       newStatColor: STAT_PALETTE[0],
+      newStatActivityId: '',
+      newStatKind: 'multi',
       title: q.title,
       mode: q.mode || 'check',
       activityId: q.activityId || '',
-      mediaId: q.mediaId || '',
+      // 빈 값이면 매체 칸이 첫 매체를 보여 주기만 하고 ''로 저장하므로, 새 퀘스트처럼 첫 매체를 채운다
+      mediaId: q.mediaId || progressMedia[0]?.id || '',
       target: q.target || 20,
       unit: q.unit || '시간',
       difficulty: difficultyOfXp(q.rewardXp),
@@ -217,6 +222,13 @@ export default function SeasonTab({
       subText: '',
     });
     setQuestModal({ mode: 'edit', quest: q });
+  };
+
+  // 분야를 고르면 그 분야에 연결된 기록 활동을 '기록 활동 시간 연동'의 기본값으로 쓴다
+  const pickQuestStat = statId => {
+    const linked = board.stats.find(s => s.id === statId)?.activityId;
+    const usable = activeActivities.some(a => a.id === linked);
+    setQForm(f => ({ ...f, statId, skillId: '', activityId: usable ? linked : f.activityId }));
   };
 
   const handleSaveQuest = async e => {
@@ -227,7 +239,7 @@ export default function SeasonTab({
       let statId = qForm.statId;
 
       if (statId === '__new__' && qForm.newStatName.trim()) {
-        const created = addStat(prev, { name: qForm.newStatName, emoji: qForm.newStatEmoji, color: qForm.newStatColor, kind: 'multi' });
+        const created = addStat(prev, { name: qForm.newStatName, emoji: qForm.newStatEmoji, color: qForm.newStatColor, kind: qForm.newStatKind });
         statId = created.stat.id;
         base = setStatActivity(created.board, statId, qForm.newStatActivityId || '', today);
       }
@@ -345,7 +357,8 @@ export default function SeasonTab({
     setSubInputs(prev => ({ ...prev, [questId]: '' }));
   };
 
-  const handleDeleteSubquest = async (questId, subId) => {
+  const handleDeleteSubquest = async (questId, subId, title) => {
+    if (!window.confirm(`"${title}" 세부 단계를 삭제할까요?`)) return;
     await saveBoard(prev => ({
       ...prev,
       activeQuests: prev.activeQuests.map(q => (q.id === questId ? {
@@ -517,7 +530,7 @@ export default function SeasonTab({
                   {pinned ? '📅 오늘' : '📅'}
                 </button>
               )}
-              <button type="button" className="subquest-del" onClick={() => handleDeleteSubquest(q.id, sq.id)} title="삭제">✕</button>
+              <button type="button" className="subquest-del" onClick={() => handleDeleteSubquest(q.id, sq.id, sq.title)} title="삭제">✕</button>
             </li>
           );
         })}
@@ -804,7 +817,7 @@ export default function SeasonTab({
                       <span className="vault-item-title">{item.emoji} {item.title}</span>
                       <div style={{ display: 'flex', gap: 4 }}>
                         <button type="button" className="quest-foot-btn" onClick={() => { setEditingVaultId(item.id); setVaultEditTitle(item.title); }}>✏️</button>
-                        <button type="button" className="quest-foot-btn is-danger" onClick={() => saveBoard(prev => ({ ...prev, vault: prev.vault.filter(v => v.id !== item.id) }))}>🗑️</button>
+                        <button type="button" className="quest-foot-btn is-danger" onClick={() => window.confirm(`"${item.title}"을(를) 보관함에서 삭제할까요?`) && saveBoard(prev => ({ ...prev, vault: prev.vault.filter(v => v.id !== item.id) }))}>🗑️</button>
                       </div>
                     </div>
                   )}
@@ -875,8 +888,9 @@ export default function SeasonTab({
       )}
 
       {questModal && (
-        <div className="modal-overlay" onClick={() => setQuestModal(null)}>
-          <form className="modal-box" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()} onSubmit={handleSaveQuest}>
+        <div className="modal-overlay">
+          {/* 바깥을 눌러도 닫지 않는다: 쓰던 입력이 사라지지 않게 ✕·취소로만 닫는다 */}
+          <form className="modal-box" role="dialog" aria-modal="true" onSubmit={handleSaveQuest}>
             <div className="modal-hdr">
               <span className="modal-ttl">{questModal.mode === 'edit' ? '✏️ 퀘스트 수정' : '⚔️ 새 퀘스트'}</span>
               <button type="button" className="modal-close" onClick={() => setQuestModal(null)}>✕</button>
@@ -892,7 +906,7 @@ export default function SeasonTab({
                 </label>
                 <label className="season-field">
                   연결 스탯
-                  <select value={qForm.statId} onChange={e => setQForm(f => ({ ...f, statId: e.target.value, skillId: '' }))}>
+                  <select value={qForm.statId} onChange={e => pickQuestStat(e.target.value)}>
                     <option value="">없음 (연결 안 함)</option>
                     {actStats.map(st => <option key={st.id} value={st.id}>{st.emoji} {st.name}</option>)}
                     <option value="__new__">+ 새 분야(스탯) 바로 만들기…</option>
@@ -920,6 +934,11 @@ export default function SeasonTab({
                       placeholder="분야 이름 (예: 투자, 기타, 러닝)" required
                       style={{ flex: 1, border: '1px solid var(--border)', borderRadius: 7, padding: '7px 9px', fontSize: '0.84rem' }} />
                   </div>
+                  <select value={qForm.newStatKind} aria-label="새 분야 구조" onChange={e => setQForm(f => ({ ...f, newStatKind: e.target.value }))}
+                    style={{ border: '1px solid var(--border)', borderRadius: 7, padding: '7px 9px', fontSize: '0.84rem' }}>
+                    <option value="multi">2단 재능 (하위 스킬로 세분화)</option>
+                    <option value="single">1단 단일 스킬 (바로 누적)</option>
+                  </select>
                   <EmojiPickerGrid value={qForm.newStatEmoji} onChange={newStatEmoji => setQForm(f => ({ ...f, newStatEmoji }))} />
                   <ColorSwatchPicker value={qForm.newStatColor} onChange={newStatColor => setQForm(f => ({ ...f, newStatColor }))} />
                   <label className="season-field">

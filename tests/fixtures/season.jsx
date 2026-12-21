@@ -50,7 +50,7 @@ function Preview(){
       setState(all=>({...all,[scenario]:{...all[scenario],board:next}}));
       return next;
     }};
-  return <SeasonTab seasonBoard={seasonBoard} learning={learning} mediaItems={[]}
+  return <SeasonTab seasonBoard={seasonBoard} learning={learning} mediaItems={[{id:'m-valley',name:'Valley',done:6,total:10,unit:'회차'}]}
     onReportOpen={()=>{globalThis.reportOpened++;}}/>;
 }
 createRoot(document.getElementById('root')).render(<Preview/>);
