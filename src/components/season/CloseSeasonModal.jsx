@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { addDays } from '../../features/habits/habitCore.mjs';
 import { activeStatsOf, seasonReport } from '../../features/season/seasonModel.mjs';
+import { CompassFields } from './SeasonCompass';
 import { FocusStatPicker, SeasonPeriodFields } from './SeasonFormFields';
 import SeasonSummary from './SeasonSummary';
 
@@ -15,6 +16,7 @@ export default function CloseSeasonModal({ board, today, progressCtx, failure, o
     startDate: today,
     endDate: addDays(today, 60),
     focusStatIds: board.season.focusStatIds || [],
+    compass: board.season.compass,
   });
   const report = seasonReport(board, progressCtx);
   const progress = new Map(report.quests.map(q => [q.id, q.pct]));
@@ -41,6 +43,7 @@ export default function CloseSeasonModal({ board, today, progressCtx, failure, o
             <>
               <SeasonPeriodFields form={form} setForm={setForm} />
               <FocusStatPicker stats={activeStatsOf(board.stats)} value={form.focusStatIds} onChange={focusStatIds => setForm(f => ({ ...f, focusStatIds }))} />
+              <CompassFields form={form} setForm={setForm} note="지난 시즌에 적은 내용이 있으면 채워 뒀어요. 그대로 두거나 고쳐 주세요." />
               {board.activeQuests.length > 0 && (
                 <div className="season-field">
                   <span>남은 퀘스트 ({board.activeQuests.length})</span>

@@ -28,6 +28,13 @@ export const STARTER_STATS = Object.freeze([
 // 스탯 없는 퀘스트의 중립 색·아이콘
 export const NEUTRAL_QUEST_COLOR = '#64748b';
 export const MAX_FOCUS_STATS = 2;
+// 시즌 나침반: 시즌마다 적는 세 줄. 본인만 보고 친구에게 공유하지 않는다.
+export const COMPASS_MAX_LENGTH = 80;
+export const COMPASS_FIELDS = Object.freeze([
+  { key: 'toward', label: '지향하는 모습', hint: '예: 배운 것을 직접 만들어 보는 사람' },
+  { key: 'avoid', label: '거부하는 모습', hint: '예: 강의만 쌓아 두고 아무것도 만들지 않는 것' },
+  { key: 'keep', label: '포기하지 않을 것', hint: '예: 7시간 수면, 주말 저녁' },
+]);
 export const SUBQUEST_XP = 5;
 const SKILL_HOUR_XP = 15;
 const MILESTONE_XP = 15;
@@ -201,6 +208,10 @@ function statRank(src, st, link) {
   return { rankIdx: clampRank(from.rankIdx ?? 1), hours: nonNegative(from.hours), rankHours: nonNegative(from.rankHours), carryPts: nonNegative(from.carryPts) };
 }
 
+function normalizeCompass(raw) {
+  return Object.fromEntries(COMPASS_FIELDS.map(({ key }) => [key, typeof raw?.[key] === 'string' ? raw[key].trim().slice(0, COMPASS_MAX_LENGTH) : '']));
+}
+
 export function normalizeSeasonBoard(raw) {
   const src = isPlainObject(raw) ? raw : {};
   const freshMulti = new Set();
@@ -212,7 +223,7 @@ export function normalizeSeasonBoard(raw) {
       const link = skillLinkOf(src, st);
       return { ...st, kind, ...link, ...statRank(src, { ...st, kind }, link) };
     });
-  const season = isPlainObject(src.season) ? { ...src.season, focusStatIds: normalizeFocus(src.season.focusStatIds, stats) } : null;
+  const season = isPlainObject(src.season) ? { ...src.season, focusStatIds: normalizeFocus(src.season.focusStatIds, stats), compass: normalizeCompass(src.season.compass) } : null;
   return {
     season,
     stats,
@@ -585,6 +596,7 @@ export function seasonReport(board, progressCtx) {
     return { id: String(q.id), emoji: q.emoji || '🎯', title: String(q.title || ''), pct, label, cleared: completed || cleared };
   };
   return {
+    compass: normalizeCompass(board.season?.compass),
     stats: activeStatsOf(board.stats).map(st => ({
       id: st.id, emoji: st.emoji || '✨', name: st.name || '', color: st.color || NEUTRAL_QUEST_COLOR, xp: st.xp || 0, seasonXp: st.seasonXp || 0,
     })),
@@ -613,7 +625,7 @@ export const questToVaultItem = (quest, id) => ({
 });
 
 // 다음 시즌을 시작한다. 완료 기록·시즌 XP·승급 기록은 비우고, 분야 레벨과 스킬 도감은 그대로 둔다.
-export function startNextSeason(board, { title, startDate, endDate, focusStatIds, vaultQuestIds }) {
+export function startNextSeason(board, { title, startDate, endDate, focusStatIds, compass, vaultQuestIds }) {
   const old = board.season;
   const toVault = new Set(vaultQuestIds);
   const kept = board.activeQuests.filter(q => !toVault.has(q.id));
@@ -621,7 +633,7 @@ export function startNextSeason(board, { title, startDate, endDate, focusStatIds
   const seed = Date.now();
   return {
     ...board,
-    season: { number: (old.number || 1) + 1, title, startDate, endDate, focusStatIds },
+    season: { number: (old.number || 1) + 1, title, startDate, endDate, focusStatIds, compass: normalizeCompass(compass) },
     stats: board.stats.map(st => ({ ...st, seasonXp: 0 })),
     seasonPromotions: [],
     completedQuests: [],

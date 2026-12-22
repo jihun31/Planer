@@ -37,10 +37,12 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     for(const chip of chips.slice(0,3)){chip.click();await new Promise(resolve=>setTimeout(resolve,30));}
     await wait(()=>document.querySelector('.focus-chip-hint.is-warn'),'No notice when picking a third focus stat');
     assert(chips.filter(chip=>chip.getAttribute('aria-pressed')==='true').length===2,'Only two focus stats may be selected');
+    setValue(document.querySelector('[name="compass-toward"]'),'만드는 사람');
     button('시즌 시작하기').click();
     await wait(()=>globalThis.writes.length===before+1,'First season was not saved');
     const saved=globalThis.writes.at(-1);
     assert(saved.season.title==='새 시즌'&&saved.season.number===1,'Season saved wrong: '+JSON.stringify(saved.season));
+    assert(saved.season.compass.toward==='만드는 사람','Compass not saved with the first season');
     assert(saved.stats.length===4,'Starter stats missing');
     assert(saved.stats.every(stat=>saved.skillBook[stat.id]?.length===(stat.kind==='single'?1:0)),'Starter skills wrong: '+JSON.stringify(saved.skillBook));
     assert(saved.season.focusStatIds.join()==='stat-study,stat-dev','Focus stats saved wrong: '+JSON.stringify(saved.season.focusStatIds));
@@ -66,6 +68,32 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>dialog(),'Skill map did not reopen again');
     document.querySelector('.modal-overlay').click();
     await wait(()=>!dialog(),'Overlay click did not close the skill map');
+  `);
+
+  // 시즌 나침반: 비어 있으면 적기 버튼, 적으면 지향하는 모습 한 줄만 보이고 펼치면 나머지가 보인다. 결산에도 나온다
+  await step(`
+    document.querySelector('.compass-empty').click();
+    await wait(()=>dialog(),'Compass button did not open settings');
+    const field=name=>dialog().querySelector('[name="compass-'+name+'"]');
+    assert(document.activeElement===field('toward'),'First compass field should be focused');
+    setValue(field('avoid'),'쌓아만 두는 것');
+    button('저장',dialog()).click();
+    await wait(()=>!dialog(),'Settings did not close');
+    assert(document.querySelector('.compass-line').textContent==='거부하는 모습: 쌓아만 두는 것','Fallback line wrong');
+    document.querySelector('.compass summary').click();
+    button('고치기').click();
+    await wait(()=>dialog(),'Edit did not open settings');
+    assert(field('avoid').value==='쌓아만 두는 것','Compass should be prefilled');
+    setValue(field('toward'),'만드는 사람');
+    button('저장',dialog()).click();
+    await wait(()=>!dialog(),'Settings did not close after editing');
+    assert(document.querySelector('.compass-line').textContent==='만드는 사람','Compass line wrong');
+    assert(document.querySelector('.compass').open&&document.querySelector('.compass-list').textContent.includes('쌓아만 두는 것'),'Expanded compass should stay open');
+    button('결산').click();
+    await wait(()=>dialog()?.querySelector('.compass-report')?.textContent.includes('만드는 사람'),'Compass missing from the report');
+    dialog().querySelector('[aria-label="닫기"]').click();
+    await wait(()=>!dialog(),'Report did not close');
+    globalThis.reportOpened=0;
   `);
 
   // 결산 모달: 열 때 onReportOpen이 불리고, 이번 시즌 승급한 스킬을 보여 주고, 닫으면 사라진다
@@ -254,11 +282,14 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     button('시즌 마무리').click();
     await wait(()=>dialog(),'Close dialog did not open');
     assert(dialog().textContent.includes('시즌 퀘스트 완료'),'Summary missing');
+    assert(dialog().querySelector('.compass-report').textContent.includes('끝까지 하는 사람'),'Compass missing from the closing summary');
     const count=globalThis.writes.length;
     button('다음',dialog()).click();
     await wait(()=>dialog().querySelector('select'),'Next-season form missing');
     assert(globalThis.writes.length===count,'The first step must not save');
     setValue(dialog().querySelector('input'),'겨울방학');
+    assert(dialog().querySelector('[name="compass-toward"]').value==='끝까지 하는 사람','Compass should carry over');
+    setValue(dialog().querySelector('[name="compass-toward"]'),'쉬어 가는 사람');
     setValue(dialog().querySelector('select[aria-label="강의 완강 처리"]'),'vault');
     globalThis.failWrites=true;
     button('시즌 2 시작하기',dialog()).click();
@@ -270,6 +301,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     await wait(()=>!dialog(),'Close dialog stayed open');
     const saved=globalThis.writes.at(-1);
     assert(saved.season.number===2&&saved.season.title==='겨울방학','Next season wrong: '+JSON.stringify(saved.season));
+    assert(saved.season.compass.toward==='쉬어 가는 사람','Next compass wrong');
     assert(!saved.activeQuests.length&&saved.vault[0].title==='강의 완강','Quest was not moved to the vault');
     await wait(()=>banner().includes('SEASON 02 · ACTIVE'),'Banner did not switch to season 2');
 
@@ -278,6 +310,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season.html',timeout:60000,window
     assert(!dialog().textContent.includes('강의 완강'),'Current report should start empty');
     setValue(dialog().querySelector('select'),'1');
     await wait(()=>dialog().textContent.includes('강의 완강')&&dialog().textContent.includes('기업 분석'),'Past report content missing');
+    assert(dialog().querySelector('.compass-report').textContent.includes('끝까지 하는 사람'),'Past report should keep its own compass');
     dialog().querySelector('[aria-label="닫기"]').click();
     await wait(()=>!dialog(),'Report did not close');
   `);

@@ -26,7 +26,7 @@ const activeBoard=()=>normalizeSeasonBoard({
   activeQuests:[{id:'q-main',tier:'main',statId:'stat-study',emoji:'📚',color:'#6366f1',title:'강의 완강',mode:'check',target:10,unit:'강',rewardXp:80,startDate:today,dueDate:addDays(today,30),subquests:[{id:'sq-1',title:'1~5강',done:false}]}],
 });
 const boards={loading:{ready:false},error:{ready:true,error:new Error('offline')},empty:{ready:true,board:normalizeSeasonBoard(null)},active:{ready:true,board:activeBoard()},
-  ended:{ready:true,board:{...activeBoard(),season:{number:1,title:'기말고사',startDate:addDays(today,-5),endDate:addDays(today,-1),focusStatIds:[]}}}};
+  ended:{ready:true,board:{...activeBoard(),season:{number:1,title:'기말고사',startDate:addDays(today,-5),endDate:addDays(today,-1),focusStatIds:[],compass:{toward:'끝까지 하는 사람',avoid:'',keep:''}}}}};
 globalThis.seasonHistory=[];
 const loadHistory=async()=>globalThis.seasonHistory;
 

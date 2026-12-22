@@ -1,4 +1,5 @@
 import { rankLabel, rankTier, rankTitle, statInfo } from '../../features/season/seasonModel.mjs';
+import { CompassReport } from './SeasonCompass';
 
 // 시즌 결산 내용. report는 seasonReport()의 값이거나 저장해 둔 지난 시즌 기록(past)이다.
 export default function SeasonSummary({ report, past = false }) {
@@ -10,6 +11,7 @@ export default function SeasonSummary({ report, past = false }) {
 
   return (
     <>
+      <CompassReport compass={report.compass} past={past} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
         <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 14px' }}>
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>시즌 퀘스트 완료</div>

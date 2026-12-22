@@ -417,7 +417,7 @@ test('시즌은 종료일 다음 날부터 종료 상태다', () => {
 test('시즌 마무리: 결산은 기록으로 남고, 다음 시즌은 시즌 기록만 비운 채 남은 퀘스트를 나눠 옮긴다', () => {
   const quest = (id, extra) => ({ id, title: id, emoji: '📚', color: '#000', statId: 's1', mode: 'check', startDate: '2026-12-14', dueDate: '2026-12-18', subquests: [], ...extra });
   const board = normalizeSeasonBoard({
-    season: { number: 1, title: '기말고사', startDate: '2026-12-14', endDate: '2026-12-18' },
+    season: { number: 1, title: '기말고사', startDate: '2026-12-14', endDate: '2026-12-18', compass: { toward: ' 만드는 사람 ', avoid: 3, other: 'x' } },
     stats: [{ id: 's1', emoji: '📚', name: '공부', color: '#111', kind: 'single', xp: 250, seasonXp: 90 }],
     seasonPromotions: [{ statId: 's1', skillName: '공부', fromRank: 1, toRank: 2, date: '2026-12-16' }],
     activeQuests: [quest('keep'), quest('later', { dueDate: '2027-01-10' }), quest('drop')],
@@ -428,11 +428,12 @@ test('시즌 마무리: 결산은 기록으로 남고, 다음 시즌은 시즌 �
 
   const record = seasonRecord(board, {}, '2026-12-19');
   assert.deepEqual([record.number, record.title, record.closedOn], [1, '기말고사', '2026-12-19']);
+  assert.deepEqual(record.compass, { toward: '만드는 사람', avoid: '', keep: '' });
   assert.deepEqual(record.quests.map(q => [q.id, q.cleared]), [['keep', false], ['later', false], ['drop', false], ['done', true]]);
   assert.deepEqual([record.stats[0].seasonXp, record.promotions[0].emoji], [90, '📚']);
 
-  const next = startNextSeason(board, { title: '겨울방학', startDate: '2026-12-19', endDate: '2027-02-28', focusStatIds: ['s1'], vaultQuestIds: ['drop'] });
-  assert.deepEqual(next.season, { number: 2, title: '겨울방학', startDate: '2026-12-19', endDate: '2027-02-28', focusStatIds: ['s1'] });
+  const next = startNextSeason(board, { title: '겨울방학', startDate: '2026-12-19', endDate: '2027-02-28', focusStatIds: ['s1'], compass: { toward: '끝내는 사람' }, vaultQuestIds: ['drop'] });
+  assert.deepEqual(next.season, { number: 2, title: '겨울방학', startDate: '2026-12-19', endDate: '2027-02-28', focusStatIds: ['s1'], compass: { toward: '끝내는 사람', avoid: '', keep: '' } });
   assert.deepEqual([next.completedQuests, next.seasonPromotions], [[], []]);
   assert.deepEqual([next.stats[0].xp, next.stats[0].seasonXp], [250, 0]);
   assert.equal(next.skillBook, board.skillBook);

@@ -118,6 +118,25 @@
   color: var(--primary-dark, #4f46e5);
   background: var(--primary-light, #eef2ff);
 }
+/* 시즌 나침반 */
+.compass summary { display: flex; align-items: center; gap: 8px; border-radius: 8px; font-size: 0.92rem; font-weight: 700; cursor: pointer; list-style: none; }
+.compass summary::-webkit-details-marker { display: none; }
+.compass summary:focus-visible { outline: 2px solid var(--primary, #6366f1); outline-offset: 3px; }
+.compass-line { min-width: 0; overflow-wrap: anywhere; }
+.compass-more { flex-shrink: 0; font-size: 0.74rem; font-weight: 600; color: var(--text-muted, #64748b); }
+.compass-more::after { content: '펼치기 ▾'; }
+.compass[open] .compass-more::after { content: '접기 ▴'; }
+.compass-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 10px; }
+.compass-list { width: 100%; margin: 0; display: flex; flex-direction: column; gap: 7px; font-size: 0.85rem; }
+.compass-list > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; }
+.compass-list dt { color: var(--text-muted, #64748b); font-weight: 600; }
+.compass-list dd { margin: 0; overflow-wrap: anywhere; }
+.compass-empty { align-self: flex-start; border: 0; padding: 0; background: none; color: var(--primary-dark, #4f46e5); font: inherit; font-size: 0.83rem; font-weight: 600; cursor: pointer; }
+.compass-empty:hover { text-decoration: underline; }
+.compass-report { border: 1px solid #c7d2fe; border-radius: 12px; padding: 14px 16px; background: #f5f7ff; }
+.compass-report > strong { display: block; margin-bottom: 9px; font-size: 0.88rem; }
+.compass-fields { min-width: 0; margin: 0; border: 0; border-top: 1px solid var(--border, #e2e8f0); padding: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.compass-fields legend { float: left; padding: 0; font-size: 0.88rem; font-weight: 800; }
 .season-metrics-row {
   display: grid;
   grid-template-columns: 1.5fr 1fr;
@@ -1228,6 +1247,7 @@
 }
 
 @media (max-width: 720px) {
+  .compass-list > div { grid-template-columns: 1fr; gap: 2px; }
   .mabi-all-grid.is-cols-2, .mabi-all-grid.is-cols-3 { grid-template-columns: 1fr; }
   .mabi-top-tabs, .mabi-main-hdr { padding: 10px 12px; }
   .mabi-main-body { padding: 12px; }

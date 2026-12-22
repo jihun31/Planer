@@ -30,6 +30,7 @@ import {
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
 import CloseSeasonModal from './CloseSeasonModal';
+import SeasonCompass, { CompassFields } from './SeasonCompass';
 import { FocusStatPicker, SeasonPeriodFields } from './SeasonFormFields';
 import SkillMapModal from './SkillMapModal';
 import StatActivitySelect, { useStatActivityGroups } from './StatActivitySelect';
@@ -71,7 +72,7 @@ export default function SeasonTab({
   const [mapOpen, setMapOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
-  const [seasonModalOpen, setSeasonModalOpen] = useState(false);
+  const [seasonModalOpen, setSeasonModalOpen] = useState(false); // false | true | 'compass'(나침반 칸에 커서를 두고 연다)
   const [questModal, setQuestModal] = useState(null); // null | { mode: 'add' | 'edit', quest?: object }
   const [toast, setToast] = useState('');
   const [failure, setFailure] = useState('');
@@ -83,6 +84,7 @@ export default function SeasonTab({
     endDate: addDays(today, 60),
     useStarterStats: true,
     focusStatIds: [],
+    compass: {},
   }));
 
   // 퀘스트 추가/수정 폼 상태
@@ -106,7 +108,7 @@ export default function SeasonTab({
   });
 
   // 시즌 설정 폼
-  const [sForm, setSForm] = useState({ title: '', startDate: '', endDate: '', focusStatIds: [] });
+  const [sForm, setSForm] = useState({ title: '', startDate: '', endDate: '', focusStatIds: [], compass: {} });
 
   // 저장이 실패하면 안내를 보이고 false를 돌려줘서, 호출한 쪽이 창을 닫거나 성공 안내를 띄우지 않게 한다.
   const saveBoard = async (updater, toClosedSeason) => {
@@ -172,6 +174,7 @@ export default function SeasonTab({
         startDate: initForm.startDate,
         endDate: initForm.endDate,
         focusStatIds: initForm.focusStatIds,
+        compass: initForm.compass,
       },
       stats: prev.stats.length ? prev.stats : initStats,
     }));
@@ -447,6 +450,12 @@ export default function SeasonTab({
     }));
   };
 
+  const openSeasonSettings = (target = true) => {
+    const { title, startDate, endDate, focusStatIds, compass } = board.season;
+    setSForm({ title, startDate, endDate, focusStatIds: focusStatIds || [], compass });
+    setSeasonModalOpen(target);
+  };
+
   const handleSaveSeasonSettings = async e => {
     e.preventDefault();
     if (!sForm.title.trim()) return;
@@ -458,6 +467,7 @@ export default function SeasonTab({
         startDate: sForm.startDate,
         endDate: sForm.endDate,
         focusStatIds: sForm.focusStatIds.slice(0, MAX_FOCUS_STATS),
+        compass: sForm.compass,
       },
     }));
     if (!saved) return;
@@ -488,6 +498,7 @@ export default function SeasonTab({
             기본 4개 분야(공부·개발·취미·운동)로 바로 시작 (나중에 자유롭게 편집/삭제 가능)
           </label>
           <FocusStatPicker stats={initStats} value={initForm.focusStatIds} onChange={focusStatIds => setInitForm(f => ({ ...f, focusStatIds }))} />
+          <CompassFields form={initForm} setForm={setInitForm} />
           <button type="submit" className="season-btn-primary" style={{ justifyContent: 'center', padding: '10px 16px' }}>
             ✨ 시즌 시작하기
           </button>
@@ -571,15 +582,14 @@ export default function SeasonTab({
               type="button"
               className="season-btn-outline"
               title="시즌 설정"
-              onClick={() => {
-                setSForm({ title: board.season.title, startDate: board.season.startDate, endDate: board.season.endDate, focusStatIds: board.season.focusStatIds || [] });
-                setSeasonModalOpen(true);
-              }}
+              onClick={() => openSeasonSettings()}
             >
               ⚙️
             </button>
           </div>
         </div>
+
+        <SeasonCompass compass={board.season.compass} onEdit={() => openSeasonSettings('compass')} />
 
         <div className="season-metrics-row">
           <div className="season-time-box">
@@ -874,9 +884,10 @@ export default function SeasonTab({
               <span className="modal-ttl">⚙️ 시즌 설정</span>
               <button type="button" className="modal-close" onClick={() => setSeasonModalOpen(false)}>✕</button>
             </div>
-            <div className="modal-bdy" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="modal-bdy" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '72vh', overflowY: 'auto' }}>
               <SeasonPeriodFields form={sForm} setForm={setSForm} />
               <FocusStatPicker stats={actStats} value={sForm.focusStatIds} onChange={focusStatIds => setSForm(f => ({ ...f, focusStatIds }))} />
+              <CompassFields form={sForm} setForm={setSForm} autoFocus={seasonModalOpen === 'compass'} />
             </div>
             <div className="modal-ftr">
               <button type="button" className="season-btn-outline" style={{ marginRight: 'auto' }} onClick={() => { setSeasonModalOpen(false); setCloseOpen(true); }}>🏁 시즌 마무리</button>
