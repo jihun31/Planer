@@ -1242,11 +1242,12 @@ service cloud.firestore {
       match /history/{number} {
         allow read: if signedIn() && uid == request.auth.uid;
         allow create, update: if signedIn() && uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['number', 'title', 'startDate', 'endDate', 'closedOn', 'stats', 'quests', 'promotions', 'savedAt'])
+          && request.resource.data.keys().hasOnly(['number', 'title', 'startDate', 'endDate', 'closedOn', 'compass', 'stats', 'quests', 'promotions', 'savedAt'])
           && request.resource.data.keys().hasAll(['number', 'title', 'startDate', 'endDate', 'closedOn', 'stats', 'quests', 'promotions', 'savedAt'])
           && request.resource.data.number is int && string(request.resource.data.number) == number
           && request.resource.data.title is string
           && request.resource.data.startDate is string && request.resource.data.endDate is string && request.resource.data.closedOn is string
+          && (!('compass' in request.resource.data) || (request.resource.data.compass is map && request.resource.data.compass.keys().hasOnly(['toward', 'avoid', 'keep'])))
           && request.resource.data.stats is list && request.resource.data.stats.size() <= 30
           && request.resource.data.quests is list && request.resource.data.quests.size() <= 160
           && request.resource.data.promotions is list && request.resource.data.promotions.size() <= 100

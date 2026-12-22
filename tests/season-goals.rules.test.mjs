@@ -104,6 +104,9 @@ test('마무리한 시즌 기록(history)은 본인만, 시즌 번호 문서에 
   });
   await assertSucceeds(setDoc(at(ALICE), record()));
   await assertSucceeds(setDoc(at(ALICE), record({ title: '다시 저장' })));
+  await assertSucceeds(setDoc(at(ALICE), record({ compass: { toward: '만드는 사람', avoid: '', keep: '7시간 수면' } })));
+  await assertFails(setDoc(at(ALICE), record({ compass: '만드는 사람' })));
+  await assertFails(setDoc(at(ALICE), record({ compass: { other: 'x' } })));
   await assertSucceeds(getDocs(collection(db(ALICE), 'seasonBoards', ALICE, 'history')));
   await assertFails(getDoc(at(BOB)));
   await assertFails(setDoc(at(BOB), record()));
