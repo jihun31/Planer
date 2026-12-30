@@ -17,6 +17,7 @@ export async function previewTimerRecord(uid,data){
     segments:[...parts.map(([first=null])=>first),...parts.flatMap(([,...rest])=>rest)]};
 }
 export async function saveTimerRecord(uid,data,options){
+  globalThis.recordSends=(globalThis.recordSends??0)+1; // 이 창이 보낸 횟수
   const plan=await previewTimerRecord(uid,data),{segments}=plan;
   options?.onPlan?.(plan);
   if(!segments.some(Boolean))return;

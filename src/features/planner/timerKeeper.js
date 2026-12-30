@@ -74,20 +74,26 @@ export function keepTimer(uid, { startTs, control, metadata, segments, source, c
 }
 
 // 이 타이머를 처리하는 창은 하나뿐이다. 다른 창이 쥐고 있으면 그 창이 놓거나 꺼질 때까지 기다렸다가 onOwned를 부른다(꺼진 창의 잠금은 브라우저가 푼다).
-// 돌려받는 잠금: { owned(지금 쥐고 있는지), release() }. Web Locks가 없는 브라우저는 창끼리 나눌 수 없으므로 쥔 것으로 본다.
+// 돌려받는 잠금: { owned(지금 쥐고 있는지), tried(바로 쥐었는지 알게 되는 약속), release() }. Web Locks가 없는 브라우저는 창끼리 나눌 수 없으므로 쥔 것으로 본다.
 export function lockTimer(uid, timer, onOwned) {
   const abort = new AbortController();
-  let free;
+  let free, tell;
   const freed = new Promise(resolve => { free = resolve; });
-  const lock = { owned: false, release() { if (!lock.owned) abort.abort(); lock.owned = false; free(); } };
+  const lock = { owned: false, tried: new Promise(resolve => { tell = resolve; }), release() { if (!lock.owned) abort.abort(); lock.owned = false; free(); } };
   const own = () => {
+    tell(true); // 쥐기 전에 놓았으면(계정 전환) 하던 저장은 그대로 보낸다
     if (lock.owned || abort.signal.aborted) return undefined;
     lock.owned = true;
     onOwned?.();
     return freed;
   };
   const locks = globalThis.navigator?.locks;
-  if (locks) locks.request(keyOf(uid, timer), { signal: abort.signal }, own).catch(own);
+  if (locks) locks.request(keyOf(uid, timer), { ifAvailable: true }, async granted => {
+    await null; // Node는 바로 부른다. 잠금을 돌려준 뒤에 onOwned를 부르게 한다.
+    if (granted) return own();
+    tell(false);
+    return void locks.request(keyOf(uid, timer), { signal: abort.signal }, own).catch(own);
+  }).catch(own);
   else queueMicrotask(own);
   return lock;
 }

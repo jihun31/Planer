@@ -49,7 +49,9 @@ function update(id, patch) {
 // 새 기록을 넣거나, 이미 있으면 잠금을 그대로 둔 채 상태만 바꾼다.
 function enter(id, uid, patch) {
   if (items.has(id)) { update(id, patch); return; }
-  items.set(id, { id, uid, alert: false, ...patch, lock: patch.lock ?? lockTimer(uid, patch.data) });
+  // 다른 창이 쥐고 있던 기록은 그 창이 놓으면 이어받아 확인한다. 이 창이 직접 쓰기 시작했으면(op) 확인하지 않는다.
+  const lock = lockTimer(uid, patch.data, () => { if (items.has(id) && !items.get(id).op) void check(id); });
+  items.set(id, { id, uid, alert: false, ...patch, lock });
   publish();
 }
 function drop(id) {
@@ -89,7 +91,7 @@ function settle(id) {
       .reduce((list, { date, startMin, endMin }) => [...list, ...excludeStudyTime([{ date, startMin, endMin }], list)], []);
     if (!back.length) { finish(id, uid, data); return; }
     const segments = [...latest.data.segments.map(() => null), ...back];
-    try { await sendTimerRecord(uid, { ...latest.data, segments, source: segments, taken: [] }, save); }
+    try { await send(uid, { ...latest.data, segments, source: segments, taken: [] }, save); }
     catch { if (items.get(id)?.status === 'rejected') update(id, { alert: true }); }
   }, () => { if (mine()) update(id, { status: 'unverified', alert: true }); });
   if (mine()) update(id, { unwatch });
@@ -117,16 +119,35 @@ function amend(id, patch) {
 // data: { startTs, control, segments, metadata }, save(data, { onPlan({ segments, source, taken }), onQueued }): 서버가 받으면 끝나는 저장.
 // 'saved'(서버가 받음) 또는 'queued'(기기에 저장됨, 연결되면 Firestore가 보냄)로 끝나고, 그 전에 실패하면 예외를 던진다.
 // 서버 응답이 늦어도, 기기 사본까지 확인한 뒤에만 'queued'로 다음 동작을 풀어 준다.
+// 'elsewhere': 다른 창이 이미 처리하고 있어 이 창은 보내지 않았다(두 탭에서 같은 휴식을 마침). 그 창이 꺼지면 이어받는다.
 export async function sendTimerRecord(uid, data, save) {
+  const before = items.get(timerId(uid, data));
+  if (['checking', 'saving', 'queued', 'unverified'].includes(before?.status)) {
+    await before.lock.tried;
+    return before.lock.owned ? 'queued' : 'elsewhere';
+  }
+  // 거절된 기록을 다시 저장할 때는 그사이 지운 조각과 뺀 시간이 반영된 최신 내용을 보낸다. 모두 지웠으면 보낼 것이 없다.
+  const latest = before?.status === 'rejected' ? reread(before.id) : { data };
+  return latest ? send(uid, latest.data, save) : 'saved';
+}
+async function send(uid, data, save) {
   const id = timerId(uid, data), op = Symbol('send');
-  let kept = keepTimer(uid, data), settled = false;
+  // 다른 창이 정지한 기록일 수 있으면 잠금을 쥔 것을 안 뒤에 사본을 쓴다.
+  const shared = !items.has(id) && Boolean(readKeptTimer(uid, data)?.segments);
+  let kept = shared || keepTimer(uid, data), settled = false;
   // 계정이 바뀐 뒤의 저장은 목록에 넣지 않는다(새 계정의 앱 종료를 막지 않게). 다시 들어오면 기기 사본으로 확인한다.
   if (!closed.has(uid)) enter(id, uid, { status: 'saving', data, kept, save, op });
   const mine = () => items.get(id)?.op === op;
+  const lock = items.get(id)?.lock;
+  if (lock && !lock.owned && !await lock.tried) {
+    if (mine()) update(id, { status: 'checking', op: undefined, kept: true });
+    return 'elsewhere';
+  }
   const store = patch => {
     if (mine()) { amend(id, patch); kept = items.get(id).kept; }
     else if (!items.has(id)) keepTimer(uid, { ...data, ...patch });
   };
+  if (shared) store({});
   let markQueued, waiting;
   const onDevice = new Promise(resolve => { markQueued = resolve; }).then(async () => {
     while (!kept && !settled && mine()) { await new Promise(resolve => setTimeout(resolve, SAVE_WAIT_MS)); if (!settled) store({}); }
@@ -142,8 +163,8 @@ export async function sendTimerRecord(uid, data, save) {
   } finally { clearTimeout(waiting); }
   // 계정이 바뀌어 목록에 없으면, 다시 들어왔을 때 확인할 것이 남은 사본만 둔다.
   const accept = () => {
-    if (items.has(id)) settle(id);
-    else if (!pendingOverlaps(readKeptTimer(uid, data) ?? data).length) forgetTimer(uid, data);
+    if (mine()) settle(id);
+    else if (!items.has(id) && !pendingOverlaps(readKeptTimer(uid, data) ?? data).length) forgetTimer(uid, data);
   };
   if (result === 'saved') { accept(); return items.has(id) ? 'queued' : 'saved'; }
   if (mine()) update(id, { status: 'queued' });
@@ -179,8 +200,7 @@ async function check(id) {
 const owned = ({ id }) => Boolean(items.get(id)?.lock.owned);
 export function recheckTimerSave(item) { if (owned(item)) void check(item.id); }
 export async function retryTimerSave(item) {
-  const latest = owned(item) && reread(item.id);
-  if (latest) await sendTimerRecord(latest.uid, latest.data, latest.save);
+  if (owned(item)) await sendTimerRecord(item.uid, item.data, item.save);
 }
 export function discardTimerSave(item) { if (owned(item)) finish(item.id, item.uid, item.data); }
 
@@ -233,8 +253,7 @@ export function openTimerSaves(uid) {
   const refresh = () => listKeptTimers(uid).forEach(data => {
     const id = timerId(uid, data);
     if (items.has(id)) return;
-    // 잠금을 기다리는 동안 이 창이 그 기록을 직접 쓰기 시작했으면(op) 확인하지 않는다.
-    enter(id, uid, { status: 'checking', data, kept: true, save, lock: lockTimer(uid, data, () => { if (!items.get(id)?.op) void check(id); }) });
+    enter(id, uid, { status: 'checking', data, kept: true, save });
   });
   const recheck = () => snapshot.filter(item => item.uid === uid && item.status === 'unverified').forEach(recheckTimerSave);
   refresh();

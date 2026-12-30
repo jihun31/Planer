@@ -193,6 +193,52 @@ test('5. 처리하던 창이 꺼지면 다른 창이 이어받고, 사본이 사
   b.close();
 });
 
+test('3. 다른 창이 저장하는 기록은 다시 보내지 않고, 그 창의 사본도 덮지 않는다', async () => {
+  const data = { ...newRecord(), control: true }, longer = { ...data, segments: timerSegments(data.startTs, data.startTs + 70 * MINUTE) };
+  let sends = 0, done;
+  const a = await openTab(), b = await openTab();
+  const save = (_data, { onQueued }) => { sends += 1; onQueued(); return new Promise(resolve => { done = resolve; }); };
+  await a.sendTimerRecord(UID, data, save);
+  assert.equal(await b.sendTimerRecord(UID, longer, save), 'elsewhere');
+  assert.deepEqual([sends, a.statuses(), b.statuses(), kept(data).segments], [1, ['queued'], [], data.segments]);
+  // 같은 창에서 다시 불러도 보내는 중이면 한 번만 보낸다.
+  assert.deepEqual([await a.sendTimerRecord(UID, longer, save), sends], ['queued', 1]);
+  done(); await settled();
+  assert.deepEqual([a.items().length, b.items().length, kept(data)], [0, 0, null]);
+  a.close(); b.close();
+});
+
+test('3. 이전 저장의 늦은 승인이 새로 보내는 저장을 끝내지 않는다', async () => {
+  const data = newRecord(), dones = [];
+  const save = (_data, { onQueued }) => { onQueued(); return new Promise((resolve, reject) => { dones.push({ resolve, reject }); }); };
+  const tab = await openTab();
+  await tab.sendTimerRecord(UID, data, save);
+  tab.close();
+  // 다시 들어온 뒤 거절로 확인돼 다시 저장하는 중에 이전 저장의 답이 왔다.
+  tab.openTimerSaves(UID); await settled();
+  assert.deepEqual(tab.statuses(), ['rejected']);
+  await tab.sendTimerRecord(UID, data, save);
+  dones[0].resolve(); await settled();
+  assert.deepEqual([tab.statuses(), Boolean(kept(data)), tab.guard()], [['queued'], true, [false, true]]);
+  dones[1].reject(Error('permission-denied')); await settled();
+  assert.deepEqual(tab.statuses(), ['rejected']);
+  tab.close();
+});
+
+test('4. 바로 거절된 뒤 정지한 화면에서 다시 저장해도 그사이 지운 조각을 되살리지 않는다', async () => {
+  const data = newRecord(), sent = [];
+  const tab = await openTab();
+  let reject;
+  const stopping = tab.sendTimerRecord(UID, data, () => new Promise((_resolve, fail) => { reject = fail; }));
+  await settled();
+  tab.forgetDeletedRecord(UID, `${UID}_timer_${data.startTs}_0`);
+  reject(Error('permission-denied'));
+  await assert.rejects(stopping);
+  await tab.sendTimerRecord(UID, data, async value => { sent.push(value.segments); });
+  assert.deepEqual([sent, tab.items().length], [[[null, data.segments[1]]], 0]);
+  tab.close();
+});
+
 test('켜 둔 타이머: 화면이 사라지면 묻고, 이어서 켜면 같은 잠금으로 잇는다', async () => {
   const data = newRecord(); delete data.segments;
   const tab = await openTab();
