@@ -29,6 +29,8 @@ jobs:
   # lint·단위·화면·Firestore 규칙·봇 테스트를 모두 통과해야 릴리스한다 (check.yml)
   checks:
     uses: ./.github/workflows/check.yml
+    with:
+      release: true
 
   release:
     needs: checks
@@ -39,12 +41,12 @@ jobs:
     steps:
       # 버전이 커밋 수로 정해지므로 전체 기록이 필요하다
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
@@ -134,10 +136,10 @@ jobs:
       contents: read
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
