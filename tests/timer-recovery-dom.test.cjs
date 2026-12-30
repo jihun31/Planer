@@ -102,11 +102,13 @@ runDomTest(__filename,{
   await run(win,`
     await wait(()=>watchedRecords().length===1&&document.querySelector('#study').textContent.includes('연결되면 보낼게요'),'Unsent record is not watched after restart');
     assert(!dialog(),'Unsent record was offered as a running timer');
+    // 45분 전에 켰다. 정지한 초에 따라 45분이나 46분으로 반올림되므로, 다시 저장한 분량은 처음 보낸 것과 비교한다.
+    const sentMinutes=lengthOf(records()[0]);assert(sentMinutes===45||sentMinutes===46,'Wrong length: '+sentMinutes);
     settleRecord(watchedRecords()[0],null);await wait(()=>document.querySelector('.timer-save-alert'),'Rejection after restart was silent');
     localStorage.removeItem('fixture:offline');
     button(document.querySelector('.timer-save-alert'),'다시 저장').click();
     await wait(()=>!document.querySelector('.timer-save-alert')&&kept().length===0,'Retry did not clear the alert');
-    assert(records().length===1&&lengthOf(records()[0])===45,'Retry duplicated the record: '+JSON.stringify(records()));`);
+    assert(records().length===1&&lengthOf(records()[0])===sentMinutes,'Retry duplicated the record: '+JSON.stringify(records()));`);
 
   // 두 기록이 함께 기다릴 때 하나만 거절되면 그것만 알린다. 지켜보지 못하게 되거나 서버에 물어볼 수 없으면 거절이라 하지 않고 다시 확인한다.
   await run(win,`const now=Date.now();

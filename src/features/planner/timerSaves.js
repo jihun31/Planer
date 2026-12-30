@@ -128,8 +128,11 @@ export async function sendTimerRecord(uid, data, save) {
     return before.lock.owned ? 'queued' : 'elsewhere';
   }
   // 거절된 기록을 다시 저장할 때는 그사이 지운 조각과 뺀 시간이 반영된 최신 내용을 보낸다. 모두 지웠으면 보낼 것이 없다.
-  const latest = before?.status === 'rejected' ? reread(before.id) : { data };
-  return latest ? send(uid, latest.data, save) : 'saved';
+  if (before?.status !== 'rejected') return send(uid, data, save);
+  const latest = reread(before.id);
+  if (!latest) return 'saved';
+  const { segments, source, cut, taken } = latest.data;
+  return send(uid, { ...data, segments, source, cut, taken }, save);
 }
 async function send(uid, data, save) {
   const id = timerId(uid, data), op = Symbol('send');
