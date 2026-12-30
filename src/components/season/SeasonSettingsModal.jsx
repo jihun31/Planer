@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { MAX_FOCUS_STATS } from '../../features/season/seasonModel.mjs';
 import { CompassFields } from './SeasonCompass';
 import { FocusStatPicker, SeasonPeriodFields } from './SeasonFormFields';
 
 // 시즌 이름·기간·집중 분야·나침반 고치기. onFinish는 시즌 마무리 창으로 넘어간다.
-export default function SeasonSettingsModal({ season, actStats, focusCompass, saveBoard, onFinish, onClose }) {
+export default function SeasonSettingsModal({ season, actStats, focusCompass, failure, saveBoard, onFinish, onClose }) {
   const [sForm, setSForm] = useState(() => {
     const { title, startDate, endDate, focusStatIds, compass } = season;
     return { title, startDate, endDate, focusStatIds: focusStatIds || [], compass };
@@ -13,17 +12,7 @@ export default function SeasonSettingsModal({ season, actStats, focusCompass, sa
   const handleSaveSeasonSettings = async e => {
     e.preventDefault();
     if (!sForm.title.trim()) return;
-    const saved = await saveBoard(prev => ({
-      ...prev,
-      season: {
-        ...(prev.season || { number: 1 }),
-        title: sForm.title.trim(),
-        startDate: sForm.startDate,
-        endDate: sForm.endDate,
-        focusStatIds: sForm.focusStatIds.slice(0, MAX_FOCUS_STATS),
-        compass: sForm.compass,
-      },
-    }));
+    const saved = await saveBoard('updateSeason', { ...sForm, number: season.number || 1, title: sForm.title.trim() });
     if (!saved) return;
     onClose();
   };
@@ -39,6 +28,7 @@ export default function SeasonSettingsModal({ season, actStats, focusCompass, sa
           <SeasonPeriodFields form={sForm} setForm={setSForm} />
           <FocusStatPicker stats={actStats} value={sForm.focusStatIds} onChange={focusStatIds => setSForm(f => ({ ...f, focusStatIds }))} />
           <CompassFields form={sForm} setForm={setSForm} autoFocus={focusCompass} />
+          {failure && <p role="alert" className="habit-error">{failure}</p>}
         </div>
         <div className="modal-ftr">
           <button type="button" className="season-btn-outline" style={{ marginRight: 'auto' }} onClick={onFinish}>🏁 시즌 마무리</button>

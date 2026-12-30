@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { promoteVaultItem } from '../../features/season/seasonModel.mjs';
 
 // 다음 시즌 보관함: 담기·이름 고치기·삭제, 이번 시즌 퀘스트로 올리기
 export default function SeasonVault({ vault, actStats, today, saveBoard }) {
@@ -12,17 +11,12 @@ export default function SeasonVault({ vault, actStats, today, saveBoard }) {
     e.preventDefault();
     if (!vaultTitle.trim()) return;
     const st = actStats[0];
-    const saved = await saveBoard((prev, now) => ({
-      ...prev,
-      vault: [...prev.vault, { id: `v-${now}`, title: vaultTitle.trim(), statId: st?.id || '', emoji: st?.emoji || '✨', color: st?.color || '#6366f1' }],
-    }));
+    const saved = await saveBoard('addVaultItem', { item: { title: vaultTitle.trim(), statId: st?.id || '', emoji: st?.emoji || '✨', color: st?.color || '#6366f1' } });
     if (!saved) return;
     setVaultTitle('');
   };
 
-  const handlePromoteVault = async (item, tier) => {
-    await saveBoard((prev, now) => promoteVaultItem(prev, item.id, { tier, today, now }));
-  };
+  const handlePromoteVault = (item, tier) => saveBoard('promoteVaultItem', { itemId: item.id, tier, today });
 
   return (
     <section className="vault-card" aria-label="다음 시즌 보관함">
@@ -46,14 +40,10 @@ export default function SeasonVault({ vault, actStats, today, saveBoard }) {
               <div key={item.id} className="vault-item">
                 {editingVaultId === item.id ? (
                   <form
-                    onSubmit={e => {
+                    onSubmit={async e => {
                       e.preventDefault();
                       if (!vaultEditTitle.trim()) return;
-                      saveBoard(prev => ({
-                        ...prev,
-                        vault: prev.vault.map(v => (v.id === item.id ? { ...v, title: vaultEditTitle.trim() } : v)),
-                      }));
-                      setEditingVaultId(null);
+                      if (await saveBoard('renameVaultItem', { itemId: item.id, title: vaultEditTitle.trim() })) setEditingVaultId(null);
                     }}
                     style={{ display: 'flex', gap: 5 }}
                   >
@@ -65,7 +55,7 @@ export default function SeasonVault({ vault, actStats, today, saveBoard }) {
                     <span className="vault-item-title">{item.emoji} {item.title}</span>
                     <div style={{ display: 'flex', gap: 4 }}>
                       <button type="button" className="quest-foot-btn" onClick={() => { setEditingVaultId(item.id); setVaultEditTitle(item.title); }}>✏️</button>
-                      <button type="button" className="quest-foot-btn is-danger" onClick={() => window.confirm(`"${item.title}"을(를) 보관함에서 삭제할까요?`) && saveBoard(prev => ({ ...prev, vault: prev.vault.filter(v => v.id !== item.id) }))}>🗑️</button>
+                      <button type="button" className="quest-foot-btn is-danger" onClick={() => window.confirm(`"${item.title}"을(를) 보관함에서 삭제할까요?`) && saveBoard('deleteVaultItem', { itemId: item.id })}>🗑️</button>
                     </div>
                   </div>
                 )}

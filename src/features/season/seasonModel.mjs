@@ -299,7 +299,7 @@ const mapStat = (board, statId, fn) => ({ ...board, stats: board.stats.map(s => 
 
 const withXp = (board, statId, delta) => ({ ...board, stats: applyStatXp(board.stats, statId, delta).stats });
 
-// 저장할 때 같은 변경을 최신 보드에 다시 적용하므로(useSeasonBoard), 새 항목의 id는 부르는 쪽이 한 번 정한 now로 만든다.
+// 저장할 때 같은 변경을 최신 보드에 다시 적용하므로(seasonEdits), 새 항목의 id는 부르는 쪽이 한 번 정한 now로 만든다.
 export function addStat(board, { name, emoji, color, kind }, now = Date.now()) {
   const stat = {
     id: `stat-${now}`,
@@ -511,7 +511,6 @@ export function linkQuestToSkill(board, { questId, title, statId, skillId, diffi
 }
 
 // 퀘스트를 시즌 완료로 기록하면 연결된 이정표도 현재 랭크에서 달성한 것으로 표시한다(XP는 퀘스트 보상으로 이미 받는다).
-/** @public 테스트가 직접 불러 쓴다 */
 export function completeLinkedMilestone(board, questId) {
   const cur = linkedSkillOf(board, questId);
   if (!cur || cur.item.completed) return board;
@@ -632,66 +631,11 @@ export function seasonRecord(board, progressCtx, today) {
   };
 }
 
-const questToVaultItem = (quest, id) => ({
+export const questToVaultItem = (quest, id) => ({
   id, title: quest.title, statId: quest.statId || '', emoji: quest.emoji || '🎯', color: quest.color || NEUTRAL_QUEST_COLOR,
 });
 
 // 다음 시즌을 시작한다. 완료 기록·시즌 XP·승급 기록은 비우고, 분야 레벨과 스킬 도감은 그대로 둔다.
-// 아래 네 함수는 대상이 이미 옮겨졌으면(다른 기기에서 먼저 했으면) 보드를 그대로 돌려줘, 퀘스트나 XP가 두 번 들어가지 않게 한다.
-export function completeQuest(board, questId, progressCtx, today) {
-  const quest = board.activeQuests.find(q => q.id === questId);
-  if (!quest) return board;
-  return {
-    ...completeLinkedMilestone(board, questId),
-    stats: applyStatXp(board.stats, quest.statId, quest.rewardXp ?? 80).stats,
-    activeQuests: board.activeQuests.filter(q => q.id !== questId),
-    completedQuests: [...board.completedQuests, { ...quest, completedAt: today, finalLabel: computeQuestProgress(quest, progressCtx).label }],
-  };
-}
-
-export function restoreCompletedQuest(board, questId) {
-  const quest = board.completedQuests.find(q => q.id === questId);
-  if (!quest) return board;
-  return {
-    ...board,
-    completedQuests: board.completedQuests.filter(q => q.id !== questId),
-    activeQuests: [...board.activeQuests, quest],
-  };
-}
-
-export function moveQuestToVault(board, questId, now) {
-  const quest = board.activeQuests.find(q => q.id === questId);
-  if (!quest) return board;
-  return {
-    ...board,
-    activeQuests: board.activeQuests.filter(q => q.id !== questId),
-    vault: [...board.vault, questToVaultItem(quest, `v-${now}`)],
-  };
-}
-
-export function promoteVaultItem(board, itemId, { tier, today, now }) {
-  const item = board.vault.find(v => v.id === itemId);
-  if (!item) return board;
-  const st = activeStatsOf(board.stats).find(s => s.id === item.statId);
-  return {
-    ...board,
-    vault: board.vault.filter(v => v.id !== itemId),
-    activeQuests: [...board.activeQuests, {
-      id: `q-${now}`,
-      tier,
-      statId: st?.id || '',
-      emoji: item.emoji || st?.emoji || '🎯',
-      color: item.color || st?.color || NEUTRAL_QUEST_COLOR,
-      title: item.title,
-      mode: 'check',
-      rewardXp: 80,
-      startDate: today,
-      dueDate: board.season?.endDate || '',
-      subquests: [],
-    }],
-  };
-}
-
 export function startNextSeason(board, { title, startDate, endDate, focusStatIds, compass, vaultQuestIds, now = Date.now() }) {
   const old = board.season;
   const toVault = new Set(vaultQuestIds);

@@ -1,19 +1,14 @@
 import { useState } from 'react';
 import {
-  NEUTRAL_QUEST_COLOR,
   STAT_PALETTE,
-  addStat,
   difficultyOfXp,
-  linkQuestToSkill,
   linkedSkillOf,
-  questDifficultyXp,
-  setStatActivity,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
 import StatActivitySelect from './StatActivitySelect';
 
 // 퀘스트 추가·수정 창. quest를 주면 그 퀘스트를 고치고, 없으면 새로 만든다.
-export default function QuestFormModal({ quest, board, actStats, activeActivities, statActivityGroups, progressMedia, today, saveBoard, onNotice, onClose }) {
+export default function QuestFormModal({ quest, board, actStats, activeActivities, statActivityGroups, progressMedia, today, failure, saveBoard, onNotice, onClose }) {
   const [qForm, setQForm] = useState(() => (quest ? {
     tier: quest.tier || 'main',
     statId: quest.statId || '',
@@ -63,82 +58,14 @@ export default function QuestFormModal({ quest, board, actStats, activeActivitie
   const handleSaveQuest = async e => {
     e.preventDefault();
     if (!qForm.title.trim()) return;
-    const saved = await saveBoard((prev, now) => {
-      if (quest && !prev.activeQuests.some(q => q.id === quest.id)) return null;
-      let base = prev;
-      let statId = qForm.statId;
-
-      if (statId === '__new__' && qForm.newStatName.trim()) {
-        const created = addStat(prev, { name: qForm.newStatName, emoji: qForm.newStatEmoji, color: qForm.newStatColor, kind: qForm.newStatKind }, now);
-        statId = created.stat.id;
-        base = setStatActivity(created.board, statId, qForm.newStatActivityId || '', today);
-      }
-
-      // 연결 스탯을 '없음'으로 두면 statId ''로 저장하고 중립 색·아이콘을 쓴다.
-      const st = base.stats.find(s => s.id === statId);
-      const skill = st && base.skillBook?.[st.id]?.find(sk => sk.id === qForm.skillId);
-      const emoji = skill?.icon || st?.emoji || '🎯';
-      const color = st?.color || NEUTRAL_QUEST_COLOR;
-      const questId = quest?.id || `q-${now}`;
-      base = linkQuestToSkill(base, { questId, title: qForm.title.trim(), statId: st?.id || '', skillId: skill?.id || '', difficulty: qForm.difficulty, now });
-
-      if (quest) {
-        return {
-          ...base,
-          activeQuests: base.activeQuests.map(q => (q.id === quest.id ? {
-            ...q,
-            tier: qForm.tier,
-            statId: st?.id || '',
-            emoji,
-            color,
-            title: qForm.title.trim(),
-            mode: qForm.mode,
-            activityId: qForm.mode === 'record' ? qForm.activityId : '',
-            mediaId: qForm.mode === 'media' ? qForm.mediaId : '',
-            target: Number(qForm.target) || 10,
-            unit: qForm.mode === 'record' ? '시간' : qForm.unit,
-            rewardXp: questDifficultyXp(qForm.difficulty),
-            dueDate: qForm.dueDate,
-          } : q)),
-        };
-      }
-
-      const subs = qForm.subText
-        .split('\n')
-        .map(s => s.trim())
-        .filter(Boolean)
-        .map((title, idx) => ({ id: `sq-${now}-${idx}`, title, done: false }));
-
-      const newQ = {
-        id: questId,
-        tier: qForm.tier,
-        statId: st?.id || '',
-        emoji,
-        color,
-        title: qForm.title.trim(),
-        mode: qForm.mode,
-        activityId: qForm.mode === 'record' ? qForm.activityId : '',
-        mediaId: qForm.mode === 'media' ? qForm.mediaId : '',
-        current: 0,
-        target: Number(qForm.target) || 10,
-        unit: qForm.mode === 'record' ? '시간' : qForm.unit,
-        rewardXp: questDifficultyXp(qForm.difficulty),
-        startDate: today,
-        dueDate: qForm.dueDate || prev.season?.endDate || '',
-        subquests: subs,
-      };
-      return { ...base, activeQuests: [...base.activeQuests, newQ] };
-    });
+    const saved = await (quest ? saveBoard('editQuest', { questId: quest.id, form: qForm, today }) : saveBoard('addQuest', { form: qForm, today }));
     if (!saved) return;
     onClose();
   };
 
   const handleDeleteQuest = async () => {
     if (!window.confirm(`"${quest.title}" 퀘스트를 삭제할까요? 되돌릴 수 없어요.`)) return;
-    const saved = await saveBoard(prev => ({
-      ...prev,
-      activeQuests: prev.activeQuests.filter(q => q.id !== quest.id),
-    }));
+    const saved = await saveBoard('deleteQuest', { questId: quest.id });
     if (!saved) return;
     onClose();
     onNotice(`🗑️ "${quest.title}"을(를) 삭제했어요.`);
@@ -262,6 +189,7 @@ export default function QuestFormModal({ quest, board, actStats, activeActivitie
               <textarea rows={3} value={qForm.subText} onChange={e => setQForm(f => ({ ...f, subText: e.target.value }))} placeholder={'예:\n1~5강 듣고 요약\n실전 분석 리포트 작성'} />
             </label>
           )}
+          {failure && <p role="alert" className="habit-error">{failure}</p>}
         </div>
         <div className="modal-ftr">
           {quest && (

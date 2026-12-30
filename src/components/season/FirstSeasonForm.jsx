@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { addDays } from '../../features/habits/habitCore.mjs';
-import { STARTER_STATS, normalizeSeasonBoard } from '../../features/season/seasonModel.mjs';
+import { STARTER_STATS } from '../../features/season/seasonModel.mjs';
 import { CompassFields } from './SeasonCompass';
 import { FocusStatPicker, SeasonPeriodFields } from './SeasonFormFields';
 
 // 시즌이 없을 때 보이는 첫 시즌 만들기
-export default function FirstSeasonForm({ board, actStats, today, saveBoard }) {
+export default function FirstSeasonForm({ board, actStats, today, failure, saveBoard }) {
   const [initForm, setInitForm] = useState(() => ({
     title: `${today.slice(0, 4)} 시즌 1`,
     startDate: today,
@@ -20,19 +20,8 @@ export default function FirstSeasonForm({ board, actStats, today, saveBoard }) {
   const handleStartFirstSeason = async e => {
     e.preventDefault();
     if (!initForm.title.trim()) return;
-    // 기존 분야가 없을 때만 기본 분야를 넣고, 분야마다 첫 스킬은 normalizeSeasonBoard가 만든다.
-    await saveBoard(prev => (prev.season ? null : normalizeSeasonBoard({
-      ...prev,
-      season: {
-        number: 1,
-        title: initForm.title.trim(),
-        startDate: initForm.startDate,
-        endDate: initForm.endDate,
-        focusStatIds: initForm.focusStatIds,
-        compass: initForm.compass,
-      },
-      stats: prev.stats.length ? prev.stats : initStats,
-    })));
+    const { title, useStarterStats, ...season } = initForm;
+    await saveBoard('startFirstSeason', { ...season, title: title.trim(), starterStats: useStarterStats });
   };
 
   return (
@@ -47,6 +36,7 @@ export default function FirstSeasonForm({ board, actStats, today, saveBoard }) {
         </label>
         <FocusStatPicker stats={initStats} value={initForm.focusStatIds} onChange={focusStatIds => setInitForm(f => ({ ...f, focusStatIds }))} />
         <CompassFields form={initForm} setForm={setInitForm} />
+        {failure && <p role="alert" className="habit-error">{failure}</p>}
         <button type="submit" className="season-btn-primary" style={{ justifyContent: 'center', padding: '10px 16px' }}>
           ✨ 시즌 시작하기
         </button>

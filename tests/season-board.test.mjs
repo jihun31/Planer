@@ -4,16 +4,15 @@ import { importService } from './helpers/fake-modules.mjs';
 import { createHookRuntime, createWatchers, flush } from './helpers/hook-runtime.mjs';
 
 async function loadService() {
-  const calls = { snapshots: [], writes: [], commits: 0, reads: [] };
+  const calls = { snapshots: [], writes: [], commits: 0, reads: [], docs: {} };
   const service = await importService('src/features/season/seasonService.js', {
     db: {},
     doc: (_db, ...path) => path.join('/'),
     collection: (_db, ...path) => path.join('/'),
     getDocs: async ref => { calls.reads.push(ref); return { docs: [1, 3, 2].map(number => ({ data: () => ({ number }) })) }; },
     onSnapshot: (ref, _options, next, onError) => { const watcher = { ref, next, onError, stopped: false }; calls.snapshots.push(watcher); return () => { watcher.stopped = true; }; },
-    getDocFromCache: async () => { throw new Error('캐시에 없음'); },
     runTransaction: async (_db, run) => {
-      const result = await run({ get: async () => ({ data: () => calls.stored }), set: (ref, data) => { calls.writes.push({ ref, data }); } });
+      const result = await run({ get: async ref => ({ exists: () => ref in calls.docs, data: () => calls.docs[ref] }), set: (ref, data) => { calls.writes.push({ ref, data }); } });
       calls.commits++;
       return result;
     },
@@ -33,7 +32,7 @@ test('시즌 보드 구독: uid가 없으면 Firestore를 열지 않고, 문서�
   assert.equal(calls.snapshots[0].ref, 'seasonBoards/alice');
   calls.snapshots[0].next({ exists: () => false, data: () => undefined, metadata: { fromCache: false } });
   assert.deepEqual(boards[0], { season: null, stats: [], skillBook: {}, seasonPromotions: [], activeQuests: [], completedQuests: [], vault: [], sharedQuestIds: [] });
-  calls.snapshots[0].next({ exists: () => true, data: () => ({ season: { title: '겨울' }, stats: 'broken', activeQuests: { 0: 'x' }, vault: null }) });
+  calls.snapshots[0].next({ exists: () => true, data: () => ({ season: { title: '겨울' }, stats: 'broken', activeQuests: { 0: 'x' }, vault: null }), metadata: { fromCache: true } });
   assert.equal(boards[1].season.title, '겨울');
   assert.deepEqual([boards[1].stats, boards[1].activeQuests, boards[1].vault], [[], [], []]);
   const failure = new Error('permission-denied');
@@ -58,7 +57,7 @@ test('시즌 보드 저장: 계정 문서 하나에 허용 필드만, 개수 상
   assert.equal(data.skillBook.s0.length, 1, '옛 skillTrees만 있던 분야도 skillBook 첫 스킬로 옮겨 저장한다');
   assert.equal(data.updatedAt, 'SERVER_TIME');
 
-  calls.stored = data;
+  calls.docs['seasonBoards/alice'] = data;
   await service.saveSeasonBoard('alice', () => ({}));
   assert.equal(calls.writes[1].data.season, null, '빈 값도 빈 보드로 저장해 규칙 검사를 통과하는 모양을 유지한다');
   assert.deepEqual(calls.writes[1].data.stats, []);
@@ -66,7 +65,7 @@ test('시즌 보드 저장: 계정 문서 하나에 허용 필드만, 개수 상
 
 test('시즌 마무리 저장: 새 보드와 지난 시즌 기록을 한 번에 저장하고, 지난 기록은 최근 것부터 읽는다', async () => {
   const { service, calls } = await loadService();
-  calls.stored = { season: { number: 1, title: '기말고사' } };
+  calls.docs['seasonBoards/alice'] = { season: { number: 1, title: '기말고사' } };
   await service.saveSeasonBoard('alice', () => ({ season: { number: 2 } }), ({ season }) => ({ number: season.number, title: season.title }));
   assert.deepEqual(calls.writes.map(write => write.ref), ['seasonBoards/alice', 'seasonBoards/alice/history/1']);
   assert.deepEqual(calls.writes[1].data, { number: 1, title: '기말고사', savedAt: 'SERVER_TIME' });
@@ -79,15 +78,24 @@ async function loadHook(overrides = {}) {
   const runtime = createHookRuntime();
   const { watchers, subscribe } = createWatchers();
   const saves = [];
+  let stored;
   const { useSeasonBoard } = await importService('src/features/season/useSeasonBoard.js', {
     ...runtime.react,
-    subscribeSeasonBoard: subscribe,
+    subscribeSeasonBoard: (uid, next, onError) => {
+      const stop = subscribe(uid, board => { watcher.board = board; next(board); }, onError);
+      const watcher = watchers.at(-1);
+      return stop;
+    },
     fetchSeasonHistory: async () => [],
-    saveSeasonBoard: async (uid, change, toClosedSeason, shown) => {
-      const board = change(shown);
-      saves.push({ uid, board, ...(toClosedSeason && { closedSeason: toClosedSeason(shown) }) });
+    // 서버의 보드. 구독이 전한 보드에서 시작해 저장할 때마다 바뀐다.
+    saveSeasonBoard: async (uid, change, toClosedSeason) => {
+      const prev = stored ?? watchers.at(-1).board;
+      const board = change(prev);
+      if (!board) return { board: prev, applied: false };
+      saves.push({ uid, board, ...(toClosedSeason && { closedSeason: toClosedSeason(prev) }) });
       await overrides.save?.(uid, board);
-      return { board };
+      stored = board;
+      return { board, applied: true };
     },
   });
   return { runtime, watchers, saves, use: uid => runtime.render(useSeasonBoard, uid) };
@@ -148,7 +156,8 @@ test('useSeasonBoard: 저장은 낙관적으로 화면에 먼저 반영하고, �
   assert.deepEqual(saves[0], { uid: 'alice', board: saved });
   assert.deepEqual(use('alice').board.vault, [{ id: 'v1' }]);
 
-  assert.equal(await view.updateBoard(() => null), saved, 'updater가 null이면 저장 없이 현재 보드를 돌려준다');
+  assert.equal(await view.updateBoard(() => null), null, '적용할 대상이 없으면 저장하지 않고, 저장한 것과 구분되게 null을 돌려준다');
+  assert.equal(use('alice').board, saved);
   assert.equal(saves.length, 1);
 
   failNext = true;

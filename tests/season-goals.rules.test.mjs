@@ -68,9 +68,6 @@ test('본인만 seasonBoards를 생성·읽기·수정·삭제할 수 있다', a
   await assertSucceeds(setDoc(ref, validBoard()));
   await assertSucceeds(getDoc(ref));
   await assertSucceeds(setDoc(ref, validBoard({ season: null })));
-  // 오프라인 저장은 바뀐 필드만 보낸다(seasonService의 saveOnDevice)
-  await assertSucceeds(updateDoc(ref, { vault: [{ id: 'v1', title: '기타' }], updatedAt: serverTimestamp() }));
-  await assertFails(updateDoc(ref, { vault: [{ id: 'v2', title: '기타' }] }));
   await assertFails(getDoc(doc(db(BOB), 'seasonBoards', ALICE)));
   await assertFails(setDoc(doc(db(BOB), 'seasonBoards', ALICE), validBoard()));
   await assertFails(getDoc(doc(guest(), 'seasonBoards', ALICE)));

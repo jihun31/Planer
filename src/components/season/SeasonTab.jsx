@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { todayStr } from '../../features/habits/habitService';
 import { duration } from '../../features/learning/learningStats.mjs';
+import { seasonEdit } from '../../features/season/seasonEdits.mjs';
 import {
   SUBQUEST_XP,
   activeStatsOf,
-  completeQuest,
   computeQuestProgress,
-  moveQuestToVault,
   questDaysLeft,
   seasonNo,
   seasonRecord,
   seasonTimeMetrics,
-  setSubquestDone,
   syncStatRecords,
-  startNextSeason,
 } from '../../features/season/seasonModel.mjs';
 import CloseSeasonModal from './CloseSeasonModal';
 import CompletedQuests from './CompletedQuests';
@@ -27,6 +24,8 @@ import SkillMapModal from './SkillMapModal';
 import { useStatActivityGroups } from './StatActivitySelect';
 import '../../styles/season.css';
 
+const SYNC_FAILED = '기록한 시간을 시즌 목표에 반영하지 못했어요.';
+
 function DDayBadge({ days, cleared }) {
   if (cleared) return <span className="quest-d-badge d-clear">✓ CLEAR</span>;
   if (days === null || days === undefined) return null;
@@ -37,7 +36,19 @@ function DDayBadge({ days, cleared }) {
   return <span className="quest-d-badge d-future">D-{days}</span>;
 }
 
-export default function SeasonTab({
+export default function SeasonTab(props) {
+  const { ready, error } = props.seasonBoard;
+  if (!ready) return <p role="status" className="view-loading">시즌 목표를 불러오는 중…</p>;
+  // 연결 오류는 저절로 다시 이어진다. 그동안 쓰던 입력이 사라지지 않게 화면을 지우지 않고 가려 둔다.
+  return (
+    <>
+      {error && <p role="alert" className="today-block-empty">시즌 목표를 불러오지 못했어요. 연결을 확인해 주세요.</p>}
+      <div hidden={Boolean(error)}><SeasonView {...props} /></div>
+    </>
+  );
+}
+
+function SeasonView({
   uid,
   seasonBoard,
   learning,
@@ -46,7 +57,7 @@ export default function SeasonTab({
   onReportOpen,
   onQuestActivity,
 }) {
-  const { board, ready, error, updateBoard, loadHistory } = seasonBoard;
+  const { board, updateBoard, loadHistory } = seasonBoard;
   const today = todayStr();
 
   const [expandedMain, setExpandedMain] = useState({});
@@ -56,24 +67,38 @@ export default function SeasonTab({
   // 모달 상태
   const [mapOpen, setMapOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [closeOpen, setCloseOpen] = useState(false);
-  const [seasonModalOpen, setSeasonModalOpen] = useState(false); // false | true | 'compass'(나침반 칸에 커서를 두고 연다)
+  // 마무리·설정 창은 연 때의 시즌 번호를 기억한다. 그 사이 다른 기기에서 다음 시즌으로 넘어가면 닫혀서, 새 시즌을 끝내거나 옛 설정으로 덮지 않는다.
+  const [closing, setClosing] = useState(null); // null | { number }
+  const [settings, setSettings] = useState(null); // null | { number, compass: 나침반 칸에 커서를 두고 연다 }
   const [questModal, setQuestModal] = useState(null); // null | { quest: 고칠 퀘스트 또는 null(새 퀘스트) }
   const [toast, setToast] = useState('');
   const [failure, setFailure] = useState('');
 
-  // 저장이 실패하면 안내를 보이고 false를 돌려줘서, 호출한 쪽이 창을 닫거나 성공 안내를 띄우지 않게 한다.
-  // change(보드, now): 최신 보드에 다시 적용돼도 결과가 같도록 새 항목의 id는 now로 만들고, 바꿀 대상이 이미 없으면 null을 돌려준다.
-  const saveBoard = async (change, toClosedSeason) => {
-    const now = Date.now();
+  // 작업(seasonEdits) 하나를 저장한다. 저장하면 작업 시각(새 항목 id에 들어간다), 저장하지 못하면 안내를 보이고 false를 돌려줘서
+  // 호출한 쪽이 창을 닫거나 성공 안내를 띄우지 않게 한다. 저장을 기다리는 동안 같은 버튼을 또 눌러도 한 번만 저장한다.
+  const inFlight = useRef(new Set());
+  const saveBoard = async (type, values, toClosedSeason) => {
+    const request = JSON.stringify([type, values]);
+    if (inFlight.current.has(request)) return false;
+    inFlight.current.add(request);
+    const edit = seasonEdit(type, values);
     try {
-      await updateBoard(prev => change(prev, now), toClosedSeason);
-      setFailure('');
-      return true;
-    } catch {
-      setFailure('시즌 목표를 저장하지 못했어요. 연결 상태를 확인해 주세요.');
+      const saved = await updateBoard(edit, toClosedSeason);
+      setFailure(saved ? '' : '다른 기기에서 먼저 바뀌어서 적용하지 못했어요. 지금 내용을 확인해 주세요.');
+      return saved ? edit.args.now : false;
+    } catch (err) {
+      setFailure(err.code === 'season-board-offline' ? '인터넷에 연결되면 할 수 있어요. 적은 내용은 그대로 있어요.'
+        : '시즌 목표를 저장하지 못했어요. 연결 상태를 확인해 주세요.');
       return false;
+    } finally {
+      inFlight.current.delete(request);
     }
+  };
+
+  // 창에도 실패 안내가 보이므로, 앞서 난 실패가 새로 연 창에 남지 않게 지운다.
+  const openWindow = (setWindow, value) => {
+    setFailure('');
+    setWindow(value);
   };
 
   const showNotice = msg => {
@@ -99,10 +124,18 @@ export default function SeasonTab({
   }, [tasksData?.tasks, today]);
 
   // 분야에 연결한 활동의 기록 시간을 반영한다. 전체 기록을 다 받은 뒤에만 돌려, 덜 받은 기록으로 시간이 줄지 않게 한다.
+  // 다시 계산할 수 있어 기기에 적어 두지 않는다. 서버가 거절한 값은 기록이 바뀔 때까지 다시 보내지 않는다.
+  const unsavedSync = useRef('');
   useEffect(() => {
-    if (!learning?.ready || learning.error || syncStatRecords(board, learning.blocks) === board) return;
-    saveBoard(prev => syncStatRecords(prev, learning.blocks));
-  }, [board, learning?.ready, learning?.error, learning?.blocks]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!learning?.ready || learning.error) return;
+    const synced = syncStatRecords(board, learning.blocks);
+    const hours = JSON.stringify(synced.stats.map(st => [st.id, st.activityId, st.linkedFrom, st.syncedHours]));
+    if (synced === board || hours === unsavedSync.current) return;
+    unsavedSync.current = hours;
+    updateBoard(prev => syncStatRecords(prev, learning.blocks))
+      .then(() => { unsavedSync.current = ''; setFailure(prev => (prev === SYNC_FAILED ? '' : prev)); })
+      .catch(() => setFailure(SYNC_FAILED));
+  }, [board, updateBoard, learning?.ready, learning?.error, learning?.blocks]);
 
   const activeActivities = useMemo(
     () => (learning?.activities || []).filter(a => !a.archived),
@@ -118,7 +151,7 @@ export default function SeasonTab({
     const targetSub = (quest.subquests || []).find(s => s.id === subId);
     if (!targetSub) return;
     const nextDone = !targetSub.done;
-    const saved = await saveBoard(prev => setSubquestDone(prev, quest.id, subId, nextDone));
+    const saved = await saveBoard('setSubquestDone', { questId: quest.id, subId, done: nextDone });
     if (!saved) return;
     // 오늘 할 일에 꽂혀있으면 같이 동기화
     const pinnedTask = pinnedMap.get(`${quest.id}:${subId}`);
@@ -157,57 +190,42 @@ export default function SeasonTab({
     e.preventDefault();
     const text = (subInputs[questId] || '').trim();
     if (!text) return;
-    const saved = await saveBoard((prev, now) => ({
-      ...prev,
-      activeQuests: prev.activeQuests.map(q => (q.id === questId ? {
-        ...q,
-        subquests: [...(q.subquests || []), { id: `sq-${now}`, title: text, done: false }],
-      } : q)),
-    }));
+    const saved = await saveBoard('addSubquest', { questId, title: text });
     if (!saved) return;
     setSubInputs(prev => ({ ...prev, [questId]: '' }));
   };
 
   const handleDeleteSubquest = async (questId, subId, title) => {
     if (!window.confirm(`"${title}" 세부 단계를 삭제할까요?`)) return;
-    await saveBoard(prev => ({
-      ...prev,
-      activeQuests: prev.activeQuests.map(q => (q.id === questId ? {
-        ...q,
-        subquests: (q.subquests || []).filter(s => s.id !== subId),
-      } : q)),
-    }));
+    await saveBoard('deleteSubquest', { questId, subId });
   };
 
   const handleCompleteQuest = async quest => {
     const reward = quest.rewardXp ?? 80;
-    const saved = await saveBoard(prev => completeQuest(prev, quest.id, progressCtx, today));
+    const saved = await saveBoard('completeQuest', { questId: quest.id, finalLabel: computeQuestProgress(quest, progressCtx).label, today });
     if (!saved) return;
     onQuestActivity?.(Math.max(1, Math.round((reward / 40) * 2) / 2), `'${quest.title}' 완료`);
     showNotice(quest.statId ? `🏆 "${quest.title}" 시즌 완료 기록! (+${reward} XP)` : `🏆 "${quest.title}" 시즌 완료 기록!`);
   };
 
   const handleMoveToVault = async quest => {
-    const saved = await saveBoard((prev, now) => moveQuestToVault(prev, quest.id, now));
+    const saved = await saveBoard('moveQuestToVault', { questId: quest.id });
     if (!saved) return;
     showNotice(`📦 "${quest.title}"을(를) 다음 시즌 보관함으로 옮겼어요.`);
   };
 
   const handleCloseSeason = async next => {
-    const { title, number } = board.season;
-    // 다른 기기에서 먼저 마무리했으면 새로 시작한 시즌까지 마무리하지 않는다.
-    const saved = await saveBoard((prev, now) => (prev.season?.number === number ? startNextSeason(prev, { ...next, now }) : null), prev => seasonRecord(prev, progressCtx, today));
+    const { title } = board.season;
+    const saved = await saveBoard('closeSeason', { number: closing.number, next }, prev => seasonRecord(prev, progressCtx, today));
     if (!saved) return;
-    setCloseOpen(false);
+    setClosing(null);
     showNotice(`🏁 "${title}" 시즌을 마무리했어요. 결산에서 다시 볼 수 있어요.`);
   };
 
-  if (!ready) return <p role="status" className="view-loading">시즌 목표를 불러오는 중…</p>;
-  if (error) return <p role="alert" className="today-block-empty">시즌 목표를 불러오지 못했어요. 연결을 확인해 주세요.</p>;
-
   // 첫 시즌 시작 빈 상태
-  if (!board.season) return <FirstSeasonForm board={board} actStats={actStats} today={today} saveBoard={saveBoard} />;
+  if (!board.season) return <FirstSeasonForm board={board} actStats={actStats} today={today} failure={failure} saveBoard={saveBoard} />;
 
+  const seasonNumber = board.season.number || 1;
   const metrics = seasonTimeMetrics(board.season, today);
   const mainQuests = board.activeQuests.filter(q => q.tier !== 'side');
   const sideQuests = board.activeQuests.filter(q => q.tier === 'side');
@@ -268,10 +286,10 @@ export default function SeasonTab({
           </div>
           <div className="season-actions">
             {metrics.ended && (
-              <button type="button" className="season-btn-primary" onClick={() => setCloseOpen(true)}>🏁 시즌 마무리</button>
+              <button type="button" className="season-btn-primary" onClick={() => openWindow(setClosing, { number: seasonNumber })}>🏁 시즌 마무리</button>
             )}
-            <button type="button" className={metrics.ended ? 'season-btn-outline' : 'season-btn-primary'} onClick={() => setQuestModal({ quest: null })}>+ 새 퀘스트</button>
-            <button type="button" className="season-btn-outline" onClick={() => setMapOpen(true)}>📖 스킬 도감</button>
+            <button type="button" className={metrics.ended ? 'season-btn-outline' : 'season-btn-primary'} onClick={() => openWindow(setQuestModal, { quest: null })}>+ 새 퀘스트</button>
+            <button type="button" className="season-btn-outline" onClick={() => openWindow(setMapOpen, true)}>📖 스킬 도감</button>
             <button
               type="button"
               className="season-btn-outline"
@@ -283,14 +301,14 @@ export default function SeasonTab({
               type="button"
               className="season-btn-outline"
               title="시즌 설정"
-              onClick={() => setSeasonModalOpen(true)}
+              onClick={() => openWindow(setSettings, { number: seasonNumber })}
             >
               ⚙️
             </button>
           </div>
         </div>
 
-        <SeasonCompass compass={board.season.compass} onEdit={() => setSeasonModalOpen('compass')} />
+        <SeasonCompass compass={board.season.compass} onEdit={() => openWindow(setSettings, { number: seasonNumber, compass: true })} />
 
         <div className="season-metrics-row">
           <div className="season-time-box">
@@ -390,7 +408,7 @@ export default function SeasonTab({
 
                   <div className="quest-foot">
                     <div style={{ display: 'flex', gap: 4 }}>
-                      <button type="button" className="quest-foot-btn" onClick={() => setQuestModal({ quest: q })}>수정</button>
+                      <button type="button" className="quest-foot-btn" onClick={() => openWindow(setQuestModal, { quest: q })}>수정</button>
                       <button type="button" className="quest-foot-btn" onClick={() => handleMoveToVault(q)}>보관함</button>
                     </div>
                     <button
@@ -451,7 +469,7 @@ export default function SeasonTab({
                       </form>
                       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                         <div style={{ display: 'flex', gap: 5 }}>
-                          <button type="button" className="quest-foot-btn" onClick={() => setQuestModal({ quest: q })}>수정</button>
+                          <button type="button" className="quest-foot-btn" onClick={() => openWindow(setQuestModal, { quest: q })}>수정</button>
                           <button type="button" className="quest-foot-btn" onClick={() => handleMoveToVault(q)}>보관함</button>
                         </div>
                         <button type="button" className={`quest-foot-btn ${prog.cleared ? 'is-clear-cta' : ''}`} onClick={() => handleCompleteQuest(q)}>
@@ -497,25 +515,26 @@ export default function SeasonTab({
         />
       )}
 
-      {closeOpen && (
+      {closing?.number === seasonNumber && (
         <CloseSeasonModal
           board={board}
           today={today}
           progressCtx={progressCtx}
           failure={failure}
           onSubmit={handleCloseSeason}
-          onClose={() => setCloseOpen(false)}
+          onClose={() => setClosing(null)}
         />
       )}
 
-      {seasonModalOpen && (
+      {settings?.number === seasonNumber && (
         <SeasonSettingsModal
           season={board.season}
           actStats={actStats}
-          focusCompass={seasonModalOpen === 'compass'}
+          focusCompass={settings.compass}
+          failure={failure}
           saveBoard={saveBoard}
-          onFinish={() => { setSeasonModalOpen(false); setCloseOpen(true); }}
-          onClose={() => setSeasonModalOpen(false)}
+          onFinish={() => { setSettings(null); openWindow(setClosing, settings); }}
+          onClose={() => setSettings(null)}
         />
       )}
 
@@ -528,6 +547,7 @@ export default function SeasonTab({
           statActivityGroups={statActivityGroups}
           progressMedia={progressMedia}
           today={today}
+          failure={failure}
           saveBoard={saveBoard}
           onNotice={showNotice}
           onClose={() => setQuestModal(null)}
