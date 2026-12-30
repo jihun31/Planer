@@ -34,12 +34,14 @@ function RecoveryDialog({ item, failed, onResume, onRecorded, onHold, onDone }) 
   const left = plan?.end === end ? plan.minutes : minutes;
   // 남길 것이 없어도 겹친 기록이 거절될 수 있으면 기록할 수 있다(timerSaves가 결과를 지켜보고 채운다).
   const waits = plan?.end === end && plan.waits;
+  // 앞서 저장이 거절된 기록이면, 그사이 지운 시간은 끝난 시각을 바꿔도 남기지 않는다.
+  const cut = useTimerSaves().find(({ id }) => id === item.id)?.data.cut;
   useEffect(() => {
     let active = true;
     const segments = timerSegments(startTs, new Date(end).getTime());
-    if (segments.length) void previewTimerRecord(uid, { startTs, control, segments }).then(next => { if (active) setPlan({ end, minutes: segmentMinutes(next.segments), waits: pendingOverlaps(next).length > 0 }); });
+    if (segments.length) void previewTimerRecord(uid, { startTs, control, segments, cut }).then(next => { if (active) setPlan({ end, minutes: segmentMinutes(next.segments), waits: pendingOverlaps(next).length > 0 }); });
     return () => { active = false; };
-  }, [uid, startTs, control, end]);
+  }, [uid, startTs, control, end, cut]);
   const record = async event => {
     event.preventDefault();
     if (busy || (!left && !waits)) return;

@@ -9,7 +9,8 @@ import { timerSegments } from '../src/features/planner/scheduleTime.mjs';
 const UID = 'alice', MINUTE = 60000;
 const locks = globalThis.navigator.locks;
 let stored, server, nextStart = new Date(2026, 9, 12, 10).getTime();
-const wait = () => pause(40);
+// 시간이 아니라 이벤트 루프를 여러 번 돌려 기다린다(PC가 바빠도 같은 만큼 진행한다).
+const wait = async () => { for (let i = 0; i < 20; i++) await pause(2); };
 
 function fakeServer() {
   const docs = new Map(), writes = [], listeners = new Set();
@@ -105,6 +106,53 @@ test('모두 겹쳐 쓸 것이 없어도 상대 기록을 서버가 받기 전�
     assert.deepEqual([server.minutes(prefix), stored.size], accepted ? [[], 0] : [[['1', 120, 180]], 1]);
     tab.close(); stored.clear();
   }
+});
+
+// 온라인에서 정지했다가 몇 초 안에 바로 거절된다.
+async function stopRejected(tab, data, prefix) {
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, locks }, configurable: true });
+  const failed = assert.rejects(tab.stop(data)); await wait();
+  await server.settle(`${prefix}0`, false); await failed;
+  assert.deepEqual(tab.useTimerSaves().map(item => [item.status, item.alert]), [['rejected', false]]);
+}
+
+test('바로 거절된 뒤 끝난 시각을 바꿔 다시 저장하면 바꾼 구간으로 겹침을 다시 계산해 남긴다', { timeout: 10000 }, async () => {
+  for (const [first, second] of [[30, 60], [60, 15]]) {
+    const tab = await openTab(), { data, prefix, part } = timer();
+    server.manual(`before${first}`, part(110, 125)); await server.settle(`before${first}`, true);
+    await stopRejected(tab, { ...data, segments: [part(120, 120 + first)] }, prefix);
+    const saving = tab.stop({ ...data, segments: [part(120, 120 + second)] }); await wait();
+    assert.deepEqual(server.minutes(prefix), [['0', 125, 120 + second]], `${first}분 → ${second}분`);
+    await server.settle(`${prefix}0`, true);
+    assert.deepEqual([await saving, tab.statuses(), stored.size], ['saved', [], 0]);
+    tab.close();
+  }
+});
+
+test('조각을 지운 뒤 거절되면, 끝난 시각을 바꿔도 같은 구간을 다시 저장해도 지운 시간은 되살리지 않는다', { timeout: 10000 }, async () => {
+  for (const [end, expected] of [[200, [['0', 150, 200]]], [180, [['1', 150, 180]]]]) {
+    const tab = await openTab(), { data, prefix, part } = timer();
+    // 가운데(140~150분)가 이미 기록돼 두 조각으로 나뉘고, 앞 조각(120~140분)을 지운다.
+    server.manual(`middle${end}`, part(140, 150)); await server.settle(`middle${end}`, true);
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, locks }, configurable: true });
+    const failed = assert.rejects(tab.stop(data)); await wait();
+    tab.forgetDeletedRecord(UID, `${prefix}0`); server.remove(`${prefix}0`);
+    await server.settle(`${prefix}1`, false); await failed;
+    void tab.stop({ ...data, segments: [part(120, end)] }); await wait();
+    assert.deepEqual(server.minutes(prefix).map(([, ...times]) => times), expected.map(([, ...times]) => times));
+    await server.settle(`${prefix}${server.minutes(prefix)[0][0]}`, true);
+    tab.close(); stored.clear();
+  }
+});
+
+test('저장하는 동안 기록을 모두 지웠으면 거절돼도 다시 저장하라고 하지 않는다', { timeout: 10000 }, async () => {
+  const tab = await openTab(), { data, prefix } = timer();
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, locks }, configurable: true });
+  const stopping = tab.stop(data).catch(() => 'failed'); await wait();
+  tab.forgetDeletedRecord(UID, `${prefix}0`); server.remove(`${prefix}0`);
+  await server.settle(`${prefix}0`, false);
+  assert.deepEqual([await stopping, tab.statuses(), stored.size], ['saved', [], 0]);
+  tab.close();
 });
 
 test('앱을 다시 켠 뒤에도 겹친 기록의 결과를 지켜본다(타이머를 먼저 받은 경우와 쓸 것이 없던 경우)', async () => {
