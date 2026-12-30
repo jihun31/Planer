@@ -12,15 +12,19 @@ function FailedSave({ item }) {
     try { await retryTimerSave(item); } catch { setFailed(true); }
   };
   const discard = () => {
-    if (window.confirm(`${label}을 버릴까요? 저장되지 않은 기록이라 되돌릴 수 없어요.`)) discardTimerSave(item);
+    // 확인하지 못한 기록은 이미 보낸 것일 수 있다. 버리기는 전송 취소가 아니다.
+    const warning = item.status === 'unverified'
+      ? '서버에 저장됐는지 확인하지 못한 기록이에요. 이미 보낸 기록은 버려도 취소되지 않아 나중에 시간표에 나타날 수 있고, 그때는 시간표에서 지우면 돼요.'
+      : '저장되지 않은 기록이라 되돌릴 수 없어요.';
+    if (window.confirm(`${label}을 버릴까요? ${warning}`)) void discardTimerSave(item);
   };
   return <div className="update-banner timer-save-alert" role="alert">
     <span>⚠️ {label}{item.status === 'unverified' || item.status === 'checking'
       ? ' 기록이 서버에 저장됐는지 확인하지 못했어요. 이 기기에는 남아 있어요.' : ' 기록이 서버에 저장되지 않았어요.'}
       {failed && ' 다시 저장하지 못했어요. 연결과 로그인 상태를 확인해 주세요.'}</span>
-    {item.status === 'unverified' ? <button type="button" className="btn btn-login" onClick={() => recheckTimerSave(item)}>다시 확인</button>
-      : <button type="button" className="btn btn-login" disabled={item.status !== 'rejected'} onClick={retry}>
-        {{ checking: '확인 중…', saving: '저장 중…' }[item.status] ?? '다시 저장'}</button>}
+    {item.status === 'unverified' || item.status === 'checking'
+      ? <button type="button" className="btn btn-login" onClick={() => recheckTimerSave(item)}>{item.status === 'checking' ? '확인 중… 다시 확인' : '다시 확인'}</button>
+      : <button type="button" className="btn btn-login" disabled={item.status !== 'rejected'} onClick={retry}>{item.status === 'saving' ? '저장 중…' : '다시 저장'}</button>}
     <button type="button" className="btn-signout" disabled={item.status !== 'rejected' && item.status !== 'unverified'} onClick={discard}>버리기</button>
   </div>;
 }

@@ -35,12 +35,12 @@ beforeEach(() => {
 });
 
 // 창 하나. records: 서버·캐시에 있는 기록을 흉내 내는 timerRecords.
-async function openTab({ find = async () => null, save = async () => {}, fakes } = {}) {
+async function openTab({ find = async () => null, save = async () => {}, sent = async () => {}, fakes } = {}) {
   const reports = [], watches = [];
   globalThis.window = { electronAPI: { setTimerRunning: (...state) => reports.push(state) }, addEventListener() {}, removeEventListener() {} };
   const tab = await importWithFakes('src/features/planner/timerSaves.js', {
     react: { useSyncExternalStore: (_subscribe, read) => read() },
-    ...(fakes ?? { '/timerRecords': { findTimerRecord: find, saveTimerRecord: save, previewTimerRecord: async (_uid, data) => data, watchOverlaps: () => () => {}, watchTimerRecord: (_uid, _timer, onState, onError) => {
+    ...(fakes ?? { '/timerRecords': { findTimerRecord: find, saveTimerRecord: save, previewTimerRecord: async (_uid, data) => data, watchOverlaps: () => () => {}, pendingWritesSettled: sent, watchTimerRecord: (_uid, _timer, onState, onError) => {
       const watch = { onState, onError, stopped: false }; watches.push(watch); return () => { watch.stopped = true; };
     } } }),
   });
@@ -237,6 +237,55 @@ test('4. 바로 거절된 뒤 정지한 화면에서 다시 저장해도 그사�
   await tab.sendTimerRecord(UID, data, async value => { sent.push(value.segments); });
   assert.deepEqual([sent, tab.items().length], [[[null, data.segments[1]]], 0]);
   tab.close();
+});
+
+test('5. 확인하지 못한 기록을 버려도 보내는 중인 쓰기가 남아 있으면 결과가 나올 때까지 설치 종료를 막는다', async () => {
+  const data = newRecord(); seed(data);
+  let state = 'queued', settle;
+  const tab = await openTab({ find: async () => state, sent: () => new Promise(resolve => { settle = resolve; }) });
+  await settled();
+  tab.watches[0].onError(Error('permission-denied')); await settled();
+  tab.discardTimerSave(tab.items()[0]); await settled();
+  assert.deepEqual([tab.items().map(item => [item.status, item.alert]), tab.guard()], [[['queued', false]], [false, true]]);
+  settle(); await settled();
+  assert.deepEqual([tab.items().length, kept(data), tab.guard()], [0, null, [false, false]]);
+  tab.close();
+
+  // 보내는 중인 쓰기가 없으면 바로 버린다.
+  const other = newRecord(); seed(other); state = null;
+  const next = await openTab({ find: async (_uid, _timer, options) => { if (options?.server) throw Error('unavailable'); return state; } }); await settled();
+  assert.deepEqual(next.statuses(), ['unverified']);
+  next.discardTimerSave(next.items()[0]); await settled();
+  assert.deepEqual([next.items().length, kept(other)], [0, null]);
+  next.close();
+});
+
+test('6. 서버 조회가 끝나지 않으면 기한 뒤에 알리고, 확인 중에도 다시 확인할 수 있다', async t => {
+  const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const data = newRecord(); seed(data);
+  let asked = 0, answer = () => new Promise(() => {});
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tab = await openTab({ find: async (_uid, _timer, options) => { if (!options?.server) return null; asked += 1; return answer(); } });
+  await flush();
+  assert.deepEqual([tab.statuses(), asked], [['checking'], 1]);
+  t.mock.timers.tick(10000); await flush();
+  assert.deepEqual([tab.statuses(), tab.items()[0].alert, tab.guard()], [['unverified'], true, [false, true]]);
+  tab.recheckTimerSave(tab.items()[0]); await flush();
+  answer = async () => 'synced';
+  tab.recheckTimerSave(tab.items()[0]); await flush();
+  assert.deepEqual([asked, tab.items().length, kept(data)], [3, 0, null]);
+  tab.close();
+});
+
+test('6. 기기 캐시 확인이 한 번 실패해도 다시 읽어 저장 중에서 풀린다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let reads = 0, queued = false;
+  const { commitTimer } = await importWithFakes('src/features/planner/timerCommit.js', { 'firebase/firestore': {
+    getDocFromCache: async () => { reads += 1; if (reads === 1) throw Error('unavailable'); return { metadata: { hasPendingWrites: true } }; },
+  } });
+  void commitTimer({ commit: () => new Promise(() => {}) }, 'ref', () => { queued = true; });
+  await new Promise(resolve => setImmediate(resolve)); t.mock.timers.tick(5000); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual([reads, queued], [2, true]);
 });
 
 test('켜 둔 타이머: 화면이 사라지면 묻고, 이어서 켜면 같은 잠금으로 잇는다', async () => {

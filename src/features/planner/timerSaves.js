@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { publishTimerSaves } from './runningTimer';
 import { excludeStudyTime } from './controlTime.mjs';
 import { forgetTimer, keepTimer, listKeptTimers, lockTimer, parseRecordId, pendingOverlaps, readKeptTimer } from './timerKeeper';
-import { findTimerRecord, previewTimerRecord, saveTimerRecord, watchOverlaps, watchTimerRecord } from './timerRecords';
+import { findTimerRecord, pendingWritesSettled, previewTimerRecord, saveTimerRecord, watchOverlaps, watchTimerRecord } from './timerRecords';
 
 // 기록·통제 타이머(휴식 포함) 하나하나의 상태와 처리권을 정하는 유일한 곳. 종료 보호·화면 안내·복구 창은 모두 이 목록만 읽는다.
 //   running    켜짐
@@ -15,6 +15,7 @@ import { findTimerRecord, previewTimerRecord, saveTimerRecord, watchOverlaps, wa
 // 끝난 기록(서버가 받음, 사용자가 버리거나 지움)은 목록에서 빠지고, 기기 사본도 그때만 지운다.
 // 잠금(lock)은 상태가 바뀌어도 그대로 두고 목록에서 뺄 때만 놓는다.
 const SAVE_WAIT_MS = 4000;
+const CHECK_WAIT_MS = 10000; // 서버·캐시 조회 하나를 기다리는 시간. 넘으면 확인 실패로 본다.
 const items = new Map(); // id → { id, uid, status, data, kept, alert, save, lock, op, unwatch }
 //   data: { startTs, control, metadata, segments } + 겹쳐 뺀 시간 { source, cut, taken }(timerKeeper), kept: 기기 사본이 지금 값과 같은지, alert: 실패를 정지한 화면이 아니라 TimerSaveAlert가 알릴지
 //   op: 지금 이 상태를 만든 작업. 늦게 끝난 옛 작업이 새 상태를 덮지 않게 비교한다.
@@ -172,6 +173,11 @@ async function send(uid, data, save) {
   return result;
 }
 
+function lookUp(...args) {
+  let timer;
+  const late = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error('timer-check-timeout')), CHECK_WAIT_MS); });
+  return Promise.race([findTimerRecord(...args), late]).finally(() => clearTimeout(timer));
+}
 // 앱을 다시 켜서 찾은 기록이 어떻게 됐는지 알아본다. 이 기기 캐시에 없는 것만으로는 거절로 보지 않고 서버에 묻는다.
 async function check(id) {
   const item = reread(id);
@@ -179,8 +185,8 @@ async function check(id) {
   const { uid, data } = item, op = Symbol('check');
   if (data.segments && !hasSegments(data)) { settle(id); return; }
   update(id, { status: 'checking', data, op });
-  let state = await findTimerRecord(uid, data).catch(() => null);
-  if (!state && data.segments) state = await findTimerRecord(uid, data, { server: true }).catch(() => 'unknown');
+  let state = await lookUp(uid, data).catch(() => null);
+  if (!state && data.segments) state = await lookUp(uid, data, { server: true }).catch(() => 'unknown');
   const mine = () => items.get(id)?.op === op;
   const answer = next => {
     if (!mine() || next === 'queued') return;
@@ -202,7 +208,20 @@ export function recheckTimerSave(item) { if (owned(item)) void check(item.id); }
 export async function retryTimerSave(item) {
   if (owned(item)) await sendTimerRecord(item.uid, item.data, item.save);
 }
-export function discardTimerSave(item) { if (owned(item)) finish(item.id, item.uid, item.data); }
+// 확인 실패한 기록은 쓰기가 아직 보내는 중일 수 있다. 버려도 그 전송은 취소되지 않으므로, 결과가 나올 때까지 조용히 지켜보며 설치 종료를 막는다.
+export async function discardTimerSave(item) {
+  if (!owned(item)) return;
+  const { id, uid, data } = item, { status, op } = items.get(id);
+  if (status === 'unverified' && await lookUp(uid, data).catch(() => null) === 'queued') {
+    if (items.get(id)?.op !== op) return;
+    const watching = Symbol('discard');
+    update(id, { status: 'queued', op: watching, alert: false });
+    await pendingWritesSettled().catch(() => {});
+    if (items.get(id)?.op === watching) finish(id, uid, data);
+    return;
+  }
+  if (items.get(id)?.op === op) finish(id, uid, data);
+}
 
 // 켜 둔 타이머를 기기에 남기고 켜져 있던 시각을 이어 적는다. 돌려받은 함수는 타이머 화면이 사라지거나 정지할 때 부른다.
 // 정지하지 않은 채 화면이 사라졌으면 어떻게 할지 묻는다.

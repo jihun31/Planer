@@ -53,6 +53,7 @@ export const watchOverlaps=(uid,timer,onSettled)=>{
   return()=>overlaps.delete(check);
 };
 export const watchTimerRecord=(uid,timer,onState,onError)=>{watches.set(timer.startTs,{uid,timer,onState,onError});return()=>watches.delete(timer.startTs);};
+export const pendingWritesSettled=()=>new Promise(()=>{});
 const usePreview=(uid,control)=>{
   const own=control?controlActivities:studyActivities;
   return {activities:own,allActivities:own,blocks:[],oppositeBlocks:[],oppositeActivities:control?studyActivities:controlActivities,loading:false,error:null,

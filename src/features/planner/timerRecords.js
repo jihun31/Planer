@@ -1,4 +1,4 @@
-import { collection, getDocsFromCache, getDocsFromServer, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, getDocsFromCache, getDocsFromServer, onSnapshot, query, waitForPendingWrites, where } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { readStudyBlocks, readStudyBlocksSoon, saveControlTimer } from './controlService';
 import { excludeStudyTime } from './controlTime.mjs';
@@ -54,6 +54,9 @@ export const findTimerRecord = async (uid, timer, { server = false } = {}) =>
 // 보내는 중인 기록이 서버에 닿았는지(synced) 거절돼 되돌아갔는지(null) 지켜본다. 지켜볼 수 없게 되면 onError를 부른다.
 export const watchTimerRecord = (uid, timer, onState, onError) => onSnapshot(recordQuery(uid, timer), { includeMetadataChanges: true },
   snap => onState(recordState(uid, timer, snap)), onError);
+
+// 지금 이 기기에서 보내는 중인 쓰기가 모두 받아들여지거나 거절되면 끝난다.
+export const pendingWritesSettled = () => waitForPendingWrites(db);
 
 // 잠정으로 뺀 시간의 상대 기록들이 모두 정해지면 onSettled(거절돼 사라진 것들)을 부른다. 지켜볼 수 없게 되면 onError를 부른다.
 // 이 기기의 캐시에 없는 것만으로는 거절로 보지 않고, 서버와 맞춘 목록(fromCache가 아님)에도 없어야 사라진 것으로 본다.
