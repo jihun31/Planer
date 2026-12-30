@@ -54,6 +54,7 @@ export function openSeasonBoard(uid, { show, report }) {
   let stamp = null; // null이면 아직 보드를 받지 못했다
   let connected = false;
   let saving = false;
+  let unread = false; // 기기에 적힌 작업을 읽지 못했다. 다음에 보낼 때 다시 읽는다
   let askedAgain = false; // 보내는 동안 다시 보내라는 요청이 왔다
   let closed = false;
   let retry;
@@ -76,8 +77,9 @@ export function openSeasonBoard(uid, { show, report }) {
     try { if (edit.key) localStorage.removeItem(edit.key); } catch { /* settled가 이 탭에서 다시 보내는 것을 막는다 */ }
   };
 
-  // 기기에 적힌 작업에 맞춘다. 기기를 읽지 못하면 가진 것을 그대로 둔다.
+  // 기기에 적힌 작업에 맞춘다. 기기를 읽지 못하면 가진 것을 그대로 둔다. 달라졌으면 보낼 것이 없어도 화면을 다시 계산한다.
   const catchUp = () => {
+    const before = [...edits];
     try {
       const keys = keptKeys(uid);
       for (const edit of edits.filter(({ key }) => key && !keys.includes(key))) { remove(edit); release(edit); }
@@ -88,7 +90,9 @@ export function openSeasonBoard(uid, { show, report }) {
         else report('refused');
       }
       edits.sort((a, b) => a.at - b.at);
-    } catch { /* 다음에 보낼 때 다시 읽는다 */ }
+      unread = false;
+    } catch { unread = true; }
+    if (before.length !== edits.length || before.some((edit, i) => edit !== edits[i])) refresh();
   };
 
   // 서버에 닿지 못했다. 기기에 적은 작업은 부른 쪽을 풀어 주고, 연결이 있어야 하는 작업은 아직 보내지 않았으면 돌려보낸다.
@@ -97,6 +101,7 @@ export function openSeasonBoard(uid, { show, report }) {
       const { serverOnly } = edit.change;
       if (edit.key) release(edit);
       else if (edit.needsServer && (edit.maybeSaved || (edit.sending && !serverOnly))) {
+        edit.unsure = true;
         report('unsure');
         if (!serverOnly) release(edit);
       } else if (edit.needsServer && !edit.sending) {
@@ -148,13 +153,13 @@ export function openSeasonBoard(uid, { show, report }) {
         if (edit.released) report('refused');
         else edit.reject(err);
       }
-      if (edit.needsServer && edit.maybeSaved) clearProblem('unsure');
+      if (edit.unsure) clearProblem('unsure');
     }
   };
 
   const save = async () => {
     askedAgain = saving;
-    if (saving || closed || !connected || !edits.length) return;
+    if (saving || closed || !connected || !(edits.length || unread)) return;
     saving = true;
     clearTimeout(retry);
     try { await inTurn(uid, sendAll); } finally { saving = false; }

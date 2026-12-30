@@ -29,7 +29,7 @@ const cases = {
   addQuest: [{ form, today }, b => [b.activeQuests[1].title, b.activeQuests[1].subquests.length, b.activeQuests[1].rewardXp, b.activeQuests[1].emoji, b.activeQuests[1].dueDate, b.skillBook.s1[0].items.length], ['새 퀘스트', 2, 160, '📘', '2026-12-31', 2]],
   editQuest: [{ questId: 'q1', form: { ...form, statId: '__new__', newStatName: '투자' }, today }, b => [b.activeQuests[0].title, b.stats.length, b.activeQuests[0].color], ['새 퀘스트', 4, '#222222'], { questId: '없음' }],
   deleteQuest: [{ questId: 'q1' }, b => b.activeQuests.length, 0],
-  completeQuest: [{ questId: 'q1', finalLabel: '1 / 1 완료', today }, b => [b.activeQuests.length, b.completedQuests[1].finalLabel, b.completedQuests[1].completedAt, b.stats[0].xp], [0, '1 / 1 완료', today, 120], { questId: '없음' }],
+  completeQuest: [{ questId: 'q1', finalLabel: '1 / 1 완료', today }, b => [b.activeQuests.length, b.completedQuests[1].finalLabel, b.completedQuests[1].completedAt, b.stats[0].xp], [0, '0 / 1 완료', today, 120], { questId: '없음' }],
   restoreQuest: [{ questId: 'q0' }, b => [b.activeQuests.map(q => q.id), b.completedQuests.length], [['q1', 'q0'], 0], { questId: '없음' }],
   shareQuest: [{ questId: 'q1', shared: true }, b => b.sharedQuestIds, ['q1']],
   addSubquest: [{ questId: 'q1', title: '2강' }, b => b.activeQuests[0].subquests.map(s => s.title), ['1강', '2강'], { questId: '없음' }],
@@ -101,4 +101,12 @@ test('같은 순간에 만든 작업도 새 항목의 id가 겹치지 않고, �
   assert.deepEqual(['startFirstSeason', 'closeSeason', 'updateSeason', 'addQuest'].map(type => seasonEdit(type).serverOnly), [true, true, false, false]);
   assert.throws(() => seasonEdit('없는 작업'));
   assert.throws(() => seasonEdit('addVaultItem')(board), '값이 빠진 작업이 빈 항목을 만들면 안 된다');
+});
+
+test('시즌 완료 문구: 체크리스트는 지금 보드의 단계로 세고, 기록 시간·매체는 화면이 계산한 문구를 쓴다', () => {
+  const complete = (mode, done) => seasonEdit('completeQuest', { questId: 'q1', finalLabel: '12 / 20시간', today })(
+    normalizeSeasonBoard({ ...board, activeQuests: [{ ...board.activeQuests[0], mode, subquests: [{ id: 'a', title: '1강', done }] }] }),
+  ).completedQuests[1].finalLabel;
+  assert.deepEqual([complete('check', true), complete('check', false), complete('record', true), complete('media', true)],
+    ['1 / 1 완료', '0 / 1 완료', '12 / 20시간', '12 / 20시간']);
 });

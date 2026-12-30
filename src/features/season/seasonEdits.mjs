@@ -11,6 +11,7 @@ import {
   addStat,
   applyStatXp,
   completeLinkedMilestone,
+  computeQuestProgress,
   convertStatToSingle,
   deleteMilestone,
   deleteSubSkill,
@@ -126,6 +127,7 @@ const EDITS = {
     return patchQuest(base, args.questId, q => ({ ...q, ...fields }));
   }),
   deleteQuest: (board, { questId }) => ({ ...board, activeQuests: without(board.activeQuests, questId) }),
+  // finalLabel: 화면이 계산한 완료 문구. 기록 시간·매체는 보드에 없는 자료라 그대로 쓰고, 체크리스트는 화면과 달라졌을 수 있어 이 보드의 단계로 센다.
   completeQuest(board, { questId, finalLabel, today }) {
     const quest = board.activeQuests.find(q => q.id === questId);
     if (!quest) return has(board.completedQuests, questId) ? board : null;
@@ -133,7 +135,7 @@ const EDITS = {
       ...completeLinkedMilestone(board, questId),
       stats: applyStatXp(board.stats, quest.statId, quest.rewardXp ?? 80).stats,
       activeQuests: without(board.activeQuests, questId),
-      completedQuests: [...board.completedQuests, { ...quest, completedAt: today, finalLabel }],
+      completedQuests: [...board.completedQuests, { ...quest, completedAt: today, finalLabel: ['record', 'media'].includes(quest.mode) ? finalLabel : computeQuestProgress(quest).label }],
     };
   },
   restoreQuest(board, { questId }) {

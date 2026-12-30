@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { importService } from './helpers/fake-modules.mjs';
 import { createHookRuntime } from './helpers/hook-runtime.mjs';
 import { seasonEdit } from '../src/features/season/seasonEdits.mjs';
-import { normalizeSeasonBoard, SUBQUEST_XP, syncStatRecords } from '../src/features/season/seasonModel.mjs';
+import { computeQuestProgress, normalizeSeasonBoard, SUBQUEST_XP, syncStatRecords } from '../src/features/season/seasonModel.mjs';
 
 const BOARD = 'seasonBoards/alice';
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -473,6 +473,35 @@ test('기기에 적을 수 없는데 보내다가 끊기면: 못 보냈으면 �
   device.close();
 });
 
+test('기기에 적을 수 없는 변경을 보내는 중에 끊겨 확인 중으로 알렸어도, 저장됐다는 답이 오면 안내를 지운다', async () => {
+  fullDisk();
+  const server = createServer(), device = await connectedDevice(server);
+  let answer;
+  device.stuck = new Promise(resolve => { answer = resolve; });
+  const saved = device.check();
+  await settle();
+  device.receive({ fromCache: true });
+  assert.equal(device.use().problem, 'unsure');
+  await saved;
+  answer();
+  await settle();
+  assert.deepEqual([subDone(server.board()), subDone(device.use().board), device.use().problem], [true, true, null]);
+  device.close();
+});
+
+test('앱을 켤 때 기기를 읽지 못했어도, 다음에 연결되면 새 변경 없이 다시 읽어 보낸다', async () => {
+  const server = createServer(), before = await openDevice(server);
+  before.disconnect();
+  await before.addVault('적어 둠');
+  before.close();
+  globalThis.localStorage = { ...workingStorage, length: disk.size, getItem() { throw new Error('읽기 실패'); } };
+  const device = await openDevice(server);
+  globalThis.localStorage = workingStorage;
+  await device.connect();
+  assert.deepEqual([vault(server.board()), vault(device.use().board), waiting()], [['기타', '적어 둠'], ['기타', '적어 둠'], 0]);
+  device.close();
+});
+
 test('기기에서 읽거나 지우지 못해도 적어 둔 것을 버리거나 되풀이해 보내지 않는다', async () => {
   const server = createServer(), before = await openDevice(server);
   before.disconnect();
@@ -577,6 +606,56 @@ test('할 일 저장이 거절되면 단계와 XP를 그대로 두고, 할 일�
     assert.equal(subDone(device.use().board), false);
     device.close();
   }
+});
+
+// 화면의 목표 탭처럼, 지금 보이는 퀘스트로 완료 문구를 만들어 시즌 완료로 기록한다.
+const completeQuest = device => device.save('completeQuest', { questId: 'q1', finalLabel: computeQuestProgress(device.use().board.activeQuests[0]).label, today: '2026-12-30' });
+const completed = board => board.completedQuests.map(quest => [quest.finalLabel, quest.subquests[0].done, xp(board)]);
+
+test('체크한 할 일이 거절되면, 뒤이어 한 시즌 완료 기록도 실제 단계 수로 남는다', async () => {
+  for (const [task, expected] of [[undefined, ['0 / 2 완료', false, 80]], [{ completed: false, updatedAt: 'a' }, ['1 / 2 완료', true, 80 + SUBQUEST_XP]]]) {
+    const server = createServer(), device = await connectedDevice(server);
+    device.disconnect();
+    device.checkTask();
+    await completeQuest(device);
+    assert.deepEqual(completed(device.use().board), [['1 / 2 완료', true, 80 + SUBQUEST_XP]], '연결 전에는 체크한 대로 보인다');
+    if (task) server.docs['tasks/t1'] = task; // 없으면 연결하기 전에 할 일을 지운 것이다
+    await device.connect();
+    assert.deepEqual([completed(server.board()), completed(device.use().board)], [[expected], [expected]]);
+    device.close();
+  }
+});
+
+test('두 탭: 다른 탭이 먼저 처리한 결과가 다음 저장 없이도 화면에 나오고, 이어서 한 완료 기록도 맞다', async () => {
+  const server = createServer(), a = await connectedDevice(server);
+  a.disconnect();
+  a.checkTask();
+  await settle();
+  const b = await openDevice(server);
+  await b.connect(); // 지운 할 일이라 적용하지 않는다
+  assert.deepEqual([subDone(a.use().board), waiting()], [true, 0]);
+  await a.connect();
+  for (const board of [server.board(), a.use().board, b.use().board]) assert.deepEqual([subDone(board), xp(board)], [false, 0]);
+
+  await completeQuest(a);
+  b.receive();
+  for (const board of [server.board(), a.use().board, b.use().board]) assert.deepEqual(completed(board), [['0 / 2 완료', false, 80]]);
+  a.close();
+  b.close();
+});
+
+test('두 탭: 다른 탭이 체크와 해제를 먼저 처리해도 XP가 두 화면과 서버에서 같다', async () => {
+  const server = createServer(), a = await connectedDevice(server);
+  a.disconnect();
+  await a.check(true);
+  await a.check(false);
+  const b = await openDevice(server);
+  await b.connect();
+  await a.connect();
+  for (const board of [server.board(), a.use().board, b.use().board]) assert.deepEqual([subDone(board), xp(board)], [false, SUBQUEST_XP]);
+  assert.equal(server.commits, 2);
+  a.close();
+  b.close();
 });
 
 // ===== 시즌이 바뀐 뒤 도착한 작업 =====
