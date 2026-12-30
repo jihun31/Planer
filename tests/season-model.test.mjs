@@ -9,6 +9,7 @@ import {
   canRankUp,
   completedCount,
   completeLinkedMilestone,
+  completeQuest,
   computeQuestProgress,
   computeRaidStudyDamage,
   computeRaidSyncPatch,
@@ -22,14 +23,17 @@ import {
   milestonePts,
   questDifficultyXp,
   linkQuestToSkill,
+  moveQuestToVault,
   moveStatOrder,
   normalizeSeasonBoard,
+  promoteVaultItem,
   raidPaceGuide,
   rankLabel,
   rankReqPts,
   rankTier,
   rankTitle,
   rankUpStat,
+  restoreCompletedQuest,
   seasonRecord,
   seasonTimeMetrics,
   setMilestoneDone,
@@ -440,4 +444,25 @@ test('시즌 마무리: 결산은 기록으로 남고, 다음 시즌은 시즌 �
   assert.deepEqual(next.activeQuests.map(q => [q.id, q.dueDate]), [['keep', '2027-02-28'], ['later', '2027-01-10']]);
   assert.deepEqual(next.vault.map(v => v.title), ['기존', 'drop']);
   assert.deepEqual(next.sharedQuestIds, ['keep']);
+});
+
+test('퀘스트 완료·보관·복구·승격은 다른 기기에서 먼저 했으면 보드를 그대로 둬 두 번 적용하지 않는다', () => {
+  const board = normalizeSeasonBoard({
+    season: { number: 1, endDate: '2027-02-28' },
+    stats: [{ id: 's1', name: '공부', emoji: '📚', color: '#111111', kind: 'multi', rankIdx: 1, xp: 0, seasonXp: 0 }],
+    activeQuests: [{ id: 'q1', title: '강의', statId: 's1', rewardXp: 120, subquests: [{ id: 'a', done: true }] }],
+    vault: [{ id: 'v1', title: '기타', statId: 's1' }],
+  });
+  const done = completeQuest(board, 'q1', {}, '2026-12-31');
+  assert.deepEqual([done.stats[0].xp, done.activeQuests, done.completedQuests[0].id, done.completedQuests[0].completedAt], [120, [], 'q1', '2026-12-31']);
+  assert.equal(completeQuest(done, 'q1', {}, '2026-12-31'), done);
+  const restored = restoreCompletedQuest(done, 'q1');
+  assert.deepEqual([restored.activeQuests.map(q => q.id), restored.completedQuests], [['q1'], []]);
+  assert.equal(restoreCompletedQuest(restored, 'q1'), restored);
+  const moved = moveQuestToVault(board, 'q1', 7);
+  assert.deepEqual([moved.activeQuests, moved.vault.map(v => v.id)], [[], ['v1', 'v-7']]);
+  assert.equal(moveQuestToVault(moved, 'q1', 8), moved);
+  const promoted = promoteVaultItem(board, 'v1', { tier: 'side', today: '2026-12-31', now: 9 });
+  assert.deepEqual([promoted.vault, promoted.activeQuests[1].id, promoted.activeQuests[1].tier, promoted.activeQuests[1].dueDate, promoted.activeQuests[1].color], [[], 'q-9', 'side', '2027-02-28', '#111111']);
+  assert.equal(promoteVaultItem(promoted, 'v1', { tier: 'main', today: '2026-12-31', now: 10 }), promoted);
 });

@@ -43,6 +43,15 @@ const MAX_PROMOTIONS = 100;
 
 const isPlainObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const nonNegative = v => Math.max(0, Number(v) || 0);
+
+// 보드 데이터가 같은 내용인지. Firestore가 돌려주는 필드 순서는 저장한 순서와 다를 수 있다.
+export function sameData(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && sameData(a[key], b[key]));
+}
+
 const round1 = v => Math.round(v * 10) / 10;
 
 // ===== 마비노기식 역순 랭크 · 수련치(pt) =====
@@ -266,7 +275,8 @@ export function applyStatXp(stats, statId, delta) {
 // 퀘스트의 세부 단계 하나를 완료·해제한 보드. 완료하면 퀘스트의 능력치에 5 XP를 준다. 퀘스트가 없으면 그대로다.
 export function setSubquestDone(board, questId, subId, nextDone) {
   const quest = board.activeQuests.find(q => q.id === questId);
-  if (!quest) return board;
+  const sub = quest?.subquests?.find(s => s.id === subId);
+  if (!sub || Boolean(sub.done) === nextDone) return board; // 다른 기기가 먼저 완료했으면 XP를 또 주지 않는다
   const { stats } = nextDone ? applyStatXp(board.stats, quest.statId, SUBQUEST_XP) : { stats: board.stats };
   return {
     ...board,
@@ -289,9 +299,10 @@ const mapStat = (board, statId, fn) => ({ ...board, stats: board.stats.map(s => 
 
 const withXp = (board, statId, delta) => ({ ...board, stats: applyStatXp(board.stats, statId, delta).stats });
 
-export function addStat(board, { name, emoji, color, kind }) {
+// 저장할 때 같은 변경을 최신 보드에 다시 적용하므로(useSeasonBoard), 새 항목의 id는 부르는 쪽이 한 번 정한 now로 만든다.
+export function addStat(board, { name, emoji, color, kind }, now = Date.now()) {
   const stat = {
-    id: `stat-${Date.now()}`,
+    id: `stat-${now}`,
     emoji: (emoji || '').trim() || '✨',
     name: name.trim(),
     color: color || STAT_PALETTE[board.stats.length % STAT_PALETTE.length],
@@ -330,8 +341,8 @@ export function moveStatOrder(board, statId, delta) {
   return { ...board, stats: board.stats.map(s => (s.archived ? s : order[i++])) };
 }
 
-export function addSkill(board, statId, icon, name) {
-  const skill = createSkill(icon, name, Date.now());
+export function addSkill(board, statId, icon, name, now = Date.now()) {
+  const skill = createSkill(icon, name, now);
   return { skill, board: { ...board, skillBook: { ...board.skillBook, [statId]: [...(board.skillBook?.[statId] || []), skill] } } };
 }
 
@@ -380,8 +391,8 @@ export function syncStatRecords(board, blocks) {
   return next;
 }
 
-export function addMilestone(board, statId, skillId, title, difficulty) {
-  const item = { id: `mi-${Date.now()}`, title, difficulty: clampDifficulty(difficulty), completed: false };
+export function addMilestone(board, statId, skillId, title, difficulty, now = Date.now()) {
+  const item = { id: `mi-${now}`, title, difficulty: clampDifficulty(difficulty), completed: false };
   return mapSkill(board, statId, skillId, sk => ({ ...sk, items: [...sk.items, item] }));
 }
 
@@ -436,12 +447,12 @@ export function isItemLinkedActive(item, activeQuests) {
 }
 
 // 이정표를 이번 시즌 메인/사이드 퀘스트로 올린다.
-export function launchMilestoneQuest(board, { statId, skillId, itemId, tier, today }) {
+export function launchMilestoneQuest(board, { statId, skillId, itemId, tier, today, now = Date.now() }) {
   const stat = board.stats.find(s => s.id === statId);
   const skill = board.skillBook?.[statId]?.find(sk => sk.id === skillId);
   const item = skill?.items.find(it => it.id === itemId);
   if (!stat || !item || isItemLinkedActive(item, board.activeQuests)) return board;
-  const id = `q-skill-${Date.now()}`;
+  const id = `q-skill-${now}`;
   const quest = {
     id,
     tier,
@@ -483,7 +494,7 @@ export function linkedSkillOf(board, questId) {
 }
 
 // 퀘스트를 하위 스킬에 연결한다: 연결된 이정표를 그 스킬로 옮기거나, 없으면 퀘스트 이름으로 새 이정표를 만든다. skillId가 비면 연결만 끊고 이정표는 남긴다.
-export function linkQuestToSkill(board, { questId, title, statId, skillId, difficulty }) {
+export function linkQuestToSkill(board, { questId, title, statId, skillId, difficulty, now = Date.now() }) {
   const cur = linkedSkillOf(board, questId);
   if (cur && cur.statId === statId && cur.skillId === skillId) return board;
   let next = board;
@@ -494,12 +505,13 @@ export function linkQuestToSkill(board, { questId, title, statId, skillId, diffi
     }));
   }
   if (!skillId) return next;
-  const item = cur?.item || { id: `mi-${Date.now()}`, title, difficulty: clampDifficulty(difficulty), completed: false, questId };
+  const item = cur?.item || { id: `mi-${now}`, title, difficulty: clampDifficulty(difficulty), completed: false, questId };
   const moved = mapSkill(next, statId, skillId, sk => ({ ...sk, items: [...sk.items, item] }));
   return moved === next ? board : moved;
 }
 
 // 퀘스트를 시즌 완료로 기록하면 연결된 이정표도 현재 랭크에서 달성한 것으로 표시한다(XP는 퀘스트 보상으로 이미 받는다).
+/** @public 테스트가 직접 불러 쓴다 */
 export function completeLinkedMilestone(board, questId) {
   const cur = linkedSkillOf(board, questId);
   if (!cur || cur.item.completed) return board;
@@ -620,17 +632,71 @@ export function seasonRecord(board, progressCtx, today) {
   };
 }
 
-export const questToVaultItem = (quest, id) => ({
+const questToVaultItem = (quest, id) => ({
   id, title: quest.title, statId: quest.statId || '', emoji: quest.emoji || '🎯', color: quest.color || NEUTRAL_QUEST_COLOR,
 });
 
 // 다음 시즌을 시작한다. 완료 기록·시즌 XP·승급 기록은 비우고, 분야 레벨과 스킬 도감은 그대로 둔다.
-export function startNextSeason(board, { title, startDate, endDate, focusStatIds, compass, vaultQuestIds }) {
+// 아래 네 함수는 대상이 이미 옮겨졌으면(다른 기기에서 먼저 했으면) 보드를 그대로 돌려줘, 퀘스트나 XP가 두 번 들어가지 않게 한다.
+export function completeQuest(board, questId, progressCtx, today) {
+  const quest = board.activeQuests.find(q => q.id === questId);
+  if (!quest) return board;
+  return {
+    ...completeLinkedMilestone(board, questId),
+    stats: applyStatXp(board.stats, quest.statId, quest.rewardXp ?? 80).stats,
+    activeQuests: board.activeQuests.filter(q => q.id !== questId),
+    completedQuests: [...board.completedQuests, { ...quest, completedAt: today, finalLabel: computeQuestProgress(quest, progressCtx).label }],
+  };
+}
+
+export function restoreCompletedQuest(board, questId) {
+  const quest = board.completedQuests.find(q => q.id === questId);
+  if (!quest) return board;
+  return {
+    ...board,
+    completedQuests: board.completedQuests.filter(q => q.id !== questId),
+    activeQuests: [...board.activeQuests, quest],
+  };
+}
+
+export function moveQuestToVault(board, questId, now) {
+  const quest = board.activeQuests.find(q => q.id === questId);
+  if (!quest) return board;
+  return {
+    ...board,
+    activeQuests: board.activeQuests.filter(q => q.id !== questId),
+    vault: [...board.vault, questToVaultItem(quest, `v-${now}`)],
+  };
+}
+
+export function promoteVaultItem(board, itemId, { tier, today, now }) {
+  const item = board.vault.find(v => v.id === itemId);
+  if (!item) return board;
+  const st = activeStatsOf(board.stats).find(s => s.id === item.statId);
+  return {
+    ...board,
+    vault: board.vault.filter(v => v.id !== itemId),
+    activeQuests: [...board.activeQuests, {
+      id: `q-${now}`,
+      tier,
+      statId: st?.id || '',
+      emoji: item.emoji || st?.emoji || '🎯',
+      color: item.color || st?.color || NEUTRAL_QUEST_COLOR,
+      title: item.title,
+      mode: 'check',
+      rewardXp: 80,
+      startDate: today,
+      dueDate: board.season?.endDate || '',
+      subquests: [],
+    }],
+  };
+}
+
+export function startNextSeason(board, { title, startDate, endDate, focusStatIds, compass, vaultQuestIds, now = Date.now() }) {
   const old = board.season;
   const toVault = new Set(vaultQuestIds);
   const kept = board.activeQuests.filter(q => !toVault.has(q.id));
   const keptIds = new Set(kept.map(q => q.id));
-  const seed = Date.now();
   return {
     ...board,
     season: { number: (old.number || 1) + 1, title, startDate, endDate, focusStatIds, compass: normalizeCompass(compass) },
@@ -645,7 +711,7 @@ export function startNextSeason(board, { title, startDate, endDate, focusStatIds
     })),
     vault: [
       ...board.vault,
-      ...board.activeQuests.filter(q => toVault.has(q.id)).map((q, idx) => questToVaultItem(q, `v-${seed}-${idx}`)),
+      ...board.activeQuests.filter(q => toVault.has(q.id)).map((q, idx) => questToVaultItem(q, `v-${now}-${idx}`)),
     ],
     sharedQuestIds: board.sharedQuestIds.filter(id => keptIds.has(id)),
   };

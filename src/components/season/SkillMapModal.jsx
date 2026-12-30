@@ -167,8 +167,8 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     e.preventDefault();
     if (!statDraft.name.trim()) return;
     let created = null;
-    const ok = await onUpdateBoard(prev => {
-      const res = addStat(prev, statDraft);
+    const ok = await onUpdateBoard((prev, now) => {
+      const res = addStat(prev, statDraft, now);
       created = res.stat;
       return setStatActivity(res.board, created.id, statDraft.activityId || '', today);
     });
@@ -249,8 +249,8 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     if (!name) return;
     const icon = subDraft.icon.trim() || '✨';
     let created = null;
-    const ok = await onUpdateBoard(prev => {
-      const res = addSkill(prev, st.id, icon, name);
+    const ok = await onUpdateBoard((prev, now) => {
+      const res = addSkill(prev, st.id, icon, name, now);
       created = res.skill;
       return res.board;
     });
@@ -312,7 +312,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
   };
 
   const handleLaunch = async (sk, it, tier) => {
-    const ok = await onUpdateBoard(prev => launchMilestoneQuest(prev, { statId: st.id, skillId: sk.id, itemId: it.id, tier, today }));
+    const ok = await onUpdateBoard((prev, now) => launchMilestoneQuest(prev, { statId: st.id, skillId: sk.id, itemId: it.id, tier, today, now }));
     if (!ok) return;
     onNotice?.(`📖 "${it.title}"을(를) 이번 시즌 ${tier === 'main' ? '메인' : '사이드'} 퀘스트로 올렸어요!`);
     onClose();
@@ -337,7 +337,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     e.preventDefault();
     const title = newItem.title.trim();
     if (!title) return;
-    const ok = await onUpdateBoard(prev => addMilestone(prev, st.id, sk.id, title, newItem.difficulty));
+    const ok = await onUpdateBoard((prev, now) => addMilestone(prev, st.id, sk.id, title, newItem.difficulty, now));
     if (ok) setNewItem(d => ({ ...d, title: '' }));
   };
 

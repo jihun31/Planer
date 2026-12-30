@@ -10,16 +10,17 @@ import {
   SUBQUEST_XP,
   activeStatsOf,
   addStat,
-  applyStatXp,
-  completeLinkedMilestone,
+  completeQuest,
   computeQuestProgress,
   difficultyOfXp,
   linkQuestToSkill,
   linkedSkillOf,
+  moveQuestToVault,
   normalizeSeasonBoard,
   questDaysLeft,
   questDifficultyXp,
-  questToVaultItem,
+  promoteVaultItem,
+  restoreCompletedQuest,
   seasonNo,
   seasonRecord,
   seasonTimeMetrics,
@@ -111,9 +112,11 @@ export default function SeasonTab({
   const [sForm, setSForm] = useState({ title: '', startDate: '', endDate: '', focusStatIds: [], compass: {} });
 
   // 저장이 실패하면 안내를 보이고 false를 돌려줘서, 호출한 쪽이 창을 닫거나 성공 안내를 띄우지 않게 한다.
-  const saveBoard = async (updater, toClosedSeason) => {
+  // change(보드, now): 최신 보드에 다시 적용돼도 결과가 같도록 새 항목의 id는 now로 만들고, 바꿀 대상이 이미 없으면 null을 돌려준다.
+  const saveBoard = async (change, toClosedSeason) => {
+    const now = Date.now();
     try {
-      await updateBoard(updater, toClosedSeason);
+      await updateBoard(prev => change(prev, now), toClosedSeason);
       setFailure('');
       return true;
     } catch {
@@ -166,10 +169,10 @@ export default function SeasonTab({
     e.preventDefault();
     if (!initForm.title.trim()) return;
     // 기존 분야가 없을 때만 기본 분야를 넣고, 분야마다 첫 스킬은 normalizeSeasonBoard가 만든다.
-    await saveBoard(prev => normalizeSeasonBoard({
+    await saveBoard(prev => (prev.season ? null : normalizeSeasonBoard({
       ...prev,
       season: {
-        number: (prev.season?.number || 0) + 1,
+        number: 1,
         title: initForm.title.trim(),
         startDate: initForm.startDate,
         endDate: initForm.endDate,
@@ -177,7 +180,7 @@ export default function SeasonTab({
         compass: initForm.compass,
       },
       stats: prev.stats.length ? prev.stats : initStats,
-    }));
+    })));
   };
 
   const openAddQuest = (defaultTier = 'main') => {
@@ -237,12 +240,14 @@ export default function SeasonTab({
   const handleSaveQuest = async e => {
     e.preventDefault();
     if (!qForm.title.trim()) return;
-    const saved = await saveBoard(prev => {
+    const editedId = questModal?.mode === 'edit' ? questModal.quest?.id : null;
+    const saved = await saveBoard((prev, now) => {
+      if (editedId && !prev.activeQuests.some(q => q.id === editedId)) return null;
       let base = prev;
       let statId = qForm.statId;
 
       if (statId === '__new__' && qForm.newStatName.trim()) {
-        const created = addStat(prev, { name: qForm.newStatName, emoji: qForm.newStatEmoji, color: qForm.newStatColor, kind: qForm.newStatKind });
+        const created = addStat(prev, { name: qForm.newStatName, emoji: qForm.newStatEmoji, color: qForm.newStatColor, kind: qForm.newStatKind }, now);
         statId = created.stat.id;
         base = setStatActivity(created.board, statId, qForm.newStatActivityId || '', today);
       }
@@ -252,13 +257,13 @@ export default function SeasonTab({
       const skill = st && base.skillBook?.[st.id]?.find(sk => sk.id === qForm.skillId);
       const emoji = skill?.icon || st?.emoji || '🎯';
       const color = st?.color || NEUTRAL_QUEST_COLOR;
-      const questId = questModal?.mode === 'edit' && questModal.quest ? questModal.quest.id : `q-${Date.now()}`;
-      base = linkQuestToSkill(base, { questId, title: qForm.title.trim(), statId: st?.id || '', skillId: skill?.id || '', difficulty: qForm.difficulty });
+      const questId = editedId || `q-${now}`;
+      base = linkQuestToSkill(base, { questId, title: qForm.title.trim(), statId: st?.id || '', skillId: skill?.id || '', difficulty: qForm.difficulty, now });
 
-      if (questModal?.mode === 'edit' && questModal.quest) {
+      if (editedId) {
         return {
           ...base,
-          activeQuests: base.activeQuests.map(q => (q.id === questModal.quest.id ? {
+          activeQuests: base.activeQuests.map(q => (q.id === editedId ? {
             ...q,
             tier: qForm.tier,
             statId: st?.id || '',
@@ -280,7 +285,7 @@ export default function SeasonTab({
         .split('\n')
         .map(s => s.trim())
         .filter(Boolean)
-        .map((title, idx) => ({ id: `sq-${Date.now()}-${idx}`, title, done: false }));
+        .map((title, idx) => ({ id: `sq-${now}-${idx}`, title, done: false }));
 
       const newQ = {
         id: questId,
@@ -349,11 +354,11 @@ export default function SeasonTab({
     e.preventDefault();
     const text = (subInputs[questId] || '').trim();
     if (!text) return;
-    const saved = await saveBoard(prev => ({
+    const saved = await saveBoard((prev, now) => ({
       ...prev,
       activeQuests: prev.activeQuests.map(q => (q.id === questId ? {
         ...q,
-        subquests: [...(q.subquests || []), { id: `sq-${Date.now()}`, title: text, done: false }],
+        subquests: [...(q.subquests || []), { id: `sq-${now}`, title: text, done: false }],
       } : q)),
     }));
     if (!saved) return;
@@ -373,27 +378,14 @@ export default function SeasonTab({
 
   const handleCompleteQuest = async quest => {
     const reward = quest.rewardXp ?? 80;
-    const prog = computeQuestProgress(quest, progressCtx);
-    const saved = await saveBoard(prev => {
-      const { stats } = applyStatXp(prev.stats, quest.statId, reward);
-      return {
-        ...completeLinkedMilestone(prev, quest.id),
-        stats,
-        activeQuests: prev.activeQuests.filter(q => q.id !== quest.id),
-        completedQuests: [...prev.completedQuests, { ...quest, completedAt: today, finalLabel: prog.label }],
-      };
-    });
+    const saved = await saveBoard(prev => completeQuest(prev, quest.id, progressCtx, today));
     if (!saved) return;
     onQuestActivity?.(Math.max(1, Math.round((reward / 40) * 2) / 2), `'${quest.title}' 완료`);
     showNotice(quest.statId ? `🏆 "${quest.title}" 시즌 완료 기록! (+${reward} XP)` : `🏆 "${quest.title}" 시즌 완료 기록!`);
   };
 
   const handleMoveToVault = async quest => {
-    const saved = await saveBoard(prev => ({
-      ...prev,
-      activeQuests: prev.activeQuests.filter(q => q.id !== quest.id),
-      vault: [...prev.vault, questToVaultItem(quest, `v-${Date.now()}`)],
-    }));
+    const saved = await saveBoard((prev, now) => moveQuestToVault(prev, quest.id, now));
     if (!saved) return;
     showNotice(`📦 "${quest.title}"을(를) 다음 시즌 보관함으로 옮겼어요.`);
   };
@@ -410,44 +402,23 @@ export default function SeasonTab({
   };
 
   const handleRestoreCompleted = async q => {
-    await saveBoard(prev => ({
-      ...prev,
-      completedQuests: prev.completedQuests.filter(x => x.id !== q.id),
-      activeQuests: [...prev.activeQuests, q],
-    }));
+    await saveBoard(prev => restoreCompletedQuest(prev, q.id));
   };
 
   const handleAddVault = async e => {
     e.preventDefault();
     if (!vaultTitle.trim()) return;
     const st = actStats[0];
-    const saved = await saveBoard(prev => ({
+    const saved = await saveBoard((prev, now) => ({
       ...prev,
-      vault: [...prev.vault, { id: `v-${Date.now()}`, title: vaultTitle.trim(), statId: st?.id || '', emoji: st?.emoji || '✨', color: st?.color || '#6366f1' }],
+      vault: [...prev.vault, { id: `v-${now}`, title: vaultTitle.trim(), statId: st?.id || '', emoji: st?.emoji || '✨', color: st?.color || '#6366f1' }],
     }));
     if (!saved) return;
     setVaultTitle('');
   };
 
   const handlePromoteVault = async (item, tier) => {
-    const st = actStats.find(s => s.id === item.statId);
-    await saveBoard(prev => ({
-      ...prev,
-      vault: prev.vault.filter(v => v.id !== item.id),
-      activeQuests: [...prev.activeQuests, {
-        id: `q-${Date.now()}`,
-        tier,
-        statId: st?.id || '',
-        emoji: item.emoji || st?.emoji || '🎯',
-        color: item.color || st?.color || NEUTRAL_QUEST_COLOR,
-        title: item.title,
-        mode: 'check',
-        rewardXp: 80,
-        startDate: today,
-        dueDate: prev.season?.endDate || '',
-        subquests: [],
-      }],
-    }));
+    await saveBoard((prev, now) => promoteVaultItem(prev, item.id, { tier, today, now }));
   };
 
   const openSeasonSettings = (target = true) => {
@@ -475,8 +446,9 @@ export default function SeasonTab({
   };
 
   const handleCloseSeason = async next => {
-    const { title } = board.season;
-    const saved = await saveBoard(prev => startNextSeason(prev, next), prev => seasonRecord(prev, progressCtx, today));
+    const { title, number } = board.season;
+    // 다른 기기에서 먼저 마무리했으면 새로 시작한 시즌까지 마무리하지 않는다.
+    const saved = await saveBoard((prev, now) => (prev.season?.number === number ? startNextSeason(prev, { ...next, now }) : null), prev => seasonRecord(prev, progressCtx, today));
     if (!saved) return;
     setCloseOpen(false);
     showNotice(`🏁 "${title}" 시즌을 마무리했어요. 결산에서 다시 볼 수 있어요.`);
