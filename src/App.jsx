@@ -3,7 +3,6 @@ import { subscribeScheduleSettings } from './features/planner/scheduleSettings';
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./features/auth/useAuth";
 import { useSeasonBoard } from "./features/season/useSeasonBoard";
-import { setSubquestDone } from "./features/season/seasonModel.mjs";
 import { useMediaList } from "./features/media/useMediaList";
 import { useTasks } from "./features/tasks/useTasks";
 import { useTodos } from "./features/todos/useTodos";
@@ -27,6 +26,7 @@ import { useMyFriendGroups } from './features/groups/useFriendGroups';
 import { useGroupServices } from './features/groups/useGroupServices';
 import FocusSessionPopup from './components/groups/FocusSessionPopup';
 import FocusBanner from './components/groups/FocusBanner';
+import SeasonProblem from './components/season/SeasonProblem';
 import { useHabits } from './features/habits/useHabits';
 import { useSubViewKeys } from './features/navigation/useSubViewKeys';
 import { useAppNavigation } from './features/navigation/useAppNavigation';
@@ -103,9 +103,10 @@ function App() {
   const { myGroupPlanData, groupPlans, toggleGroupPlan, focus, focusAlerts, focusRequest, openFocusAlert, openFocusSession } = useGroupServices({
     user, discordId, tonkatsu, checkInAlertTime, friendGroups, learning, sharedPet, countsTimer,
     seasonBoard, mediaItems: mediaList.items, runStart: runningStudyTimer?.startTs ?? null, activateView });
-  const handleSyncQuestSub = useCallback((questId, subId, nextDone) => {
-    seasonBoard.updateBoard(prev => setSubquestDone(prev, questId, subId, nextDone)).catch(() => {});
-  }, [seasonBoard]);
+  const { postEdit: postSeasonEdit } = seasonBoard;
+  const handleSyncQuestSub = useCallback((questId, subId, nextDone, taskId) => {
+    postSeasonEdit('setSubquestDone', { questId, subId, done: nextDone, taskId });
+  }, [postSeasonEdit]);
   const [shortcuts, saveShortcuts] = useMobileShortcuts(user?.uid, newAccount);
   const push = usePush(isWebApp ? user?.uid : null);
   const signedIn = Boolean(user);
@@ -117,8 +118,10 @@ function App() {
     uid: user?.uid, viewShown, activateView, openView, controlVisible });
   // 오늘 탭처럼, 목표 마일스톤에서 보낸 할 일을 체크하면 목표 탭의 마일스톤도 함께 바꾼다.
   const toggleTodayTask = async (id, completed, task) => {
-    await tasksData.toggleTask(id, completed);
-    if (task?.questId && task?.subId) handleSyncQuestSub(task.questId, task.subId, !completed);
+    // 할 일 저장은 오프라인이면 연결될 때까지 끝나지 않아 기다리지 않는다. 목표는 할 일이 서버에 저장된 것을 확인하고 바뀐다.
+    const saving = tasksData.toggleTask(id, completed);
+    if (task?.questId && task?.subId) handleSyncQuestSub(task.questId, task.subId, !completed, id);
+    await saving;
   };
   const todayPlanProps = { tasks: tasksData.tasks, onToggle: toggleTodayTask, habits: tabVisibility.habits ? habitsData.habits : NO_HABITS,
     onSetHabitLog: habitsData.setLog, uid: user?.uid, groupPlans, onToggleGroupPlan: toggleGroupPlan };
@@ -212,6 +215,7 @@ function App() {
         {dataError && <p role="alert">
           데이터를 불러오지 못했습니다. 인터넷 연결과 계정 접근 권한을 확인해 주세요.
         </p>}
+        <SeasonProblem problem={seasonBoard.problem} onDismiss={seasonBoard.dismissProblem} />
         {isWebApp && mobilePage === 'home' && <MobileHome services={services} shortcuts={shortcuts} onSave={saveShortcuts} onOpen={openService}
           onAddFeature={() => setFeaturesOpen(true)} />}
         {isWebApp && mobilePage === 'services' && <MobileServices services={services} onOpen={openService} onAddFeature={() => setFeaturesOpen(true)} />}

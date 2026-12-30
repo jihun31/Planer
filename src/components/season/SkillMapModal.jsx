@@ -2,31 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import {
   STAT_PALETTE,
   activeStatsOf,
-  addMilestone,
-  addSkill,
-  addStat,
   canRankUp,
   completedCount,
-  convertStatToSingle,
-  deleteMilestone,
-  deleteSubSkill,
   domainPct,
   domainRawPts,
-  editMilestone,
   isItemLinkedActive,
   isMaxRank,
   isSingleDomain,
-  launchMilestoneQuest,
   milestonePts,
-  moveStatOrder,
   rankLabel,
   rankReqPts,
   rankTier,
   rankTitle,
-  rankUpStat,
-  setMilestoneDone,
-  setStatActivity,
-  updateSubSkill,
 } from '../../features/season/seasonModel.mjs';
 import { ColorSwatchPicker, DifficultySelect, EmojiPickerGrid, EmojiWinHint } from './EmojiColorPickers';
 import StatActivitySelect, { useStatActivityGroups } from './StatActivitySelect';
@@ -166,42 +153,26 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
   const handleAddStat = async e => {
     e.preventDefault();
     if (!statDraft.name.trim()) return;
-    let created = null;
-    const ok = await onUpdateBoard(prev => {
-      const res = addStat(prev, statDraft);
-      created = res.stat;
-      return setStatActivity(res.board, created.id, statDraft.activityId || '', today);
-    });
-    if (!ok || !created) return;
-    openStat(created.id);
-    say(`✨ 새 분야 "${created.emoji} ${created.name}"을(를) 추가했어요!`);
+    const now = await onUpdateBoard('addStat', { stat: statDraft, today });
+    if (!now) return;
+    openStat(`stat-${now}`);
+    say(`✨ 새 분야 "${statDraft.emoji.trim() || '✨'} ${statDraft.name.trim()}"을(를) 추가했어요!`);
   };
 
   const handleEditStat = async e => {
     e.preventDefault();
     const name = statDraft.name.trim();
     if (!name || !editingStat) return;
-    const id = editingStat.id;
     const emoji = statDraft.emoji.trim() || editingStat.emoji;
-    const ok = await onUpdateBoard(prev => ({
-      ...prev,
-      stats: prev.stats.map(s => (s.id === id ? { ...s, name, emoji, color: statDraft.color } : s)),
-      activeQuests: prev.activeQuests.map(q => (q.statId === id ? { ...q, color: statDraft.color } : q)),
-    }));
+    const ok = await onUpdateBoard('editStat', { statId: editingStat.id, name, emoji, color: statDraft.color });
     if (!ok) return;
     setEditingStatId(null);
     say(`✏️ "${emoji} ${name}" 분야 정보를 수정했어요.`);
   };
 
-  const dropFocus = (season, id) => (season ? { ...season, focusStatIds: (season.focusStatIds || []).filter(f => f !== id) } : season);
-
   const handleArchiveStat = async stat => {
     if (actStats.length <= 1) { say('최소 1개 이상의 활성 분야가 필요합니다.'); return; }
-    const ok = await onUpdateBoard(prev => ({
-      ...prev,
-      season: dropFocus(prev.season, stat.id),
-      stats: prev.stats.map(s => (s.id === stat.id ? { ...s, archived: true } : s)),
-    }));
+    const ok = await onUpdateBoard('archiveStat', { statId: stat.id });
     if (!ok) return;
     openStat('all');
     say(`📦 "${stat.name}" 분야를 보관했어요. 랭크·기록은 유지됩니다.`);
@@ -210,24 +181,21 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
   const handleDeleteStat = async stat => {
     if (actStats.length <= 1) { say('최소 1개 이상의 활성 분야가 필요합니다.'); return; }
     if (!window.confirm(`'${stat.name}' 분야와 하위 스킬·이정표를 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
-    const ok = await onUpdateBoard(prev => {
-      const { [stat.id]: _removed, ...skillBook } = prev.skillBook || {};
-      return { ...prev, season: dropFocus(prev.season, stat.id), stats: prev.stats.filter(s => s.id !== stat.id), skillBook };
-    });
+    const ok = await onUpdateBoard('deleteStat', { statId: stat.id });
     if (!ok) return;
     openStat('all');
     say(`🗑️ "${stat.name}" 분야를 삭제했어요.`);
   };
 
   const handleRestoreStat = async stat => {
-    const ok = await onUpdateBoard(prev => ({ ...prev, stats: prev.stats.map(s => (s.id === stat.id ? { ...s, archived: false } : s)) }));
+    const ok = await onUpdateBoard('restoreStat', { statId: stat.id });
     if (!ok) return;
     openStat(stat.id);
     say(`✨ "${stat.name}" 분야를 복구했어요.`);
   };
 
   const handleConvertMulti = async () => {
-    const ok = await onUpdateBoard(prev => ({ ...prev, stats: prev.stats.map(s => (s.id === st.id ? { ...s, kind: 'multi' } : s)) }));
+    const ok = await onUpdateBoard('convertStatToMulti', { statId: st.id });
     if (!ok) return;
     setSubDraft({ icon: st.emoji || '', name: '' });
     setShowAddSub(true);
@@ -235,28 +203,23 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
   };
 
   const handleConvertSingle = async () => {
-    const ok = await onUpdateBoard(prev => convertStatToSingle(prev, st.id));
+    const ok = await onUpdateBoard('convertStatToSingle', { statId: st.id });
     if (!ok) return;
     setShowAddSub(false);
     say(`✨ "${st.name}" 분야를 단일 스킬로 전환했어요.`);
   };
 
-  const handleMoveStat = delta => onUpdateBoard(prev => moveStatOrder(prev, st.id, delta));
+  const handleMoveStat = delta => onUpdateBoard('moveStat', { statId: st.id, delta, neighborId: actStats[actStats.indexOf(st) + delta]?.id });
 
   const handleAddSub = async e => {
     e.preventDefault();
     const name = subDraft.name.trim();
     if (!name) return;
     const icon = subDraft.icon.trim() || '✨';
-    let created = null;
-    const ok = await onUpdateBoard(prev => {
-      const res = addSkill(prev, st.id, icon, name);
-      created = res.skill;
-      return res.board;
-    });
-    if (!ok) return;
+    const now = await onUpdateBoard('addSkill', { statId: st.id, icon, name });
+    if (!now) return;
     setShowAddSub(false);
-    setSelectedSkillId(created.id);
+    setSelectedSkillId(`sk-${now}`);
     say(`✨ 하위 스킬 "${icon} ${name}"을(를) 추가했어요!`);
   };
 
@@ -277,7 +240,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     const name = skillDraft.name.trim();
     if (!name) return;
     const icon = skillDraft.icon.trim() || sk.icon || st.emoji;
-    const ok = await onUpdateBoard(prev => updateSubSkill(prev, st.id, sk.id, skillDraft));
+    const ok = await onUpdateBoard('editSkill', { ...skillDraft, statId: st.id, skillId: sk.id });
     if (!ok) return;
     setEditingSkillId(null);
     say(`✏️ 하위 스킬 "${icon} ${name}" 정보를 수정했어요.`);
@@ -285,34 +248,37 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
 
   const handleDeleteSkill = async sk => {
     if (!window.confirm(`'${sk.name}' 하위 스킬과 이정표를 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
-    const ok = await onUpdateBoard(prev => deleteSubSkill(prev, st.id, sk.id));
+    const ok = await onUpdateBoard('deleteSkill', { statId: st.id, skillId: sk.id });
     if (!ok) return;
     selectSkill(null);
     say(`🗑️ 하위 스킬 "${sk.name}"을(를) 삭제했어요.`);
   };
 
   const handleLinkActivity = async activityId => {
-    const ok = await onUpdateBoard(prev => setStatActivity(prev, st.id, activityId, today));
+    const ok = await onUpdateBoard('linkActivity', { statId: st.id, activityId, today });
     const name = activityGroups.flatMap(g => g.activities).find(a => a.id === activityId)?.name;
     if (ok) say(name ? `📅 오늘부터 "${name}" 기록 시간이 ${st.name} 분야로 쌓여요.` : `${st.name}의 기록 연결을 끊었어요.`);
   };
 
   const handleCheck = async (sk, it, done) => {
-    const ok = await onUpdateBoard(prev => setMilestoneDone(prev, st.id, sk.id, it.id, done));
+    const ok = await onUpdateBoard('setMilestoneDone', { statId: st.id, skillId: sk.id, itemId: it.id, done });
     if (!ok) return;
     say(done ? `✓ "${it.title}" 완료! 수련치 +${milestonePts(it)} pt` : `↺ "${it.title}"을(를) 진행 중 목록으로 복구했어요.`);
   };
 
   const handleRankUp = async () => {
     const before = st.rankIdx;
-    const ok = await onUpdateBoard(prev => rankUpStat(prev, st.id, today));
+    const ok = await onUpdateBoard('rankUp', {
+      statId: st.id, fromRank: before, today,
+      synced: st.activityId && { activityId: st.activityId, linkedFrom: st.linkedFrom, hours: st.syncedHours },
+    });
     if (!ok) return;
     const titleUp = rankTitle(before + 1) !== rankTitle(before) ? ` · '${rankTitle(before + 1)}' 칭호 해금!` : '';
     say(`🎉 ${st.emoji || ''} ${st.name} ${rankLabel(before + 1)} 승급!${titleUp}`);
   };
 
   const handleLaunch = async (sk, it, tier) => {
-    const ok = await onUpdateBoard(prev => launchMilestoneQuest(prev, { statId: st.id, skillId: sk.id, itemId: it.id, tier, today }));
+    const ok = await onUpdateBoard('launchMilestone', { statId: st.id, skillId: sk.id, itemId: it.id, tier, today });
     if (!ok) return;
     onNotice?.(`📖 "${it.title}"을(를) 이번 시즌 ${tier === 'main' ? '메인' : '사이드'} 퀘스트로 올렸어요!`);
     onClose();
@@ -322,12 +288,12 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     e.preventDefault();
     const title = itemDraft.title.trim();
     if (!title) return;
-    const ok = await onUpdateBoard(prev => editMilestone(prev, st.id, sk.id, it.id, title, itemDraft.difficulty));
+    const ok = await onUpdateBoard('editMilestone', { statId: st.id, skillId: sk.id, itemId: it.id, title, difficulty: itemDraft.difficulty });
     if (ok) setEditingItemId(null);
   };
 
   const handleDeleteItem = async (sk, it) => {
-    const ok = await onUpdateBoard(prev => deleteMilestone(prev, st.id, sk.id, it.id));
+    const ok = await onUpdateBoard('deleteMilestone', { statId: st.id, skillId: sk.id, itemId: it.id });
     if (!ok) return;
     setEditingItemId(null);
     say(`🗑️ "${it.title}" 이정표를 삭제했어요.`);
@@ -337,7 +303,7 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
     e.preventDefault();
     const title = newItem.title.trim();
     if (!title) return;
-    const ok = await onUpdateBoard(prev => addMilestone(prev, st.id, sk.id, title, newItem.difficulty));
+    const ok = await onUpdateBoard('addMilestone', { statId: st.id, skillId: sk.id, title, difficulty: newItem.difficulty });
     if (ok) setNewItem(d => ({ ...d, title: '' }));
   };
 

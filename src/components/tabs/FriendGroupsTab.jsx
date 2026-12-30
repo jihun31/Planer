@@ -385,14 +385,7 @@ export default function FriendGroupsTab({
                         <input
                           type="checkbox"
                           checked={shared}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            seasonBoard.updateBoard((prev) => {
-                              const set = new Set(prev.sharedQuestIds || []);
-                              if (checked) set.add(q.id); else set.delete(q.id);
-                              return { ...prev, sharedQuestIds: [...set] };
-                            });
-                          }}
+                          onChange={(e) => seasonBoard.postEdit('shareQuest', { questId: q.id, shared: e.target.checked })}
                         />
                         <span>{q.emoji} {q.title}</span>
                       </span>

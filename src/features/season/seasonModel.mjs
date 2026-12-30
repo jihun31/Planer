@@ -43,6 +43,15 @@ const MAX_PROMOTIONS = 100;
 
 const isPlainObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const nonNegative = v => Math.max(0, Number(v) || 0);
+
+// 보드 데이터가 같은 내용인지. Firestore가 돌려주는 필드 순서는 저장한 순서와 다를 수 있다.
+export function sameData(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && sameData(a[key], b[key]));
+}
+
 const round1 = v => Math.round(v * 10) / 10;
 
 // ===== 마비노기식 역순 랭크 · 수련치(pt) =====
@@ -266,7 +275,8 @@ export function applyStatXp(stats, statId, delta) {
 // 퀘스트의 세부 단계 하나를 완료·해제한 보드. 완료하면 퀘스트의 능력치에 5 XP를 준다. 퀘스트가 없으면 그대로다.
 export function setSubquestDone(board, questId, subId, nextDone) {
   const quest = board.activeQuests.find(q => q.id === questId);
-  if (!quest) return board;
+  const sub = quest?.subquests?.find(s => s.id === subId);
+  if (!sub || Boolean(sub.done) === nextDone) return board; // 다른 기기가 먼저 완료했으면 XP를 또 주지 않는다
   const { stats } = nextDone ? applyStatXp(board.stats, quest.statId, SUBQUEST_XP) : { stats: board.stats };
   return {
     ...board,
@@ -289,9 +299,10 @@ const mapStat = (board, statId, fn) => ({ ...board, stats: board.stats.map(s => 
 
 const withXp = (board, statId, delta) => ({ ...board, stats: applyStatXp(board.stats, statId, delta).stats });
 
-export function addStat(board, { name, emoji, color, kind }) {
+// 저장할 때 같은 변경을 최신 보드에 다시 적용하므로(seasonEdits), 새 항목의 id는 부르는 쪽이 한 번 정한 now로 만든다.
+export function addStat(board, { name, emoji, color, kind }, now = Date.now()) {
   const stat = {
-    id: `stat-${Date.now()}`,
+    id: `stat-${now}`,
     emoji: (emoji || '').trim() || '✨',
     name: name.trim(),
     color: color || STAT_PALETTE[board.stats.length % STAT_PALETTE.length],
@@ -330,8 +341,8 @@ export function moveStatOrder(board, statId, delta) {
   return { ...board, stats: board.stats.map(s => (s.archived ? s : order[i++])) };
 }
 
-export function addSkill(board, statId, icon, name) {
-  const skill = createSkill(icon, name, Date.now());
+export function addSkill(board, statId, icon, name, now = Date.now()) {
+  const skill = createSkill(icon, name, now);
   return { skill, board: { ...board, skillBook: { ...board.skillBook, [statId]: [...(board.skillBook?.[statId] || []), skill] } } };
 }
 
@@ -360,28 +371,32 @@ export function setStatActivity(board, statId, activityId, today) {
   return mapStat(board, statId, () => (activityId ? { ...rest, activityId, linkedFrom: today, syncedHours: 0 } : rest));
 }
 
+// 분야에 반영한 기록 시간을 total로 맞추고, 달라진 만큼 분야 시간·수련치·XP에 더하거나 뺀다.
+export function setSyncedHours(board, statId, total) {
+  const synced = nonNegative(board.stats.find(s => s.id === statId)?.syncedHours);
+  const delta = round1(total - synced);
+  if (!delta) return board;
+  const next = mapStat(board, statId, s => ({
+    ...s,
+    syncedHours: total,
+    hours: Math.max(0, round1(nonNegative(s.hours) + delta)),
+    rankHours: Math.max(0, round1(nonNegative(s.rankHours) + delta)),
+  }));
+  return withXp(next, statId, Math.round(total * SKILL_HOUR_XP) - Math.round(synced * SKILL_HOUR_XP));
+}
+
 // 연결된 활동의 기록 시간을 분야 시간·수련치·XP에 반영한다. 기록을 지우거나 줄이면 그만큼 되돌린다. blocks는 전체 기록이어야 한다(일부만 넘기면 시간이 줄어든다).
 export function syncStatRecords(board, blocks) {
   let next = board;
   for (const st of board.stats) {
     if (!st.activityId) continue;
-    const synced = nonNegative(st.syncedHours);
-    const total = round1(recordedMinutes(blocks, { activityId: st.activityId, start: st.linkedFrom }) / 60);
-    const delta = round1(total - synced);
-    if (!delta) continue;
-    next = mapStat(next, st.id, s => ({
-      ...s,
-      syncedHours: total,
-      hours: Math.max(0, round1(nonNegative(s.hours) + delta)),
-      rankHours: Math.max(0, round1(nonNegative(s.rankHours) + delta)),
-    }));
-    next = withXp(next, st.id, Math.round(total * SKILL_HOUR_XP) - Math.round(synced * SKILL_HOUR_XP));
+    next = setSyncedHours(next, st.id, round1(recordedMinutes(blocks, { activityId: st.activityId, start: st.linkedFrom }) / 60));
   }
   return next;
 }
 
-export function addMilestone(board, statId, skillId, title, difficulty) {
-  const item = { id: `mi-${Date.now()}`, title, difficulty: clampDifficulty(difficulty), completed: false };
+export function addMilestone(board, statId, skillId, title, difficulty, now = Date.now()) {
+  const item = { id: `mi-${now}`, title, difficulty: clampDifficulty(difficulty), completed: false };
   return mapSkill(board, statId, skillId, sk => ({ ...sk, items: [...sk.items, item] }));
 }
 
@@ -436,12 +451,12 @@ export function isItemLinkedActive(item, activeQuests) {
 }
 
 // 이정표를 이번 시즌 메인/사이드 퀘스트로 올린다.
-export function launchMilestoneQuest(board, { statId, skillId, itemId, tier, today }) {
+export function launchMilestoneQuest(board, { statId, skillId, itemId, tier, today, now = Date.now() }) {
   const stat = board.stats.find(s => s.id === statId);
   const skill = board.skillBook?.[statId]?.find(sk => sk.id === skillId);
   const item = skill?.items.find(it => it.id === itemId);
   if (!stat || !item || isItemLinkedActive(item, board.activeQuests)) return board;
-  const id = `q-skill-${Date.now()}`;
+  const id = `q-skill-${now}`;
   const quest = {
     id,
     tier,
@@ -483,7 +498,7 @@ export function linkedSkillOf(board, questId) {
 }
 
 // 퀘스트를 하위 스킬에 연결한다: 연결된 이정표를 그 스킬로 옮기거나, 없으면 퀘스트 이름으로 새 이정표를 만든다. skillId가 비면 연결만 끊고 이정표는 남긴다.
-export function linkQuestToSkill(board, { questId, title, statId, skillId, difficulty }) {
+export function linkQuestToSkill(board, { questId, title, statId, skillId, difficulty, now = Date.now() }) {
   const cur = linkedSkillOf(board, questId);
   if (cur && cur.statId === statId && cur.skillId === skillId) return board;
   let next = board;
@@ -494,7 +509,7 @@ export function linkQuestToSkill(board, { questId, title, statId, skillId, diffi
     }));
   }
   if (!skillId) return next;
-  const item = cur?.item || { id: `mi-${Date.now()}`, title, difficulty: clampDifficulty(difficulty), completed: false, questId };
+  const item = cur?.item || { id: `mi-${now}`, title, difficulty: clampDifficulty(difficulty), completed: false, questId };
   const moved = mapSkill(next, statId, skillId, sk => ({ ...sk, items: [...sk.items, item] }));
   return moved === next ? board : moved;
 }
@@ -625,12 +640,11 @@ export const questToVaultItem = (quest, id) => ({
 });
 
 // 다음 시즌을 시작한다. 완료 기록·시즌 XP·승급 기록은 비우고, 분야 레벨과 스킬 도감은 그대로 둔다.
-export function startNextSeason(board, { title, startDate, endDate, focusStatIds, compass, vaultQuestIds }) {
+export function startNextSeason(board, { title, startDate, endDate, focusStatIds, compass, vaultQuestIds, now = Date.now() }) {
   const old = board.season;
   const toVault = new Set(vaultQuestIds);
   const kept = board.activeQuests.filter(q => !toVault.has(q.id));
   const keptIds = new Set(kept.map(q => q.id));
-  const seed = Date.now();
   return {
     ...board,
     season: { number: (old.number || 1) + 1, title, startDate, endDate, focusStatIds, compass: normalizeCompass(compass) },
@@ -645,7 +659,7 @@ export function startNextSeason(board, { title, startDate, endDate, focusStatIds
     })),
     vault: [
       ...board.vault,
-      ...board.activeQuests.filter(q => toVault.has(q.id)).map((q, idx) => questToVaultItem(q, `v-${seed}-${idx}`)),
+      ...board.activeQuests.filter(q => toVault.has(q.id)).map((q, idx) => questToVaultItem(q, `v-${now}-${idx}`)),
     ],
     sharedQuestIds: board.sharedQuestIds.filter(id => keptIds.has(id)),
   };
