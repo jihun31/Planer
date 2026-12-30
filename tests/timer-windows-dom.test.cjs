@@ -6,7 +6,7 @@ const WINDOW={width:1100,height:800,offscreen:true};
 const HELPERS=`
   const assert=(condition,message)=>{if(!condition)throw Error(message);};
   const state=()=>' '+JSON.stringify({running:running(),kept:kept(),block:document.querySelector('#study .timer-block')?.textContent.slice(0,120)});
-  const wait=async(predicate,message)=>{const start=performance.now();while(!predicate()){if(performance.now()-start>8000)throw Error(message+state());await new Promise(resolve=>setTimeout(resolve,20));}};
+  const wait=async(predicate,message,limit=8000)=>{const start=performance.now();while(!predicate()){if(performance.now()-start>limit)throw Error(message+state());await new Promise(resolve=>setTimeout(resolve,20));}};
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const lecture=()=>[...document.querySelectorAll('#study .act-chip-start')].find(button=>button.textContent==='강의');
   const dialog=()=>document.querySelector('dialog.timer-recovery-dialog[open]');
@@ -37,8 +37,10 @@ runDomTest(__filename,{
   // 둘째 창을 연 뒤에 켠 타이머도, 첫 창이 강제로 꺼지면 둘째 창이 묻고 이어받는다.
   await run(win,start);
   await run(second,`await pause(600);assert(!dialog(),'Asked before the other window closed');`);
+  // destroy()만 하면 바쁜 PC에서는 화면 프로세스가 몇 초 뒤에야 끝나 그때까지 잠금이 남는다. 충돌처럼 바로 끝낸다.
+  win.webContents.forcefullyCrashRenderer();
   win.destroy();
-  return run(second,`await wait(dialog,'Timer of the closed window was not offered');
+  return run(second,`await wait(dialog,'Timer of the closed window was not offered',30000);
     [...dialog().querySelectorAll('button')].find(button=>button.textContent==='이어서 하기').click();
     await wait(()=>running()==='강의','Second window did not resume');
     assert(kept().length===1&&!dialog(),'Resume left the wrong state');return 'ok';`);
