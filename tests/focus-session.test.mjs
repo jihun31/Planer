@@ -156,7 +156,17 @@ test('꺼진 타이머를 끝난 시각까지 기록하면 세션 안 구간을 
   early.creditStoppedRun(start + 1, [[start, START + 5 * MIN - 2000], [START + 10 * MIN - 2000, START + 15 * MIN - 2000]]);
   assert.deepEqual(updates, []);
   Render(loaded);
-  assert.deepEqual(updates, [['g1', 'me', { focusSec: 10 * 60, countedRunStart: start + 1 }]]);
+  assert.deepEqual(updates.splice(0), [['g1', 'me', { focusSec: 10 * 60, countedRunStart: start + 1 }]]);
+
+  // 두 건이 함께 참가자를 기다렸으면 합쳐서 한 번에 쓰고, 그 값이 구독으로 돌아오기 전에 더한 것도 그 위에 더한다.
+  refs.length = 0;
+  const waiting = Render({ g1: { session: session() } }), piece = (from, to) => [[START + from * MIN - 2000, START + to * MIN - 2000]];
+  waiting.creditStoppedRun(START, piece(0, 10));
+  waiting.creditStoppedRun(START + 20 * MIN, piece(20, 35));
+  Render(loaded);
+  assert.deepEqual(updates.splice(0), [['g1', 'me', { focusSec: 25 * 60, countedRunStart: START + 20 * MIN }]]);
+  Render(loaded).creditStoppedRun(START + 36 * MIN, piece(36, 38));
+  assert.deepEqual(updates.map(([, , change]) => change.focusSec), [27 * 60]);
 });
 
 test('이름표 문구: 과목 공개면 활동명, 끄면 "집중 중", 쉬는 사람은 "잠깐 쉬는 중"만', () => {
