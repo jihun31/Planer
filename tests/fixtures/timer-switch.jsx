@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import PlannerTab from '../../src/components/tabs/PlannerTab.jsx';
+import TimerSaveAlert from '../../src/components/planner/TimerSaveAlert.jsx';
 import {useAlwaysTimerPopup} from '../../src/features/planner/useAlwaysTimerPopup.js';
 import '../../src/styles/index.js';
 const history=[{effectiveDate:'1000-01-01',startHour:8,endHour:3}];
@@ -21,6 +22,7 @@ function Harness(){
   // App.jsx처럼 팝업 '항상'의 고른 활동·휴식을 같은 경로로 넘긴다.
   useAlwaysTimerPopup({uid:'switch-user',timerPet:null,openView:()=>{},switchTimer:props.onTimerSwitch,startFlowRest:props.onFlowRest,todayPlans});
   return <main style={{maxWidth:1280,margin:'24px auto'}}>
+    <TimerSaveAlert uid="switch-user"/>
     <section id="study" hidden={hiddenView==='planner'}><PlannerTab {...props} switchTarget={target?.view==='planner'?target:null}/></section>
     <section id="control" hidden={hiddenView==='control'} style={{marginTop:30}}><PlannerTab {...props} control onRestReturn={activityId=>restReturns.push(activityId)} switchTarget={target?.view==='control'?target:null} flowRestTarget={flowRest}/></section>
   </main>;

@@ -12,6 +12,7 @@ import StudyGapDialog from './StudyGapDialog';
 import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
 import { holdUnsavedTimer, publishRunningTimer } from '../../features/planner/runningTimer';
+import { sendTimerRecord, useTimerSaves } from '../../features/planner/timerSaves';
 import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
 import { petArtAt } from '../../features/pet/petModel.mjs';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
@@ -52,6 +53,12 @@ function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse
       {saving ? '저장 중...' : '■ 정지 & 기록'}
     </button>
   </section>;
+}
+
+// 정지한 기록이 기기에만 있고 아직 서버로 가지 않았을 때의 안내(이 화면의 타이머만).
+function QueuedSaveNote({ uid, control }) {
+  const queued = useTimerSaves().some(item => item.uid === uid && item.status === 'queued' && item.data.control === control);
+  return queued && <p role="status">기기에 저장했어요. 인터넷에 연결되면 보낼게요.</p>;
 }
 
 function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivityRef, control = false,
@@ -346,7 +353,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       inPopup: inPopup && alwaysPopup,
       rest: restMinutes ? { minutes: restMinutes, returnActivityId: session.metadata.activityId ?? undefined } : null,
     } : null;
-    pendingSave.current = { startTs: session.startTs, segments: timerSegments(session.startTs, endTs), metadata: session.metadata };
+    pendingSave.current = { startTs: session.startTs, control, segments: timerSegments(session.startTs, endTs), metadata: session.metadata };
     releaseUnsaved.current = holdUnsavedTimer();
     await savePending();
   };
@@ -356,12 +363,12 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     savingRef.current = true;
     setSaving(true); setSaveError('');
     try {
-      await onSaveTimer(pendingSave.current);
+      const queued = await sendTimerRecord(uid, pendingSave.current, onSaveTimer) === 'queued';
       if (pendingSave.current.metadata.activityId === null) setCustomLearning(false);
       pendingSave.current = null;
       releaseUnsaved.current?.();
       // 다른 탭에서 정지했으면 이 타이머의 탭으로 옮긴다. 숨은 탭 안에서 모달 창이 열리면 보이지 않은 채 앱 전체를 막는다.
-      const next = promptAfterSave.current;
+      const next = promptAfterSave.current && { ...promptAfterSave.current, queued };
       promptAfterSave.current = null;
       if (next?.inPopup) setAlwaysPrompt({ finished: next, rest: next.rest });
       else if (next) { setSwitchPrompt(next); onSwitchPrompt?.(); }
@@ -502,6 +509,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         집중 화면 열기</button>}
       {popupHidden && <button type="button" className="timer-popup-show" onClick={showPopupAgain}>⧉ 팝업 다시 띄우기</button>}
 
+      <QueuedSaveNote uid={uid} control={control} />
       {saveError && <p role="alert">{saveError}<button disabled={saving} onClick={savePending}>다시 저장</button></p>}
       {desktopError && <p role="alert">{desktopError}</p>}
       {starting && !gap && <div><p role="status">오늘의 이전 기록을 확인하는 중…</p>

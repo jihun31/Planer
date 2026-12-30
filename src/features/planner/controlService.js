@@ -5,6 +5,7 @@ import {
 import { db } from '../../firebase/config';
 import { controlColor } from './controlColors.mjs';
 import { isStudyBlock } from './blockKind.mjs';
+import { commitTimer } from './timerCommit';
 
 export const subscribeControlActivities = (uid, cb, onError) => onSnapshot(
   query(collection(db, 'controlActivities'), where('uid', '==', uid)),
@@ -24,6 +25,14 @@ export async function readStudyBlocks(uid, dates, { cached = false } = {}) {
     collection(db, 'scheduleBlocks'), where('uid', '==', uid), where('date', 'in', group),
   ))));
   return snapshots.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isStudyBlock));
+}
+
+// 서버 응답이 2초 안에 오지 않으면(오프라인 등) 이 기기에 보관된 기록으로 대신한다.
+export async function readStudyBlocksSoon(uid, dates) {
+  let timer;
+  const cached = new Promise(resolve => { timer = setTimeout(resolve, 2000); }).then(() => readStudyBlocks(uid, dates, { cached: true }));
+  try { return await Promise.race([readStudyBlocks(uid, dates), cached]); }
+  finally { clearTimeout(timer); }
 }
 
 // Copy and delete each legacy record in the same batch so an interrupted migration can be retried.
@@ -57,10 +66,11 @@ export const updateControlActivityOrder = ids => {
 export const addControlBlock = (uid, data) =>
   addDoc(collection(db, 'scheduleBlocks'), { ...data, uid, kind: 'control', createdAt: serverTimestamp() });
 export const deleteControlBlock = id => deleteDoc(doc(db, 'scheduleBlocks', id));
-export const saveControlTimer = (uid, { startTs, segments, metadata }) => {
+export const saveControlTimer = (uid, { startTs, segments, metadata }, { onQueued } = {}) => {
   const batch = writeBatch(db);
-  segments.forEach((segment, index) => batch.set(doc(db, 'scheduleBlocks', `control_${uid}_timer_${startTs}_${index}`), {
+  const ref = index => doc(db, 'scheduleBlocks', `control_${uid}_timer_${startTs}_${index}`);
+  segments.forEach((segment, index) => batch.set(ref(index), {
     ...metadata, ...segment, uid, kind: 'control', createdAt: serverTimestamp(),
   }));
-  return segments.length ? batch.commit() : Promise.resolve();
+  return segments.length ? commitTimer(batch, ref(0), onQueued) : Promise.resolve();
 };

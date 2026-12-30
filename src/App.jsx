@@ -18,6 +18,7 @@ import LearningSummary from './components/learning/LearningSummary';
 import TaskReminder from './components/planner/TaskReminder';
 import BlockMigrationNotice from './components/planner/BlockMigrationNotice';
 import UpdateBanner from './components/UpdateBanner';
+import TimerSaveAlert from './components/planner/TimerSaveAlert';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useLearning } from './features/learning/useLearning';
 import { useDiscordLink, useServerInfo } from './features/discord/useDiscord';
@@ -196,6 +197,7 @@ function App() {
       <AppHeader user={user} settingsReady={settingsReady} onHelp={() => setHelpOpen(true)}
         onSettings={() => setSettingsUser(user.uid)} onPet={() => setPetDialogOpen(true)} />
       <UpdateBanner />
+      <TimerSaveAlert key={`${user.uid}-timer`} uid={user.uid} />
       {isWebApp && <PushPrompt push={push} />}
       <FocusBanner banners={focusAlerts.banners} onOpen={openFocusAlert} onDismiss={focusAlerts.dismiss} />
       <FocusSessionPopup key={user.uid} uid={user.uid} focus={focus} activities={learning.activities} blocks={learning.blocks}

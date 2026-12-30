@@ -16,21 +16,25 @@ const notify = () => {
   reportRunning();
 };
 // 정지했지만 아직 저장하지 못한 기록도 앱을 끄면 사라지므로 켜 둔 타이머처럼 센다.
-let unsaved = 0;
-const reportRunning = () => globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0 || unsaved > 0);
+// 기기에는 저장했지만 서버가 아직 받지 않은 기록(unsynced)은 앱을 꺼도 남으므로 창을 닫을 때 묻지 않는다. 설치 종료만 전처럼 전송을 기다린다.
+const held = { unsaved: 0, unsynced: 0 };
+const reportRunning = () => globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0 || held.unsaved > 0, held.unsynced > 0);
 
-// 정지한 타이머의 기록을 저장하는 동안 잡아 두고, 저장이 끝나면 돌려받은 함수로 놓는다.
-export function holdUnsavedTimer() {
-  unsaved += 1;
+function hold(kind) {
+  held[kind] += 1;
   reportRunning();
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    unsaved -= 1;
+    held[kind] -= 1;
     reportRunning();
   };
 }
+// 정지한 타이머의 기록을 저장하는 동안 잡아 두고, 저장이 끝나면 돌려받은 함수로 놓는다.
+export const holdUnsavedTimer = () => hold('unsaved');
+// 기기에 저장한 기록을 서버가 받을 때까지 잡아 둔다.
+export const holdUnsyncedTimer = () => hold('unsynced');
 
 export function publishRunningTimer(uid, startTs, meta = null) {
   const owner = Symbol('running-timer');

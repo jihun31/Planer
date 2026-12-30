@@ -395,6 +395,20 @@ test('설치 종료 요청: 켜 둔 타이머가 없으면 앱을 끄고, 있으
   assert.equal(quits.length, 2);
 });
 
+test('기기에만 저장한 기록: 창 닫기·업데이트는 묻지 않고, 설치 종료 요청은 서버가 받을 때까지 끄지 않는다', () => {
+  const { handlers, main, eventFor, appEvents, quits, dialogs } = launchMain();
+  handlers.get('timer:running')(eventFor(main), false, true);
+  appEvents.get('second-instance')({}, ['Planer.exe', '--quit-for-install']);
+  assert.equal(quits.length, 0, 'Quit before the offline record was sent');
+  handlers.get('timer:running')(eventFor(main), false, false);
+  assert.equal(quits.length, 1);
+
+  handlers.get('timer:running')(eventFor(main), false, true);
+  main.close();
+  assert.equal(main.dead, true);
+  assert.equal(dialogs.length, 0, 'Said the stored record would be lost');
+});
+
 test('창 닫기: 켜 둔 타이머가 없으면 바로 닫고, 있으면 한 번 물어 취소하면 남기고 확인하면 닫는다', () => {
   const idle = launchMain();
   idle.main.close();

@@ -11,6 +11,7 @@ import { isWebApp } from '../../lib/platform';
 import { timerPetSignature } from '../../features/pet/useTimerPet';
 import { publishRestActive } from '../../features/groups/focusPopupStore';
 import { setAlwaysPrompt } from '../../features/planner/alwaysPopupStore';
+import { sendTimerRecord } from '../../features/planner/timerSaves';
 
 const clockTime = ts => new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
@@ -241,10 +242,10 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
         segments = timerSegments(firstMinute, firstMinute + minute);
       }
       if (segments.length) {
-        await onSaveTimer({
-          startTs, segments,
+        await sendTimerRecord(uid, {
+          startTs, control: true, segments,
           metadata: { activityId: null, customName: name, customColor: controlColor('controlled'), group: 'controlled' },
-        });
+        }, onSaveTimer);
       }
     } catch {
       setError('휴식 기록을 저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');
