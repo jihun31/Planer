@@ -54,7 +54,7 @@ export function openSeasonBoard(uid, { show, report }) {
   let stamp = null; // null이면 아직 보드를 받지 못했다
   let connected = false;
   let saving = false;
-  let unread = false; // 기기에 적힌 작업을 읽지 못했다. 다음에 보낼 때 다시 읽는다
+  let unread = false; // 기기에 적힌 작업을 읽지 못했다. 다음에 보드를 받거나 보낼 때 다시 읽는다
   let askedAgain = false; // 보내는 동안 다시 보내라는 요청이 왔다
   let closed = false;
   let retry;
@@ -159,7 +159,7 @@ export function openSeasonBoard(uid, { show, report }) {
 
   const save = async () => {
     askedAgain = saving;
-    if (saving || closed || !connected || !(edits.length || unread)) return;
+    if (saving || closed || !connected || !edits.length) return;
     saving = true;
     clearTimeout(retry);
     try { await inTurn(uid, sendAll); } finally { saving = false; }
@@ -173,6 +173,7 @@ export function openSeasonBoard(uid, { show, report }) {
     receive(board, { stamp: newStamp, connected: isConnected = true } = {}) {
       connected = isConnected;
       if (board) accept(board, newStamp);
+      if (unread) catchUp();
       refresh();
       if (connected) save(); else letGo();
     },
