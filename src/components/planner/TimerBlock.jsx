@@ -391,7 +391,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       // 다른 탭에서 정지했으면 이 타이머의 탭으로 옮긴다. 숨은 탭 안에서 모달 창이 열리면 보이지 않은 채 앱 전체를 막는다.
       const next = promptAfterSave.current && { ...promptAfterSave.current, queued };
       promptAfterSave.current = null;
-      if (next?.inPopup) setAlwaysPrompt({ finished: next, rest: next.rest });
+      if (next?.inPopup) setAlwaysPrompt(uid, { finished: next, rest: next.rest });
       else if (next) { setSwitchPrompt(next); onSwitchPrompt?.(); }
     } catch {
       setSaveError('기록을 저장하지 못했습니다. 연결을 확인하고 다시 저장해 주세요.');

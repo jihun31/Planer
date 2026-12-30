@@ -107,7 +107,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     const active = current.current.session;
     if (!active || !endEarly()) return;
     const back = kind === 'back' && availableActivities.some(item => item.id === active.returnActivityId);
-    if (await finish(back) && always && (kind === 'other' || (kind === 'back' && !back))) setAlwaysPrompt({ finished: null, rest: null });
+    if (await finish(back) && always && (kind === 'other' || (kind === 'back' && !back))) setAlwaysPrompt(uid, { finished: null, rest: null });
   }
 
   const endEarlyRef = useRef(endEarly);
