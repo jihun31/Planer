@@ -1,97 +1,83 @@
-// 켜 둔 기록·통제 타이머와 서버가 아직 받지 않은 기록을 계정별로 이 기기에 남긴다(앱이 갑자기 꺼져도 다시 켤 때 물을 수 있게).
+// 켜 둔 기록·통제 타이머와 서버가 아직 받지 않은 기록의 이 기기 사본(계정별)과 창 사이의 잠금. 상태는 timerSaves가 정한다.
 // 타이머 하나가 localStorage 항목 하나다. 창·탭마다 다른 타이머를 켜도 서로 덮지 않는다.
 // 값: { startTs, control, metadata, seenTs(마지막으로 켜져 있던 시각), segments(정지한 뒤에만) }
+// segments[i]는 문서 `..._timer_<startTs>_<i>`다. 저장하지 않을 조각(이미 기록한 시간, 사용자가 지운 기록)은 null로 남겨 번호를 지킨다.
 const PREFIX = 'planer:timer:v1:';
 const keyOf = (uid, { control, startTs }) => `${PREFIX}${uid}:${control ? 'control' : 'planner'}:${startTs}`;
 
+/** 이 타이머가 저장하는 문서 ID의 앞부분. 뒤에 조각 번호가 붙는다. */
+export const recordPrefix = (uid, { control, startTs }) => `${control ? 'control_' : ''}${uid}_timer_${startTs}_`;
+// 타이머가 저장한 문서면 { control, startTs, index }, 아니면 null.
+export function parseRecordId(uid, blockId) {
+  for (const control of [false, true]) {
+    const prefix = recordPrefix(uid, { control, startTs: '' }).slice(0, -1);
+    const match = blockId.startsWith(prefix) && /^(\d+)_(\d+)$/.exec(blockId.slice(prefix.length));
+    if (match) return { control, startTs: Number(match[1]), index: Number(match[2]) };
+  }
+  return null;
+}
+
 const isText = value => typeof value === 'string';
-const isTime = value => Number.isSafeInteger(value) && value > 0;
+// 날짜로 바꿀 수 있는 범위만 받는다(손상된 큰 값이 복구 창의 날짜 계산을 깨뜨리지 않게).
+const isTime = value => Number.isSafeInteger(value) && value >= Date.UTC(2000, 0) && value < Date.UTC(2200, 0);
+const isMinute = value => Number.isInteger(value) && value >= -1440 && value <= 2880;
 const isMetadata = (value, control) => Boolean(value) && typeof value === 'object'
   && (isText(value.activityId) ? Boolean(value.activityId) : value.activityId === null && isText(value.customName) && Boolean(value.customName))
   && ['activityName', 'activityColor', 'customColor'].every(field => value[field] === undefined || isText(value[field]))
   && (!control || value.activityId !== null || value.group === 'controlled' || value.group === 'foolish');
-const isSegment = value => /^\d{4}-\d{2}-\d{2}$/.test(value?.date) && Number.isInteger(value.startMin) && Number.isInteger(value.endMin) && value.endMin > value.startMin;
+const isSegment = value => /^\d{4}-\d{2}-\d{2}$/.test(value?.date) && isMinute(value.startMin) && isMinute(value.endMin) && value.endMin > value.startMin;
 
+// 남은 값 | null(없거나 깨짐) | undefined(저장소를 읽지 못함)
 function readKey(key) {
-  let value;
-  try { value = JSON.parse(localStorage.getItem(key)); } catch { return null; }
-  if (!value || typeof value.control !== 'boolean' || !isTime(value.startTs) || !isTime(value.seenTs) || !isMetadata(value.metadata, value.control)
-    || !key.endsWith(`:${value.control ? 'control' : 'planner'}:${value.startTs}`)
-    || (value.segments !== undefined && !(Array.isArray(value.segments) && value.segments.every(isSegment)))) return null;
-  return value;
+  let text, value;
+  try { text = localStorage.getItem(key); } catch { return undefined; }
+  try { value = JSON.parse(text); } catch { return null; }
+  if (!value || typeof value.control !== 'boolean' || !isTime(value.startTs) || !isMetadata(value.metadata, value.control)
+    || !key.endsWith(`:${value.control ? 'control' : 'planner'}:${value.startTs}`)) return null;
+  // 시작 시각과 활동이 멀쩡하면 나머지가 깨졌어도 끝난 시각을 물어 살린다.
+  return { ...value, seenTs: isTime(value.seenTs) ? value.seenTs : value.startTs,
+    segments: Array.isArray(value.segments) && value.segments.every(item => item === null || isSegment(item)) ? value.segments : undefined };
 }
+export const readKeptTimer = (uid, timer) => readKey(keyOf(uid, timer));
 
-// 이 계정이 남긴 타이머. 읽을 수 없는 값은 되살릴 방법이 없으므로 지운다.
+const removeKey = key => { try { localStorage.removeItem(key); } catch { /* 지우지 못하면 다음에 다시 확인한다 */ } };
+export const forgetTimer = (uid, timer) => removeKey(keyOf(uid, timer));
+
+// 이 계정이 남긴 타이머. 깨진 값은 되살릴 방법이 없으므로 지우고, 읽지 못한 값은 그대로 둔다(다음에 다시 읽는다).
 export function listKeptTimers(uid) {
-  const prefix = `${PREFIX}${uid}:`;
-  try {
-    return Object.keys(localStorage).filter(key => key.startsWith(prefix)).flatMap(key => {
-      const value = readKey(key);
-      if (!value) localStorage.removeItem(key);
-      return value ? [value] : [];
-    }).sort((a, b) => a.startTs - b.startTs);
-  } catch { return []; }
+  let keys;
+  try { keys = Object.keys(localStorage).filter(key => key.startsWith(`${PREFIX}${uid}:`)); } catch { return []; }
+  return keys.flatMap(key => {
+    const value = readKey(key);
+    if (value === null) removeKey(key);
+    return value ? [value] : [];
+  }).sort((a, b) => a.startTs - b.startTs);
 }
 
+// 사본을 쓰고, 다시 읽어 그대로 들어갔는지 돌려준다. 쓰지 못했으면 false(저장 공간 부족 등).
 export function keepTimer(uid, { startTs, control, metadata, segments }) {
-  // 저장소를 못 쓰면 전처럼 메모리에만 둔다.
-  try { localStorage.setItem(keyOf(uid, { control, startTs }), JSON.stringify({ startTs, control, metadata, segments, seenTs: Date.now() })); } catch { /* 타이머는 그대로 돈다 */ }
+  const key = keyOf(uid, { control, startTs }), text = JSON.stringify({ startTs, control, metadata, segments, seenTs: Date.now() });
+  try {
+    localStorage.setItem(key, text);
+    return localStorage.getItem(key) === text;
+  } catch { return false; }
 }
 
-// 켜져 있던 시각만 고친다. 이미 지운 타이머를 되살리지 않는다.
-export function touchKeptTimer(uid, timer) {
-  const value = readKey(keyOf(uid, timer));
-  if (value && !value.segments) keepTimer(uid, value);
-}
-
-export function forgetTimer(uid, timer) {
-  try { localStorage.removeItem(keyOf(uid, timer)); } catch { /* 저장소를 못 쓰면 남긴 것도 없다 */ }
-}
-
-// 이 창이 타이머를 쓰는 동안 잠가 둔다. 창이 꺼지면 브라우저가 풀어 주므로, 다른 창에서 켜 둔 타이머를 꺼진 것으로 보지 않는다.
-// 같은 창 안에서는 여러 곳이 잡을 수 있고(복구 창 → 타이머 화면), 모두 놓아야 풀린다.
-const held = new Map(); // key → { count, free, freed }
-const newLock = () => {
-  const lock = { count: 0 };
-  lock.freed = new Promise(resolve => { lock.free = resolve; });
+// 이 타이머를 처리하는 창은 하나뿐이다. 다른 창이 쥐고 있으면 그 창이 놓거나 꺼질 때까지 기다렸다가 onOwned를 부른다(꺼진 창의 잠금은 브라우저가 푼다).
+// 돌려받는 잠금: { owned(지금 쥐고 있는지), release() }. Web Locks가 없는 브라우저는 창끼리 나눌 수 없으므로 쥔 것으로 본다.
+export function lockTimer(uid, timer, onOwned) {
+  const abort = new AbortController();
+  let free;
+  const freed = new Promise(resolve => { free = resolve; });
+  const lock = { owned: false, release() { if (!lock.owned) abort.abort(); lock.owned = false; free(); } };
+  const own = () => {
+    if (lock.owned || abort.signal.aborted) return undefined;
+    lock.owned = true;
+    onOwned?.();
+    return freed;
+  };
+  const locks = globalThis.navigator?.locks;
+  if (locks) locks.request(keyOf(uid, timer), { signal: abort.signal }, own).catch(own);
+  else queueMicrotask(own);
   return lock;
-};
-function take(key, lock) {
-  held.set(key, lock);
-  lock.count += 1;
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    lock.count -= 1;
-    if (lock.count) return;
-    held.delete(key);
-    lock.free();
-  };
-}
-const requestLock = (key, options, onGranted) => globalThis.navigator?.locks?.request(key, options, onGranted).catch(() => {});
-
-export function holdTimer(uid, timer) {
-  const key = keyOf(uid, timer);
-  if (held.has(key)) return take(key, held.get(key));
-  const lock = newLock();
-  requestLock(key, {}, () => lock.freed);
-  return take(key, lock);
-}
-
-// 다른 창이 쓰지 않을 때까지 기다렸다가 onClaim(남은 값)을 부른다. 돌려받은 함수로 놓거나 기다리기를 그만둔다.
-export function claimTimer(uid, timer, onClaim) {
-  const key = keyOf(uid, timer), abort = new AbortController();
-  let release = () => {};
-  const claimed = () => {
-    // 기다리는 동안 그 창이 정지하고 저장했을 수 있으므로 다시 읽는다.
-    const value = abort.signal.aborted || held.has(key) ? null : readKey(key);
-    if (!value) return undefined;
-    const lock = newLock();
-    release = take(key, lock);
-    onClaim(value);
-    return lock.freed;
-  };
-  if (!requestLock(key, { signal: abort.signal }, claimed)) queueMicrotask(claimed);
-  return () => { abort.abort(); release(); };
 }

@@ -70,14 +70,15 @@ export const addBlock = (uid, data) =>
 
 export const deleteBlock = (blockId) => deleteDoc(doc(db, "scheduleBlocks", blockId));
 
-// Stable IDs make a retry idempotent; a batch saves cross-day segments atomically.
+// Stable IDs make a retry idempotent; a batch saves cross-day segments atomically. A null segment is skipped but keeps its index.
 export const saveTimer = (uid, { startTs, segments, metadata }, { onQueued } = {}) => {
   const batch = writeBatch(db);
   const ref = index => doc(db, 'scheduleBlocks', uid + '_timer_' + startTs + '_' + index);
   segments.forEach((segment, index) => {
-    batch.set(ref(index), {
+    if (segment) batch.set(ref(index), {
       ...metadata, ...segment, uid, kind: 'study', createdAt: serverTimestamp(),
     });
   });
-  return segments.length ? commitTimer(batch, ref(0), onQueued) : Promise.resolve();
+  const first = segments.findIndex(Boolean);
+  return first < 0 ? Promise.resolve() : commitTimer(batch, ref(first), onQueued);
 };

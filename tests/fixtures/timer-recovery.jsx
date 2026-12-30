@@ -12,8 +12,10 @@ function Harness(){
   const [,setView]=useState('planner');
   const activate=useCallback(view=>setView(view),[]);
   const {resumeTimer,switchTargetFor}=useTimerHandoff({uid,viewShown:'planner',activateView:activate,openView:activate,controlVisible:true});
-  const props={uid,scheduleHistory:history,settingsReady:true};
-  return <main style={{maxWidth:1280,margin:'24px auto'}}>
+  // 휴대폰 웹앱처럼 타이머를 켜면 집중 화면이 전체를 덮는지
+  const [focusTimer,setFocusTimer]=useState(false);globalThis.setFocusTimer=setFocusTimer;
+  const props={uid,scheduleHistory:history,settingsReady:true,focusTimer};
+  return <main style={{maxWidth:1280,margin:'24px auto',minHeight:2400}}>
     <TimerRecovery key={uid+'-timer'} uid={uid} onResume={resumeTimer} onRecorded={(...run)=>credits.push(run)}/>
     <section id="study"><PlannerTab key={uid} {...props} switchTarget={switchTargetFor('planner')}/></section>
     <section id="control"><PlannerTab key={uid+'-control'} {...props} control switchTarget={switchTargetFor('control')}/></section>

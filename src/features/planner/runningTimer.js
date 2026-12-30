@@ -15,26 +15,16 @@ const notify = () => {
   // 앱을 끄면 켜 둔 타이머가 멈춘다. 설치 스크립트의 종료 요청을 거절할 수 있게 PC 앱에 알린다.
   reportRunning();
 };
-// 정지했지만 아직 저장하지 못한 기록도 앱을 끄면 사라지므로 켜 둔 타이머처럼 센다.
-// 기기에는 저장했지만 서버가 아직 받지 않은 기록(unsynced)은 앱을 꺼도 남으므로 창을 닫을 때 묻지 않는다. 설치 종료만 전처럼 전송을 기다린다.
-const held = { unsaved: 0, unsynced: 0 };
-const reportRunning = () => globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0 || held.unsaved > 0, held.unsynced > 0);
-
-function hold(kind) {
-  held[kind] += 1;
+// 정지했지만 아직 저장하지 못한 기록(unsaved)도 앱을 끄면 사라지므로 켜 둔 타이머처럼 센다.
+// 기기에는 저장했지만 서버가 받았는지 모르는 기록(unsynced)은 앱을 꺼도 남으므로 창을 닫을 때 묻지 않는다. 설치 종료만 전송을 기다린다.
+let saves = { unsaved: false, unsynced: false };
+const reportRunning = () => globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0 || saves.unsaved, saves.unsynced);
+// 타이머 기록 목록(timerSaves)이 바뀔 때마다 지금 상태를 알린다.
+export function publishTimerSaves(next) {
+  if (next.unsaved === saves.unsaved && next.unsynced === saves.unsynced) return;
+  saves = next;
   reportRunning();
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    held[kind] -= 1;
-    reportRunning();
-  };
 }
-// 정지한 타이머의 기록을 저장하는 동안 잡아 두고, 저장이 끝나면 돌려받은 함수로 놓는다.
-export const holdUnsavedTimer = () => hold('unsaved');
-// 기기에 저장한 기록을 서버가 받을 때까지 잡아 둔다.
-export const holdUnsyncedTimer = () => hold('unsynced');
 
 // 앱이 꺼지며 남은 공부 타이머를 어떻게 할지 묻는 동안 올린다(그사이 레이드 기여도를 줄이지 않게).
 let questions = 0;

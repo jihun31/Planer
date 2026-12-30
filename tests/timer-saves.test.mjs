@@ -9,8 +9,12 @@ const DATA = { startTs: 1_790_000_000_000, control: false, segments: [{ date: '2
 // timerSaves를 가짜 React로 불러온다. held: PC 앱에 알리는 상태(timer:running 값).
 async function loadSaves() {
   const reports = [];
-  globalThis.window = { electronAPI: { setTimerRunning: (running, unsynced) => reports.push([running, unsynced]) } };
-  const module = await importWithFakes('src/features/planner/timerSaves.js', { react: { useSyncExternalStore: (_subscribe, read) => read() } });
+  globalThis.window = { electronAPI: { setTimerRunning: (running, unsynced) => reports.push([running, unsynced]) }, addEventListener() {}, removeEventListener() {} };
+  const stored = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key),
+  } });
+  const module = await importWithFakes('src/features/planner/timerSaves.js', { react: { useSyncExternalStore: (_subscribe, read) => read() }, '/firebase/config': { db: {} } });
   return { ...module, reports, list: () => module.useTimerSaves().map(({ uid, status }) => [uid, status]) };
 }
 const setOnline = value => Object.defineProperty(globalThis, 'navigator', { value: { onLine: value }, configurable: true });
@@ -52,7 +56,8 @@ test('늦게 온 거절은 남아 있다가 다시 저장하면 없어지고, �
   rejects[0](Error('permission-denied')); await flush();
   assert.deepEqual(list(), [['alice', 'rejected']]);
   assert.deepEqual(reports.at(-1), [true, false], '저장되지 않은 기록이 있으면 창을 닫을 때 물어야 한다');
-  assert.deepEqual(useTimerSaves()[0].data, DATA);
+  const { seenTs, ...saved } = useTimerSaves()[0].data;
+  assert.deepEqual([saved, Number.isFinite(seenTs)], [DATA, true]);
   await sendTimerRecord('alice', DATA, async () => {});
   assert.deepEqual(list(), []);
   assert.deepEqual(reports.at(-1), [false, false]);

@@ -69,8 +69,9 @@ export const deleteControlBlock = id => deleteDoc(doc(db, 'scheduleBlocks', id))
 export const saveControlTimer = (uid, { startTs, segments, metadata }, { onQueued } = {}) => {
   const batch = writeBatch(db);
   const ref = index => doc(db, 'scheduleBlocks', `control_${uid}_timer_${startTs}_${index}`);
-  segments.forEach((segment, index) => batch.set(ref(index), {
+  segments.forEach((segment, index) => segment && batch.set(ref(index), {
     ...metadata, ...segment, uid, kind: 'control', createdAt: serverTimestamp(),
   }));
-  return segments.length ? commitTimer(batch, ref(0), onQueued) : Promise.resolve();
+  const first = segments.findIndex(Boolean);
+  return first < 0 ? Promise.resolve() : commitTimer(batch, ref(first), onQueued);
 };

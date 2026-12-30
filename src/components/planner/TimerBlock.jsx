@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { controlColor } from '../../features/planner/controlColors.mjs';
 import { clockLabel, timerSegments } from '../../features/planner/scheduleTime.mjs';
@@ -11,9 +11,9 @@ import { prepareStudyGap } from '../../features/planner/studyGapService';
 import StudyGapDialog from './StudyGapDialog';
 import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
-import { holdUnsavedTimer, publishRunningTimer } from '../../features/planner/runningTimer';
-import { sendTimerRecord, useTimerSaves } from '../../features/planner/timerSaves';
-import { holdTimer, keepTimer, touchKeptTimer } from '../../features/planner/timerKeeper';
+import { publishRunningTimer } from '../../features/planner/runningTimer';
+import { alertTimerSaves, sendTimerRecord, startTimerRun, useTimerSaves } from '../../features/planner/timerSaves';
+import TimerSaveAlert from './TimerSaveAlert';
 import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
 import { petArtAt } from '../../features/pet/petModel.mjs';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
@@ -26,7 +26,7 @@ import { showPopupAgain, usePopupHidden } from '../../features/planner/timerPopu
 let activeTimerOwner = null;
 
 // 휴대폰 웹앱의 집중 화면: 타이머를 시작하면 화면 전체로 열린다. 접어도 타이머는 계속 돌고, 정지하면 기존 저장 흐름을 탄다.
-function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse, onStop, session = null }) {
+function TimerFocusScreen({ uid, name, color, elapsed, startLabel, saving, onCollapse, onStop, session = null }) {
   const collapse = useRef(null);
   const latestCollapse = useRef(onCollapse);
   latestCollapse.current = onCollapse;
@@ -41,6 +41,7 @@ function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse
       <span className="timer-focus-label"><span className="timer-pulse" style={{ background: color }} />기록 중</span>
       <button type="button" ref={collapse} className="btn-signout" onClick={onCollapse}>접기</button>
     </header>
+    <TimerSaveAlert uid={uid} />
     <div className="timer-focus-center">
       <h2 className="timer-focus-name">{name}</h2>
       <div className="timer-focus-clock">
@@ -56,10 +57,14 @@ function TimerFocusScreen({ name, color, elapsed, startLabel, saving, onCollapse
   </section>;
 }
 
-// 정지한 기록이 기기에만 있고 아직 서버로 가지 않았을 때의 안내(이 화면의 타이머만).
+// 정지한 기록이 아직 서버로 가지 않았을 때의 안내(이 화면의 타이머만).
 function QueuedSaveNote({ uid, control }) {
-  const queued = useTimerSaves().some(item => item.uid === uid && item.status === 'queued' && item.data.control === control);
-  return queued && <p role="status">기기에 저장했어요. 인터넷에 연결되면 보낼게요.</p>;
+  const own = useTimerSaves().filter(item => item.uid === uid && item.data.control === control);
+  return <>
+    {own.some(item => item.status === 'saving' && !item.kept)
+      && <p role="alert">이 기기에 저장할 공간이 없어 서버에 저장될 때까지 기다리고 있어요. 그때까지 앱을 끄지 마세요.</p>}
+    {own.some(item => item.status === 'queued') && <p role="status">기기에 저장했어요. 인터넷에 연결되면 보낼게요.</p>}
+  </>;
 }
 
 function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivityRef, control = false,
@@ -108,7 +113,6 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   // focusScreen(휴대폰 웹앱)일 때 집중 화면을 펼쳐 둘지. 시작하면 펼치고, 접기를 누르면 접는다.
   const [focusOpen, setFocusOpen] = useState(false);
   const handleStopRef = useRef(null);
-  const releaseUnsaved = useRef(null);
   const stoppingRef   = useRef(false);
   const savingRef     = useRef(false);
   const sessionRef = useRef(null);
@@ -131,7 +135,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     unlock: () => { if (activeTimerOwner === timerOwner.current) activeTimerOwner = null; },
   });
   // 아침 도착·펫·친구 그룹 실시간 공부 현황이 실행 중 타이머를 볼 수 있게 알린다.
-  useEffect(() => {
+  // 켜자마자 정지해도 '켜짐'이 '저장 중'보다 늦게 기록되지 않게, 화면에 그리는 것과 같은 때에 한다(useLayoutEffect).
+  useLayoutEffect(() => {
     if (!running || startTs === null) return undefined;
     const meta = sessionRef.current?.metadata;
     const activityName = meta?.activityId ? (meta.activityName || '') : (meta?.customName || '');
@@ -143,14 +148,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       activityColor,
       learningIncluded: meta?.learningIncluded,
     });
-    // 앱이 갑자기 꺼져도 다시 켤 때 물을 수 있게 이 기기에 남기고, 켜져 있던 시각을 이어 적는다.
-    const kept = { startTs, control, metadata: meta };
-    const release = holdTimer(uid, kept);
-    keepTimer(uid, kept);
-    const touch = () => touchKeptTimer(uid, kept);
-    const beat = setInterval(touch, 60000);
-    document.addEventListener('visibilitychange', touch);
-    return () => { unpublish(); clearInterval(beat); document.removeEventListener('visibilitychange', touch); release(); };
+    // 앱이 갑자기 꺼져도 다시 켤 때 물을 수 있게 이 기기에 남긴다.
+    const endRun = startTimerRun(uid, { startTs, control, metadata: meta });
+    return () => { endRun(); unpublish(); };
   }, [uid, running, startTs, control]);
   const defaultRest = restAvailable && !restTimer.findRest(activities);
   useEffect(() => () => {
@@ -191,7 +191,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     if (!isElectron) return undefined;
     return window.electronAPI.onStopTimersForQuit?.(() => handleStopRef.current?.({ prompt: false }));
   }, [isElectron]);
-  useEffect(() => () => releaseUnsaved.current?.(), []);
+  useEffect(() => () => alertTimerSaves(uid, control), [uid, control]);
 
   // 시작 체크리스트의 타이머 연습은 켠 뒤 바로 정지한다(기록 타이머만). 연습이라 다음 활동 창은 띄우지 않는다.
   useEffect(() => {
@@ -377,9 +377,6 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       rest: restMinutes ? { minutes: restMinutes, returnActivityId: session.metadata.activityId ?? undefined } : null,
     } : null;
     pendingSave.current = { startTs: session.startTs, control, segments: timerSegments(session.startTs, endTs), metadata: session.metadata };
-    keepTimer(uid, pendingSave.current);
-    const releaseSave = holdUnsavedTimer(), releaseKept = holdTimer(uid, pendingSave.current);
-    releaseUnsaved.current = () => { releaseSave(); releaseKept(); };
     await savePending();
   };
 
@@ -391,7 +388,6 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       const queued = await sendTimerRecord(uid, pendingSave.current, onSaveTimer) === 'queued';
       if (pendingSave.current.metadata.activityId === null) setCustomLearning(false);
       pendingSave.current = null;
-      releaseUnsaved.current?.();
       // 다른 탭에서 정지했으면 이 타이머의 탭으로 옮긴다. 숨은 탭 안에서 모달 창이 열리면 보이지 않은 채 앱 전체를 막는다.
       const next = promptAfterSave.current && { ...promptAfterSave.current, queued };
       promptAfterSave.current = null;
@@ -581,7 +577,7 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
         document.body
       )}
 
-      {focusScreen && running && focusOpen && createPortal(<TimerFocusScreen name={runningName} color={timerColor} elapsed={elapsed}
+      {focusScreen && running && focusOpen && createPortal(<TimerFocusScreen uid={uid} name={runningName} color={timerColor} elapsed={elapsed}
         startLabel={startLabel} saving={saving} onCollapse={() => setFocusOpen(false)} onStop={handleStop} session={sessionLine} />, document.body)}
 
       {switchPrompt && <TimerSwitchDialog finished={switchPrompt} groups={onSwitch ? switchGroups ?? [] : []}

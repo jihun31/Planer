@@ -46,6 +46,12 @@ export function clockLabel(ts) {
   const d = new Date(ts);
   return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
 }
+const dayOrigin = (date, days = 0, hour = 8) => {
+  const [y,m,d] = date.split('-').map(Number);
+  return new Date(y,m-1,d+days,hour).getTime();
+};
+// timerSegments가 나눈 조각의 실제 [시작, 끝] 시각.
+export const segmentTimes = ({ date, startMin, endMin }) => [startMin, endMin].map(min => dayOrigin(date)+min*60000);
 // Split at the existing 05:00 planner-day boundary, never at the visible grid edges.
 export function timerSegments(startTs, endTs) {
   const result = [];
@@ -53,9 +59,8 @@ export function timerSegments(startTs, endTs) {
   const end = Math.round(endTs/60000)*60000;
   while (cursor < end) {
     const date = plannerDate(cursor);
-    const [y,m,d] = date.split('-').map(Number);
-    const base = new Date(y,m-1,d,8).getTime();
-    const nextDay = new Date(y,m-1,d+1,5).getTime();
+    const base = dayOrigin(date);
+    const nextDay = dayOrigin(date,1,DAY_START_HOUR);
     const stop = Math.min(end,nextDay);
     result.push({ date, startMin: Math.round((cursor-base)/60000), endMin: Math.round((stop-base)/60000) });
     cursor = stop;

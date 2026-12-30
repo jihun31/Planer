@@ -6,7 +6,8 @@ import {
   addControlBlock, deleteControlBlock,
   readStudyBlocks,
 } from './controlService';
-import { forgetDeletedRecord, saveTimerRecord } from './timerRecords';
+import { saveTimerRecord } from './timerRecords';
+import { forgetDeletedRecord } from './timerSaves';
 import { usePlannerRecords } from './usePlannerRecords';
 
 export function useControl(uid, year, month, selectedDate) {

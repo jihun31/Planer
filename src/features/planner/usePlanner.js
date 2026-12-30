@@ -1,7 +1,8 @@
 import {
   addActivity, deleteActivity, addBlock, deleteBlock, updateActivityOrder, updateActivityColor,
 } from "./plannerService";
-import { forgetDeletedRecord, saveTimerRecord } from './timerRecords';
+import { saveTimerRecord } from './timerRecords';
+import { forgetDeletedRecord } from './timerSaves';
 import { usePlannerRecords } from './usePlannerRecords';
 
 export const usePlanner = (uid, year, month, selectedDate) => {

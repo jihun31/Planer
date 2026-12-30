@@ -109,8 +109,28 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
       if (credit) once(`credit:${groupId}:${start}`, () => actions.update(groupId, credit));
     }
   }, [byGroup, actions, once]);
-  // 앱이 꺼지며 남은 타이머를 끝난 시각까지 기록했을 때(TimerRecovery)도 그 구간을 더한다.
-  const creditStoppedRun = useCallback((start, endTs) => creditRun(start, null, endTs + offsetMs), [creditRun, offsetMs]);
+  // 앱이 꺼지며 남은 타이머를 기록했을 때(TimerRecovery)도 실제로 남긴 구간을 더한다. 앱을 켠 직후라 세션·참가자를
+  // 아직 받지 못한 그룹이 있을 수 있으므로 남겨 두고, 받으면 그때 그룹마다 한 번 더한다.
+  const recovered = useRef([]); // { uid, start, pieces, done: 이미 살펴본 그룹 }
+  const creditRecovered = () => {
+    for (const run of recovered.current) {
+      for (const [groupId, data] of Object.entries(raw)) {
+        if (run.uid !== uid || run.done.has(groupId) || !('session' in data && 'participants' in data)) continue;
+        run.done.add(groupId);
+        const { session, mine } = byGroup[groupId];
+        const credit = stoppedRunCredit({ prevRunStart: run.start, nextRunStart: null, participant: mine, session,
+          pieces: run.pieces.map(piece => piece.map(ts => ts + offsetMs)) });
+        if (credit) once(`credit:${groupId}:${run.start}`, () => actions.update(groupId, credit));
+      }
+    }
+  };
+  const creditRecoveredRef = useRef(creditRecovered);
+  creditRecoveredRef.current = creditRecovered;
+  useEffect(() => creditRecoveredRef.current(), [raw, uid]);
+  const creditStoppedRun = useCallback((start, pieces) => {
+    recovered.current.push({ uid, start, pieces, done: new Set() });
+    creditRecoveredRef.current();
+  }, [uid]);
   const prevRunRef = useRef({ uid, start: runStart });
   useEffect(() => {
     const prev = prevRunRef.current;

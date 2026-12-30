@@ -40,8 +40,15 @@ runDomTest(__filename,{
   // destroy()만 하면 바쁜 PC에서는 화면 프로세스가 몇 초 뒤에야 끝나 그때까지 잠금이 남는다. 충돌처럼 바로 끝낸다.
   win.webContents.forcefullyCrashRenderer();
   win.destroy();
-  return run(second,`await wait(dialog,'Timer of the closed window was not offered',30000);
+  await run(second,`await wait(dialog,'Timer of the closed window was not offered',30000);
     [...dialog().querySelectorAll('button')].find(button=>button.textContent==='이어서 하기').click();
     await wait(()=>running()==='강의','Second window did not resume');
-    assert(kept().length===1&&!dialog(),'Resume left the wrong state');return 'ok';`);
+    assert(kept().length===1&&!dialog(),'Resume left the wrong state');`);
+
+  // 평소처럼 창을 닫아도 남은 창이 이어받는다.
+  const third=new BrowserWindow({show:false,...size,webPreferences:{contextIsolation:true,sandbox:true,backgroundThrottling:false,offscreen}});
+  await third.loadURL(url);
+  await run(third,`await pause(600);assert(!dialog(),'Asked before the second window closed');`);
+  second.close();
+  return run(third,`await wait(dialog,'Timer of the normally closed window was not offered',30000);return 'ok';`);
 });
