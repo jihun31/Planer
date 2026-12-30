@@ -15,7 +15,7 @@ export const subscribeControlActivities = (uid, cb, onError) => onSnapshot(
   onError,
 );
 
-// cached: 서버를 기다리지 않고 이 기기에 보관된 기록만 읽는다.
+// cached: 서버를 기다리지 않고 이 기기에 보관된 기록만 읽는다. pending: 서버가 아직 받지 않은 기록인지.
 export async function readStudyBlocks(uid, dates, { cached = false } = {}) {
   const readDocs = cached ? getDocsFromCache : getDocs;
   const uniqueDates = [...new Set(dates)];
@@ -24,7 +24,7 @@ export async function readStudyBlocks(uid, dates, { cached = false } = {}) {
   const snapshots = await Promise.all(groups.map(group => readDocs(query(
     collection(db, 'scheduleBlocks'), where('uid', '==', uid), where('date', 'in', group),
   ))));
-  return snapshots.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isStudyBlock));
+  return snapshots.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites })).filter(isStudyBlock));
 }
 
 // 서버 응답이 2초 안에 오지 않으면(오프라인 등) 이 기기에 보관된 기록으로 대신한다.

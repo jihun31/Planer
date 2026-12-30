@@ -3,6 +3,7 @@ import { useRestActive } from '../../features/groups/focusPopupStore';
 import { publishTimerQuestion, useRunningTimerStart } from '../../features/planner/runningTimer';
 import { clockLabel, plannerDate, segmentTimes, timerSegments } from '../../features/planner/scheduleTime.mjs';
 import { previewTimerRecord, saveTimerRecord } from '../../features/planner/timerRecords';
+import { pendingOverlaps } from '../../features/planner/timerKeeper';
 import { discardTimerSave, openTimerSaves, sendTimerRecord, useTimerSaves } from '../../features/planner/timerSaves';
 import TimerSaveAlert from './TimerSaveAlert';
 import { dateClock, fmtMins, segmentMinutes } from './plannerDisplay.mjs';
@@ -23,7 +24,7 @@ function RecoveryDialog({ item, failed, onResume, onRecorded, onHold, onDone }) 
   const [end, setEnd] = useState(() => inputTime(Math.min(Date.now(), Math.round(Math.max(startTs, seenTs) / MINUTE) * MINUTE)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [plan, setPlan] = useState(null); // { end, minutes }: 이미 기록한 시간을 뺀 분량
+  const [plan, setPlan] = useState(null); // { end, minutes, waits }: 이미 기록한 시간을 뺀 분량, 뺀 시간에 서버가 아직 받지 않은 기록이 있는지
   const [recorded, setRecorded] = useState(null); // 보여 준 분량과 다르게 남았을 때 실제로 남긴 분
   // 다른 타이머나 휴식이 켜져 있으면 이어서 할 수 없다. 기록하거나 버리는 것은 된다.
   const running = useRunningTimerStart(uid) !== null;
@@ -31,19 +32,21 @@ function RecoveryDialog({ item, failed, onResume, onRecorded, onHold, onDone }) 
   const endTs = new Date(end).getTime();
   const minutes = endTs <= Date.now() ? segmentMinutes(timerSegments(startTs, endTs)) : 0;
   const left = plan?.end === end ? plan.minutes : minutes;
+  // 남길 것이 없어도 겹친 기록이 거절될 수 있으면 기록할 수 있다(timerSaves가 결과를 지켜보고 채운다).
+  const waits = plan?.end === end && plan.waits;
   useEffect(() => {
     let active = true;
     const segments = timerSegments(startTs, new Date(end).getTime());
-    if (segments.length) void previewTimerRecord(uid, { startTs, control, segments }).then(planned => { if (active) setPlan({ end, minutes: segmentMinutes(planned) }); });
+    if (segments.length) void previewTimerRecord(uid, { startTs, control, segments }).then(next => { if (active) setPlan({ end, minutes: segmentMinutes(next.segments), waits: pendingOverlaps(next).length > 0 }); });
     return () => { active = false; };
   }, [uid, startTs, control, end]);
   const record = async event => {
     event.preventDefault();
-    if (busy || !left) return;
+    if (busy || (!left && !waits)) return;
     setBusy(true); setError(''); onHold();
     const segments = timerSegments(startTs, endTs);
     let planned = segments;
-    const save = (data, options) => saveTimerRecord(uid, data, { ...options, onPlan: next => { planned = next; options.onPlan(next); } });
+    const save = (data, options) => saveTimerRecord(uid, data, { ...options, onPlan: next => { planned = next.segments; options.onPlan(next); } });
     try {
       await sendTimerRecord(uid, { startTs, control, segments, metadata }, save);
       if (!control) onRecorded?.(startTs, planned.filter(Boolean).map(segmentTimes));
@@ -70,12 +73,13 @@ function RecoveryDialog({ item, failed, onResume, onRecorded, onHold, onDone }) 
         onChange={event => setEnd(event.target.value)} required /></label>
       {!busy && (minutes > left || !left) && <p role="status">{!minutes ? '이 시각까지는 기록할 시간이 없어요. 끝난 시각을 확인해 주세요.'
         : left ? `${fmtMins(minutes)} 중 이미 기록한 ${fmtMins(minutes - left)}은 빼고 ${fmtMins(left)}만 남겨요.`
+          : waits ? `${fmtMins(minutes)} 모두 아직 서버로 보내지 못한 기록과 겹쳐요. 「기록」을 누르면 지켜보다가 그 기록이 저장되지 않을 때 이 타이머로 남겨요.`
           : `${fmtMins(minutes)} 모두 이미 기록한 시간이라 남길 것이 없어요. 끝난 시각을 바꾸거나 버려 주세요.`}</p>}
       {(error || failed) && <p role="alert">{error || '이어서 하지 못했어요. 켜 둔 타이머를 먼저 정지해 주세요.'}</p>}
       <div className="study-gap-actions">
         <button type="button" className="study-gap-cancel" disabled={busy} onClick={discard}>버리기</button>
         <button type="button" disabled={busy || Boolean(error) || running || resting} onClick={onResume}>이어서 하기</button>
-        <button type="submit" className="study-gap-primary" disabled={busy || !left}>{busy ? '저장 중…' : left ? `${fmtMins(left)} 기록` : '기록'}</button>
+        <button type="submit" className="study-gap-primary" disabled={busy || (!left && !waits)}>{busy ? '저장 중…' : left ? `${fmtMins(left)} 기록` : '기록'}</button>
       </div>
     </form>}
   </dialog>;

@@ -1,7 +1,9 @@
 // 켜 둔 기록·통제 타이머와 서버가 아직 받지 않은 기록의 이 기기 사본(계정별)과 창 사이의 잠금. 상태는 timerSaves가 정한다.
 // 타이머 하나가 localStorage 항목 하나다. 창·탭마다 다른 타이머를 켜도 서로 덮지 않는다.
 // 값: { startTs, control, metadata, seenTs(마지막으로 켜져 있던 시각), segments(정지한 뒤에만) }
-// segments[i]는 문서 `..._timer_<startTs>_<i>`다. 저장하지 않을 조각(이미 기록한 시간, 사용자가 지운 기록)은 null로 남겨 번호를 지킨다.
+// segments[i]는 문서 `..._timer_<startTs>_<i>`다. 저장하지 않을 조각(이미 기록한 시간, 사용자가 지운 기록, 서버가 받은 조각)은 null로 남겨 번호를 지킨다.
+// 겹친 시간을 뺀 뒤에도 남길 분량을 다시 계산할 수 있게 까닭을 나눠 둔다(없으면 뺀 것이 없다):
+//   source 빼기 전 구간, cut 사용자가 지운 시간(되살리지 않는다), taken 다른 기록과 겹쳐 뺀 시간 { id: 그 기록, pending: 서버가 아직 받지 않았는지 }
 const PREFIX = 'planer:timer:v1:';
 const keyOf = (uid, { control, startTs }) => `${PREFIX}${uid}:${control ? 'control' : 'planner'}:${startTs}`;
 
@@ -27,6 +29,9 @@ const isMetadata = (value, control) => Boolean(value) && typeof value === 'objec
   && (!control || value.activityId !== null || value.group === 'controlled' || value.group === 'foolish');
 const isSegment = value => /^\d{4}-\d{2}-\d{2}$/.test(value?.date) && isMinute(value.startMin) && isMinute(value.endMin) && value.endMin > value.startMin;
 
+const isList = (value, test) => Array.isArray(value) && value.every(test);
+const isSource = item => item === null || isSegment(item);
+
 // 남은 값 | null(없거나 깨짐) | undefined(저장소를 읽지 못함)
 function readKey(key) {
   let text, value;
@@ -36,8 +41,13 @@ function readKey(key) {
     || !key.endsWith(`:${value.control ? 'control' : 'planner'}:${value.startTs}`)) return null;
   // 시작 시각과 활동이 멀쩡하면 나머지가 깨졌어도 끝난 시각을 물어 살린다.
   return { ...value, seenTs: isTime(value.seenTs) ? value.seenTs : value.startTs,
-    segments: Array.isArray(value.segments) && value.segments.every(item => item === null || isSegment(item)) ? value.segments : undefined };
+    segments: isList(value.segments, isSource) ? value.segments : undefined,
+    source: isList(value.source, isSource) ? value.source : undefined,
+    cut: isList(value.cut, isSegment) ? value.cut : undefined,
+    taken: isList(value.taken, item => isSegment(item) && isText(item.id)) ? value.taken : undefined };
 }
+/** 서버가 아직 받지 않은 기록과 겹쳐 잠정으로 뺀 시간. 그 기록이 거절되면 이 타이머로 채운다. */
+export const pendingOverlaps = ({ taken = [] }) => taken.filter(item => item.pending);
 export const readKeptTimer = (uid, timer) => readKey(keyOf(uid, timer));
 
 const removeKey = key => { try { localStorage.removeItem(key); } catch { /* 지우지 못하면 다음에 다시 확인한다 */ } };
@@ -55,8 +65,8 @@ export function listKeptTimers(uid) {
 }
 
 // 사본을 쓰고, 다시 읽어 그대로 들어갔는지 돌려준다. 쓰지 못했으면 false(저장 공간 부족 등).
-export function keepTimer(uid, { startTs, control, metadata, segments }) {
-  const key = keyOf(uid, { control, startTs }), text = JSON.stringify({ startTs, control, metadata, segments, seenTs: Date.now() });
+export function keepTimer(uid, { startTs, control, metadata, segments, source, cut, taken }) {
+  const key = keyOf(uid, { control, startTs }), text = JSON.stringify({ startTs, control, metadata, segments, source, cut, taken, seenTs: Date.now() });
   try {
     localStorage.setItem(key, text);
     return localStorage.getItem(key) === text;

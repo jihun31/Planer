@@ -61,9 +61,9 @@ function TimerFocusScreen({ uid, name, color, elapsed, startLabel, saving, onCol
 function QueuedSaveNote({ uid, control }) {
   const own = useTimerSaves().filter(item => item.uid === uid && item.data.control === control);
   return <>
-    {own.some(item => item.status === 'saving' && !item.kept)
+    {own.some(item => (item.status === 'saving' || item.status === 'queued') && !item.kept)
       && <p role="alert">이 기기에 저장할 공간이 없어 서버에 저장될 때까지 기다리고 있어요. 그때까지 앱을 끄지 마세요.</p>}
-    {own.some(item => item.status === 'queued') && <p role="status">기기에 저장했어요. 인터넷에 연결되면 보낼게요.</p>}
+    {own.some(item => item.status === 'queued' && item.kept) && <p role="status">기기에 저장했어요. 인터넷에 연결되면 보낼게요.</p>}
   </>;
 }
 

@@ -40,7 +40,7 @@ async function openTab({ find = async () => null, save = async () => {}, fakes }
   globalThis.window = { electronAPI: { setTimerRunning: (...state) => reports.push(state) }, addEventListener() {}, removeEventListener() {} };
   const tab = await importWithFakes('src/features/planner/timerSaves.js', {
     react: { useSyncExternalStore: (_subscribe, read) => read() },
-    ...(fakes ?? { '/timerRecords': { findTimerRecord: find, saveTimerRecord: save, watchTimerRecord: (_uid, _timer, onState, onError) => {
+    ...(fakes ?? { '/timerRecords': { findTimerRecord: find, saveTimerRecord: save, previewTimerRecord: async (_uid, data) => data, watchOverlaps: () => () => {}, watchTimerRecord: (_uid, _timer, onState, onError) => {
       const watch = { onState, onError, stopped: false }; watches.push(watch); return () => { watch.stopped = true; };
     } } }),
   });
@@ -244,6 +244,9 @@ test('실제 Firestore: 나뉜 기록을 오프라인에서 저장하고 조각�
     again.forgetDeletedRecord(UID, `${UID}_timer_${data.startTs}_1`);
     firestore.deleteDoc(firestore.doc(db, 'scheduleBlocks', `${UID}_timer_${data.startTs}_1`)).catch(() => {});
     await pause(100);
+    // 겹친 기록도 아직 보내는 중이라 뺐던 시간을 지켜보고, 그 기록까지 지우면 끝난다.
+    assert.deepEqual([again.statuses(), kept(data).taken.map(({ id }) => id)], [['queued'], ['manual']]);
+    again.forgetDeletedRecord(UID, 'manual');
     assert.deepEqual([again.items().length, kept(data)], [0, null]);
     again.close();
   } finally { await deleteApp(app); }

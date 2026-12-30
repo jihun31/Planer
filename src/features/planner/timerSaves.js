@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import { publishTimerSaves } from './runningTimer';
-import { forgetTimer, keepTimer, listKeptTimers, lockTimer, parseRecordId, readKeptTimer } from './timerKeeper';
-import { findTimerRecord, saveTimerRecord, watchTimerRecord } from './timerRecords';
+import { excludeStudyTime } from './controlTime.mjs';
+import { forgetTimer, keepTimer, listKeptTimers, lockTimer, parseRecordId, pendingOverlaps, readKeptTimer } from './timerKeeper';
+import { findTimerRecord, previewTimerRecord, saveTimerRecord, watchOverlaps, watchTimerRecord } from './timerRecords';
 
 // 기록·통제 타이머(휴식 포함) 하나하나의 상태와 처리권을 정하는 유일한 곳. 종료 보호·화면 안내·복구 창은 모두 이 목록만 읽는다.
 //   running    켜짐
 //   asking     켜 둔 채 꺼져 어떻게 할지 묻는 중(TimerRecovery)
 //   saving     저장 중. 서버도 받지 않았고 기기에 남았는지도 아직 모른다
-//   queued     기기 대기. 기기에는 저장했고 서버가 받을 때까지 지켜본다
+//   queued     기기 대기. 기기에는 저장했고 서버가 받을 때까지(잠정으로 뺀 시간이 있으면 겹친 기록이 정해질 때까지도) 지켜본다
 //   checking   확인 중. 앱을 다시 켜서 찾은 기록이 서버에 있는지 알아보는 중
 //   unverified 확인 실패. 서버에 있는지 모른다. 지우거나 다시 보내지 않고 다시 확인만 한다
 //   rejected   거절됨. 서버에 없는 것이 확실하다
@@ -15,7 +16,7 @@ import { findTimerRecord, saveTimerRecord, watchTimerRecord } from './timerRecor
 // 잠금(lock)은 상태가 바뀌어도 그대로 두고 목록에서 뺄 때만 놓는다.
 const SAVE_WAIT_MS = 4000;
 const items = new Map(); // id → { id, uid, status, data, kept, alert, save, lock, op, unwatch }
-//   data: { startTs, control, metadata, segments }, kept: 기기 사본이 지금 값과 같은지, alert: 실패를 정지한 화면이 아니라 TimerSaveAlert가 알릴지
+//   data: { startTs, control, metadata, segments } + 겹쳐 뺀 시간 { source, cut, taken }(timerKeeper), kept: 기기 사본이 지금 값과 같은지, alert: 실패를 정지한 화면이 아니라 TimerSaveAlert가 알릴지
 //   op: 지금 이 상태를 만든 작업. 늦게 끝난 옛 작업이 새 상태를 덮지 않게 비교한다.
 let snapshot = [];
 const listeners = new Set();
@@ -69,33 +70,69 @@ function reread(id) {
   if (value === null) { drop(id); return null; }
   return value ? { ...item, data: { ...item.data, ...value } } : item;
 }
+const hasSegments = data => data.segments.some(Boolean);
+
+// 저장할 조각이 모두 처리됐다. 잠정으로 뺀 시간이 있으면 겹친 기록이 정해질 때까지 사본을 지우지 않고 지켜본다.
+// 상대가 거절되면 뺐던 시간만 새 번호의 문서로 저장한다(서버가 받은 문서는 내용을 바꿔 다시 쓸 수 없다).
+function settle(id) {
+  const item = reread(id);
+  if (!item) return;
+  const { uid, data, save } = item, op = Symbol('overlap');
+  if (!pendingOverlaps(data).length) { finish(id, uid, data); return; }
+  const mine = () => items.get(id)?.op === op;
+  update(id, { status: 'queued', data, op });
+  const unwatch = watchOverlaps(uid, data, async lost => {
+    const latest = mine() && reread(id);
+    if (!latest) return;
+    // 그사이 사용자가 지운 상대 기록은 사라졌어도 되돌리지 않는다.
+    const back = lost.filter(gone => pendingOverlaps(latest.data).some(taken => taken.id === gone.id))
+      .reduce((list, { date, startMin, endMin }) => [...list, ...excludeStudyTime([{ date, startMin, endMin }], list)], []);
+    if (!back.length) { finish(id, uid, data); return; }
+    const segments = [...latest.data.segments.map(() => null), ...back];
+    try { await sendTimerRecord(uid, { ...latest.data, segments, source: segments, taken: [] }, save); }
+    catch { if (items.get(id)?.status === 'rejected') update(id, { alert: true }); }
+  }, () => { if (mine()) update(id, { status: 'unverified', alert: true }); });
+  if (mine()) update(id, { unwatch });
+  else unwatch();
+}
+
 // 서버에 없는 것이 확실한 기록. 정지한 적이 없으면(끝난 시각을 모르면) 묻는다.
 function reject(id, alert) {
   const item = reread(id);
-  if (item) update(id, { status: item.data.segments ? 'rejected' : 'asking', data: item.data, alert });
+  if (!item) return;
+  const { uid, data, op } = item;
+  if (data.segments && !hasSegments(data)) { settle(id); return; }
+  update(id, { status: data.segments ? 'rejected' : 'asking', data, alert });
+  // 겹쳐 뺐던 기록도 거절됐을 수 있다. 다시 저장하면 남을 분량으로 안내한다.
+  if (data.taken?.length) void previewTimerRecord(uid, data).then(plan => {
+    if (items.get(id)?.op === op && items.get(id).status === 'rejected') amend(id, plan);
+  });
+}
+// 기록의 내용을 바꾸고 기기 사본도 맞춘다.
+function amend(id, patch) {
+  const { uid, data } = items.get(id), next = { ...data, ...patch };
+  update(id, { data: next, kept: keepTimer(uid, next) });
 }
 
-// data: { startTs, control, segments, metadata }, save(data, { onPlan(segments), onQueued }): 서버가 받으면 끝나는 저장.
+// data: { startTs, control, segments, metadata }, save(data, { onPlan({ segments, source, taken }), onQueued }): 서버가 받으면 끝나는 저장.
 // 'saved'(서버가 받음) 또는 'queued'(기기에 저장됨, 연결되면 Firestore가 보냄)로 끝나고, 그 전에 실패하면 예외를 던진다.
 // 서버 응답이 늦어도, 기기 사본까지 확인한 뒤에만 'queued'로 다음 동작을 풀어 준다.
 export async function sendTimerRecord(uid, data, save) {
   const id = timerId(uid, data), op = Symbol('send');
-  let current = data, kept = keepTimer(uid, data), settled = false;
+  let kept = keepTimer(uid, data), settled = false;
   // 계정이 바뀐 뒤의 저장은 목록에 넣지 않는다(새 계정의 앱 종료를 막지 않게). 다시 들어오면 기기 사본으로 확인한다.
   if (!closed.has(uid)) enter(id, uid, { status: 'saving', data, kept, save, op });
   const mine = () => items.get(id)?.op === op;
-  const store = () => {
-    if (!mine()) return;
-    kept = keepTimer(uid, current);
-    update(id, { data: current, kept });
+  const store = patch => {
+    if (mine()) { amend(id, patch); kept = items.get(id).kept; }
+    else if (!items.has(id)) keepTimer(uid, { ...data, ...patch });
   };
-  const onPlan = segments => { current = { ...current, segments }; store(); };
   let markQueued, waiting;
   const onDevice = new Promise(resolve => { markQueued = resolve; }).then(async () => {
-    while (!kept && !settled && mine()) { await new Promise(resolve => setTimeout(resolve, SAVE_WAIT_MS)); if (!settled) store(); }
+    while (!kept && !settled && mine()) { await new Promise(resolve => setTimeout(resolve, SAVE_WAIT_MS)); if (!settled) store({}); }
   });
   const waited = new Promise(resolve => { waiting = setTimeout(resolve, globalThis.navigator?.onLine === false ? 0 : SAVE_WAIT_MS); });
-  const sent = (async () => { await save(data, { onPlan, onQueued: markQueued }); })().finally(() => { settled = true; });
+  const sent = (async () => { await save(data, { onPlan: store, onQueued: markQueued }); })().finally(() => { settled = true; });
   let result;
   try {
     result = await Promise.race([sent.then(() => 'saved'), Promise.all([onDevice, waited]).then(() => 'queued')]);
@@ -103,9 +140,14 @@ export async function sendTimerRecord(uid, data, save) {
     if (mine()) reject(id, items.get(id).alert);
     throw error;
   } finally { clearTimeout(waiting); }
-  if (result === 'saved') { finish(id, uid, data); return result; }
+  // 계정이 바뀌어 목록에 없으면, 다시 들어왔을 때 확인할 것이 남은 사본만 둔다.
+  const accept = () => {
+    if (items.has(id)) settle(id);
+    else if (!pendingOverlaps(readKeptTimer(uid, data) ?? data).length) forgetTimer(uid, data);
+  };
+  if (result === 'saved') { accept(); return items.has(id) ? 'queued' : 'saved'; }
   if (mine()) update(id, { status: 'queued' });
-  sent.then(() => finish(id, uid, data), () => { if (mine()) reject(id, true); });
+  sent.then(accept, () => { if (mine()) reject(id, true); });
   return result;
 }
 
@@ -114,21 +156,21 @@ async function check(id) {
   const item = reread(id);
   if (!item) return;
   const { uid, data } = item, op = Symbol('check');
-  if (data.segments && !data.segments.some(Boolean)) { finish(id, uid, data); return; }
+  if (data.segments && !hasSegments(data)) { settle(id); return; }
   update(id, { status: 'checking', data, op });
   let state = await findTimerRecord(uid, data).catch(() => null);
   if (!state && data.segments) state = await findTimerRecord(uid, data, { server: true }).catch(() => 'unknown');
   const mine = () => items.get(id)?.op === op;
-  const settle = next => {
+  const answer = next => {
     if (!mine() || next === 'queued') return;
-    if (next === 'synced') finish(id, uid, data);
+    if (next === 'synced') settle(id);
     else if (next === 'unknown') update(id, { status: 'unverified', alert: true });
     else reject(id, true);
   };
-  if (state !== 'queued') { settle(state); return; }
+  if (state !== 'queued') { answer(state); return; }
   if (!mine()) return;
   update(id, { status: 'queued' });
-  const unwatch = watchTimerRecord(uid, data, settle, () => settle('unknown'));
+  const unwatch = watchTimerRecord(uid, data, answer, () => answer('unknown'));
   if (mine()) update(id, { unwatch });
   else unwatch();
 }
@@ -164,16 +206,22 @@ export function alertTimerSaves(uid, control) {
   for (const item of snapshot) if (item.uid === uid && item.data.control === control && ['saving', 'rejected'].includes(item.status)) update(item.id, { alert: true });
 }
 
-// 사용자가 기록을 지우면 그 조각만 뺀다. 나머지 조각은 서버가 받을 때까지 그대로 지켜본다.
+// 사용자가 기록을 지우면 그 조각만 빼고(cut), 나머지 조각은 서버가 받을 때까지 그대로 지켜본다.
+// 지운 기록과 겹쳐 시간을 뺐던 다른 타이머도 그 시간을 되살리지 않게 한다.
 export function forgetDeletedRecord(uid, blockId) {
   const record = parseRecordId(uid, blockId);
-  if (!record) return;
-  const id = timerId(uid, record), data = readKeptTimer(uid, record) ?? items.get(id)?.data;
-  if (!data?.segments?.[record.index]) return;
-  const next = { ...data, segments: data.segments.map((segment, index) => (index === record.index ? null : segment)) };
-  if (!next.segments.some(Boolean)) { finish(id, uid, data); return; }
-  const kept = keepTimer(uid, next);
-  if (items.has(id)) update(id, { data: next, kept });
+  const remove = (timer, change) => {
+    const id = timerId(uid, timer), data = readKeptTimer(uid, timer) ?? items.get(id)?.data, patch = data?.segments && change(data);
+    if (!patch) return;
+    const next = { ...data, ...patch, cut: [...(data.cut ?? []), ...patch.cut] };
+    if (!hasSegments(next) && !pendingOverlaps(next).length) { finish(id, uid, data); return; }
+    const kept = keepTimer(uid, next);
+    if (items.has(id)) update(id, { data: next, kept });
+  };
+  if (record) remove(record, ({ segments }) => segments[record.index]
+    && { segments: segments.map((segment, index) => (index === record.index ? null : segment)), cut: [segments[record.index]] });
+  for (const item of snapshot) if (item.uid === uid) remove(item.data, ({ taken = [] }) => taken.some(({ id }) => id === blockId)
+    && { taken: taken.filter(({ id }) => id !== blockId), cut: taken.filter(({ id }) => id === blockId).map(({ date, startMin, endMin }) => ({ date, startMin, endMin })) });
 }
 
 // 계정 화면이 붙어 있는 동안 그 계정이 이 기기에 남긴 타이머를 이어받아 지켜본다(다른 창이 쓰는 것은 그 창이 꺼진 뒤에).

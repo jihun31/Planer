@@ -148,7 +148,7 @@ runDomTest(__filename,{
   // 이미 기록한 시간: 빼고 남길 분량을 먼저 보여 주고, 남길 것이 없으면 그렇게 말한다.
   // 방금 껐다 켠 타이머의 기본 끝 시각은 고를 수 있는 범위 안이고, 시계가 뒤로 가 시작이 미래인 타이머는 앱을 막지 않고 알린다.
   await run(win,`const now=Date.now();
-    localStorage.setItem('fixture:records',JSON.stringify([{uid:'alice',control:false,startTs:1,segments:segmentsOf(now-60*minute,now-40*minute),state:'synced'}]));
+    localStorage.setItem('fixture:records',JSON.stringify([{uid:'alice',control:false,startTs:1,segments:[...segmentsOf(now-60*minute,now-50*minute),...segmentsOf(now-40*minute,now-30*minute)],state:'synced'}]));
     seed('alice',{startTs:now-60*minute,control:false,metadata:lecture,seenTs:now-10*minute});
     seed('alice',{startTs:now-10*minute,control:false,metadata:{activityId:null,customName:'방금'},seenTs:now+20000});
     seed('alice',{startTs:now+120*minute,control:false,metadata:{activityId:null,customName:'미래'},seenTs:now+121*minute});`);
@@ -160,7 +160,7 @@ runDomTest(__filename,{
     const set=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));};
     const original=input.value;
     const local=ts=>new Date(ts-new Date(ts).getTimezoneOffset()*minute).toISOString().slice(0,16);
-    set(local(Date.now()-45*minute));
+    set(local(Date.now()-53*minute));
     await wait(()=>dialog().textContent.includes('남길 것이 없어요'),'Zero minutes is not explained: '+dialog().textContent);
     assert(button(dialog(),'기록').disabled,'Zero minutes can be recorded');
     set(original);await wait(()=>button(dialog(),'30m 기록'),'Changed end was not planned again');
@@ -175,6 +175,17 @@ runDomTest(__filename,{
     button(early,'다시 확인').click();await wait(()=>dialog()?.textContent.includes('미래'),'Clock recheck did not ask');
     button(dialog(),'버리기').click();await wait(()=>!dialog()&&kept().length===0,'Discard failed');
     Date.now=realNow;`);
+
+  // 아직 서버가 받지 않은 기록과 모두 겹치면 기록을 누를 수 있고, 그 기록이 거절되면 이 타이머로 남긴다.
+  await run(win,`const now=Date.now();
+    localStorage.setItem('fixture:records',JSON.stringify([{uid:'alice',control:false,startTs:1,segments:segmentsOf(now-90*minute,now),state:'queued'}]));
+    seed('alice',{startTs:now-60*minute,control:false,metadata:lecture,seenTs:now-30*minute});`);
+  await reload(win);
+  await run(win,`await wait(()=>dialog()?.textContent.includes('아직 서버로 보내지 못한 기록'),'Pending overlap is not explained: '+dialog()?.textContent);
+    button(dialog(),'기록').click();await wait(()=>!dialog(),'Dialog stayed after recording');
+    assert(records().length===1&&kept().length===1,'The copy was dropped before the other record was settled');
+    settleOverlap(1,false);await wait(()=>records().length===1&&kept().length===0,'The time was lost with the rejected record');
+    assert(lengthOf({segments:records()[0].segments.filter(Boolean)})===30&&records()[0].metadata.activityId==='lecture','Record: '+JSON.stringify(records()));`);
 
   // 계정 전환: 다른 계정에는 묻지 않고, 돌아오면 묻는다.
   await run(win,`localStorage.setItem('fixture:records','[]');

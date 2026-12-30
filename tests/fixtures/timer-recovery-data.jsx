@@ -8,12 +8,17 @@ const writeRecords=records=>localStorage.setItem('fixture:records',JSON.stringif
 const offline=()=>Boolean(localStorage.getItem('fixture:offline'));
 const same=(uid,timer)=>record=>record.uid===uid&&record.control===timer.control&&record.startTs===timer.startTs;
 export async function previewTimerRecord(uid,data){
-  const others=readRecords().filter(record=>record.uid===uid&&!record.control&&!same(uid,data)(record)).flatMap(record=>record.segments.filter(Boolean));
-  return data.segments.map(segment=>segment&&(excludeStudyTime([segment],others)[0]??null));
+  const others=readRecords().filter(record=>record.uid===uid&&!record.control&&!same(uid,data)(record))
+    .flatMap(record=>record.segments.filter(Boolean).map(segment=>({...segment,id:String(record.startTs),pending:record.state==='queued'})));
+  // 실제(timerRecords)처럼 조각 번호를 지키고, 가운데가 겹쳐 둘로 나뉘면 뒤쪽은 끝에 붙인다.
+  const source=data.source??data.segments,parts=source.map(segment=>segment?excludeStudyTime([segment],others):[]);
+  return {source,taken:source.flatMap(segment=>segment?others.filter(({date,startMin,endMin})=>date===segment.date&&startMin<segment.endMin&&segment.startMin<endMin)
+      .map(other=>({...other,startMin:Math.max(other.startMin,segment.startMin),endMin:Math.min(other.endMin,segment.endMin)})):[]),
+    segments:[...parts.map(([first=null])=>first),...parts.flatMap(([,...rest])=>rest)]};
 }
 export async function saveTimerRecord(uid,data,options){
-  const segments=await previewTimerRecord(uid,data);
-  options?.onPlan?.(segments);
+  const plan=await previewTimerRecord(uid,data),{segments}=plan;
+  options?.onPlan?.(plan);
   if(!segments.some(Boolean))return;
   const queued=offline();
   // 문서 ID가 시작 시각 기준이라 같은 타이머를 다시 저장하면 덮어쓴다.
@@ -27,13 +32,24 @@ export const findTimerRecord=async(uid,timer,{server=false}={})=>{
   return readRecords().find(same(uid,timer))?.state??null;
 };
 // 지켜보는 기록마다 결과를 따로 준다: settleRecord(시작 시각, 'synced' | null(거절) | Error(지켜보지 못함))
-const watches=new Map();
+const watches=new Map(),overlaps=new Set();
 globalThis.watchedRecords=()=>[...watches.keys()];
 globalThis.settleRecord=(startTs,state)=>{
   const {uid,timer,onState,onError}=watches.get(startTs);
   if(state instanceof Error){onError(state);return;}
   writeRecords(readRecords().flatMap(record=>!same(uid,timer)(record)?[record]:state?[{...record,state}]:[]));
   onState(state);
+};
+// 겹친 상대 기록(시작 시각으로 가리킨다)을 서버가 받거나(true) 거절한다(false).
+globalThis.settleOverlap=(startTs,accepted)=>{
+  writeRecords(readRecords().flatMap(record=>record.startTs!==startTs?[record]:accepted?[{...record,state:'synced'}]:[]));
+  overlaps.forEach(check=>check());
+};
+export const watchOverlaps=(uid,timer,onSettled)=>{
+  const waiting=timer.taken.filter(item=>item.pending),find=({id})=>readRecords().find(record=>String(record.startTs)===id);
+  const check=()=>{if(!waiting.some(item=>find(item)?.state==='queued'))onSettled(waiting.filter(item=>!find(item)));};
+  overlaps.add(check);queueMicrotask(check);
+  return()=>overlaps.delete(check);
 };
 export const watchTimerRecord=(uid,timer,onState,onError)=>{watches.set(timer.startTs,{uid,timer,onState,onError});return()=>watches.delete(timer.startTs);};
 const usePreview=(uid,control)=>{

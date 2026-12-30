@@ -57,7 +57,7 @@ test('늦게 온 거절은 남아 있다가 다시 저장하면 없어지고, �
   assert.deepEqual(list(), [['alice', 'rejected']]);
   assert.deepEqual(reports.at(-1), [true, false], '저장되지 않은 기록이 있으면 창을 닫을 때 물어야 한다');
   const { seenTs, ...saved } = useTimerSaves()[0].data;
-  assert.deepEqual([saved, Number.isFinite(seenTs)], [DATA, true]);
+  assert.deepEqual([JSON.parse(JSON.stringify(saved)), Number.isFinite(seenTs)], [DATA, true]);
   await sendTimerRecord('alice', DATA, async () => {});
   assert.deepEqual(list(), []);
   assert.deepEqual(reports.at(-1), [false, false]);
@@ -123,7 +123,7 @@ test('통제 타이머: 공부 기록 확인이 늦으면 기기에 보관된 �
     db: {}, usePlannerRecords: () => ({ controlActivities: [], studyActivities: [], controlBlocks: [], studyBlocks: [] }),
     collection: (_db, name) => name, where: (...parts) => parts, query: (...parts) => parts,
     getDocs: () => new Promise(() => {}),
-    getDocsFromCache: async () => ({ docs: [{ id: 'study', data: () => ({ date: '2026-10-12', kind: 'study', startMin: 120, endMin: 150 }) }] }),
+    getDocsFromCache: async () => ({ docs: [{ id: 'study', metadata: { hasPendingWrites: false }, data: () => ({ date: '2026-10-12', kind: 'study', startMin: 120, endMin: 150 }) }] }),
     doc: (_db, _name, id) => id, serverTimestamp: () => 0,
     writeBatch: () => ({ set: (id, data) => writes.push([id, data.startMin, data.endMin]), commit: async () => {} }),
   });
