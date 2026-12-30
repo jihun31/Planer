@@ -13,6 +13,7 @@ import TimerSwitchDialog from './TimerSwitchDialog';
 import { restTimer } from './restTimer';
 import { holdUnsavedTimer, publishRunningTimer } from '../../features/planner/runningTimer';
 import { sendTimerRecord, useTimerSaves } from '../../features/planner/timerSaves';
+import { holdTimer, keepTimer, touchKeptTimer } from '../../features/planner/timerKeeper';
 import { PetTimerGoal, PetTimerSlot } from '../pet/PetStatusCard';
 import { petArtAt } from '../../features/pet/petModel.mjs';
 import { timerPetSignature, useTimerPet } from '../../features/pet/useTimerPet';
@@ -135,13 +136,21 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     const meta = sessionRef.current?.metadata;
     const activityName = meta?.activityId ? (meta.activityName || '') : (meta?.customName || '');
     const activityColor = meta?.activityId ? (meta.activityColor || '') : (meta?.customColor || '');
-    return publishRunningTimer(uid, startTs, {
+    const unpublish = publishRunningTimer(uid, startTs, {
       kind: control ? 'control' : 'study',
       activityId: meta?.activityId ?? null,
       activityName,
       activityColor,
       learningIncluded: meta?.learningIncluded,
     });
+    // 앱이 갑자기 꺼져도 다시 켤 때 물을 수 있게 이 기기에 남기고, 켜져 있던 시각을 이어 적는다.
+    const kept = { startTs, control, metadata: meta };
+    const release = holdTimer(uid, kept);
+    keepTimer(uid, kept);
+    const touch = () => touchKeptTimer(uid, kept);
+    const beat = setInterval(touch, 60000);
+    document.addEventListener('visibilitychange', touch);
+    return () => { unpublish(); clearInterval(beat); document.removeEventListener('visibilitychange', touch); release(); };
   }, [uid, running, startTs, control]);
   const defaultRest = restAvailable && !restTimer.findRest(activities);
   useEffect(() => () => {
@@ -192,23 +201,24 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     return () => window.removeEventListener(GUIDE_STOP_TIMER_EVENT, stop);
   }, [control]);
 
-  const beginTimer = (ts = Date.now(), selectedActId = actId) => {
+  // resumed: 앱이 꺼지며 남은 타이머를 이어서 켤 때 그 타이머의 활동 정보. 시작했으면 true.
+  const beginTimer = (ts = Date.now(), selectedActId = actId, resumed = null) => {
     const selectedIsCustom = selectedActId === CUSTOM_ID;
     const selectedActivity = actMap[selectedActId];
-    const selectedColor = selectedIsCustom ? timerColor : (selectedActivity?.color ?? '#6366f1');
+    const selectedColor = resumed ? resumed.activityColor || resumed.customColor : selectedIsCustom ? timerColor : (selectedActivity?.color ?? '#6366f1');
     if (running || saving || pendingSave.current || (sessionRef.current && !stoppingRef.current) || !selectedActId
-      || (selectedIsCustom && (!customName.trim() || (control && !customGroup)))) return;
+      || (selectedIsCustom && !resumed && (!customName.trim() || (control && !customGroup)))) return false;
     if (activeTimerOwner && activeTimerOwner !== timerOwner.current) {
       setDesktopError('다른 탭의 타이머를 먼저 정지해 주세요.');
-      return;
+      return false;
     }
     activeTimerOwner = timerOwner.current;
     stoppingRef.current = false;
     setDesktopError('');
     sessionRef.current = {
       startTs: ts,
-      metadata: selectedIsCustom ? { activityId: null, customName: customName.trim(), customColor: selectedColor, ...(control ? { group: customGroup } : { learningIncluded: customLearning }) }
-        : { activityId: selectedActId, activityName: selectedActivity?.name || '', activityColor: selectedColor, ...(control ? { group: selectedActivity?.group } : {}) },
+      metadata: resumed ?? (selectedIsCustom ? { activityId: null, customName: customName.trim(), customColor: selectedColor, ...(control ? { group: customGroup } : { learningIncluded: customLearning }) }
+        : { activityId: selectedActId, activityName: selectedActivity?.name || '', activityColor: selectedColor, ...(control ? { group: selectedActivity?.group } : {}) }),
     };
     if (!selectedIsCustom) recordRecentActivity(uid, control ? 'control' : 'planner', selectedActId);
     setStartTs(ts);
@@ -218,9 +228,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     setFocusOpen(focusScreen && !(!control && focusPopup && ts < focusPopup.endTs));
     setRunning(true);
 
-    if (focusScreen) return;
+    if (focusScreen) return true;
     if (popupEnabled && isElectron) {
-      const actName = selectedIsCustom ? customName : (selectedActivity?.name ?? '');
+      const actName = resumed ? resumed.activityName || resumed.customName : selectedIsCustom ? customName : (selectedActivity?.name ?? '');
       const pet = buildPopupPet(ts, sessionRef.current.metadata);
       sentPopupPet.current = timerPetSignature(pet);
       const data = { actName, color: selectedColor, startTs: ts, startLabel: clockLabel(ts), position: popupPosition, compact: compactEnabled, pet };
@@ -244,6 +254,19 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
     } else if (popupEnabled && typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent)) {
       setDesktopError('데스크톱 연결이 끊겼습니다. 앱을 다시 시작해 주세요.');
     }
+    return true;
+  };
+  // 앱이 꺼지며 남은 타이머를 그때의 시작 시각과 활동으로 이어서 켠다. 켜지 못하면 false.
+  const resumeTimer = ({ startTs: ts, metadata }) => {
+    if (rest.busy || startRequest.current) return false;
+    const custom = metadata.activityId === null;
+    if (!beginTimer(ts, custom ? CUSTOM_ID : metadata.activityId, metadata)) return false;
+    setActId(custom ? CUSTOM_ID : metadata.activityId);
+    if (custom) {
+      setCustomName(metadata.customName); setCustomColor(metadata.customColor || COLORS[0]);
+      setCustomGroup(metadata.group || ''); setCustomLearning(metadata.learningIncluded === true);
+    }
+    return true;
   };
 
   const cancelStart = () => {
@@ -354,7 +377,9 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
       rest: restMinutes ? { minutes: restMinutes, returnActivityId: session.metadata.activityId ?? undefined } : null,
     } : null;
     pendingSave.current = { startTs: session.startTs, control, segments: timerSegments(session.startTs, endTs), metadata: session.metadata };
-    releaseUnsaved.current = holdUnsavedTimer();
+    keepTimer(uid, pendingSave.current);
+    const releaseSave = holdUnsavedTimer(), releaseKept = holdTimer(uid, pendingSave.current);
+    releaseUnsaved.current = () => { releaseSave(); releaseKept(); };
     await savePending();
   };
 
@@ -383,6 +408,8 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   handleStopRef.current = handleStop;
   const handleStartRef = useRef(handleStart);
   handleStartRef.current = handleStart;
+  const resumeTimerRef = useRef(resumeTimer);
+  resumeTimerRef.current = resumeTimer;
   const restStartNowRef = useRef(rest.startNow);
   restStartNowRef.current = rest.startNow;
 
@@ -398,6 +425,11 @@ function TimerBlock({ uid, activities, allActivities, onSaveTimer, startActivity
   // 다음 활동 창에서 고른 활동을 이 타이머(기록 또는 통제)에서 시작한다. 활동 목록을 불러올 때까지 기다린다.
   useEffect(() => {
     if (!switchTarget || switchApplied.current === switchTarget || saving || pendingSave.current) return;
+    if (switchTarget.resume) {
+      switchApplied.current = switchTarget;
+      if (!resumeTimerRef.current(switchTarget.resume)) switchTarget.onFail();
+      return;
+    }
     const builtinRest = switchTarget.activityId === restTimer.optionId;
     const ownRest = builtinRest ? restTimer.findRest(activities) : null;
     if (builtinRest ? !(ownRest || defaultRest) : !activities.some(activity => activity.id === switchTarget.activityId)) return;

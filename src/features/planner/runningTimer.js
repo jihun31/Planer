@@ -12,7 +12,7 @@ const notify = () => {
   cachedStudyUid = null;
   cachedStudySnapshot = null;
   listeners.forEach((listener) => listener());
-  // 켜 둔 타이머는 메모리에만 있어 앱을 끄면 사라진다. 설치 스크립트의 종료 요청을 거절할 수 있게 PC 앱에 알린다.
+  // 앱을 끄면 켜 둔 타이머가 멈춘다. 설치 스크립트의 종료 요청을 거절할 수 있게 PC 앱에 알린다.
   reportRunning();
 };
 // 정지했지만 아직 저장하지 못한 기록도 앱을 끄면 사라지므로 켜 둔 타이머처럼 센다.
@@ -35,6 +35,14 @@ function hold(kind) {
 export const holdUnsavedTimer = () => hold('unsaved');
 // 기기에 저장한 기록을 서버가 받을 때까지 잡아 둔다.
 export const holdUnsyncedTimer = () => hold('unsynced');
+
+// 앱이 꺼지며 남은 공부 타이머를 어떻게 할지 묻는 동안 올린다(그사이 레이드 기여도를 줄이지 않게).
+let questions = 0;
+export function publishTimerQuestion() {
+  questions += 1;
+  notify();
+  return () => { questions -= 1; notify(); };
+}
 
 export function publishRunningTimer(uid, startTs, meta = null) {
   const owner = Symbol('running-timer');
@@ -114,6 +122,7 @@ export function useTimerElapsedMinutes(startTs) {
   return Number.isFinite(startTs) && state.startTs === startTs ? state.minutes : 0;
 }
 
+export const useTimerQuestionOpen = () => useSyncExternalStore(subscribe, () => questions > 0, () => false);
 export const useRunningTimerStart = (uid) => useSyncExternalStore(subscribe, () => earliestStart(uid), () => null);
 export const useRunningStudyTimer = (uid) => useSyncExternalStore(subscribe, () => activeStudyTimer(uid), () => null);
 export const useRunningActivityId = (uid) => useSyncExternalStore(subscribe, () => runningActivityId(uid), () => null);

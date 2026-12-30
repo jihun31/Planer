@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { clockLabel } from '../../features/planner/scheduleTime.mjs';
-import { discardTimerSave, releaseTimerSaves, sendTimerRecord, useTimerSaves } from '../../features/planner/timerSaves';
+import { discardTimerSave, openTimerSaves, sendTimerRecord, useTimerSaves } from '../../features/planner/timerSaves';
 
 function RejectedSave({ item }) {
   const [busy, setBusy] = useState(false);
@@ -24,7 +24,7 @@ function RejectedSave({ item }) {
 // 기기에만 저장했던 타이머 기록을 서버가 거절했을 때 어느 화면에서나 알린다. 앱 전체에 하나, 계정마다 key로 새로 그린다.
 export default function TimerSaveAlert({ uid }) {
   const rejected = useTimerSaves().filter(item => item.uid === uid && item.status === 'rejected');
-  useEffect(() => () => releaseTimerSaves(uid), [uid]);
+  useEffect(() => openTimerSaves(uid), [uid]);
   // 타이머를 켜면 PC 앱은 내려가 있다. 못 보고 지나치지 않게 앞으로 가져온다.
   const count = rejected.length;
   useEffect(() => { if (count) window.electronAPI?.revealMain?.(); }, [count]);

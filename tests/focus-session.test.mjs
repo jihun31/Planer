@@ -129,6 +129,21 @@ test('타이머를 끄면 세션 안 구간만 한 번 더한다(같은 타이�
   assert.equal(stoppedRunCredit({ prevRunStart: START, nextRunStart: null, participant: { ...p, focusSec: 3000 }, session: s, nowMs: END + 9 * MIN }).focusSec, 3000);
 });
 
+test('꺼진 타이머를 끝난 시각까지 기록하면 세션 안 구간을 한 번 더한다', async () => {
+  const updates = [];
+  const participant = { ...focusJoinDoc({ uid: 'me', sessionId: 's1', ts: ts(T0) }), uid: 'me' };
+  // useFocusSessions의 상태 차례: 구독 데이터, 서버 시각 차이, 지금 시각
+  const states = [{ key: 'me|g1', data: { g1: { session: session(), participants: [participant] } } }, { uid: 'me', ms: 2000 }, END];
+  const { useFocusSessions } = await importService('src/features/groups/useFocusSessions.js', {
+    useState: () => [states.shift(), () => {}], useMemo: make => make(), useCallback: fn => fn, useRef: current => ({ current }), useEffect: () => {},
+    updateMyFocus: async (...args) => updates.push(args),
+  });
+  const focus = useFocusSessions({ uid: 'me', groups: [{ id: 'g1' }] });
+  const start = START - 10 * MIN;
+  focus.creditStoppedRun(start, START + 15 * MIN - 2000);
+  assert.deepEqual(updates, [['g1', 'me', { focusSec: 15 * 60, countedRunStart: start }]]);
+});
+
 test('이름표 문구: 과목 공개면 활동명, 끄면 "집중 중", 쉬는 사람은 "잠깐 쉬는 중"만', () => {
   const focus = { state: 'focus', focusedMin: 12, late: false };
   assert.equal(seatStatus({ phase: 'lobby', joined: true }), '준비 완료');

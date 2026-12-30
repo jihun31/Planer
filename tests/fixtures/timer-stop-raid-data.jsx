@@ -25,6 +25,8 @@ export const subscribeGroupRaid=(groupId,onNext)=>{
   onNext(globalThis.raidFixture.raid);
   return()=>raidListeners.delete(groupId);
 };
+// 서버의 레이드 문서가 바뀐 것처럼 구독자에게 다시 보낸다.
+globalThis.pushRaid=()=>raidListeners.forEach(listener=>listener(globalThis.raidFixture.raid));
 export const syncGroupRaidContribution=async(groupId,uid,memberName,damageOf)=>{
   const fixture=globalThis.raidFixture;
   const patch=computeRaidSyncPatch({raid:fixture.raid,uid,memberName,rawDamage:damageOf(fixture.raid)});

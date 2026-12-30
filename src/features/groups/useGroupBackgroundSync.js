@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBaseDate } from '../tonkatsu/useTonkatsu';
-import { useRunningStudyTimer } from '../planner/runningTimer';
+import { useRunningStudyTimer, useTimerQuestionOpen } from '../planner/runningTimer';
 import { HEARTBEAT_INTERVAL_MS, recentDailyMinutes } from './presenceModel.mjs';
 import { findAutoCheckInCandidates, findAutoCheckInRevocations } from './studyAutoCheckIn.mjs';
 import { cancelFriendCheckIn, checkInFriendPlan, writeFriendPresence } from './groupService';
@@ -24,6 +24,7 @@ const RAID_DECREASE_DELAY_MS = 3000;
 export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDataById = {}, learning, pet = null, sharedParty = null, countsTimer = null }) {
   const today = useBaseDate();
   const runningStudyTimer = useRunningStudyTimer(uid);
+  const timerQuestionOpen = useTimerQuestionOpen();
   const groupIdsKey = groups.map((g) => g.id).sort().join(',');
   const todayBaseMinutes = Math.max(0, Math.min(1440, Math.floor(learning?.stats?.todayMinutes || 0)));
   const petType = pet?.type || null;
@@ -214,9 +215,10 @@ export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDat
           .finally(() => { raidInFlightRef.current.delete(key); });
       };
       // 타이머를 멈추면 실행 중 분이 먼저 빠지고 저장한 기록은 한 박자 늦게 들어온다. 줄어든 값은 잠깐 기다려 그 사이 다시 늘면 쓰지 않는다.
-      if (patch.delta < 0) decreaseTimers.push(setTimeout(write, RAID_DECREASE_DELAY_MS));
+      // 앱이 꺼지며 남은 타이머를 묻는 동안은 이어서 할지 모르므로 답한 뒤에 다시 계산한다.
+      if (patch.delta < 0) { if (!timerQuestionOpen) decreaseTimers.push(setTimeout(write, RAID_DECREASE_DELAY_MS)); }
       else write();
     }
     return () => { decreaseTimers.forEach(clearTimeout); };
-  }, [uid, displayName, groupIdsKey, raidsById, learning?.ready, learning?.error, raidDays, today, extraMinutes]);
+  }, [uid, displayName, groupIdsKey, raidsById, learning?.ready, learning?.error, raidDays, today, extraMinutes, timerQuestionOpen]);
 }

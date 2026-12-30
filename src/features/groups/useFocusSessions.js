@@ -103,16 +103,21 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
   }), [uid, pet, keepOffset]);
 
   // 2) 타이머를 끄거나 다른 타이머로 바꾸면 그 타이머 구간을 더한다.
+  const creditRun = useCallback((start, nextStart, endMs) => {
+    for (const [groupId, { session, mine }] of Object.entries(byGroup)) {
+      const credit = stoppedRunCredit({ prevRunStart: start, nextRunStart: nextStart, participant: mine, session, nowMs: endMs });
+      if (credit) once(`credit:${groupId}:${start}`, () => actions.update(groupId, credit));
+    }
+  }, [byGroup, actions, once]);
+  // 앱이 꺼지며 남은 타이머를 끝난 시각까지 기록했을 때(TimerRecovery)도 그 구간을 더한다.
+  const creditStoppedRun = useCallback((start, endTs) => creditRun(start, null, endTs + offsetMs), [creditRun, offsetMs]);
   const prevRunRef = useRef({ uid, start: runStart });
   useEffect(() => {
     const prev = prevRunRef.current;
     prevRunRef.current = { uid, start: runStart };
     if (prev.uid !== uid || prev.start == null || prev.start === runStart) return;
-    for (const [groupId, { session, mine }] of Object.entries(byGroup)) {
-      const credit = stoppedRunCredit({ prevRunStart: prev.start, nextRunStart: runStart, participant: mine, session, nowMs: serverNow() });
-      if (credit) once(`credit:${groupId}:${prev.start}`, () => actions.update(groupId, credit));
-    }
-  }, [uid, runStart, byGroup, actions, once, serverNow]);
+    creditRun(prev.start, runStart, serverNow());
+  }, [uid, runStart, creditRun, serverNow]);
 
   // 3) '한 번 더' 자동 참가
   useEffect(() => {
@@ -125,7 +130,7 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
     }
   }, [uid, byGroup, now, actions, once]);
 
-  return useMemo(() => ({ byGroup, now, serverNow, offsetMs, actions }), [byGroup, now, serverNow, offsetMs, actions]);
+  return useMemo(() => ({ byGroup, now, serverNow, offsetMs, actions, creditStoppedRun }), [byGroup, now, serverNow, offsetMs, actions, creditStoppedRun]);
 }
 
 /** 지금 세션이 로비·진행 중인지(친구 그룹 탭의 빨간 점) */

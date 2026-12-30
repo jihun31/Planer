@@ -45,8 +45,8 @@ test('온라인이면 서버 응답을 몇 초 기다리고, 그 안에 온 거�
 
 test('늦게 온 거절은 남아 있다가 다시 저장하면 없어지고, 계정이 바뀌면 이전 계정 몫을 놓는다', async () => {
   setOnline(false);
-  const { sendTimerRecord, useTimerSaves, releaseTimerSaves, reports, list } = await loadSaves();
-  const rejects = [];
+  const { sendTimerRecord, useTimerSaves, openTimerSaves, reports, list } = await loadSaves();
+  const rejects = [], closeAlice = openTimerSaves('alice');
   const save = (_data, { onQueued }) => { onQueued(); return new Promise((_resolve, reject) => rejects.push(reject)); };
   await sendTimerRecord('alice', DATA, save);
   rejects[0](Error('permission-denied')); await flush();
@@ -59,7 +59,10 @@ test('늦게 온 거절은 남아 있다가 다시 저장하면 없어지고, �
 
   await sendTimerRecord('alice', DATA, save);
   await sendTimerRecord('bob', DATA, save);
-  releaseTimerSaves('alice');
+  closeAlice();
+  assert.deepEqual(list(), [['bob', 'queued']]);
+  // 계정이 바뀐 뒤에 기다리기를 끝낸 저장은 새 계정의 앱 종료를 막지 않는다.
+  assert.equal(await sendTimerRecord('alice', { ...DATA, startTs: DATA.startTs + 1 }, save), 'queued');
   assert.deepEqual(list(), [['bob', 'queued']]);
   rejects[1](Error('permission-denied')); await flush();
   assert.deepEqual(list(), [['bob', 'queued']], '이전 계정의 거절이 새 계정 목록에 들어갔다');
@@ -82,6 +85,29 @@ test('실제 Firestore: 네트워크가 끊겨 있으면 저장은 끝나지 않
       assert.equal(queuedDoc.metadata.hasPendingWrites, true);
       assert.equal(settled, false);
     }
+  } finally { await deleteApp(app); }
+});
+
+test('실제 Firestore: 보내지 못한 기록을 다시 켠 뒤에도 찾고, 계정·종류가 다른 타이머와 섞지 않는다', async () => {
+  const app = initializeApp({ projectId: 'demo-planer-offline' }, 'timer-find');
+  const db = firestore.getFirestore(app);
+  await firestore.disableNetwork(db);
+  try {
+    const { findTimerRecord, saveTimerRecord, watchTimerRecord } = await importWithFakes('src/features/planner/timerRecords.js', { '/firebase/config': { db } });
+    assert.equal(await findTimerRecord('alice', DATA), null);
+    for (const endMin of [180, 180]) {
+      await new Promise(resolve => { saveTimerRecord('alice', { ...DATA, segments: [{ ...DATA.segments[0], endMin }] }, { onQueued: resolve }).catch(() => {}); });
+    }
+    assert.equal(await findTimerRecord('alice', DATA), 'queued');
+    assert.equal(await findTimerRecord('alice', { ...DATA, control: true }), null);
+    assert.equal(await findTimerRecord('bob', DATA), null);
+    assert.equal(await findTimerRecord('alice', { ...DATA, startTs: DATA.startTs + 1 }), null);
+    const cached = await firestore.getDocsFromCache(firestore.collection(db, 'scheduleBlocks'));
+    assert.equal(cached.size, 1, '다시 저장하면서 기록이 늘었다');
+    let stop;
+    const state = await new Promise(resolve => { stop = watchTimerRecord('alice', DATA, resolve); });
+    stop();
+    assert.equal(state, 'queued');
   } finally { await deleteApp(app); }
 });
 

@@ -21,6 +21,12 @@ export function useTimerHandoff({ uid, viewShown, activateView, openView, contro
     if (activate || viewShown === 'planner' || viewShown === 'control') activateView(view);
     else openView(view);
   };
+  // 앱이 꺼지며 남은 타이머를 원래 화면에서 이어서 켠다(TimerRecovery). 켜지 못하면 onFail을 부른다.
+  const resumeTimer = (timer, onFail) => {
+    const view = timer.control ? 'control' : 'planner';
+    setTimerSwitch({ uid, view, resume: timer, onFail });
+    activateView(view);
+  };
   // 다음 활동 창은 정지한 타이머의 화면 안에 있으므로, 창이 뜰 때 그 화면(기록 타이머면 기록 탭)으로 옮긴다.
   // 창은 기록을 저장한 뒤에 뜨므로, 그사이 화면이 바뀌었을 수 있다(예: 같이 집중 화면). 그때의 화면이 아니라 지금 화면과 비교한다.
   // 숨은 탭 안에 모달 창이 열리면 보이지 않은 채 앱 전체 클릭을 막는다.
@@ -49,5 +55,5 @@ export function useTimerHandoff({ uid, viewShown, activateView, openView, contro
     activateView('planner');
   };
   return { restTarget: restTarget?.uid === uid ? restTarget : null, flowRest: flowRest?.uid === uid ? flowRest : null,
-    switchTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest };
+    switchTimer, resumeTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest };
 }

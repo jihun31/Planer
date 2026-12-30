@@ -2,6 +2,7 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import PlannerTab from '../../src/components/tabs/PlannerTab.jsx';
 import {useGroupBackgroundSync} from '../../src/features/groups/useGroupBackgroundSync';
+import {publishTimerQuestion} from '../../src/features/planner/runningTimer';
 import {plannerDate} from '../../src/features/planner/scheduleTime.mjs';
 import {resetRaid,useFixtureLearning} from './timer-stop-raid-data.jsx';
 import '../../src/styles/index.js';
@@ -12,6 +13,8 @@ const realSetInterval=window.setInterval;
 window.setInterval=(callback,delay,...args)=>{if(delay===60000)globalThis.minuteTicks.push(callback);return realSetInterval(callback,delay,...args);};
 globalThis.raidFixtureToday=plannerDate();
 resetRaid(globalThis.raidFixtureToday);
+// 앱이 꺼지며 남은 타이머를 묻는 창이 떠 있는 동안(TimerRecovery)을 흉내 낸다.
+globalThis.openTimerQuestion=publishTimerQuestion;
 const history=[{effectiveDate:'1000-01-01',startHour:8,endHour:3}];
 const groups=[{id:'g1'}];
 function Harness(){
