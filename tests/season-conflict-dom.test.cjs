@@ -108,7 +108,7 @@ runDomTest(__filename,{fixture:'tests/fixtures/season-conflict.html',timeout:600
     assert(globalThis.server.activeQuests.filter(quest=>quest.title==='한 번만').length===1&&globalThis.requests===1,'The quest was sent '+globalThis.requests+' times');
   `);
   await scenario('다른 화면에서 알게 된 저장 문제',`
-    for(const [problem,text] of [['refused','저장하지 못한'],['gone','다른 기기에서 먼저'],['unsure','확인하고 있어요']]){
+    for(const [problem,text] of [['refused','저장하지 못한'],['gone','다른 기기에서 먼저'],['pastSeason','지난 시즌에 한'],['unsure','확인하고 있어요'],['stuck','다시 시도하고 있어요']]){
       globalThis.patch({problem});
       await wait(()=>alerts().includes(text),problem+' notice missing: '+alerts());
     }
