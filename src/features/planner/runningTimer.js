@@ -12,24 +12,26 @@ const notify = () => {
   cachedStudyUid = null;
   cachedStudySnapshot = null;
   listeners.forEach((listener) => listener());
-  // 켜 둔 타이머는 메모리에만 있어 앱을 끄면 사라진다. 설치 스크립트의 종료 요청을 거절할 수 있게 PC 앱에 알린다.
+  // 앱을 끄면 켜 둔 타이머가 멈춘다. 설치 스크립트의 종료 요청을 거절할 수 있게 PC 앱에 알린다.
   reportRunning();
 };
-// 정지했지만 아직 저장하지 못한 기록도 앱을 끄면 사라지므로 켜 둔 타이머처럼 센다.
-let unsaved = 0;
-const reportRunning = () => globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0 || unsaved > 0);
-
-// 정지한 타이머의 기록을 저장하는 동안 잡아 두고, 저장이 끝나면 돌려받은 함수로 놓는다.
-export function holdUnsavedTimer() {
-  unsaved += 1;
+// 정지했지만 아직 저장하지 못한 기록(unsaved)도 앱을 끄면 사라지므로 켜 둔 타이머처럼 센다.
+// 기기에는 저장했지만 서버가 받았는지 모르는 기록(unsynced)은 앱을 꺼도 남으므로 창을 닫을 때 묻지 않는다. 설치 종료만 전송을 기다린다.
+let saves = { unsaved: false, unsynced: false };
+const reportRunning = () => globalThis.window?.electronAPI?.setTimerRunning?.(running.size > 0 || saves.unsaved, saves.unsynced);
+// 타이머 기록 목록(timerSaves)이 바뀔 때마다 지금 상태를 알린다.
+export function publishTimerSaves(next) {
+  if (next.unsaved === saves.unsaved && next.unsynced === saves.unsynced) return;
+  saves = next;
   reportRunning();
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    unsaved -= 1;
-    reportRunning();
-  };
+}
+
+// 앱이 꺼지며 남은 공부 타이머를 어떻게 할지 묻는 동안 올린다(그사이 레이드 기여도를 줄이지 않게).
+let questions = 0;
+export function publishTimerQuestion() {
+  questions += 1;
+  notify();
+  return () => { questions -= 1; notify(); };
 }
 
 export function publishRunningTimer(uid, startTs, meta = null) {
@@ -110,6 +112,7 @@ export function useTimerElapsedMinutes(startTs) {
   return Number.isFinite(startTs) && state.startTs === startTs ? state.minutes : 0;
 }
 
+export const useTimerQuestionOpen = () => useSyncExternalStore(subscribe, () => questions > 0, () => false);
 export const useRunningTimerStart = (uid) => useSyncExternalStore(subscribe, () => earliestStart(uid), () => null);
 export const useRunningStudyTimer = (uid) => useSyncExternalStore(subscribe, () => activeStudyTimer(uid), () => null);
 export const useRunningActivityId = (uid) => useSyncExternalStore(subscribe, () => runningActivityId(uid), () => null);

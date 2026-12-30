@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { planChangeEvent, read as readRestPlan } from '../../components/planner/restTimerCore.mjs';
 import { useTimerCompactPreference, useTimerPopupMode, useTimerPopupPosition } from './timerPreferences';
-import { setAlwaysPrompt, useAlwaysPrompt, useRecentActivities, useSwitchGroups } from './alwaysPopupStore';
+import { openAlwaysPrompt, setAlwaysPrompt, useAlwaysPrompt, useRecentActivities, useSwitchGroups } from './alwaysPopupStore';
 import { useTimerPet } from '../pet/useTimerPet';
 
 // 타이머 팝업 '항상'(PC 앱만): 타이머가 멈춰 있어도 팝업을 띄워 두고(electron/main.js의 멈춤 팝업),
@@ -23,7 +23,8 @@ export function useAlwaysTimerPopup({ uid, timerPet, openView, switchTimer, star
   const [compact] = useTimerCompactPreference(uid);
   const [position] = useTimerPopupPosition(uid);
   const groups = useSwitchGroups();
-  const prompt = useAlwaysPrompt();
+  const prompt = useAlwaysPrompt(uid);
+  useEffect(() => openAlwaysPrompt(uid), [uid]);
   const recentIds = useRecentActivities(uid);
   // 휴식 계획 칸이 처음 고르고 있을 시간: 마지막으로 고른 휴식 시간(null이면 제한 없음).
   const restMinutes = useSyncExternalStore(subscribeRestPlan, () => (uid ? readRestPlan(uid).minutes : null), () => null);
@@ -60,6 +61,6 @@ export function useAlwaysTimerPopup({ uid, timerPet, openView, switchTimer, star
     if (command?.type === 'pick') start(command.view, command.activityId, { activate: true });
     if (command?.type === 'flowrest' && asked?.rest) rest({ minutes: asked.rest.minutes, returnActivityId: asked.rest.returnActivityId });
     if (command?.type === 'rest') rest({ minutes: command.minutes, returnActivityId: command.returnActivityId ?? undefined, action: command.action, remember: true });
-    setAlwaysPrompt(null);
-  }), [api]);
+    setAlwaysPrompt(uid, null);
+  }), [api, uid]);
 }

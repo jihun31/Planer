@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBaseDate } from '../tonkatsu/useTonkatsu';
-import { useRunningStudyTimer } from '../planner/runningTimer';
+import { useRunningStudyTimer, useTimerQuestionOpen } from '../planner/runningTimer';
+import { isStudyBlock } from '../planner/blockKind.mjs';
+import { excludeStudyTime } from '../planner/controlTime.mjs';
+import { timerSegments } from '../planner/scheduleTime.mjs';
 import { HEARTBEAT_INTERVAL_MS, recentDailyMinutes } from './presenceModel.mjs';
 import { findAutoCheckInCandidates, findAutoCheckInRevocations } from './studyAutoCheckIn.mjs';
 import { cancelFriendCheckIn, checkInFriendPlan, writeFriendPresence } from './groupService';
@@ -24,6 +27,7 @@ const RAID_DECREASE_DELAY_MS = 3000;
 export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDataById = {}, learning, pet = null, sharedParty = null, countsTimer = null }) {
   const today = useBaseDate();
   const runningStudyTimer = useRunningStudyTimer(uid);
+  const timerQuestionOpen = useTimerQuestionOpen();
   const groupIdsKey = groups.map((g) => g.id).sort().join(',');
   const todayBaseMinutes = Math.max(0, Math.min(1440, Math.floor(learning?.stats?.todayMinutes || 0)));
   const petType = pet?.type || null;
@@ -183,9 +187,11 @@ export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDat
   const raidInFlightRef = useRef(new Set());
   const raidDays = learning?.stats?.days;
   const timerCounts = Boolean(runningStudyTimer && (!countsTimer || countsTimer(runningStudyTimer)));
-  const extraMinutes = timerCounts && Number.isFinite(runningStudyTimer?.startTs)
-    ? Math.max(0, Math.floor((timerNowMs - runningStudyTimer.startTs) / 60000))
-    : 0;
+  // 켜 둔 타이머가 지금 정지하면 남길 조각. 이미 기록한 시간(raidDays에 들어 있다)은 저장할 때처럼 빼서 두 번 세지 않는다.
+  const runStartTs = timerCounts && Number.isFinite(runningStudyTimer.startTs) ? runningStudyTimer.startTs : null;
+  const learningBlocks = learning?.blocks;
+  const runSegments = useMemo(() => (runStartTs === null ? []
+    : excludeStudyTime(timerSegments(runStartTs, timerNowMs), (learningBlocks ?? []).filter(isStudyBlock))), [runStartTs, timerNowMs, learningBlocks]);
 
   useEffect(() => {
     if (!uid || !groupIdsKey || !learning?.ready || learning?.error) return undefined;
@@ -199,7 +205,8 @@ export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDat
         startDate: r.startDate,
         daysTotal: r.daysTotal,
         today,
-        extraMinutes,
+        // 레이드가 시작되기 전날부터 이어서 켠 타이머는 시작일 이후 분량만 센다(기간이 끝난 뒤에는 today로 걸러진다).
+        extraMinutes: runSegments.reduce((sum, { date, startMin, endMin }) => (date >= r.startDate ? sum + endMin - startMin : sum), 0),
       });
       const memberName = displayName || '멤버';
       // 화면의 레이드로 먼저 걸러 쓰기가 필요할 때만 트랜잭션을 연다(트랜잭션 안에서 최신 문서로 다시 계산).
@@ -214,9 +221,10 @@ export function useGroupBackgroundSync({ uid, displayName = '', groups, groupDat
           .finally(() => { raidInFlightRef.current.delete(key); });
       };
       // 타이머를 멈추면 실행 중 분이 먼저 빠지고 저장한 기록은 한 박자 늦게 들어온다. 줄어든 값은 잠깐 기다려 그 사이 다시 늘면 쓰지 않는다.
-      if (patch.delta < 0) decreaseTimers.push(setTimeout(write, RAID_DECREASE_DELAY_MS));
+      // 앱이 꺼지며 남은 타이머를 묻는 동안은 이어서 할지 모르므로 답한 뒤에 다시 계산한다.
+      if (patch.delta < 0) { if (!timerQuestionOpen) decreaseTimers.push(setTimeout(write, RAID_DECREASE_DELAY_MS)); }
       else write();
     }
     return () => { decreaseTimers.forEach(clearTimeout); };
-  }, [uid, displayName, groupIdsKey, raidsById, learning?.ready, learning?.error, raidDays, today, extraMinutes]);
+  }, [uid, displayName, groupIdsKey, raidsById, learning?.ready, learning?.error, raidDays, today, runSegments, timerQuestionOpen]);
 }

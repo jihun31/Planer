@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importService } from './helpers/fake-modules.mjs';
+import { plannerDate } from '../src/features/planner/scheduleTime.mjs';
 import { computeRaidStudyDamage, computeRaidSyncPatch } from '../src/features/season/seasonModel.mjs';
 
 const START = '2026-12-10';
@@ -104,4 +105,37 @@ test('새 레이드가 그사이 시작됐으면 옛 시작일로 계산한 기�
   await syncAs(service, 'A', '에이', screen, 2); // 공부 기록은 옛 시작일(START)에만 있다
   assert.deepEqual(server.raid.contributions, {});
   assert.deepEqual(server.raid.logs, ['새 레이드']);
+});
+
+// useGroupBackgroundSync의 레이드 동기화만 돌려, 켜 둔 타이머가 레이드에 넣는 기여도(HP)를 돌려준다.
+async function runningDamage({ startTs, now, raid, blocks = [], days = {} }) {
+  const sent = [];
+  let state = 0;
+  const { useGroupBackgroundSync } = await importService('src/features/groups/useGroupBackgroundSync.js', {
+    // useState 차례: 그룹별 레이드, 지금 시각
+    useState: () => [[{ g1: raid }, now][state++], () => {}], useRef: current => ({ current }), useMemo: make => make(),
+    useEffect: (run, deps) => { if (deps?.includes(days)) run(); },
+    useBaseDate: () => plannerDate(now), useRunningStudyTimer: () => ({ startTs }), useTimerQuestionOpen: () => false,
+    writeFriendPresence: async () => {}, checkInFriendPlan: async () => {}, cancelFriendCheckIn: async () => {},
+    subscribeGroupRaid: () => () => {},
+    syncGroupRaidContribution: async (_group, _uid, _name, damageOf) => { sent.push(damageOf(raid)); },
+  });
+  const Sync = () => useGroupBackgroundSync({ uid: 'A', groups: [{ id: 'g1' }], learning: { ready: true, blocks, stats: { days, todayMinutes: 0 } } });
+  Sync();
+  return sent;
+}
+const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+
+test('전날부터 이어서 켠 타이머는 레이드 기간과 겹치는 시간만 기여도에 넣는다', async () => {
+  const raid = baseRaid({ targetHours: 2, startDate: '2026-12-10', daysTotal: 1 });
+  assert.deepEqual(await runningDamage({ startTs: at(10, 2, 30), now: at(10, 5, 30), raid }), [0.5]);
+  assert.deepEqual(await runningDamage({ startTs: at(7, 9), now: at(10, 5, 30), raid }), [0.5], '여러 날 만에 이어서 켜도 같다');
+  assert.deepEqual(await runningDamage({ startTs: at(10, 9), now: at(10, 10), raid }), [1]);
+});
+
+test('켜 둔 타이머 시간 중 이미 기록한 시간은 레이드 기여도에 두 번 넣지 않는다', async () => {
+  const raid = baseRaid({ targetHours: 2, startDate: '2026-12-10' });
+  const blocks = [{ kind: 'study', date: '2026-12-10', startMin: 60, endMin: 120 }, { kind: 'control', date: '2026-12-10', startMin: 120, endMin: 180 }];
+  // 09:00~11:00을 켜 둔 동안 09:00~10:00은 이미 기록했다: 기록 1시간 + 나머지 1시간. 통제 기록은 공부 시간을 줄이지 않는다.
+  assert.deepEqual(await runningDamage({ startTs: at(10, 9), now: at(10, 11), raid, blocks, days: { '2026-12-10': { minutes: 60 } } }), [2]);
 });

@@ -1,3 +1,5 @@
+import { clockLabel } from '../../features/planner/scheduleTime.mjs';
+
 export const COLORS = [
   '#6366f1', '#3b82f6', '#22c55e', '#eab308', '#f97316',
   '#ef4444', '#ec4899', '#14b8a6', '#8b5cf6', '#6b7280',
@@ -18,6 +20,9 @@ export const fmtMins = mins => {
   if (h > 0) return `${h}h`;
   return `${m}m`;
 };
+// 예: 12월 30일 09:05
+export const dateClock = ts => `${new Date(ts).getMonth() + 1}월 ${new Date(ts).getDate()}일 ${clockLabel(ts)}`;
+export const segmentMinutes = segments => segments.reduce((sum, segment) => sum + (segment ? segment.endMin - segment.startMin : 0), 0);
 export const fmtElapsed = s => {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);

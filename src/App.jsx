@@ -17,6 +17,7 @@ import LearningSummary from './components/learning/LearningSummary';
 import TaskReminder from './components/planner/TaskReminder';
 import BlockMigrationNotice from './components/planner/BlockMigrationNotice';
 import UpdateBanner from './components/UpdateBanner';
+import TimerRecovery from './components/planner/TimerRecovery';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useLearning } from './features/learning/useLearning';
 import { useDiscordLink, useServerInfo } from './features/discord/useDiscord';
@@ -114,7 +115,7 @@ function App() {
   const { updateGuide, startShown, startSteps, startActions, coachMarks, shownIntro, nextIntro, onFeatureChange, showTabHint, arrowHint } = useAppGuide({
     uid: user?.uid, newAccount, learning, runningTimerStart, viewShown, activateView, tabVisibility, setTabVisible, featuresOpen, openGoal });
   const controlVisible = tabVisibility.control;
-  const { restTarget, flowRest, switchTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest } = useTimerHandoff({
+  const { restTarget, flowRest, switchTimer, resumeTimer, showTimerPrompt, switchTargetFor, startFlowRest, startFromFocusPopup, resumeAfterRest } = useTimerHandoff({
     uid: user?.uid, viewShown, activateView, openView, controlVisible });
   // 오늘 탭처럼, 목표 마일스톤에서 보낸 할 일을 체크하면 목표 탭의 마일스톤도 함께 바꾼다.
   const toggleTodayTask = async (id, completed, task) => {
@@ -199,6 +200,7 @@ function App() {
       <AppHeader user={user} settingsReady={settingsReady} onHelp={() => setHelpOpen(true)}
         onSettings={() => setSettingsUser(user.uid)} onPet={() => setPetDialogOpen(true)} />
       <UpdateBanner />
+      <TimerRecovery key={`${user.uid}-timer`} uid={user.uid} onResume={resumeTimer} onRecorded={focus.creditStoppedRun} />
       {isWebApp && <PushPrompt push={push} />}
       <FocusBanner banners={focusAlerts.banners} onOpen={openFocusAlert} onDismiss={focusAlerts.dismiss} />
       <FocusSessionPopup key={user.uid} uid={user.uid} focus={focus} activities={learning.activities} blocks={learning.blocks}

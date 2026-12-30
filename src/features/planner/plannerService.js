@@ -5,6 +5,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../../firebase/config";
 import { subscribeDateGroups } from "./blockSubscriptions.mjs";
+import { commitTimer } from "./timerCommit";
 
 const byOrder = (a, b) => {
   if (a.order != null && b.order != null) return a.order - b.order;
@@ -69,13 +70,15 @@ export const addBlock = (uid, data) =>
 
 export const deleteBlock = (blockId) => deleteDoc(doc(db, "scheduleBlocks", blockId));
 
-// Stable IDs make a retry idempotent; a batch saves cross-day segments atomically.
-export const saveTimer = (uid, { startTs, segments, metadata }) => {
+// Stable IDs make a retry idempotent; a batch saves cross-day segments atomically. A null segment is skipped but keeps its index.
+export const saveTimer = (uid, { startTs, segments, metadata }, { onQueued } = {}) => {
   const batch = writeBatch(db);
+  const ref = index => doc(db, 'scheduleBlocks', uid + '_timer_' + startTs + '_' + index);
   segments.forEach((segment, index) => {
-    batch.set(doc(db, 'scheduleBlocks', uid + '_timer_' + startTs + '_' + index), {
+    if (segment) batch.set(ref(index), {
       ...metadata, ...segment, uid, kind: 'study', createdAt: serverTimestamp(),
     });
   });
-  return segments.length ? batch.commit() : Promise.resolve();
+  const first = segments.findIndex(Boolean);
+  return first < 0 ? Promise.resolve() : commitTimer(batch, ref(first), onQueued);
 };

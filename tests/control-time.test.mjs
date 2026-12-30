@@ -106,7 +106,7 @@ async function saveStudyTimer(cached) {
     getDocs: () => assert.fail('서버 응답을 기다리면 오프라인 저장이 늦어진다'),
     getDocsFromCache: async () => {
       if (cached instanceof Error) throw cached;
-      return { docs: cached.map(({ id, ...data }) => ({ id, data: () => data })) };
+      return { docs: cached.map(({ id, ...data }) => ({ id, metadata: { hasPendingWrites: false }, data: () => data })) };
     },
     doc: (_db, _name, id) => id, serverTimestamp: () => 0,
     writeBatch: () => ({ set: (id, data) => writes.push([id, data.startMin, data.endMin]), commit: async () => {} }),

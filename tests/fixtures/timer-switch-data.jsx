@@ -9,8 +9,8 @@ function usePreview(uid,control){
   const [blocks,setBlocks]=useState([]);
   return {activities:own.filter(activity=>!activity.archived),allActivities:own,blocks,oppositeBlocks:[],oppositeActivities:other,loading:false,error:null,
     retryLoading:()=>{},addActivity:()=>{},deleteActivity:()=>{},deleteBlock:async()=>{},updateActivityOrder:()=>{},updateActivityGroup:()=>{},addBlock:async()=>{},
-    saveTimer:async data=>{
-      await globalThis.timerSwitchBeforeSave?.(data);
+    saveTimer:async (data,options)=>{
+      await globalThis.timerSwitchBeforeSave?.(data,options);
       const {startTs,segments,metadata}=data;
       saves.push({...metadata,control,startTs,segments});
       setBlocks(previous=>[...previous,...segments.map((segment,index)=>({

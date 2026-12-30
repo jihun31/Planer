@@ -25,6 +25,7 @@ export default function TimerSwitchDialog({ finished, groups, rest, plans, onPic
       <span className="timer-switch-dot" style={{ background: badgeColor(finished.color) }} aria-hidden="true" />
       {finished.name} {fmtElapsed(finished.seconds)} 기록
     </p>}
+    {finished?.queued && <p role="status">기기에 저장했어요. 인터넷에 연결되면 보낼게요.</p>}
     {plans && <RemainingPlans plans={plans} />}
     {rest && <p className="timer-switch-rest-note">일한 시간에 맞춰 {rest.minutes}분 쉴 수 있어요.</p>}
     {shown.map(group => <section key={group.view} className="timer-switch-group">

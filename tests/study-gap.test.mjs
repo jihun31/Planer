@@ -61,12 +61,12 @@ function timerHarness(enabled,prepare,control = false) {
   const slots = [], writes = [];
   let cursor = 0, now = ts(22,12);
   class Clock extends Date {static now(){return now;}}
-  const context = vm.createContext({holdUnsavedTimer:()=>()=>{},useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,Date:Clock,clockLabel,timerSegments,controlColor,COLORS:['#6366f1'],CUSTOM_ID:'__custom__',activeTimerOwner:null,
+  const context = vm.createContext({sendTimerRecord:async(_uid,data,save)=>{await save(data);},useTimerPet:()=>()=>null,timerPetSignature:()=>'none',petArtAt:()=>null,Date:Clock,clockLabel,timerSegments,controlColor,COLORS:['#6366f1'],CUSTOM_ID:'__custom__',activeTimerOwner:null,
     useTimerPopupMode:()=>['off'],recordRecentActivity:()=>{},setAlwaysPrompt:()=>{},usePopupHidden:()=>false,showPopupAgain:()=>{},useTimerCompactPreference:()=>[true],useTimerPopupPosition:()=>['right'],useStudyGapPreference:()=>[enabled],prepareStudyGap:prepare,
     flowRestMinutes:()=>null,useFocusPopup:()=>null,useFocusLiveEnd:()=>null,
     restTimer:{useTimer:()=>({busy:false,active:false}),useReturnTimer(){},isRestName:()=>false,findRest:()=>undefined},
     useState(initial){const index = cursor++;if (!(index in slots)) slots[index] = initial;return [slots[index],value=>{slots[index]=typeof value==='function'?value(slots[index]):value;}];},
-    useRef(initial){const index = cursor++;return slots[index] ??= {current:initial};},useMemo:fn=>fn(),useEffect:()=>{},
+    useRef(initial){const index = cursor++;return slots[index] ??= {current:initial};},useMemo:fn=>fn(),useEffect:()=>{},useLayoutEffect:()=>{},
   });
   vm.runInContext(body + '\nreturn {actId,setActId,handleStart,handleStop,continueStart,cancelStart,running,starting,gap,activeTimerOwner};}\nglobalThis.render = TimerBlock;',context);
   const activity = {id:'a',name:'독서',color:'#6366f1'};

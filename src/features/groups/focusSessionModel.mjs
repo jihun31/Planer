@@ -244,13 +244,14 @@ export function participantFocus({ participant, presence, runStartMs, times, now
 /**
  * 내 학습 타이머가 꺼지거나 다른 타이머로 바뀌었을 때 내 참가자 문서에 더할 집중 시간.
  * 같은 타이머를 두 번 세지 않게 countedRunStart에 그 타이머의 시작 시각을 남긴다. 더할 게 없으면 null.
+ * pieces: 실제로 기록한 구간들 [시작, 끝]. 주지 않으면 시작부터 지금까지다.
  */
-export function stoppedRunCredit({ prevRunStart, nextRunStart, participant, session, nowMs }) {
+export function stoppedRunCredit({ prevRunStart, nextRunStart, participant, session, nowMs, pieces = [[prevRunStart, nowMs]] }) {
   if (prevRunStart == null || prevRunStart === nextRunStart) return null;
   if (!participant || !session || participant.sessionId !== session.sessionId) return null;
   if (participant.countedRunStart === prevRunStart) return null;
   const times = focusSessionTimes(session);
-  const addMs = inSessionMs(prevRunStart, nowMs, times, millisOf(participant.joinedAt));
+  const addMs = pieces.reduce((sum, [start, end]) => sum + inSessionMs(start, end, times, millisOf(participant.joinedAt)), 0);
   if (addMs < 1000) return null;
   const maxSec = (Number(session.durationMin) || 0) * 60;
   return {

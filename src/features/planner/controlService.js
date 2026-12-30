@@ -5,6 +5,7 @@ import {
 import { db } from '../../firebase/config';
 import { controlColor } from './controlColors.mjs';
 import { isStudyBlock } from './blockKind.mjs';
+import { commitTimer } from './timerCommit';
 
 export const subscribeControlActivities = (uid, cb, onError) => onSnapshot(
   query(collection(db, 'controlActivities'), where('uid', '==', uid)),
@@ -14,7 +15,7 @@ export const subscribeControlActivities = (uid, cb, onError) => onSnapshot(
   onError,
 );
 
-// cached: 서버를 기다리지 않고 이 기기에 보관된 기록만 읽는다.
+// cached: 서버를 기다리지 않고 이 기기에 보관된 기록만 읽는다. pending: 서버가 아직 받지 않은 기록인지.
 export async function readStudyBlocks(uid, dates, { cached = false } = {}) {
   const readDocs = cached ? getDocsFromCache : getDocs;
   const uniqueDates = [...new Set(dates)];
@@ -23,7 +24,15 @@ export async function readStudyBlocks(uid, dates, { cached = false } = {}) {
   const snapshots = await Promise.all(groups.map(group => readDocs(query(
     collection(db, 'scheduleBlocks'), where('uid', '==', uid), where('date', 'in', group),
   ))));
-  return snapshots.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(isStudyBlock));
+  return snapshots.flatMap(snap => snap.docs.map(d => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites })).filter(isStudyBlock));
+}
+
+// 서버 응답이 2초 안에 오지 않으면(오프라인 등) 이 기기에 보관된 기록으로 대신한다.
+export async function readStudyBlocksSoon(uid, dates) {
+  let timer;
+  const cached = new Promise(resolve => { timer = setTimeout(resolve, 2000); }).then(() => readStudyBlocks(uid, dates, { cached: true }));
+  try { return await Promise.race([readStudyBlocks(uid, dates), cached]); }
+  finally { clearTimeout(timer); }
 }
 
 // Copy and delete each legacy record in the same batch so an interrupted migration can be retried.
@@ -57,10 +66,12 @@ export const updateControlActivityOrder = ids => {
 export const addControlBlock = (uid, data) =>
   addDoc(collection(db, 'scheduleBlocks'), { ...data, uid, kind: 'control', createdAt: serverTimestamp() });
 export const deleteControlBlock = id => deleteDoc(doc(db, 'scheduleBlocks', id));
-export const saveControlTimer = (uid, { startTs, segments, metadata }) => {
+export const saveControlTimer = (uid, { startTs, segments, metadata }, { onQueued } = {}) => {
   const batch = writeBatch(db);
-  segments.forEach((segment, index) => batch.set(doc(db, 'scheduleBlocks', `control_${uid}_timer_${startTs}_${index}`), {
+  const ref = index => doc(db, 'scheduleBlocks', `control_${uid}_timer_${startTs}_${index}`);
+  segments.forEach((segment, index) => segment && batch.set(ref(index), {
     ...metadata, ...segment, uid, kind: 'control', createdAt: serverTimestamp(),
   }));
-  return segments.length ? batch.commit() : Promise.resolve();
+  const first = segments.findIndex(Boolean);
+  return first < 0 ? Promise.resolve() : commitTimer(batch, ref(first), onQueued);
 };

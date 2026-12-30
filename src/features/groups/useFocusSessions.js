@@ -103,16 +103,49 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
   }), [uid, pet, keepOffset]);
 
   // 2) 타이머를 끄거나 다른 타이머로 바꾸면 그 타이머 구간을 더한다.
+  // 누적 값을 통째로 쓰므로, 보냈지만 구독으로 아직 돌아오지 않은 값이 있으면 그 위에 더한다.
+  const sentCredits = useRef({}); // groupId → { uid, sessionId, focusSec, countedRunStart }
+  const creditGroup = useCallback((groupId, runs) => {
+    const { session, mine } = byGroup[groupId], sent = sentCredits.current[groupId];
+    let participant = mine && sent?.uid === uid && sent.sessionId === mine.sessionId && sent.focusSec > (mine.focusSec || 0) ? { ...mine, ...sent } : mine;
+    let change = null;
+    for (const run of runs) {
+      const credit = stoppedRunCredit({ ...run, participant, session });
+      if (credit) { change = credit; participant = { ...participant, ...credit }; }
+    }
+    if (!change) return;
+    const next = { uid, sessionId: mine.sessionId, ...change };
+    sentCredits.current[groupId] = next;
+    actions.update(groupId, change).catch(() => { if (sentCredits.current[groupId] === next) delete sentCredits.current[groupId]; });
+  }, [uid, byGroup, actions]);
+  const creditRun = useCallback((start, nextStart, endMs) => {
+    for (const groupId of Object.keys(byGroup)) creditGroup(groupId, [{ prevRunStart: start, nextRunStart: nextStart, nowMs: endMs }]);
+  }, [byGroup, creditGroup]);
+  // 앱이 꺼지며 남은 타이머를 기록했을 때(TimerRecovery)도 실제로 남긴 구간을 더한다. 앱을 켠 직후라 세션·참가자를
+  // 아직 받지 못한 그룹이 있을 수 있으므로 남겨 두고, 받으면 그때 그룹마다 기다리던 것을 합쳐 한 번 더한다.
+  const recovered = useRef([]); // { uid, start, pieces, done: 이미 살펴본 그룹 }
+  const creditRecovered = () => {
+    for (const [groupId, data] of Object.entries(raw)) {
+      if (!('session' in data && 'participants' in data)) continue;
+      const runs = recovered.current.filter(run => run.uid === uid && !run.done.has(groupId));
+      runs.forEach(run => run.done.add(groupId));
+      creditGroup(groupId, runs.map(run => ({ prevRunStart: run.start, nextRunStart: null, pieces: run.pieces.map(piece => piece.map(ts => ts + offsetMs)) })));
+    }
+  };
+  const creditRecoveredRef = useRef(creditRecovered);
+  creditRecoveredRef.current = creditRecovered;
+  useEffect(() => creditRecoveredRef.current(), [raw, uid]);
+  const creditStoppedRun = useCallback((start, pieces) => {
+    recovered.current.push({ uid, start, pieces, done: new Set() });
+    creditRecoveredRef.current();
+  }, [uid]);
   const prevRunRef = useRef({ uid, start: runStart });
   useEffect(() => {
     const prev = prevRunRef.current;
     prevRunRef.current = { uid, start: runStart };
     if (prev.uid !== uid || prev.start == null || prev.start === runStart) return;
-    for (const [groupId, { session, mine }] of Object.entries(byGroup)) {
-      const credit = stoppedRunCredit({ prevRunStart: prev.start, nextRunStart: runStart, participant: mine, session, nowMs: serverNow() });
-      if (credit) once(`credit:${groupId}:${prev.start}`, () => actions.update(groupId, credit));
-    }
-  }, [uid, runStart, byGroup, actions, once, serverNow]);
+    creditRun(prev.start, runStart, serverNow());
+  }, [uid, runStart, creditRun, serverNow]);
 
   // 3) '한 번 더' 자동 참가
   useEffect(() => {
@@ -125,7 +158,7 @@ export function useFocusSessions({ uid, groups, runStart = null, pet = null }) {
     }
   }, [uid, byGroup, now, actions, once]);
 
-  return useMemo(() => ({ byGroup, now, serverNow, offsetMs, actions }), [byGroup, now, serverNow, offsetMs, actions]);
+  return useMemo(() => ({ byGroup, now, serverNow, offsetMs, actions, creditStoppedRun }), [byGroup, now, serverNow, offsetMs, actions, creditStoppedRun]);
 }
 
 /** 지금 세션이 로비·진행 중인지(친구 그룹 탭의 빨간 점) */

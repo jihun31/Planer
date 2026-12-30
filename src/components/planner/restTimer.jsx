@@ -11,6 +11,7 @@ import { isWebApp } from '../../lib/platform';
 import { timerPetSignature } from '../../features/pet/useTimerPet';
 import { publishRestActive } from '../../features/groups/focusPopupStore';
 import { setAlwaysPrompt } from '../../features/planner/alwaysPopupStore';
+import { sendTimerRecord } from '../../features/planner/timerSaves';
 
 const clockTime = ts => new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
@@ -88,10 +89,20 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     return true;
   }
 
+  // 다른 탭이 이미 마쳤거나 저장하고 있는 휴식이면 이 탭의 화면만 닫는다. 저장된 휴식 계획은 그 탭의 것이라 건드리지 않는다.
+  function closeHere() {
+    current.current = { ...current.current, session: null };
+    setStore(current.current);
+    unlock();
+    window.electronAPI?.closeRestPopup?.();
+  }
+  const endedElsewhere = active => read(uid).session?.startTs !== active.startTs;
+
   // 끝나기 전에 마친 휴식은 마친 시각에 끝낸다(stopped: 그 뒤에 기록해도 이 시각까지만, 마치기 확인 창은 앱을 띄운다).
   function endEarly() {
     const active = current.current.session;
     if (!active) return false;
+    if (endedElsewhere(active)) { closeHere(); return false; }
     const timestamp = Math.max(active.startTs, Date.now());
     if (hasEnded(active, timestamp) || save({ ...current.current, session: { ...active, endTs: timestamp, stopped: true } })) {
       setObservedTime(timestamp);
@@ -106,7 +117,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     const active = current.current.session;
     if (!active || !endEarly()) return;
     const back = kind === 'back' && availableActivities.some(item => item.id === active.returnActivityId);
-    if (await finish(back) && always && (kind === 'other' || (kind === 'back' && !back))) setAlwaysPrompt({ finished: null, rest: null });
+    if (await finish(back) && always && (kind === 'other' || (kind === 'back' && !back))) setAlwaysPrompt(uid, { finished: null, rest: null });
   }
 
   const endEarlyRef = useRef(endEarly);
@@ -215,6 +226,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     const active = current.current.session;
     const timestamp = Date.now();
     if (!active || active.finalizing || !hasEnded(active, timestamp) || !isDuration(minutes)) return;
+    if (endedElsewhere(active)) { closeHere(); return; }
     const endTs = minutes === null ? null : timestamp + minutes * minute;
     if (save({ ...current.current, session: { ...active, endTs, stopped: false } })) setObservedTime(timestamp);
   }
@@ -223,6 +235,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
     const now = Date.now();
     let active = current.current.session;
     if (!active || savingRef.current || !hasEnded(active, now)) return false;
+    if (endedElsewhere(active)) { closeHere(); return false; }
     // Keep the interval fixed across retries, including after an app restart.
     // 끝난 뒤에도 쉬고 있었으면(+지난 시간) 마친 지금까지 기록한다.
     if (!active.finalizing) {
@@ -241,10 +254,11 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
         segments = timerSegments(firstMinute, firstMinute + minute);
       }
       if (segments.length) {
-        await onSaveTimer({
-          startTs, segments,
+        const result = await sendTimerRecord(uid, {
+          startTs, control: true, segments,
           metadata: { activityId: null, customName: name, customColor: controlColor('controlled'), group: 'controlled' },
-        });
+        }, onSaveTimer);
+        if (result === 'elsewhere') { closeHere(); return false; }
       }
     } catch {
       setError('휴식 기록을 저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');

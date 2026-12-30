@@ -1,11 +1,13 @@
-import { excludeStudyTime, overlapsStudy } from './controlTime.mjs';
+import { overlapsStudy } from './controlTime.mjs';
 import { controlColor, orderControlActivities } from './controlColors.mjs';
 import {
   addControlActivity,
   archiveControlActivity, changeControlActivityGroup, updateControlActivityOrder,
-  addControlBlock, deleteControlBlock, saveControlTimer,
+  addControlBlock, deleteControlBlock,
   readStudyBlocks,
 } from './controlService';
+import { saveTimerRecord } from './timerRecords';
+import { forgetDeletedRecord } from './timerSaves';
 import { usePlannerRecords } from './usePlannerRecords';
 
 export function useControl(uid, year, month, selectedDate) {
@@ -33,13 +35,7 @@ export function useControl(uid, year, month, selectedDate) {
         ...data, activityName: activity.name, activityColor: controlColor(activity.group), group: activity.group,
       } : data);
     },
-    saveTimer: async data => {
-      const currentStudy = await readStudyBlocks(uid, data.segments.map(segment => segment.date));
-      return saveControlTimer(uid, {
-        ...data,
-        segments: excludeStudyTime(data.segments, currentStudy),
-      });
-    },
-    deleteBlock: deleteControlBlock,
+    saveTimer: (data, options) => saveTimerRecord(uid, data, options),
+    deleteBlock: id => { forgetDeletedRecord(uid, id); return deleteControlBlock(id); },
   };
 }
