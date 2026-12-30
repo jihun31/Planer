@@ -371,22 +371,26 @@ export function setStatActivity(board, statId, activityId, today) {
   return mapStat(board, statId, () => (activityId ? { ...rest, activityId, linkedFrom: today, syncedHours: 0 } : rest));
 }
 
+// 분야에 반영한 기록 시간을 total로 맞추고, 달라진 만큼 분야 시간·수련치·XP에 더하거나 뺀다.
+export function setSyncedHours(board, statId, total) {
+  const synced = nonNegative(board.stats.find(s => s.id === statId)?.syncedHours);
+  const delta = round1(total - synced);
+  if (!delta) return board;
+  const next = mapStat(board, statId, s => ({
+    ...s,
+    syncedHours: total,
+    hours: Math.max(0, round1(nonNegative(s.hours) + delta)),
+    rankHours: Math.max(0, round1(nonNegative(s.rankHours) + delta)),
+  }));
+  return withXp(next, statId, Math.round(total * SKILL_HOUR_XP) - Math.round(synced * SKILL_HOUR_XP));
+}
+
 // 연결된 활동의 기록 시간을 분야 시간·수련치·XP에 반영한다. 기록을 지우거나 줄이면 그만큼 되돌린다. blocks는 전체 기록이어야 한다(일부만 넘기면 시간이 줄어든다).
 export function syncStatRecords(board, blocks) {
   let next = board;
   for (const st of board.stats) {
     if (!st.activityId) continue;
-    const synced = nonNegative(st.syncedHours);
-    const total = round1(recordedMinutes(blocks, { activityId: st.activityId, start: st.linkedFrom }) / 60);
-    const delta = round1(total - synced);
-    if (!delta) continue;
-    next = mapStat(next, st.id, s => ({
-      ...s,
-      syncedHours: total,
-      hours: Math.max(0, round1(nonNegative(s.hours) + delta)),
-      rankHours: Math.max(0, round1(nonNegative(s.rankHours) + delta)),
-    }));
-    next = withXp(next, st.id, Math.round(total * SKILL_HOUR_XP) - Math.round(synced * SKILL_HOUR_XP));
+    next = setSyncedHours(next, st.id, round1(recordedMinutes(blocks, { activityId: st.activityId, start: st.linkedFrom }) / 60));
   }
   return next;
 }

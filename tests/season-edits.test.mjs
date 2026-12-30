@@ -99,5 +99,6 @@ test('같은 순간에 만든 작업도 새 항목의 id가 겹치지 않고, �
   const [a, b] = ['가', '나'].map(title => seasonEdit('addVaultItem', { item: { title } }));
   assert.equal(b(a(board)).vault.length, 3);
   assert.deepEqual(['startFirstSeason', 'closeSeason', 'updateSeason', 'addQuest'].map(type => seasonEdit(type).serverOnly), [true, true, false, false]);
-  assert.equal(seasonEdit('없는 작업')(board), null);
+  assert.throws(() => seasonEdit('없는 작업'));
+  assert.throws(() => seasonEdit('addVaultItem')(board), '값이 빠진 작업이 빈 항목을 만들면 안 된다');
 });

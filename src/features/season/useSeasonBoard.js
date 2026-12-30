@@ -49,13 +49,13 @@ export function useSeasonBoard(uid) {
 
   // change: seasonEdit으로 만든 작업. toClosedSeason: 시즌을 마무리할 때만 준다. 바꾸기 전 보드로 지난 시즌 기록을 만들어 같이 저장한다.
   const updateBoard = useCallback(async (change, toClosedSeason) => (
-    uid && storeRef.current?.uid === uid ? storeRef.current.update(change, toClosedSeason) : null
+    uid && storeRef.current?.uid === uid ? storeRef.current.update(change, { toClosedSeason }) : null
   ), [uid]);
 
-  // 결과를 보여 줄 곳이 없는 화면(할 일 체크, 파티 공개)에서 쓴다. 거절되면 problem으로 알린다.
+  // 결과를 보여 줄 곳이 없는 화면(할 일 체크, 파티 공개)에서 쓴다. 저장하지 못하면 problem으로 알린다.
   const postEdit = useCallback((type, values) => {
-    updateBoard(seasonEdit(type, values)).catch(() => setProblem('refused'));
-  }, [updateBoard]);
+    storeRef.current?.update(seasonEdit(type, values), { unattended: true }).catch(() => setProblem('refused'));
+  }, []);
 
   const loadHistory = useCallback(() => fetchSeasonHistory(uid), [uid]);
 

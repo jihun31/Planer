@@ -19,11 +19,12 @@ function TodayTab({ uid, tasks: tasksData, todos: todosData, habitsData, groupPl
 
   // 목표 마일스톤에서 보낸 할 일을 체크하면 목표 탭의 마일스톤도 함께 동기화한다.
   const handleToggleTask = async (id, completed, task) => {
-    // 할 일 저장은 오프라인이면 연결될 때까지 끝나지 않는다. 기다리지 않고 목표에도 적어 둔다.
+    // 할 일 저장은 오프라인이면 연결될 때까지 끝나지 않아 기다리지 않는다. 목표는 할 일이 서버에 저장된 것을 확인하고 바뀐다.
+    const saving = toggleTask(id, completed);
     if (task?.questId && task?.subId) {
-      onSyncQuestSub?.(task.questId, task.subId, !completed);
+      onSyncQuestSub?.(task.questId, task.subId, !completed, id);
     }
-    await toggleTask(id, completed);
+    await saving;
   };
 
   return (

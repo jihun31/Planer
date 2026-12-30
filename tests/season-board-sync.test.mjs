@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { importService } from './helpers/fake-modules.mjs';
 import { createHookRuntime } from './helpers/hook-runtime.mjs';
 import { seasonEdit } from '../src/features/season/seasonEdits.mjs';
-import { normalizeSeasonBoard, SUBQUEST_XP } from '../src/features/season/seasonModel.mjs';
+import { normalizeSeasonBoard, SUBQUEST_XP, syncStatRecords } from '../src/features/season/seasonModel.mjs';
 
 const BOARD = 'seasonBoards/alice';
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -20,8 +20,19 @@ const workingStorage = {
   setItem: (key, value) => { disk.set(key, value); },
   removeItem: key => { disk.delete(key); },
 };
+// 탭끼리 차례를 지키는 Web Locks. 실제 브라우저의 잠금은 season-tabs-dom이 확인한다.
+const locks = new Map();
+Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: {
+  request(name, run) {
+    const turn = (locks.get(name) ?? Promise.resolve()).then(run);
+    locks.set(name, turn.catch(() => {}));
+    return turn;
+  },
+} });
+const waiting = () => [...disk.keys()].filter(key => key.startsWith('planer-season-edit:')).length;
 test.beforeEach(() => {
   disk.clear();
+  locks.clear();
   Object.defineProperty(globalThis, 'localStorage', { value: workingStorage, configurable: true, writable: true });
 });
 
@@ -57,7 +68,7 @@ function createServer(board = savedBoard()) {
 }
 
 async function openDevice(server, { uid = 'alice' } = {}) {
-  const device = { online: true, watchers: [], attempts: 0, readError: 'unavailable', auth: { currentUser: { uid } } };
+  const device = { online: true, watchers: [], attempts: 0, readError: 'unavailable', auth: { currentUser: { uid } }, taskWrites: [] };
   const snapshotOf = (data, metadata) => ({ exists: () => data !== undefined, data: () => structuredClone(data), metadata });
   // 구독이 보드를 전한다. 인자를 주지 않으면 지금 서버의 보드다.
   device.receive = ({ docs = server.docs, fromCache = false } = {}) => {
@@ -82,6 +93,11 @@ async function openDevice(server, { uid = 'alice' } = {}) {
       device.watchers.push(watcher);
       return () => { watcher.stopped = true; };
     },
+    // 앞서 보낸 할 일 저장이 서버에서 끝나기를 기다린다. 없는 할 일의 저장은 거절된다.
+    waitForPendingWrites: async () => {
+      await tick();
+      for (const { ref, completed } of device.taskWrites.splice(0)) if (server.docs[ref] && !device.refuseTask) server.docs[ref] = { completed, updatedAt: ref + completed };
+    },
     // 실제 SDK처럼 읽은 문서가 바뀌지 않았는지 확인하며 저장하고(쓸 것이 없어도), FirebaseError인 일시 오류만 다시 시도한다.
     runTransaction: async (_db, run) => {
       for (let attempt = 1; ; attempt++) {
@@ -94,6 +110,8 @@ async function openDevice(server, { uid = 'alice' } = {}) {
               await tick();
               await device.stuck;
               if (!device.online) throw firebaseError(device.readError);
+              // 규칙은 없는 할 일을 읽는 것을 거절한다.
+              if (ref.startsWith('tasks/') && !server.docs[ref]) throw firebaseError('permission-denied');
               reads.push({ ref, version: server.docs[ref]?.updatedAt });
               return snapshotOf(server.docs[ref], { fromCache: false, hasPendingWrites: false });
             },
@@ -101,6 +119,9 @@ async function openDevice(server, { uid = 'alice' } = {}) {
           await tick();
           if (!device.online) throw firebaseError('unavailable');
           if (writes.length && device.refuse?.()) throw firebaseError('permission-denied');
+          const { beforeCommit } = device;
+          device.beforeCommit = null;
+          beforeCommit?.();
           server.commit(reads, writes);
           if (writes.length) {
             const afterCommit = device.afterCommit;
@@ -122,6 +143,11 @@ async function openDevice(server, { uid = 'alice' } = {}) {
   };
   device.save = (type, values, toClosedSeason) => device.use().updateBoard(seasonEdit(type, values), toClosedSeason);
   device.check = (done = true, subId = 's1') => device.save('setSubquestDone', { questId: 'q1', subId, done });
+  // 목표에서 보낸 할 일을 체크한다(App의 toggleTodayTask와 같은 순서).
+  device.checkTask = (completed = true) => {
+    device.taskWrites.push({ ref: 'tasks/t1', completed });
+    device.use().postEdit('setSubquestDone', { questId: 'q1', subId: 's1', done: completed, taskId: 't1' });
+  };
   device.addVault = title => device.save('addVaultItem', { item: { title } });
   device.close = () => runtime.close();
   device.use();
@@ -229,7 +255,7 @@ test('저장하는 중에 로그아웃해 거절돼도 적어 둔 것이 남아,
   device.close();
 });
 
-test('적어 둔 채 앱을 껐다 켜도 이어서 저장하고, 읽을 수 없는 기록은 버린다', async () => {
+test('적어 둔 채 앱을 껐다 켜도 이어서 저장하고, 읽을 수 없는 기록은 치워 두고 알린다', async () => {
   const server = createServer(), before = await openDevice(server);
   before.disconnect();
   await before.addVault('꺼지기 전');
@@ -240,7 +266,8 @@ test('적어 둔 채 앱을 껐다 켜도 이어서 저장하고, 읽을 수 없
 
   const device = await connectedDevice(server);
   await settle();
-  assert.deepEqual([vault(server.board()), subDone(server.board()), disk.size], [['기타', '꺼지기 전'], true, 0]);
+  assert.deepEqual([vault(server.board()), subDone(server.board()), waiting()], [['기타', '꺼지기 전'], true, 0]);
+  assert.deepEqual([device.use().problem, disk.size], ['refused', 2], '읽을 수 없는 기록은 알리고, 지우지 않고 치워 둔다');
   device.close();
 });
 
@@ -277,14 +304,12 @@ test('다른 기기가 바꾼 내용을 아직 못 받은 기기가 저장해도
   device.close();
 });
 
-test('두 기기가 동시에 저장하면 늦은 쪽이 다시 읽어 둘 다 남는다', async () => {
-  const server = createServer();
-  const pc = await connectedDevice(server), phone = await connectedDevice(server);
-  await Promise.all([pc.addVault('PC'), phone.check()]);
-  assert.deepEqual([vault(server.board()), subDone(server.board()), server.commits], [['기타', 'PC'], true, 2]);
-  assert.ok(pc.attempts + phone.attempts > 2, '충돌이 일어나지 않았다');
-  pc.close();
-  phone.close();
+test('저장하는 도중 다른 기기가 먼저 저장하면 다시 읽어 둘 다 남는다', async () => {
+  const server = createServer(), device = await connectedDevice(server);
+  device.beforeCommit = () => server.change(addVault('PC'));
+  await device.check();
+  assert.deepEqual([vault(server.board()), subDone(server.board()), device.attempts], [['기타', 'PC'], true, 2]);
+  device.close();
 });
 
 test('바뀐 것이 없으면 쓰지 않고, 고칠 대상이 없어졌으면 null을 돌려준다', async () => {
@@ -414,17 +439,182 @@ test('체크를 저장한 직후 구독이 따라오기 전에 끊겨도, 해제
   device.close();
 });
 
-test('기기에 적을 수 없으면 서버에 저장될 때까지 저장됐다고 하지 않는다', async () => {
-  globalThis.localStorage = { get length() { throw new Error('차단됨'); }, setItem() { throw new Error('차단됨'); } };
+const fullDisk = () => { globalThis.localStorage = { ...workingStorage, length: 0, setItem() { throw new Error('공간 없음'); } }; };
+
+test('기기에 적을 수 없으면: 오프라인에서는 바로 실패하고 화면도 그대로이며, 연결돼 있으면 저장된다', async () => {
+  fullDisk();
   const server = createServer(), device = await connectedDevice(server);
   device.disconnect();
-  let done = false;
-  const saving = device.check().then(() => { done = true; });
+  await assert.rejects(device.check(), { code: 'season-board-offline' });
+  assert.equal(subDone(device.use().board), false, '저장하지 못한 체크가 저장된 것처럼 보인다');
+  device.use().postEdit('setSubquestDone', { questId: 'q1', subId: 's1', done: true });
   await settle();
-  assert.equal(done, false);
+  assert.equal(device.use().problem, 'refused');
   await device.connect();
-  await saving;
+  assert.equal(server.commits, 0);
+  await device.check();
   assert.equal(subDone(server.board()), true);
+  device.close();
+});
+
+test('기기에 적을 수 없는데 보내다가 끊기면: 못 보냈으면 실패로, 저장됐을 수 있으면 확인 중으로 알리고 기다리게 하지 않는다', async () => {
+  fullDisk();
+  const server = createServer(), device = await connectedDevice(server);
+  device.online = false;
+  await assert.rejects(device.addVault('못 보냄'), { code: 'season-board-offline' });
+  assert.deepEqual(vault(device.use().board), ['기타']);
+
+  device.online = true;
+  device.loseReply(() => { device.online = false; });
+  assert.ok(await device.addVault('응답 끊김'));
+  assert.equal(device.use().problem, 'unsure');
+  await device.connect();
+  assert.deepEqual([vault(server.board()), server.commits, device.use().problem], [['기타', '응답 끊김'], 1, null]);
+  device.close();
+});
+
+test('기기에서 읽거나 지우지 못해도 적어 둔 것을 버리거나 되풀이해 보내지 않는다', async () => {
+  const server = createServer(), before = await openDevice(server);
+  before.disconnect();
+  await before.addVault('적어 둠');
+  before.close();
+  globalThis.localStorage = { ...workingStorage, length: disk.size, getItem() { throw new Error('읽기 실패'); } };
+  const unreadable = await connectedDevice(server);
+  await settle();
+  assert.deepEqual([server.commits, waiting()], [0, 1]);
+  unreadable.close();
+
+  globalThis.localStorage = { ...workingStorage, length: disk.size, removeItem() { throw new Error('지우기 실패'); } };
+  const device = await connectedDevice(server);
+  await settle();
+  assert.deepEqual([vault(server.board()), device.attempts], [['기타', '적어 둠'], 1]);
+  device.close();
+});
+
+test('오래 저장하지 못하면 알리고, 저장되면 안내를 지운다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = createServer(), device = await connectedDevice(server);
+  device.online = false;
+  await device.check();
+  assert.equal(device.use().problem, null);
+  for (const seconds of [5, 10, 20, 40]) { t.mock.timers.tick(seconds * 1000); await settle(); }
+  assert.equal(device.use().problem, 'stuck');
+  device.online = true;
+  t.mock.timers.tick(60_000);
+  await settle();
+  assert.deepEqual([subDone(server.board()), device.use().problem], [true, null]);
+  device.close();
+});
+
+// ===== 두 탭 =====
+
+test('두 탭이 같은 작업을 이어받아도 한 번씩만 적용한다', async () => {
+  const server = createServer(), a = await connectedDevice(server);
+  a.disconnect();
+  await a.check(true);
+  await a.check(false);
+  const b = await openDevice(server);
+  await a.connect();
+  await b.connect();
+  assert.deepEqual([server.commits, subDone(server.board()), xp(server.board())], [2, false, SUBQUEST_XP]);
+  assert.equal(subDone(b.use().board), false);
+  a.close();
+  b.close();
+});
+
+test('다른 탭이 먼저 끝낸 체크를 옛 기억으로 다시 보내지 않고, 다른 탭이 새로 적은 것은 순서대로 이어받는다', async () => {
+  const server = createServer(), a = await connectedDevice(server);
+  a.disconnect();
+  await a.check(true);
+  const b = await openDevice(server); // 체크만 읽었다
+  await a.check(false);
+  await Promise.all([b.connect(), a.connect()]);
+  assert.deepEqual([server.commits, subDone(server.board()), xp(server.board()), waiting()], [2, false, SUBQUEST_XP, 0]);
+  a.close();
+  b.close();
+});
+
+test('시계가 뒤로 간 채 다시 켜도 적은 순서를 지킨다', async t => {
+  const server = createServer(), before = await connectedDevice(server);
+  before.disconnect();
+  await before.check(true);
+  before.close();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 60_000 });
+  const device = await openDevice(server);
+  device.disconnect();
+  await device.check(false);
+  await device.connect();
+  assert.equal(subDone(server.board()), false);
+  device.close();
+});
+
+// ===== 할 일과 함께 저장 =====
+
+test('목표에서 보낸 할 일: 할 일이 서버에 저장된 것을 확인하고 단계를 완료하며, 오프라인에서 껐다 켜도 이어진다', async () => {
+  const server = createServer(), before = await connectedDevice(server);
+  server.docs['tasks/t1'] = { completed: false, updatedAt: 'a' };
+  before.disconnect();
+  before.checkTask();
+  await settle();
+  assert.equal(subDone(before.use().board), true);
+  before.close();
+
+  const device = await openDevice(server);
+  device.taskWrites = before.taskWrites; // Firestore도 보내지 못한 할 일 저장을 기기에 보관한다
+  await device.connect();
+  assert.deepEqual([subDone(server.board()), xp(server.board()), device.use().problem], [true, SUBQUEST_XP, null]);
+  device.close();
+});
+
+test('할 일 저장이 거절되면 단계와 XP를 그대로 두고, 할 일이 없어졌으면 알린다', async () => {
+  for (const [task, problem] of [[undefined, 'gone'], [{ completed: false, updatedAt: 'a' }, null]]) {
+    const server = createServer(), device = await connectedDevice(server);
+    if (task) server.docs['tasks/t1'] = task;
+    device.refuseTask = true;
+    device.checkTask();
+    await settle();
+    assert.deepEqual([subDone(server.board()), xp(server.board()), server.commits, device.use().problem], [false, 0, 0, problem]);
+    assert.equal(subDone(device.use().board), false);
+    device.close();
+  }
+});
+
+// ===== 시즌이 바뀐 뒤 도착한 작업 =====
+
+test('지난 시즌에 한 완료는 새 시즌에 넣지 않고 알리며, 시즌과 상관없는 보관함은 그대로 저장한다', async () => {
+  for (const [type, values] of [
+    ['completeQuest', { questId: 'q1', finalLabel: '끝', today: '2026-12-30' }],
+    ['setSubquestDone', { questId: 'q1', subId: 's1', done: true }],
+  ]) {
+    const server = createServer(), device = await connectedDevice(server);
+    device.disconnect();
+    await device.addVault('다음에');
+    await device.save(type, values);
+    server.change(seasonEdit('closeSeason', { number: 1, next: nextSeason }));
+    await device.connect();
+    const board = server.board();
+    assert.deepEqual([board.season.number, board.activeQuests.length, board.completedQuests.length, board.stats[0].seasonXp, xp(board)], [2, 1, 0, 0, 0], type);
+    assert.deepEqual([vault(board), device.use().problem], [['기타', '다음에'], 'pastSeason'], type);
+    device.close();
+  }
+});
+
+test('오프라인 승급은 그때 반영된 기록 시간과 함께 남아, 앱을 다시 켜도 승급된다', async () => {
+  const stat = { id: 'study', name: '공부', kind: 'multi', xp: 0, seasonXp: 0, rankIdx: 1, rankHours: 0, activityId: 'act', linkedFrom: '2026-11-01', syncedHours: 0 };
+  const server = createServer(savedBoard({ stats: [stat] })), before = await connectedDevice(server);
+  const sync = board => syncStatRecords(board, [{ date: '2026-12-01', activityId: 'act', startMin: 0, endMin: 600 }]);
+  before.disconnect();
+  before.use().updateBoard(sync);
+  const { activityId, linkedFrom, syncedHours: hours } = before.use().board.stats[0];
+  await before.save('rankUp', { statId: 'study', fromRank: 1, today: '2026-12-01', synced: { activityId, linkedFrom, hours } });
+  assert.equal(before.use().board.stats[0].rankIdx, 2);
+  before.close();
+
+  const device = await connectedDevice(server);
+  await settle();
+  await device.use().updateBoard(sync); // 다시 켜면 화면이 기록을 다시 계산한다
+  const { rankIdx, syncedHours, xp: total } = server.board().stats[0];
+  assert.deepEqual([rankIdx, syncedHours, total, server.board().seasonPromotions.length, device.use().problem], [2, 10, 210, 1, null]);
   device.close();
 });
 
@@ -514,6 +704,15 @@ test('시즌 마무리: 다른 기기가 먼저 마무리했으면 새 시즌과
   server.docs[`${BOARD}/history/1`] = history;
   assert.equal(await closeSeason(device), null);
   assert.deepEqual([server.board().season.title, server.board().completedQuests.length, server.docs[`${BOARD}/history/1`]], ['다른 봄', 1, history]);
+  device.close();
+});
+
+test('시즌 마무리: 다른 기기가 같은 이름과 날짜로 먼저 마무리했어도, 고른 보관이 반영되지 않았으면 성공으로 보지 않는다', async () => {
+  const server = createServer(), device = await connectedDevice(server);
+  server.change(seasonEdit('closeSeason', { number: 1, next: nextSeason }));
+  assert.equal(await device.save('closeSeason', { number: 1, next: { ...nextSeason, vaultQuestIds: ['q1'] } }, record), null);
+  assert.equal(await device.save('closeSeason', { number: 1, next: { ...nextSeason, compass: { toward: '다르게' } } }, record), null);
+  assert.equal(server.board().activeQuests.length, 1);
   device.close();
 });
 

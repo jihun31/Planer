@@ -268,7 +268,10 @@ export default function SkillMapModal({ board, today, uid, activities = [], onUp
 
   const handleRankUp = async () => {
     const before = st.rankIdx;
-    const ok = await onUpdateBoard('rankUp', { statId: st.id, fromRank: before, today });
+    const ok = await onUpdateBoard('rankUp', {
+      statId: st.id, fromRank: before, today,
+      synced: st.activityId && { activityId: st.activityId, linkedFrom: st.linkedFrom, hours: st.syncedHours },
+    });
     if (!ok) return;
     const titleUp = rankTitle(before + 1) !== rankTitle(before) ? ` · '${rankTitle(before + 1)}' 칭호 해금!` : '';
     say(`🎉 ${st.emoji || ''} ${st.name} ${rankLabel(before + 1)} 승급!${titleUp}`);

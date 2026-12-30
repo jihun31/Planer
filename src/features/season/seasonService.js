@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, runTransaction, serverTimestamp, waitForPendingWrites } from 'firebase/firestore';
 import { auth, db } from '../../firebase/config';
 import { normalizeSeasonBoard, sameData } from './seasonModel.mjs';
 
@@ -45,18 +45,23 @@ function boardFields(board) {
 // 서버의 최신 보드에 change를 적용해 저장한다. 바뀐 것이 없으면 쓰지 않는다. applied가 false면 대상이 없어 적용하지 못한 것이다.
 // toClosedSeason을 주면 지난 시즌 기록도 함께 저장한다(둘 다 저장되거나 둘 다 안 된다). 이미 있는 기록은 덮지 않는다.
 // 기록을 보드 문서에 넣지 않는 이유: 옛 버전 앱이 보드 문서를 통째로 덮어써서 지울 수 있다.
+// 할 일을 체크해서 만든 작업(taskId)은 할 일 저장이 서버에서 끝나기를 기다렸다가, 할 일도 그 상태일 때만 적용한다. 할 일이 거절되면 목표도 그대로다.
 // 실패하면 오류에 retryLater(다시 하면 된다)와 maybeSaved(저장됐는데 응답만 못 받았을 수 있다)를 붙인다.
 export async function saveSeasonBoard(uid, change, toClosedSeason) {
+  const { taskId, done } = change.args ?? {};
   let maybeSaved = false;
   try {
+    if (taskId) await waitForPendingWrites(db);
     return await runTransaction(db, async transaction => {
       // 읽기부터 안 되면 바로 끝낸다. FirebaseError를 그대로 던지면 Firestore가 여러 번 더 시도하느라 늦어진다.
       const read = ref => transaction.get(ref).catch(err => { throw Object.assign(new Error(err.message), { code: err.code }); });
       const snap = await read(boardRef(uid));
       const prev = normalizeSeasonBoard(snap.data());
-      const next = change(prev);
+      // 없는 할 일은 규칙이 읽기를 거절한다.
+      const task = taskId && await read(doc(db, 'tasks', taskId)).catch(err => { if (err.code !== 'permission-denied') throw err; });
+      const next = taskId && task?.data()?.completed !== done ? null : change(prev);
       const fields = next && boardFields(next);
-      if (!fields || sameData(fields, boardFields(prev))) return { board: prev, stamp: stampOf(snap), applied: Boolean(next) };
+      if (!fields || sameData(fields, boardFields(prev))) return { board: prev, stamp: stampOf(snap), applied: Boolean(next), taskGone: Boolean(taskId) && !task?.exists() };
       const closed = toClosedSeason?.(prev);
       const historyRef = closed && doc(db, 'seasonBoards', uid, 'history', String(closed.number));
       const recorded = historyRef && (await read(historyRef)).exists();

@@ -22,9 +22,11 @@ import {
   questDifficultyXp,
   questToVaultItem,
   rankUpStat,
+  sameData,
   setMilestoneDone,
   setStatActivity,
   setSubquestDone,
+  setSyncedHours,
   startNextSeason,
   updateSubSkill,
 } from './seasonModel.mjs';
@@ -44,9 +46,10 @@ const patchQuest = (board, questId, fn) => ({ ...board, activeQuests: patch(boar
 const patchStat = (board, statId, fn) => ({ ...board, stats: patch(board.stats, statId, fn) });
 const dropFocus = (season, statId) => (season ? { ...season, focusStatIds: (season.focusStatIds || []).filter(id => id !== statId) } : season);
 
-const seasonNumber = season => season.number || 1;
-const sameSeason = (season, number, { title, startDate, endDate }) => (
-  seasonNumber(season) === number && season.title === title && season.startDate === startDate && season.endDate === endDate
+export const seasonNumber = season => (season ? season.number || 1 : 0);
+// 보드의 시즌이 이 값들로 시작한 시즌인지. 보드와 같은 방식으로 다듬어 비교한다.
+const isSeason = (board, number, { title, startDate, endDate, focusStatIds, compass }) => sameData(
+  normalizeSeasonBoard({ ...board, season: { number, title, startDate, endDate, focusStatIds, compass } }).season, board.season,
 );
 
 // 퀘스트 폼(form)의 분야·스킬 연결을 보드에 반영하고, 퀘스트에 넣을 필드를 만든다.
@@ -87,7 +90,7 @@ function applyQuestForm(board, { questId, form, today, now }) {
 const EDITS = {
   // ===== 시즌 =====
   startFirstSeason(board, { title, startDate, endDate, focusStatIds, compass, starterStats }) {
-    if (board.season) return sameSeason(board.season, 1, { title, startDate, endDate }) ? board : null;
+    if (board.season) return isSeason(board, 1, { title, startDate, endDate, focusStatIds, compass }) ? board : null;
     // 기존 분야가 없을 때만 기본 분야를 넣고, 분야마다 첫 스킬은 normalizeSeasonBoard가 만든다.
     return normalizeSeasonBoard({
       ...board,
@@ -99,7 +102,9 @@ const EDITS = {
   closeSeason(board, { number, next, now }) {
     if (!board.season) return null;
     if (seasonNumber(board.season) === number) return startNextSeason(board, { ...next, now });
-    return sameSeason(board.season, number + 1, next) ? board : null;
+    // 응답이 끊겨 다시 하는 것이면 내가 고른 대로 되어 있다. 다르면 다른 기기가 마무리한 것이다.
+    const moved = !next.vaultQuestIds?.length || has(board.vault, `v-${now}-0`);
+    return moved && isSeason(board, number + 1, next) ? board : null;
   },
   updateSeason(board, { number, title, startDate, endDate, focusStatIds, compass }) {
     if (!board.season || seasonNumber(board.season) !== number) return null;
@@ -152,7 +157,9 @@ const EDITS = {
   },
 
   // ===== 보관함 =====
-  addVaultItem: (board, { item, now }) => (has(board.vault, `v-${now}`) ? board : { ...board, vault: [...board.vault, { id: `v-${now}`, ...item }] }),
+  addVaultItem: (board, { item: { title, statId, emoji, color }, now }) => (
+    has(board.vault, `v-${now}`) ? board : { ...board, vault: [...board.vault, { id: `v-${now}`, title, statId, emoji, color }] }
+  ),
   renameVaultItem: (board, { itemId, title }) => (has(board.vault, itemId) ? { ...board, vault: patch(board.vault, itemId, v => ({ ...v, title })) } : null),
   deleteVaultItem: (board, { itemId }) => ({ ...board, vault: without(board.vault, itemId) }),
   moveQuestToVault(board, { questId, now }) {
@@ -210,11 +217,14 @@ const EDITS = {
   }),
   linkActivity: onStat((board, { statId, activityId, today }) => setStatActivity(board, statId, activityId, today)),
   // fromRank: 사용자가 승급 버튼을 누를 때 본 랭크. 이미 올라갔으면 또 올리지 않는다.
-  rankUp: onStat((board, { statId, fromRank, today }) => {
-    const { rankIdx } = board.stats.find(s => s.id === statId);
-    if (rankIdx > fromRank) return board;
-    const next = rankUpStat(board, statId, today);
-    return rankIdx === fromRank && next !== board ? next : null;
+  // synced: 그때 반영돼 있던 활동 기록 시간. 자동 반영은 기기에 적어 두지 않으므로, 아직 서버에 없으면 함께 반영한다.
+  rankUp: onStat((board, { statId, fromRank, synced, today }) => {
+    const stat = board.stats.find(s => s.id === statId);
+    if (stat.rankIdx > fromRank) return board;
+    const behind = synced && stat.activityId === synced.activityId && stat.linkedFrom === synced.linkedFrom && (stat.syncedHours || 0) < synced.hours;
+    const ready = behind ? setSyncedHours(board, statId, synced.hours) : board;
+    const next = rankUpStat(ready, statId, today);
+    return stat.rankIdx === fromRank && next !== ready ? next : null;
   }),
 
   // ===== 하위 스킬·이정표 =====
@@ -233,12 +243,20 @@ const EDITS = {
 // 되돌리기 어렵고 드문 작업. 서버의 보드를 확인할 수 있을 때만 하고, 기기에 적어 두거나 미리 보여 주지 않는다.
 const SERVER_ONLY = new Set(['startFirstSeason', 'closeSeason']);
 
+// 퀘스트와 XP는 시즌에 속한다. 만든 때와 다른 시즌에는 적용하지 않는다. 보관함과 분야·스킬 정보는 시즌이 바뀌어도 이어진다.
+const SEASONAL = new Set(['addQuest', 'editQuest', 'deleteQuest', 'completeQuest', 'restoreQuest', 'shareQuest', 'addSubquest', 'deleteSubquest',
+  'setSubquestDone', 'moveQuestToVault', 'promoteVaultItem', 'rankUp', 'setMilestoneDone', 'launchMilestone']);
+
+// args.season: 작업을 만들 때 보던 시즌 번호. 보드를 받기 전에 만들었으면 없다.
+export const isPastSeason = ({ type, args }, board) => SEASONAL.has(type) && args.season !== undefined && args.season !== seasonNumber(board.season);
+
 let lastNow = 0;
 
 // 작업 하나를 만든다. 보드를 받아 바꾼 보드를 돌려주는 함수이고, 기기에 적어 둘 이름과 값이 붙어 있다.
 export function seasonEdit(type, values = {}) {
-  lastNow = Math.max(Date.now(), lastNow + 1); // 같은 순간에 만든 두 작업의 id가 겹치지 않게
-  const args = { now: lastNow, ...values };
-  const change = board => (EDITS[type] ? EDITS[type](board, args) : null);
+  if (!EDITS[type] || !Number.isFinite(values.now ?? 0)) throw new Error(`시즌 작업이 아니다: ${type}`);
+  const args = { now: Math.max(Date.now(), lastNow + 1), ...values };
+  lastNow = Math.max(lastNow, args.now); // 같은 순간에 만들었거나 시계가 뒤로 가도, 새 작업이 적어 둔 작업보다 뒤에 온다
+  const change = board => (isPastSeason(change, board) ? null : EDITS[type](board, args));
   return Object.assign(change, { type, args, serverOnly: SERVER_ONLY.has(type) });
 }
