@@ -16,22 +16,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
+  # push마다 별도 그룹을 써서 대기 중인 검사가 다음 push에 밀리지 않게 한다.
+  group: checks-${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   route:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.release
     runs-on: ubuntu-latest
     outputs:
       release: ${{ steps.paths.outputs.release }}
     steps:
       - uses: actions/checkout@v5
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.release
         with:
           fetch-depth: 0
           persist-credentials: false
       # release.yml의 push.paths와 함께 수정한다. 혼합 push도 릴리스 쪽에서 한 번만 검사한다.
       - id: paths
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.release
         env:
           BEFORE: ${{ github.event.before }}
         run: |
@@ -46,7 +48,7 @@ jobs:
 
   app:
     needs: route
-    if: ${{ !cancelled() && !failure() && needs.route.outputs.release != 'true' }}
+    if: needs.route.outputs.release != 'true'
     name: Lint, unit, DOM tests and build
     runs-on: windows-latest
     timeout-minutes: 20
@@ -87,7 +89,7 @@ jobs:
 
   firestore:
     needs: route
-    if: ${{ !cancelled() && !failure() && needs.route.outputs.release != 'true' }}
+    if: needs.route.outputs.release != 'true'
     name: Firestore rules and bot tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
