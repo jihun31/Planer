@@ -42,15 +42,24 @@ async function serveAndLaunch(testFile, { fixture, stubs = {}, timeout = 60000, 
     const env = { ...process.env, [PROFILE_ENV]: profile, [URL_ENV]: url };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = require('node:child_process').spawn(require('electron'), [testFile], { env, stdio: 'inherit' });
-    const timer = setTimeout(() => child.kill(), timeout);
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeout);
     process.exitCode = await new Promise((resolve, reject) => {
-      child.once('exit', code => resolve(code ?? 1));
+      child.once('exit', (code, signal) => {
+        // 검사가 끝난 뒤의 실패도 까닭을 알 수 있게 남긴다: 시간 초과 / Electron 종료 코드 / 아래의 정리 오류
+        if (timedOut) console.error(`[dom-harness] 시간 초과: ${timeout}ms 안에 끝나지 않아 강제로 끝냈다(code ${code}, signal ${signal})`);
+        else if (code !== 0) console.error(`[dom-harness] Electron이 실패로 끝났다(code ${code}, signal ${signal})`);
+        resolve(code ?? 1);
+      });
       child.once('error', reject);
     });
     clearTimeout(timer);
   } finally {
-    await server.close();
-    fs.rmSync(profile, { recursive: true, force: true });
+    const cleanup = async (name, run) => {
+      try { await run(); } catch (error) { console.error(`[dom-harness] 정리 오류: ${name}`); throw error; }
+    };
+    await cleanup('Vite 서버 닫기', () => server.close());
+    await cleanup('프로필 폴더 지우기', () => fs.rmSync(profile, { recursive: true, force: true }));
   }
 }
 
