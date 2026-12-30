@@ -300,9 +300,30 @@ runDomTest(__filename,{
     // '항상'에서 끝나기 전 휴식 마치기는 앱 창 없이 바로 하던 활동으로 돌아간다.
     restNow+=2*60000;
     const returnsBefore=timerSwitchRestReturns.length;
+    // 저장하는 동안 잠깐이라도 '휴식 종료' 창을 그리면 안 된다(화면이 깜빡인다).
+    let flashes=0;const watchReview=new MutationObserver(()=>{if(review())flashes+=1;});
+    watchReview.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
     popupCommand({type:'end',key:resting.startTs+':'+resting.endTs});
     await wait(()=>timerSwitchRestReturns.length===returnsBefore+1&&restTimer.read('switch-user').session===null,'Early popup end did not return to work');
     assert(timerSwitchRestReturns.at(-1)==='lecture'&&!review(),'Early popup end opened the review');
+    assert(flashes===0,'Review flashed while the popup end was being saved');
+    // 저장이 실패하면 팝업을 닫고 앱의 휴식 종료 창에서 까닭을 알리며, 그 창에서 다시 저장할 수 있다.
+    alwaysCommand({type:'rest',minutes:10,returnActivityId:'lecture',action:''});
+    await wait(()=>restTimer.read('switch-user').session,'Rest before the failed save did not start');
+    resting=restTimer.read('switch-user').session;restNow+=2*60000;
+    const beforeSave=window.timerSwitchBeforeSave,revealed=[];let failSave;
+    window.electronAPI.closeRestPopup=restore=>revealed.push(restore);
+    window.timerSwitchBeforeSave=()=>new Promise((_resolve,reject)=>{failSave=reject;});
+    popupCommand({type:'end',key:resting.startTs+':'+resting.endTs});
+    await wait(()=>failSave,'Popup end was not sent for saving');await new Promise(resolve=>setTimeout(resolve,200));
+    assert(flashes===0&&!revealed.includes(true),'Review was drawn while saving');
+    failSave(Error('Temporary save failure'));
+    await wait(()=>review()?.querySelector('[role="alert"]')&&!button(review(),'업무 복귀').disabled,'Failed popup end has no way to retry');
+    assert(revealed.includes(true),'App stayed hidden after the failure');
+    watchReview.disconnect();window.timerSwitchBeforeSave=beforeSave;
+    const savesBefore=timerSwitchSaves.length;
+    button(review(),'업무 복귀').click();await wait(()=>!review()&&timerSwitchSaves.length===savesBefore+1,'Retry did not save the rest');
+    window.electronAPI.closeRestPopup=()=>{};
     // 휴식 계획(팝업): 제한 없음·돌아갈 활동·복귀 후 첫 행동. '다른 활동'으로 마치면 팝업에 다음 활동 칸을 다시 연다.
     alwaysCommand({type:'rest',minutes:null,returnActivityId:'lecture',action:'책상 정리'});
     await wait(()=>restTimer.read('switch-user').session&&popupCommand,'Popup rest plan did not start');
