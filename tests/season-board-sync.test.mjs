@@ -9,6 +9,8 @@ import { computeQuestProgress, normalizeSeasonBoard, SUBQUEST_XP, syncStatRecord
 const BOARD = 'seasonBoards/alice';
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 25; i++) await tick(); };
+// 앱에서는 모든 작업의 번호(now)를 한 모듈이 겹치지 않게 매긴다. 여기서는 훅이 모듈을 따로 불러오므로, 훅이 만드는 작업에도 이 파일의 번호를 넘긴다.
+const nextNow = () => seasonEdit('setSubquestDone').args.now;
 const firebaseError = code => Object.assign(new Error(code), { name: 'FirebaseError', code });
 
 // 기기에 적어 둔 것(localStorage)
@@ -146,7 +148,7 @@ async function openDevice(server, { uid = 'alice' } = {}) {
   // 목표에서 보낸 할 일을 체크한다(App의 toggleTodayTask와 같은 순서).
   device.checkTask = (completed = true) => {
     device.taskWrites.push({ ref: 'tasks/t1', completed });
-    device.use().postEdit('setSubquestDone', { questId: 'q1', subId: 's1', done: completed, taskId: 't1' });
+    device.use().postEdit('setSubquestDone', { questId: 'q1', subId: 's1', done: completed, taskId: 't1', now: nextNow() });
   };
   device.addVault = title => device.save('addVaultItem', { item: { title } });
   device.close = () => runtime.close();
