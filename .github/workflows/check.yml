@@ -57,7 +57,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24' # 타이머 테스트가 두 창의 잠금(navigator.locks, Node 24.5부터)을 쓴다
           cache: npm
 
       - name: Install dependencies
