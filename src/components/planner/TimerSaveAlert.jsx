@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { pendingOverlaps } from '../../features/planner/timerKeeper';
 import { discardTimerSave, recheckTimerSave, retryTimerSave, useTimerSaves } from '../../features/planner/timerSaves';
 import { dateClock, fmtMins, segmentMinutes } from './plannerDisplay.mjs';
 
@@ -6,7 +7,8 @@ function FailedSave({ item }) {
   const [failed, setFailed] = useState(false);
   const { startTs, control, segments, metadata } = item.data;
   const name = `${control ? '통제' : '기록'} · ${metadata.activityName || metadata.customName}`;
-  const label = `${name} (${dateClock(startTs)} 시작, ${fmtMins(segmentMinutes(segments))})`;
+  // 모두 다른 기록과 겹쳐 저장할 조각이 없으면 지켜보는 겹친 시간으로 적는다(0분으로 보이지 않게).
+  const label = `${name} (${dateClock(startTs)} 시작, ${fmtMins(segmentMinutes(segments) || segmentMinutes(pendingOverlaps(item.data)))})`;
   const retry = async () => {
     setFailed(false);
     try { await retryTimerSave(item); } catch { setFailed(true); }

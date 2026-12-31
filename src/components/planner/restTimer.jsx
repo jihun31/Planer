@@ -43,6 +43,8 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
   const [error, setError] = useState('');
   const [popupError, setPopupError] = useState('');
   const [saving, setSaving] = useState(false);
+  // 팝업에서 마치는 중. 저장이 끝나면 바로 다음으로 넘어가므로 그동안 휴식 종료 창을 그리지 않는다.
+  const [finishingInPopup, setFinishingInPopup] = useState(false);
   const current = useRef(store);
   const editingRef = useRef(false);
   const savingRef = useRef(false);
@@ -113,11 +115,17 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
 
   // 팝업에서 휴식을 마친다: 하던 활동으로 돌아가거나(back), 그냥 마치거나, 다음 활동 칸을 연다(other).
   // 돌아갈 활동이 없는데 돌아가기를 누르면 '항상'에서는 다음 활동 칸을 연다.
+  // 저장이 실패하면 팝업을 닫고 앱을 띄워, 휴식 종료 창에서 다시 저장하게 한다.
   async function finishFromPopup(kind) {
     const active = current.current.session;
-    if (!active || !endEarly()) return;
+    if (!active || savingRef.current) return;
+    setFinishingInPopup(true);
     const back = kind === 'back' && availableActivities.some(item => item.id === active.returnActivityId);
-    if (await finish(back) && always && (kind === 'other' || (kind === 'back' && !back))) setAlwaysPrompt(uid, { finished: null, rest: null });
+    const finished = endEarly() && await finish(back);
+    setFinishingInPopup(false);
+    const left = current.current.session;
+    if (!finished && left && hasEnded(left, Date.now())) window.electronAPI?.closeRestPopup?.(true);
+    if (finished && always && (kind === 'other' || (kind === 'back' && !back))) setAlwaysPrompt(uid, { finished: null, rest: null });
   }
 
   const endEarlyRef = useRef(endEarly);
@@ -278,7 +286,7 @@ function useTimer({ uid, enabled, popupPosition, popupCompact = true, lock, unlo
 
   const panel = editing ? <RestDialog key="setup" mode="setup" title="휴식 계획" error={error} onCancel={cancel}>
     <RestSetup store={store} returnActivities={availableActivities} onStart={start} onCancel={cancel} />
-  </RestDialog> : reviewing ? <RestDialog key="review" mode="review" title={session.action ? '복귀 후 첫 행동' : '휴식 종료'} error={error}
+  </RestDialog> : finishingInPopup ? null : reviewing ? <RestDialog key="review" mode="review" title={session.action ? '복귀 후 첫 행동' : '휴식 종료'} error={error}
     reveal={session.stopped === true && !session.finalizing}>
     <RestReview action={session.action} saving={saving} finalizing={session.finalizing}
       onEnd={() => finish(false)} onReturn={() => finish(true)} onExtend={extend} />

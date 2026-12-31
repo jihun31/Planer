@@ -16,8 +16,9 @@ import { findTimerRecord, pendingWritesSettled, previewTimerRecord, saveTimerRec
 // 잠금(lock)은 상태가 바뀌어도 그대로 두고 목록에서 뺄 때만 놓는다.
 const SAVE_WAIT_MS = 4000;
 const CHECK_WAIT_MS = 10000; // 서버·캐시 조회 하나를 기다리는 시간. 넘으면 확인 실패로 본다.
-const items = new Map(); // id → { id, uid, status, data, kept, alert, save, lock, op, unwatch }
+const items = new Map(); // id → { id, uid, status, data, kept, alert, save, lock, op, asked, unwatch }
 //   data: { startTs, control, metadata, segments } + 겹쳐 뺀 시간 { source, cut, taken }(timerKeeper), kept: 기기 사본이 지금 값과 같은지, alert: 실패를 정지한 화면이 아니라 TimerSaveAlert가 알릴지
+//   asked: 정지한 화면·복구 창이 마지막으로 저장해 달라고 한 구간. 다시 저장할 때 사용자가 끝난 시각을 바꿨는지 안다.
 //   op: 지금 이 상태를 만든 작업. 늦게 끝난 옛 작업이 새 상태를 덮지 않게 비교한다.
 let snapshot = [];
 const listeners = new Set();
@@ -105,7 +106,8 @@ function reject(id, alert) {
   if (!item) return;
   const { uid, data, op } = item;
   if (data.segments && !hasSegments(data)) { settle(id); return; }
-  update(id, { status: data.segments ? 'rejected' : 'asking', data, alert });
+  // 묻는 동안의 실패는 묻는 창(TimerRecovery)이 알리므로 배너를 겹쳐 띄우지 않는다.
+  update(id, { status: data.segments ? 'rejected' : 'asking', data, alert: Boolean(data.segments) && alert });
   // 겹쳐 뺐던 기록도 거절됐을 수 있다. 다시 저장하면 남을 분량으로 안내한다.
   if (data.taken?.length) void previewTimerRecord(uid, data).then(plan => {
     if (items.get(id)?.op === op && items.get(id).status === 'rejected') amend(id, plan);
@@ -127,20 +129,22 @@ export async function sendTimerRecord(uid, data, save) {
     await before.lock.tried;
     return before.lock.owned ? 'queued' : 'elsewhere';
   }
+  if (before?.status !== 'rejected') return send(uid, data, save, data.segments);
   // 거절된 기록을 다시 저장할 때는 그사이 지운 조각과 뺀 시간이 반영된 최신 내용을 보낸다. 모두 지웠으면 보낼 것이 없다.
-  if (before?.status !== 'rejected') return send(uid, data, save);
+  // 복구 창에서 끝난 시각을 바꿨으면 바꾼 구간에서 다시 계산하고, 사용자가 지운 시간(cut)만 이어받는다.
   const latest = reread(before.id);
   if (!latest) return 'saved';
   const { segments, source, cut, taken } = latest.data;
-  return send(uid, { ...data, segments, source, cut, taken }, save);
+  const changed = before.asked && JSON.stringify(before.asked) !== JSON.stringify(data.segments);
+  return send(uid, changed ? { ...data, cut } : { ...data, segments, source, cut, taken }, save, data.segments);
 }
-async function send(uid, data, save) {
+async function send(uid, data, save, asked = items.get(timerId(uid, data))?.asked) {
   const id = timerId(uid, data), op = Symbol('send');
   // 다른 창이 정지한 기록일 수 있으면 잠금을 쥔 것을 안 뒤에 사본을 쓴다.
   const shared = !items.has(id) && Boolean(readKeptTimer(uid, data)?.segments);
   let kept = shared || keepTimer(uid, data), settled = false;
   // 계정이 바뀐 뒤의 저장은 목록에 넣지 않는다(새 계정의 앱 종료를 막지 않게). 다시 들어오면 기기 사본으로 확인한다.
-  if (!closed.has(uid)) enter(id, uid, { status: 'saving', data, kept, save, op });
+  if (!closed.has(uid)) enter(id, uid, { status: 'saving', data, kept, save, op, asked });
   const mine = () => items.get(id)?.op === op;
   const lock = items.get(id)?.lock;
   if (lock && !lock.owned && !await lock.tried) {
@@ -163,6 +167,8 @@ async function send(uid, data, save) {
     result = await Promise.race([sent.then(() => 'saved'), Promise.all([onDevice, waited]).then(() => 'queued')]);
   } catch (error) {
     if (mine()) reject(id, items.get(id).alert);
+    // 저장하는 동안 사용자가 모두 지운 기록이면 다시 저장할 것이 없다.
+    if (!items.has(id) && !closed.has(uid)) return 'saved';
     throw error;
   } finally { clearTimeout(waiting); }
   // 계정이 바뀌어 목록에 없으면, 다시 들어왔을 때 확인할 것이 남은 사본만 둔다.
@@ -209,7 +215,8 @@ async function check(id) {
 const owned = ({ id }) => Boolean(items.get(id)?.lock.owned);
 export function recheckTimerSave(item) { if (owned(item)) void check(item.id); }
 export async function retryTimerSave(item) {
-  if (owned(item)) await sendTimerRecord(item.uid, item.data, item.save);
+  const latest = owned(item) && items.get(item.id).status === 'rejected' && reread(item.id);
+  if (latest) await send(item.uid, latest.data, item.save);
 }
 // 확인 실패한 기록은 쓰기가 아직 보내는 중일 수 있다. 버려도 그 전송은 취소되지 않으므로, 결과가 나올 때까지 조용히 지켜보며 설치 종료를 막는다.
 export async function discardTimerSave(item) {

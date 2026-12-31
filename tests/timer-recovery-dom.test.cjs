@@ -178,6 +178,23 @@ runDomTest(__filename,{
     button(dialog(),'버리기').click();await wait(()=>!dialog()&&kept().length===0,'Discard failed');
     Date.now=realNow;`);
 
+  // 저장이 바로 거절된 뒤 끝난 시각을 바꾸면 안내하는 분량도, 남는 기록도 바꾼 시각까지다. 묻는 창이 알리는 동안 같은 실패를 배너로 겹쳐 알리지 않는다.
+  for(const [first,second,label] of [[30,60,'1h 기록'],[60,15,'15m 기록']]){
+    await run(win,`const now=Date.now();localStorage.setItem('fixture:records','[]');localStorage.setItem('fixture:reject','1');
+      seed('alice',{startTs:Math.floor(now/minute)*minute-90*minute,control:false,metadata:lecture,seenTs:Math.floor(now/minute)*minute-(90-${first})*minute});`);
+    await reload(win);
+    await run(win,`await wait(()=>dialog()&&button(dialog(),'${first===60?'1h':'30m'} 기록'),'First plan is wrong');
+      button(dialog(),' 기록').click();await wait(()=>dialog().querySelector('[role="alert"]'),'Rejection was not shown');
+      assert(alerts().length===0&&records().length===0,'The dialog failure is repeated in a banner');
+      localStorage.removeItem('fixture:reject');
+      const input=dialog().querySelector('input'),start=JSON.parse(localStorage.getItem(kept()[0])).startTs,ts=start+${second}*minute;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,new Date(ts-new Date(ts).getTimezoneOffset()*minute).toISOString().slice(0,16));
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>button(dialog(),'${label}'),'Changed end was not planned: '+dialog().textContent);
+      button(dialog(),'${label}').click();await wait(()=>!dialog(),'Dialog stayed or reported another length: '+dialog()?.textContent);
+      assert(records().length===1&&lengthOf(records()[0])===${second}&&kept().length===0,'Changed end was ignored: '+JSON.stringify(records()));`);
+  }
+
   // 아직 서버가 받지 않은 기록과 모두 겹치면 기록을 누를 수 있고, 그 기록이 거절되면 이 타이머로 남긴다.
   await run(win,`const now=Date.now();
     localStorage.setItem('fixture:records',JSON.stringify([{uid:'alice',control:false,startTs:1,segments:segmentsOf(now-90*minute,now),state:'queued'}]));
@@ -186,6 +203,10 @@ runDomTest(__filename,{
   await run(win,`await wait(()=>dialog()?.textContent.includes('아직 서버로 보내지 못한 기록'),'Pending overlap is not explained: '+dialog()?.textContent);
     button(dialog(),'기록').click();await wait(()=>!dialog(),'Dialog stayed after recording');
     assert(records().length===1&&kept().length===1,'The copy was dropped before the other record was settled');
+    // 지켜보지 못하게 되면 저장할 조각이 없어도 0분이 아니라 겹친 시간으로 알린다.
+    settleOverlap(1,Error('unavailable'));await wait(()=>alerts().length===1,'Lost watch was silent');
+    assert(alerts()[0].textContent.includes('시작, 30m)'),'Overlapped time is not shown: '+alerts()[0].textContent);
+    button(alerts()[0],'다시 확인').click();await wait(()=>alerts().length===0,'Recheck did not watch again');
     settleOverlap(1,false);await wait(()=>records().length===1&&kept().length===0,'The time was lost with the rejected record');
     assert(lengthOf({segments:records()[0].segments.filter(Boolean)})===30&&records()[0].metadata.activityId==='lecture','Record: '+JSON.stringify(records()));`);
 
