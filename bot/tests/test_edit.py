@@ -1,4 +1,7 @@
+import asyncio
+
 from google.cloud import firestore
+from google.cloud.firestore_v1.async_document import AsyncDocumentReference
 
 import core
 import main
@@ -74,3 +77,45 @@ async def test_app_edit_is_announced(store, raw, monkeypatch):
     raw.collection("plans").document(p).update({"content": "운동2", "updatedAt": firestore.SERVER_TIMESTAMP})
     await until(lambda: Store.find_plan(store.view(ALICE.id), p)[1]["content"] == "운동2")
     assert len(channel.sent) == n
+
+async def test_late_snapshot_is_not_an_app_edit(store, raw, monkeypatch):
+    """봇이 고친 뒤에 그 전 내용의 알림이 늦게 와도, 앱에서 바꿨다고 알리거나 메모리를 옛 내용으로 되돌리지 않음"""
+    channel = await setup(store, monkeypatch)
+    late, apply = [], store._apply_snapshot
+    store._apply_snapshot = lambda *args: late.append(args)
+    await cmd.plan_register(FakeInteraction(ALICE), Choice("week"), "코딩", 3, None, Choice(1))
+    p = pid(store, "코딩")
+    await until(lambda: any(name == "plans" for name, *_ in late))   # 등록 알림이 따로 도착한 뒤에 고침
+    await edit(store, p, 횟수=2)
+    await until(lambda: sum(name == "plans" for name, *_ in late) >= 2)
+    counts = []
+    for args in late:
+        apply(*args)
+        counts.append(store.data["plans"][p]["count"])
+    store._apply_snapshot = apply
+    assert set(counts) == {2}
+    # 그 뒤 앱에서 바꾼 것은 그대로 알림
+    raw.collection("plans").document(p).update({"count": 5, "updatedAt": firestore.SERVER_TIMESTAMP})
+    await until(lambda: any("(앱)" in m for m, _ in channel.sent))
+    assert [m.split("계획을 바꿨어요 ")[1] for m, _ in channel.sent] == ["(디스코드): 주 3회 → 주 2회", "(앱): 주 2회 → 주 5회"]
+
+async def test_snapshot_before_write_reply_is_not_an_app_edit(store, raw, monkeypatch):
+    """봇이 고친 내용의 알림이 저장 응답보다 먼저 와도 앱에서 바꾼 것으로 보지 않음"""
+    channel = await setup(store, monkeypatch)
+    await cmd.plan_register(FakeInteraction(ALICE), Choice("week"), "코딩", 3, None, Choice(1))
+    p = pid(store, "코딩")
+    seen, apply = [], store._apply_snapshot
+    def spy(name, payload, *args):
+        seen.extend(item[2] for item in payload if name == "plans")
+        apply(name, payload, *args)
+    store._apply_snapshot = spy
+    update = AsyncDocumentReference.update
+    async def slow_reply(self, *args, **kwargs):
+        result = await update(self, *args, **kwargs)
+        await until(lambda: any(doc["count"] == 2 for doc in seen))
+        return result
+    monkeypatch.setattr(AsyncDocumentReference, "update", slow_reply)
+    await edit(store, p, 횟수=2)
+    await asyncio.sleep(0.1)
+    assert [m.split("계획을 바꿨어요 ")[1] for m, _ in channel.sent] == ["(디스코드): 주 3회 → 주 2회"]
+    assert store.data["plans"][p]["count"] == 2

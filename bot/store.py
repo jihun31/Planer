@@ -7,12 +7,14 @@ Firestore 저장소 (docs/tonkatsu-integration.md의 데이터 구조).
   N일 계획은 마지막 인증 날짜만 있으면 되므로, 기간보다 오래된 것은 계획마다 날짜 하나만 따로 기억합니다.
 - 면책 투표는 대상 날짜가 기간보다 오래되면 이미 정산이 끝나 결과가 아무 영향도 없으므로 정리합니다(expire_votes).
 - 쓰기는 항상 Firestore에 먼저 하고, 성공하면 메모리에도 바로 반영합니다. 나중에 리스너가 같은 내용을 다시 알려줘도 결과는 같습니다.
+  계획은 봇이 쓴 것보다 오래된 알림이 늦게 오면 무시하고, 쓰는 중에 온 알림은 쓰기가 끝난 뒤 반영합니다(_writing_plan).
 - 리스너 콜백은 별도 스레드에서 오므로, 메모리 변경은 모두 이벤트 루프 스레드에서만 합니다.
 - 봇은 서비스 계정으로 접속해 보안 규칙을 거치지 않습니다. 그래서 앱이 나중에 수정할 수 있도록 규칙과 같은 형식으로 씁니다.
 """
 import asyncio
 import os
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
 from google.api_core import exceptions as gexc
@@ -85,6 +87,8 @@ class Store:
         self._older_last = {}
         # 앱에서 계획 조건을 바꿨을 때 호출: on_plan_edit(이전 문서, 새 문서)
         self.on_plan_edit = None
+        self._plan_written = {}   # 계획ID → 봇이 마지막으로 쓴 서버 시각
+        self._plan_writing = {}   # 계획ID → [쓰는 중인 수, 그동안 미뤄 둔 알림]
 
     # ---------- 실시간 복사 ----------
 
@@ -110,10 +114,10 @@ class Store:
             if first:
                 # 첫 데이터는 전체 목록 → 메모리를 이것으로 맞춤 (다시 연결하는 동안 지워진 문서도 정리)
                 first = False
-                payload = [(ChangeType.ADDED, d.id, d.to_dict()) for d in docs]
+                payload = [(ChangeType.ADDED, d.id, d.to_dict(), d.update_time) for d in docs]
                 loop.call_soon_threadsafe(self._apply_snapshot, name, payload, ready_event, True)
                 return
-            payload = [(c.type, c.document.id, None if c.type == ChangeType.REMOVED else c.document.to_dict())
+            payload = [(c.type, c.document.id, None if c.type == ChangeType.REMOVED else c.document.to_dict(), c.document.update_time)
                        for c in changes]
             loop.call_soon_threadsafe(self._apply_snapshot, name, payload, None, False)
 
@@ -125,10 +129,18 @@ class Store:
     def _apply_snapshot(self, name, payload, ready_event, replace=False):
         target = self.data[name]
         if replace:
-            keep = {doc_id for _, doc_id, _ in payload}
+            keep = {doc_id for _, doc_id, _, _ in payload}
             for doc_id in [d for d in target if d not in keep]:
                 del target[doc_id]
-        for change_type, doc_id, doc in payload:
+        for item in payload:
+            change_type, doc_id, doc, updated = item
+            if name == "plans":
+                if doc_id in self._plan_writing:
+                    self._plan_writing[doc_id][1].append(item)
+                    continue
+                written = self._plan_written.get(doc_id)
+                if written and updated and updated < written:
+                    continue   # 봇이 쓰기 전의 내용이 늦게 옴
             if change_type == ChangeType.REMOVED:
                 target.pop(doc_id, None)
             elif not self._in_window(name, doc):
@@ -143,6 +155,29 @@ class Store:
         self._changed()
         if ready_event is not None:
             ready_event.set()
+
+    @asynccontextmanager
+    async def _writing_plan(self, plan_id):
+        """
+        봇이 계획을 쓰고 메모리에 반영할 때까지 그 계획의 알림을 미룸.
+        리스너가 쓰기 응답보다 먼저 알려 주면 봇이 바꾼 것을 앱에서 바꾼 것으로 잘못 알림.
+        쓰기 결과(WriteResult)를 넘겨받는 함수를 돌려줌
+        """
+        writing = self._plan_writing.setdefault(plan_id, [0, []])
+        writing[0] += 1
+
+        def written(result):
+            previous = self._plan_written.get(plan_id)
+            self._plan_written[plan_id] = max(previous, result.update_time) if previous else result.update_time
+
+        try:
+            yield written
+        finally:
+            writing[0] -= 1
+            if not writing[0]:
+                del self._plan_writing[plan_id]
+                if writing[1]:
+                    self._apply_snapshot("plans", writing[1], None)
 
     def ensure_watching(self):
         """기록 기간을 옮기고, 리스너가 끊겼으면 다시 연결 (매시간 확인)"""
@@ -358,21 +393,24 @@ class Store:
         for key in PLAN_EXTRA_KEYS[category]:
             data[key] = fields[key]
         ref = self.db.collection("plans").document()
-        await ref.set(data)
-        self._local_set("plans", ref.id, data)
+        async with self._writing_plan(ref.id) as written:
+            written(await ref.set(data))
+            self._local_set("plans", ref.id, data)
         return ref.id
 
     async def edit_plan(self, plan_id, changes):
         """계획 수정. changes: 바꿀 항목만 (content, photo, count, limit, days, interval, deadline)"""
         update = {**changes, "updatedAt": firestore.SERVER_TIMESTAMP}
-        await self.db.collection("plans").document(plan_id).update(update)
-        self._local_set("plans", plan_id, update, merge=True)
+        async with self._writing_plan(plan_id) as written:
+            written(await self.db.collection("plans").document(plan_id).update(update))
+            self._local_set("plans", plan_id, update, merge=True)
 
     async def delete_plan(self, plan_id):
         """실제로 지우지 않고 status를 deleted로 (과거 인증·벌금 기록 보존)"""
         change = {"status": "deleted", "updatedAt": firestore.SERVER_TIMESTAMP}
-        await self.db.collection("plans").document(plan_id).update(change)
-        self._local_set("plans", plan_id, change, merge=True)
+        async with self._writing_plan(plan_id) as written:
+            written(await self.db.collection("plans").document(plan_id).update(change))
+            self._local_set("plans", plan_id, change, merge=True)
 
     # ---------- 인증 ----------
 
